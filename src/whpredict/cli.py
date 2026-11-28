@@ -82,6 +82,14 @@ def cmd_combat(a) -> int:
     return 0
 
 
+def cmd_import_herald(a) -> int:
+    from .importers.tabletop_herald import load_all
+    games, reports = load_all(a.root)
+    write_games(games, a.out)
+    _print({"written": a.out, "games": len(games), "events": [r.__dict__ for r in reports]})
+    return 0
+
+
 def cmd_synthetic(a) -> int:
     from .synthetic import generate
     write_games(generate(a.n, seed=a.seed), a.out)
@@ -118,6 +126,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("combat", help="exact damage distribution for a volley")
     s.add_argument("--weapons", required=True); s.add_argument("--target", required=True)
     s.set_defaults(fn=cmd_combat)
+
+    s = sub.add_parser("import-herald", help="convert collected Tabletop Herald events to a games CSV")
+    s.add_argument("--root", required=True); s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_import_herald)
 
     s = sub.add_parser("synthetic", help="write SYNTHETIC test games")
     s.add_argument("--out", required=True); s.add_argument("--n", type=int, default=600)

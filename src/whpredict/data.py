@@ -17,7 +17,7 @@ from .schemas import MAX_ROUNDS, GameRecord, MatchPacket
 PACKET_COLUMNS = [
     "game_id", "date", "rules_snapshot", "player_a", "player_b", "faction_a", "faction_b",
     "detachment_a", "detachment_b", "mission_a", "mission_b", "terrain_format", "layout",
-    "first_turn", "event", "list_a", "list_b",
+    "first_turn", "event", "round", "list_a", "list_b",
 ]
 OUTCOME_COLUMNS = ["winner", "vp_a", "vp_b", "source"] + [
     f"r{r}_vp_{s}" for r in range(1, MAX_ROUNDS + 1) for s in ("a", "b")
@@ -51,6 +51,7 @@ def row_to_record(row: dict[str, str]) -> GameRecord:
         layout=_blank(row.get("layout")),
         first_turn=_blank(row.get("first_turn")),  # type: ignore[arg-type]
         event=_blank(row.get("event")),
+        round=_int(row.get("round")),
         list_a=_blank(row.get("list_a")),
         list_b=_blank(row.get("list_b")),
     )
@@ -83,7 +84,7 @@ def load_games(path: str | Path) -> list[GameRecord]:
         errors.append(f"duplicate game_id(s): {sorted(dupes)}")
     if errors:
         raise ValueError("invalid games file:\n  " + "\n  ".join(errors))
-    return sorted(records, key=lambda r: (r.packet.date, r.packet.game_id))
+    return sorted(records, key=lambda r: (r.packet.date, r.packet.round or 0, r.packet.game_id))
 
 
 def write_games(records: Iterable[GameRecord], path: str | Path) -> None:
@@ -102,7 +103,7 @@ def write_games(records: Iterable[GameRecord], path: str | Path) -> None:
 
 def time_split(records: list[GameRecord], cutoff: dt.date) -> tuple[list[GameRecord], list[GameRecord]]:
     """Time-forward split: train strictly before cutoff, test on/after. Whole games only."""
-    train = [r for r in records if r.packet.date < cutoff]
+    train = [r for r in records if r.packet.date < cutoff]  # whole events stay on one side
     test = [r for r in records if r.packet.date >= cutoff]
     return train, test
 

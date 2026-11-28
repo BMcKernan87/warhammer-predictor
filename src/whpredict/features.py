@@ -129,11 +129,13 @@ class History:
 def walk(records: Iterable[GameRecord], history: History | None = None) -> Iterator[tuple[GameRecord, np.ndarray]]:
     """Yield (record, pregame features) in date order, updating history after each date.
 
-    Games on the same date never see each other's results.
+    Games in the same (date, round) slot never see each other's results; a later
+    round of the same event does see earlier rounds.
     """
     h = history if history is not None else History()
-    ordered = sorted(records, key=lambda r: (r.packet.date, r.packet.game_id))
-    for _, same_day in groupby(ordered, key=lambda r: r.packet.date):
+    key = lambda r: (r.packet.date, r.packet.round or 0)
+    ordered = sorted(records, key=lambda r: (*key(r), r.packet.game_id))
+    for _, same_day in groupby(ordered, key=key):
         day = list(same_day)
         feats = [h.features(r.packet) for r in day]
         yield from zip(day, feats)

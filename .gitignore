@@ -5,3 +5,4 @@ __pycache__/
 # raw sources and evaluator-only labels stay out of the repo
 data/raw/
 data/labels/
+data/private/

@@ -63,3 +63,18 @@ placeholders, not real datasheets.
   abilities, stratagems) with a spec file. It has no game results, but is a
   candidate source for unit profiles once checked against the official rules.
   Credit "powered by Wahapedia" if you use it.
+- **Tabletop Herald** (German events): public pairings and rankings pages, robots.txt
+  allows all crawlers, no terms of use found restricting access (checked
+  2026-11-28). Pairings give both players, factions and detachments; rankings
+  give each player's W/L/D per round. Collect by reading the rendered public pages
+  at a polite pace (not their private API). Raw collected events live in
+  `data/private/` (git-ignored: player handles are personal data). Convert with
+  `whpredict import-herald --root data/private/tabletop_herald --out games.csv`.
+
+## First real backtest (2026-11-28)
+
+Train: Raccoon Rumble 2026 (590 games). Test: Canes Belli War (336 games).
+Result: no model beat the baselines on Brier score (all 95% CIs cross zero).
+Elo-only picked 57% of winners vs 51% for the base rate. The full model was
+overconfident. Only 13 players appeared in both events, so player ratings
+barely carried over. Canes Belli is now development data, not a holdout.

@@ -44,6 +44,7 @@ class MatchPacket(_Frozen):
     list_b: str | None = None
     first_turn: Side | None = Field(default=None, description="Known only if decided before the cutoff")
     event: str | None = None
+    round: int | None = Field(default=None, description="Round within the event; earlier rounds' results are known before later rounds")
 
 
 class GameRecord(_Frozen):

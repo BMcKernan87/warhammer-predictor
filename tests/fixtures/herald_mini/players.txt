@@ -1,0 +1,4 @@
+0|a|No Team~Orks~X|WW
+1|b|T~Necrons|LD
+2|c|T~Orks|WL
+3|d|T~Aeldari|LL
