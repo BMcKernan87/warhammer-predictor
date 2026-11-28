@@ -91,16 +91,16 @@ def test_backtest_beats_baselines_when_signal_exists():
     report = backtest(games, games[1400].packet.date, n_boot=1000)
     m = report["models"]
     assert m["full"]["brier"] < m["base_rate"]["brier"]
-    assert report["full_vs_baselines"]["base_rate"]["brier_diff"]["hi"] < 0
+    assert report["candidate_comparisons"]["full"]["base_rate"]["brier_diff"]["hi"] < 0
     assert m["full"]["accuracy"] > 0.6
     # first-turn effect was planted positive; model should learn a positive coefficient for A
-    assert report["full_model_coefficients"]["A"]["first_turn"] > 0
+    assert report["coefficients"]["full"]["A"]["first_turn"] > 0
 
 
 def test_no_signal_does_not_beat_baseline():
     noise = generate(600, seed=3, skill_sd=0.0, faction_sd=0.0, first_turn_effect=0.0)
     report = backtest(noise, noise[420].packet.date, n_boot=1000)
-    assert not report["gate_beats_strongest_baseline_95ci"]
+    assert not any(report["gate_beats_strongest_baseline_95ci"].values())
 
 
 def test_metrics():

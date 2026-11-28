@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("train", help="train a predictor on all games")
     s.add_argument("--games", required=True); s.add_argument("--out", required=True)
-    s.add_argument("--model", default="full", choices=["full", "elo_only", "faction_only", "base_rate"])
+    s.add_argument("--model", default="full", choices=["full", "full_v2", "elo_only", "faction_only", "base_rate"])
     s.set_defaults(fn=cmd_train)
 
     s = sub.add_parser("forecast", help="forecast one pregame packet")

@@ -24,3 +24,13 @@ def test_later_rounds_see_earlier_rounds_only():
     feats = {r.packet.game_id: f for r, f in walk(games)}
     assert feats["TH-TEST-R1-0-1"][0] == 0          # no history in round 1
     assert feats["TH-TEST-R2-0-3"][0] != 0          # round 2 sees round 1 results
+
+
+def test_event_record_feature():
+    from whpredict.features import FEATURE_NAMES
+    games, _ = load_event(FIX)
+    feats = {r.packet.game_id: f for r, f in walk(games)}
+    i = FEATURE_NAMES.index("event_record_diff")
+    assert feats["TH-TEST-R1-0-1"][i] == 0
+    # round 2: a is 1-0 (+0.5), d is 0-1 (-0.5) -> +1.0
+    assert feats["TH-TEST-R2-0-3"][i] == 1.0

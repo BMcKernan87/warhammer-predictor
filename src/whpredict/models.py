@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 
-from .features import FEATURE_NAMES, History
+from .features import FEATURE_NAMES, V1_FEATURES, History
 from .metrics import CLASSES
 
 _FLIP = {"A": "B", "B": "A", "draw": "draw"}
@@ -82,8 +82,11 @@ def model_zoo() -> dict[str, object]:
         "base_rate": BaseRate(),
         "faction_only": LogisticWinner(features=["faction_diff"], model_id="baseline-faction"),
         "elo_only": LogisticWinner(features=["elo_diff"], model_id="baseline-elo"),
-        "full": LogisticWinner(),
+        "full": LogisticWinner(features=list(V1_FEATURES), model_id="logistic-full-v1"),
+        "full_v2": LogisticWinner(features=list(FEATURE_NAMES), model_id="logistic-full-v2-event-record"),
     }
+
+CANDIDATES = ("full", "full_v2")
 
 
 @dataclass

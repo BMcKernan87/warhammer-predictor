@@ -9,7 +9,7 @@ import numpy as np
 from .features import History, walk
 from .metrics import (accuracy_per_game, bootstrap_mean_diff, brier_per_game,
                       logloss_per_game, reliability_table)
-from .models import TrainedPredictor, model_zoo
+from .models import CANDIDATES, TrainedPredictor, model_zoo
 from .schemas import GameRecord
 
 MIN_TRAIN_GAMES = 30
@@ -47,6 +47,8 @@ def backtest(records: list[GameRecord], cutoff: dt.date, n_boot: int = 5000) -> 
     Xte = np.array([f for _, f in test_rows]); yte = [r.winner for r, _ in test_rows]
 
     per_game: dict[str, dict[str, np.ndarray]] = {}
+    probs_by: dict[str, np.ndarray] = {}
+    coefs: dict[str, dict] = {}
     summary: dict[str, dict] = {}
     for name, model in model_zoo().items():
         probs = model.fit(Xtr, ytr).predict_proba(Xte)
@@ -57,20 +59,23 @@ def backtest(records: list[GameRecord], cutoff: dt.date, n_boot: int = 5000) -> 
             "logloss": float(ll.mean()),
             "accuracy": float(np.nanmean(acc)) if not np.all(np.isnan(acc)) else None,
         }
-        if name == "full":
-            full_probs = probs
-            coefs = model.coefficients()
+        if name in CANDIDATES:
+            probs_by[name] = probs
+            coefs[name] = model.coefficients()
 
-    baselines = [k for k in summary if k != "full"]
+    baselines = [k for k in summary if k not in CANDIDATES]
     strongest = min(baselines, key=lambda k: summary[k]["brier"])
     comparisons = {
-        k: {
-            "brier_diff": bootstrap_mean_diff(per_game["full"]["brier"], per_game[k]["brier"], n_boot),
-            "logloss_diff": bootstrap_mean_diff(per_game["full"]["logloss"], per_game[k]["logloss"], n_boot),
+        cand: {
+            k: {
+                "brier_diff": bootstrap_mean_diff(per_game[cand]["brier"], per_game[k]["brier"], n_boot),
+                "logloss_diff": bootstrap_mean_diff(per_game[cand]["logloss"], per_game[k]["logloss"], n_boot),
+            }
+            for k in summary if k != cand
         }
-        for k in baselines
+        for cand in CANDIDATES
     }
-    beats = comparisons[strongest]["brier_diff"]["hi"] < 0
+    gates = {c: comparisons[c][strongest]["brier_diff"]["hi"] < 0 for c in CANDIDATES}
     return {
         "cutoff": cutoff.isoformat(),
         "n_train": len(train_rows),
@@ -78,12 +83,12 @@ def backtest(records: list[GameRecord], cutoff: dt.date, n_boot: int = 5000) -> 
         "test_draws": sum(o == "draw" for o in yte),
         "models": summary,
         "strongest_baseline": strongest,
-        "full_vs_baselines": comparisons,
-        "gate_beats_strongest_baseline_95ci": bool(beats),
-        "reliability_p_a_win": reliability_table(full_probs[:, 0], yte),
-        "full_model_coefficients": coefs,
+        "candidate_comparisons": comparisons,
+        "gate_beats_strongest_baseline_95ci": {c: bool(v) for c, v in gates.items()},
+        "reliability_p_a_win": {c: reliability_table(p[:, 0], yte) for c, p in probs_by.items()},
+        "coefficients": coefs,
         "note": (
-            "Differences are full minus baseline (negative = full model better). "
+            "Differences are candidate minus other model (negative = candidate better). "
             "The gate passes only if the 95% CI upper bound for the Brier difference "
             "against the strongest baseline is below zero."
         ),

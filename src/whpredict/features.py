@@ -26,7 +26,11 @@ FEATURE_NAMES = [
     "mission_diff",       # faction performance on its own primary mission card
     "first_turn",         # +1 A goes first, -1 B, 0 unknown
     "experience_diff",    # log(1 + games played) difference
+    "event_record_diff",  # net wins so far in this event (wins - losses)/2, A minus B
 ]
+
+# Frozen feature set of the v1 model, evaluated on 2026-11-28. Never edit this list.
+V1_FEATURES = FEATURE_NAMES[:6]
 
 
 @dataclass
@@ -67,6 +71,7 @@ class History:
     faction: dict[str, _Tally] = field(default_factory=lambda: defaultdict(_Tally))
     detachment: dict[tuple[str, str], _Tally] = field(default_factory=lambda: defaultdict(_Tally))
     mission: dict[tuple[str, str], _Tally] = field(default_factory=lambda: defaultdict(_Tally))
+    event_record: dict[tuple, _Tally] = field(default_factory=lambda: defaultdict(_Tally))
     n_games: int = 0
 
     # ---- reading -------------------------------------------------------
@@ -99,7 +104,14 @@ class History:
             - (self.mission_logit(p.faction_b, p.mission_b) - self.faction_logit(p.faction_b)),
             ft,
             math.log1p(self.games_played[p.player_a]) - math.log1p(self.games_played[p.player_b]),
+            self._event_net(p, p.player_a) - self._event_net(p, p.player_b),
         ])
+
+    def _event_net(self, p: MatchPacket, player: str) -> float:
+        if not p.event:
+            return 0.0
+        t = self.event_record.get((p.event, p.date, player))
+        return 0.0 if t is None else t.score - t.n / 2
 
     # ---- writing -------------------------------------------------------
     def update(self, r: GameRecord) -> None:
@@ -110,6 +122,9 @@ class History:
         delta = self.elo.k * (s_a - expected_a)
         self.ratings[p.player_a] = ra + delta
         self.ratings[p.player_b] = rb - delta
+        if p.event:
+            self.event_record[(p.event, p.date, p.player_a)].add(s_a)
+            self.event_record[(p.event, p.date, p.player_b)].add(1 - s_a)
         self.games_played[p.player_a] += 1
         self.games_played[p.player_b] += 1
         if p.faction_a != p.faction_b:  # mirror matches carry no faction signal
