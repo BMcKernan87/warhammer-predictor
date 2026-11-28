@@ -51,3 +51,15 @@ publish derived data you're allowed to share.
 `data/templates/units_template.json` and `mission_notes_template.json` show the
 formats. Fill them from your verified 11th-edition rules; the templates contain
 placeholders, not real datasheets.
+
+## Source notes (checked 2026-11-28)
+
+- **Best Coast Pairings** shows 11th-edition events with each player's faction,
+  primary mission card and per-round scores, but its Terms of Service forbid
+  robots, spiders or other automatic means of access. Don't scrape it. Use data
+  you're entitled to (events you ran or played, organizer exports, or a data
+  partnership with BCP).
+- **Wahapedia** publishes an 11th-edition CSV data export (datasheets,
+  abilities, stratagems) with a spec file. It has no game results, but is a
+  candidate source for unit profiles once checked against the official rules.
+  Credit "powered by Wahapedia" if you use it.

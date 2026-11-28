@@ -1,0 +1,18 @@
+{
+  "game_id": "SC-004",
+  "date": "2026-11-28",
+  "rules_snapshot": "11e-UNVERIFIED",
+  "player_a": "Nick",
+  "player_b": "John",
+  "faction_a": "Chaos Space Marines",
+  "faction_b": "Space Marines",
+  "detachment_a": "Veterans of the Long War + Devotees of Destruction",
+  "detachment_b": "Spearpoint Task Force + Ironclad Champions",
+  "mission_a": "Priority Assets",
+  "mission_b": "Reconnaissance",
+  "terrain_format": "Crucible of Battle",
+  "layout": "A",
+  "event": "Art of War battle report",
+  "list_a": "Huron Blackheart + Master of Executions with 2x5 Legionaries; Cypher; Warpsmith; Kravek Morne; Obliterators; 2x10 Cultists; Chaos Rhino; 2 Chaos Land Raiders; Defiler; Traitor Guardsmen",
+  "list_b": "White Scars. Kor'sarro Khan + 6 Bladeguard Veterans + Apothecary Biologis (Hunter's Eye) w/ 6 Eradicators (melta rifles) [attachments as heard, ASR unclear]; Shiban Khan + 3 Outriders; 2 Redemptor Dreadnoughts (Venerable Champion); Brutalis Dreadnought; 3 Assault Bolt Inceptors; 3 Plasma Inceptors; Repulsor; 2 Scout squads; Stormspeeder Hailstrike"
+}
