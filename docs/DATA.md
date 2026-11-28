@@ -78,3 +78,27 @@ Result: no model beat the baselines on Brier score (all 95% CIs cross zero).
 Elo-only picked 57% of winners vs 51% for the base rate. The full model was
 overconfident. Only 13 players appeared in both events, so player ratings
 barely carried over. Canes Belli is now development data, not a holdout.
+
+## Second backtest (2026-11-28, 7 events, 1,265 games)
+
+Events: Capital Clash IX, Down the Rabbit Hole, Games Island 55, Märkische
+Fuchsjagd 7, Raccoon Rumble 2026, Grotkicken 40, Canes Belli War. Skipped:
+Playnetix Overkill (no results on the site) and Virtuelles Scheunenkloppen
+(online event spread over two months, breaks time ordering).
+52 players appear in 2+ events (13 before).
+
+Train: 854 games before 2026-11-14. Test: 411 (Grotkicken + Canes Belli).
+Model code unchanged since the first backtest (no tuning on test results).
+
+| model | Brier | accuracy |
+|---|---|---|
+| base rate | 0.521 | 51% |
+| faction only | 0.515 | 54% |
+| Elo only | 0.509 | 59% |
+| full | 0.502 | 57% |
+
+Full model beats base rate and faction-only (95% CIs exclude zero) but not
+Elo-only (CI [-0.018, +0.003]), so the release gate is not passed. On
+Grotkicken alone (never examined before): full 63% accuracy. Calibration is
+reasonable. Player skill is the dominant signal. Full report:
+`reports/backtest_2026-11-28_herald.json`.

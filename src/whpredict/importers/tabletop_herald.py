@@ -25,6 +25,7 @@ from ..schemas import GameRecord, MatchPacket
 
 _OPPOSITE = {"W": "L", "L": "W", "D": "D"}
 _FACTION_FIX = {"T’au Empire": "T'au Empire"}
+_NO_TEAM = {"No Team", "Ohne Team", "Kein Team"}
 
 
 @dataclass
@@ -54,7 +55,7 @@ def _parse_players(path: Path) -> list[_Player]:
         head, results = line.rsplit("|", 1)  # detachment text may itself contain " | "
         idx, handle, info = head.split("|", 2)
         parts = info.split("~")
-        team = parts[0] if parts and parts[0] != "No Team" else None
+        team = parts[0] if parts and parts[0] not in _NO_TEAM else None
         faction = parts[1] if len(parts) > 1 else parts[0]
         detachment = parts[2] if len(parts) > 2 and parts[2] not in ("", "+1") else None
         if int(idx) != len(players):
