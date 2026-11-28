@@ -1,0 +1,285 @@
+{
+  "n_train": 1265,
+  "n_test": 163,
+  "test_draws": 4,
+  "models": {
+    "base_rate": {
+      "brier": 0.5236956746093044,
+      "logloss": 0.7920622825335636,
+      "accuracy": 0.46540880503144655
+    },
+    "faction_only": {
+      "brier": 0.5230003524486045,
+      "logloss": 0.7913785544698698,
+      "accuracy": 0.4591194968553459
+    },
+    "elo_only": {
+      "brier": 0.5116564769156552,
+      "logloss": 0.7795232468390283,
+      "accuracy": 0.559748427672956
+    },
+    "full": {
+      "brier": 0.5073440995575286,
+      "logloss": 0.7748604689466713,
+      "accuracy": 0.5345911949685535
+    },
+    "full_v2": {
+      "brier": 0.5075743024923133,
+      "logloss": 0.7751072909121488,
+      "accuracy": 0.5345911949685535
+    }
+  },
+  "strongest_baseline": "elo_only",
+  "candidate_comparisons": {
+    "full": {
+      "base_rate": {
+        "brier_diff": {
+          "mean": -0.01635157505177565,
+          "lo": -0.032471649102640596,
+          "hi": 0.0002257770975168393,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.017201813586892257,
+          "lo": -0.03405583313406545,
+          "hi": 0.00017163614322223292,
+          "n": 163
+        }
+      },
+      "faction_only": {
+        "brier_diff": {
+          "mean": -0.015656252891076004,
+          "lo": -0.028231940985411944,
+          "hi": -0.003499365796612198,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.016518085523198365,
+          "lo": -0.02967406004629991,
+          "hi": -0.003710167510985679,
+          "n": 163
+        }
+      },
+      "elo_only": {
+        "brier_diff": {
+          "mean": -0.004312377358126572,
+          "lo": -0.017879897583632842,
+          "hi": 0.009977049057381565,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.004662777892356947,
+          "lo": -0.018814165987804447,
+          "hi": 0.010295152386529241,
+          "n": 163
+        }
+      },
+      "full_v2": {
+        "brier_diff": {
+          "mean": -0.0002302029347846974,
+          "lo": -0.0013391245573777162,
+          "hi": 0.0008598126824425032,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.00024682196547747947,
+          "lo": -0.0014271943667662735,
+          "hi": 0.0009066702145361431,
+          "n": 163
+        }
+      }
+    },
+    "full_v2": {
+      "base_rate": {
+        "brier_diff": {
+          "mean": -0.01612137211699095,
+          "lo": -0.03252849519757821,
+          "hi": 0.0006747882912989099,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.016954991621414776,
+          "lo": -0.034153056684639575,
+          "hi": 0.0006723248763801674,
+          "n": 163
+        }
+      },
+      "faction_only": {
+        "brier_diff": {
+          "mean": -0.015426049956291309,
+          "lo": -0.028282013460834112,
+          "hi": -0.002812882406014761,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.01627126355772088,
+          "lo": -0.029842992820009875,
+          "hi": -0.0030804097271481977,
+          "n": 163
+        }
+      },
+      "elo_only": {
+        "brier_diff": {
+          "mean": -0.004082174423341874,
+          "lo": -0.01764520461891949,
+          "hi": 0.010331433861983725,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": -0.004415955926879467,
+          "lo": -0.018643510485604288,
+          "hi": 0.010655641248318713,
+          "n": 163
+        }
+      },
+      "full": {
+        "brier_diff": {
+          "mean": 0.0002302029347846974,
+          "lo": -0.0008598126824425036,
+          "hi": 0.001339124557377716,
+          "n": 163
+        },
+        "logloss_diff": {
+          "mean": 0.00024682196547747947,
+          "lo": -0.0009066702145361433,
+          "hi": 0.001427194366766273,
+          "n": 163
+        }
+      }
+    }
+  },
+  "gate_beats_strongest_baseline_95ci": {
+    "full": false,
+    "full_v2": false
+  },
+  "reliability_p_a_win": {
+    "full": [
+      {
+        "bin": "0.2-0.4",
+        "n": 9,
+        "mean_pred": 0.357396995823241,
+        "observed": 0.1111111111111111
+      },
+      {
+        "bin": "0.4-0.6",
+        "n": 144,
+        "mean_pred": 0.4906711650921993,
+        "observed": 0.4722222222222222
+      },
+      {
+        "bin": "0.6-0.8",
+        "n": 6,
+        "mean_pred": 0.6272934026424944,
+        "observed": 0.8333333333333334
+      }
+    ],
+    "full_v2": [
+      {
+        "bin": "0.2-0.4",
+        "n": 10,
+        "mean_pred": 0.36161636496279453,
+        "observed": 0.1
+      },
+      {
+        "bin": "0.4-0.6",
+        "n": 143,
+        "mean_pred": 0.49142751247393274,
+        "observed": 0.4825174825174825
+      },
+      {
+        "bin": "0.6-0.8",
+        "n": 6,
+        "mean_pred": 0.6285920696332226,
+        "observed": 0.6666666666666666
+      }
+    ]
+  },
+  "coefficients": {
+    "full": {
+      "A": {
+        "elo_diff": 1.9496767428031494,
+        "faction_diff": 0.24911244994043866,
+        "detachment_diff": 0.20973805691573236,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": 0.1006361468390082
+      },
+      "B": {
+        "elo_diff": -1.9496767607653172,
+        "faction_diff": -0.2491126003832175,
+        "detachment_diff": -0.2097381153115135,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": -0.10063635248014384
+      },
+      "draw": {
+        "elo_diff": 1.7962167575059372e-08,
+        "faction_diff": 1.504427785085385e-07,
+        "detachment_diff": 5.8395781462285425e-08,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": 2.0564113399592934e-07
+      }
+    },
+    "full_v2": {
+      "A": {
+        "elo_diff": 1.9169035803246974,
+        "faction_diff": 0.24826740731650998,
+        "detachment_diff": 0.2034934478760248,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": 0.10200423182028567,
+        "event_record_diff": 0.03580722021385354
+      },
+      "B": {
+        "elo_diff": -1.9169035716762757,
+        "faction_diff": -0.24826733797906098,
+        "detachment_diff": -0.20349342336806056,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": -0.10200413743366418,
+        "event_record_diff": -0.035807199844608596
+      },
+      "draw": {
+        "elo_diff": -8.648421638101343e-09,
+        "faction_diff": -6.933745147300678e-08,
+        "detachment_diff": -2.4507964494195575e-08,
+        "mission_diff": 0.0,
+        "first_turn": 0.0,
+        "experience_diff": -9.438662308575316e-08,
+        "event_record_diff": -2.0369244551157325e-08
+      }
+    }
+  },
+  "note": "Differences are candidate minus other model (negative = candidate better). The gate passes only if the 95% CI upper bound for the Brier difference against the strongest baseline is below zero.",
+  "holdout_events": [
+    {
+      "event_id": "4n7uday8LJ3bGC0",
+      "games": 26
+    },
+    {
+      "event_id": "6osxp62oV9APFjS",
+      "games": 21
+    },
+    {
+      "event_id": "H0QpzmNuiedPw9T",
+      "games": 2
+    },
+    {
+      "event_id": "NCLmyT67zpzF4gZ",
+      "games": 30
+    },
+    {
+      "event_id": "aUfwCqolvwK1Tkj",
+      "games": 33
+    },
+    {
+      "event_id": "g52JWH6iTycDAPi",
+      "games": 32
+    },
+    {
+      "event_id": "yYPZzIme9J3s1MJ",
+      "games": 19
+    }
+  ]
+}

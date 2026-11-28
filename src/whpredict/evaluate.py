@@ -45,6 +45,32 @@ def backtest(records: list[GameRecord], cutoff: dt.date, n_boot: int = 5000) -> 
 
     Xtr = np.array([f for _, f in train_rows]); ytr = [r.winner for r, _ in train_rows]
     Xte = np.array([f for _, f in test_rows]); yte = [r.winner for r, _ in test_rows]
+    out = _score(Xtr, ytr, Xte, yte, n_boot)
+    out.update(cutoff=cutoff.isoformat())
+    return out
+
+
+def evaluate_holdout(train_records: list[GameRecord], holdout_records: list[GameRecord],
+                     n_boot: int = 5000) -> dict:
+    """Fit on train_records only; score on holdout_records.
+
+    Training features come from a walk over the training games alone, so no
+    holdout result can influence the fitted coefficients. Holdout features come
+    from a walk over everything, so each holdout game sees all results from
+    earlier dates/rounds (as a real pregame forecast would).
+    """
+    held = {r.packet.game_id for r in holdout_records}
+    if held & {r.packet.game_id for r in train_records}:
+        raise ValueError("holdout and training sets overlap")
+    train_rows = list(walk(train_records))
+    test_rows = [(r, f) for r, f in walk(list(train_records) + list(holdout_records)) if r.packet.game_id in held]
+    Xtr = np.array([f for _, f in train_rows]); ytr = [r.winner for r, _ in train_rows]
+    Xte = np.array([f for _, f in test_rows]); yte = [r.winner for r, _ in test_rows]
+    return _score(Xtr, ytr, Xte, yte, n_boot)
+
+
+def _score(Xtr, ytr, Xte, yte, n_boot: int) -> dict:
+    train_rows, test_rows = ytr, yte
 
     per_game: dict[str, dict[str, np.ndarray]] = {}
     probs_by: dict[str, np.ndarray] = {}
@@ -77,7 +103,6 @@ def backtest(records: list[GameRecord], cutoff: dt.date, n_boot: int = 5000) -> 
     }
     gates = {c: comparisons[c][strongest]["brier_diff"]["hi"] < 0 for c in CANDIDATES}
     return {
-        "cutoff": cutoff.isoformat(),
         "n_train": len(train_rows),
         "n_test": len(test_rows),
         "test_draws": sum(o == "draw" for o in yte),
