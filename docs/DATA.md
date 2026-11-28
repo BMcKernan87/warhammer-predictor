@@ -1,0 +1,53 @@
+# Data guide
+
+The winner model is only as good as the games you feed it. This file says what
+to collect and how.
+
+## Games CSV
+
+Start from `data/templates/games_template.csv`. One row per game.
+
+| Column | Required | Notes |
+|---|---|---|
+| game_id | yes | Unique |
+| date | yes | `YYYY-MM-DD` of the game (not when you recorded it) |
+| rules_snapshot | yes | e.g. `11e-2026-10-balance`. Never mix snapshots without labelling them |
+| player_a, player_b | yes | Consistent spelling: player skill is the strongest single predictor |
+| faction_a, faction_b | yes | |
+| detachment_a, detachment_b | no | Use ` + ` to join multiple detachments, consistently |
+| mission_a, mission_b | no | Each player's own primary mission card |
+| terrain_format, layout | no | e.g. `Crucible of Battle`, `A` |
+| first_turn | no | `A` / `B`. Only if known before the forecast cutoff |
+| event, list_a, list_b | no | Free text / URL |
+| winner | yes | `A`, `B` or `draw` |
+| vp_a, vp_b | no | Final VP. If a concession makes them disagree with `winner`, put "concession" in `source` |
+| r1_vp_a … r5_vp_b | no | VP scored in each battle round. Powers the per-round outlook |
+| source | no | Provenance: event export, video URL, etc. |
+
+Missing values stay blank. Never fill a blank with zero or a guess.
+
+## Where to get games
+
+1. **Tournament results exports** (best volume): player, faction, detachment,
+   opponent, result, often VP. Hundreds of games per month.
+2. **Your own and your club's games**: you control quality and can record
+   per-round VP and first turn.
+3. **Battle reports**: richest detail, lowest volume, and edited for
+   entertainment. Use them for tactical study, not as the bulk of training data.
+
+Respect each source's terms of use; store raw sources privately and only
+publish derived data you're allowed to share.
+
+## Splits and leakage
+
+- Split by **date** (`backtest --cutoff`), never by shuffling rows.
+- A game's features only use results from **earlier dates**; this is tested.
+- Once you've looked at a test period's results, it becomes development data.
+  Keep a fresh, untouched period for the final check.
+- The three Art of War games are development fixtures only.
+
+## Unit profiles and mission notes
+
+`data/templates/units_template.json` and `mission_notes_template.json` show the
+formats. Fill them from your verified 11th-edition rules; the templates contain
+placeholders, not real datasheets.

@@ -1,0 +1,6 @@
+{
+  "_comment": "Optional per-round notes for each primary mission card (index 0 = round 1). Write them from the actual mission cards; nothing here is filled in for you.",
+  "Take and Hold": ["", "", "", "", ""],
+  "Priority Assets": ["", "", "", "", ""],
+  "Purge the Foe": ["", "", "", "", ""]
+}

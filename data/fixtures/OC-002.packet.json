@@ -1,0 +1,18 @@
+{
+  "game_id": "OC-002",
+  "date": "2026-11-28",
+  "rules_snapshot": "11e-UNVERIFIED",
+  "player_a": "Michael",
+  "player_b": "Folger",
+  "faction_a": "Orks",
+  "faction_b": "Adeptus Custodes",
+  "detachment_a": "Blitz Brigade + Dread Mob + Rekkuz",
+  "detachment_b": "Lions of the Emperor + Might of the Moritoi",
+  "mission_a": "Take and Hold",
+  "mission_b": "Take and Hold",
+  "terrain_format": "Tipping Point",
+  "layout": "A",
+  "event": "Art of War battle report",
+  "list_a": "Beastboss on Squigosaur; 3 Big Mek/Deff Dreads (one with Cybork Boosta); Mozrog Skragbad; Warboss; 3x10 Gretchin; 2 Gunwagons; 2 Kill Rigs; 6 Killa Kans",
+  "list_b": "Trajann Valoris + 3 Allarus; 2 Caladius Grav-tanks; 2 Galatus Dreadnoughts; Telemon (Auric Uplink); 5 + 4 Prosecutors; 2x5 Witchseekers"
+}

@@ -1,0 +1,18 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: Smoke run on synthetic data
+        run: |
+          whpredict synthetic --out /tmp/syn.csv --n 600
+          whpredict validate --games /tmp/syn.csv
+          whpredict train --games /tmp/syn.csv --out /tmp/model.pkl
+          whpredict forecast --model /tmp/model.pkl --packet data/fixtures/TC-001.packet.json --games /tmp/syn.csv

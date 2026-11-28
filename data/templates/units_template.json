@@ -1,0 +1,11 @@
+{
+  "_comment": "EXAMPLE FORMAT ONLY - these stats are placeholders, not real datasheets. Fill from your verified 11th-edition rules snapshot. 'profile' = the unit as a target; 'weapons' = its attacks. ap is positive (AP-2 -> 2). skill null = Torrent.",
+  "units": {
+    "Example Battlesuit Squad": {
+      "profile": {"toughness": 5, "save": 3, "wounds": 5, "models": 3, "invuln": 5, "fnp": null},
+      "weapons": [
+        {"name": "Example fusion weapon", "attacks": 1, "skill": 4, "strength": 9, "ap": 4, "damage": "D6", "models": 3}
+      ]
+    }
+  }
+}

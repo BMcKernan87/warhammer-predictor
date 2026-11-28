@@ -1,0 +1,23 @@
+{
+  "purpose": "Regression/development fixtures ONLY. Already studied, so never usable as holdout.",
+  "outcomes": "Deliberately omitted: not verified from source evidence. Add to a separate labels file only after verification.",
+  "caveats": [
+    "Built from machine (ASR) transcripts; names of units, detachments and enhancements may be misheard.",
+    "date is the transcript capture date (2026-11-28), not the game date.",
+    "mission_a/mission_b assignment follows the order spoken in the intro and the original charter; confirm against the video.",
+    "rules_snapshot is UNVERIFIED: set the actual 11th-edition balance snapshot before any use.",
+    "DN-003 terrain format was not stated in the intro."
+  ],
+  "sources": {
+    "TC-001": "https://www.youtube.com/watch?v=XSZqoscbYSY",
+    "OC-002": "https://www.youtube.com/watch?v=w92mZKpJgok",
+    "DN-003": "https://www.youtube.com/watch?v=SYF9NatC-T0"
+  },
+  "transcript_insights": [
+    "Each player has their own primary mission card; packets carry mission_a and mission_b.",
+    "Players track primary toward a 45-point cap and plan rounds around exactly what is needed to cap.",
+    "Going first was described as much better for tempo, scout pressure and locking Midfield secondaries.",
+    "Denying opponent secondaries is a stated round-4/5 goal once a player's own primary is near cap.",
+    "Ability to pressure all four objectives vs. conceding one was a deciding list-construction factor (DN-003)."
+  ]
+}
