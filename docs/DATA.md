@@ -154,3 +154,17 @@ Walk-forward over the same 1,445 games: 53.9% winner accuracy, Brier 0.519
 borderline significant). Calls of 55–60% were right 57% of the time (n=429),
 60–70% right 59% (n=128). Army choice explains a small part of results;
 player skill explains more. This is the model behind the army-vs-army web page.
+
+## Official rules: Wahapedia data export (2026-11-28)
+
+Downloaded the full data exports for 40K 11th edition (22 CSVs, updated
+2026-11-23) and Age of Sigmar 4th edition (13 CSVs, updated 2026-11-22) from
+wahapedia.ru/<game>/the-rules/data-export. Raw CSVs live in
+`data/rules/wahapedia/` (git-ignored; re-download from Wahapedia).
+
+`python -m whpredict.rules_build data/rules/wahapedia <out>` compiles them
+into one JSON per faction (24 for 40K, 28 for AoS): unit stat lines, weapons,
+abilities, keywords, points, leader attachments, detachments with their rules,
+stratagems and enhancements (40K); warscrolls, weapons, abilities and faction
+rules including battle formations (AoS). Space Marine chapters are filtered
+from the Space Marines file by chapter keyword. Powered by Wahapedia.

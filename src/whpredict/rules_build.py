@@ -1,0 +1,166 @@
+"""Compile Wahapedia data exports into compact per-faction rule files.
+
+Input: data/rules/wahapedia/{wh40k11ed,aos4}/*.csv (pipe-delimited, UTF-8, from
+https://wahapedia.ru/<game>/the-rules/data-export). Output: one JSON per faction
+plus an index, for the coach page and the Python tools.
+
+Data powered by Wahapedia.
+"""
+
+from __future__ import annotations
+
+import csv
+import html
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+csv.field_size_limit(sys.maxsize)
+TAG = re.compile(r"<[^>]+>")
+
+
+def clean(s: str | None) -> str:
+    if not s:
+        return ""
+    s = re.sub(r"<br\s*/?>", "\n", s)
+    s = TAG.sub("", s)
+    s = html.unescape(s).replace(" ", " ")
+    return re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", s)).strip()
+
+
+def read(path: Path) -> list[dict]:
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="|"))
+    return [{k: v for k, v in r.items() if k} for r in rows]
+
+
+def group(rows, key):
+    g = defaultdict(list)
+    for r in rows:
+        g[r[key]].append(r)
+    return g
+
+
+def build_40k(src: Path) -> dict[str, dict]:
+    R = lambda n: read(src / f"{n}.csv")
+    factions = {f["id"]: f["name"] for f in R("Factions")}
+    sources = {s["id"]: s for s in R("Source")}
+    abilities = {a["id"]: a for a in R("Abilities")}
+    models, wargear = group(R("Datasheets_models"), "datasheet_id"), group(R("Datasheets_wargear"), "datasheet_id")
+    costs, dabil = group(R("Datasheets_models_cost"), "datasheet_id"), group(R("Datasheets_abilities"), "datasheet_id")
+    kws, comp = group(R("Datasheets_keywords"), "datasheet_id"), group(R("Datasheets_unit_composition"), "datasheet_id")
+    opts, leads = group(R("Datasheets_options"), "datasheet_id"), group(R("Datasheets_leader"), "leader_id")
+    names = {}
+    out = defaultdict(lambda: {"units": [], "detachments": [], "stratagems": [], "enhancements": []})
+    for d in R("Datasheets"):
+        names[d["id"]] = d["name"]
+    for d in R("Datasheets"):
+        if d.get("virtual") == "true":
+            continue
+        fid = d["faction_id"]
+        unit = {
+            "name": d["name"], "role": d.get("role", ""),
+            "source": sources.get(d.get("source_id"), {}).get("name", ""),
+            "keywords": sorted({k["keyword"] for k in kws.get(d["id"], []) if k["keyword"]}),
+            "models": [{k: m[k] for k in ("name", "M", "T", "Sv", "inv_sv", "W", "Ld", "OC") if m.get(k)} for m in models.get(d["id"], [])],
+            "weapons": [{"name": w["name"], "type": w.get("type", ""), "range": w.get("range", ""), "A": w.get("A", ""),
+                         "skill": w.get("BS_WS", ""), "S": w.get("S", ""), "AP": w.get("AP", ""), "D": w.get("D", ""),
+                         "abilities": clean(w.get("description"))} for w in wargear.get(d["id"], [])],
+            "abilities": [],
+            "composition": [clean(c.get("description")) for c in comp.get(d["id"], []) if c.get("description")],
+            "loadout": clean(d.get("loadout")),
+            "options": [clean(o.get("description")) for o in opts.get(d["id"], []) if o.get("description")],
+            "points": [{"models": clean(c.get("description")), "cost": c.get("cost", "")} for c in costs.get(d["id"], []) if c.get("cost")],
+            "leads": sorted({names.get(l["attached_id"], "") for l in leads.get(d["id"], [])} - {""}),
+            "damaged": clean(d.get("damaged_description")) if d.get("damaged_w") else "",
+            "transport": clean(d.get("transport")),
+        }
+        for a in dabil.get(d["id"], []):
+            base = abilities.get(a.get("ability_id") or "", {})
+            name = a.get("name") or base.get("name", "")
+            desc = clean(a.get("description") or base.get("description", ""))
+            if a.get("type") == "Core":
+                desc = ""  # core rules (Deep Strike, Deadly Demise...) are generic: name only
+            entry = {"name": name + (f" {a['parameter']}" if a.get("parameter") else ""), "type": a.get("type", "")}
+            if desc:
+                entry["text"] = desc
+            if name:
+                unit["abilities"].append(entry)
+        out[fid]["units"].append(unit)
+    for det in R("Detachments"):
+        out[det["faction_id"]]["detachments"].append({"id": det["id"], "name": det["name"], "force_disposition": det.get("force_disposition", ""),
+                                                      "abilities": [], "summary": clean(det.get("legend"))})
+        if det.get("dp"):
+            out[det["faction_id"]]["detachments"][-1]["dp"] = det["dp"]
+    det_by_id = {d["id"]: d for f in out.values() for d in f["detachments"]}
+    for a in R("Detachment_abilities"):
+        d = det_by_id.get(a.get("detachment_id"))
+        if d:
+            d["abilities"].append({"name": a["name"], "text": clean(a.get("description"))})
+    for s in R("Stratagems"):
+        if not s.get("faction_id") or not s.get("name"):
+            continue
+        out[s["faction_id"]]["stratagems"].append({"name": (s.get("name") or "").title(), "cp": s.get("cp_cost", ""), "type": s.get("type", ""),
+                                                   "detachment": s.get("detachment", ""), "phase": s.get("phase", ""), "turn": s.get("turn", ""),
+                                                   "text": clean(s.get("description"))})
+    for e in R("Enhancements"):
+        out[e["faction_id"]]["enhancements"].append({"name": e["name"], "cost": e.get("cost", ""), "detachment": e.get("detachment", ""),
+                                                     "text": clean(e.get("description"))})
+    return {fid: {"game": "40k", "faction": factions.get(fid, fid), "id": fid, **data} for fid, data in out.items() if fid in factions}
+
+
+def build_aos(src: Path) -> dict[str, dict]:
+    R = lambda n: read(src / f"{n}.csv")
+    factions = {f["id"]: f["name"] for f in R("Factions")}
+    weapons, abil = group(R("Warscrolls_weapons"), "warscroll_id"), group(R("Warscrolls_abilities"), "warscroll_id")
+    kws = group(R("Warscrolls_keywords"), "warscroll_id")
+    out = defaultdict(lambda: {"units": [], "faction_rules": []})
+    for w in R("Warscrolls"):
+        if w.get("virtual") == "true":
+            continue
+        out[w["faction_id"]]["units"].append({
+            "name": w["name"], "role": w.get("role", ""),
+            "keywords": sorted({k.get("keyword", "") for k in kws.get(w["id"], [])} - {""}),
+            "stats": {k: w.get(k, "") for k in ("Move", "Save", "Control", "Health", "Ward", "UnitSize", "Cost")},
+            "regiment_options": clean(w.get("regiment_options")), "notes": clean(w.get("notes")),
+            "weapons": [{"name": x["name"], "type": x.get("type", ""), "range": x.get("Rng", ""), "A": x.get("Atk", ""), "hit": x.get("Hit", ""),
+                         "wound": x.get("Wnd", ""), "rend": x.get("Rnd", ""), "D": x.get("Dmg", ""), "abilities": clean(x.get("abilities"))}
+                        for x in weapons.get(w["id"], [])],
+            "abilities": [{"name": a["name"], "phase": a.get("ability_phase", ""), "type": a.get("ability_type", ""),
+                           "text": clean(a.get("description"))} for a in abil.get(w["id"], [])],
+        })
+    for a in R("Faction_abilities"):
+        if a.get("faction_id"):
+            out[a["faction_id"]]["faction_rules"].append({
+                "name": a.get("name", "").title(), "kind": clean(a.get("type_name", "")), "group": clean(a.get("subtype_name", "")),
+                "phase": a.get("ability_phase", ""), "points": a.get("points", ""), "text": clean(a.get("description"))})
+    return {fid: {"game": "aos", "faction": factions.get(fid, fid), "id": fid, **data} for fid, data in out.items() if fid in factions}
+
+
+def write(dest: Path, compiled: dict[str, dict], game: str, last_update: str) -> list[dict]:
+    d = dest / game
+    d.mkdir(parents=True, exist_ok=True)
+    index = []
+    for fid, data in sorted(compiled.items(), key=lambda kv: kv[1]["faction"]):
+        if not data["units"]:
+            continue
+        (d / f"{fid}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        index.append({"id": fid, "faction": data["faction"], "units": len(data["units"]),
+                      "detachments": [x["name"] for x in data.get("detachments", [])]})
+    return index
+
+
+def main(src_root: str, dest: str) -> None:
+    src, dst = Path(src_root), Path(dest)
+    lu = lambda g: (src / g / "Last_update.csv").read_text(encoding="utf-8-sig").splitlines()[1].strip("|")
+    idx = {"source": "Wahapedia data export (powered by Wahapedia)",
+           "40k": {"edition": "11th", "last_update": lu("wh40k11ed"), "factions": write(dst, build_40k(src / "wh40k11ed"), "40k", lu("wh40k11ed"))},
+           "aos": {"edition": "4th", "last_update": lu("aos4"), "factions": write(dst, build_aos(src / "aos4"), "aos", lu("aos4"))}}
+    (dst / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"40k: {len(idx['40k']['factions'])} factions; aos: {len(idx['aos']['factions'])} factions")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
