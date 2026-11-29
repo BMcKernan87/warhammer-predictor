@@ -227,3 +227,14 @@ each unit's current models and wounds, using either the most likely (median) out
 or a random roll. The next turn's prompt carries the updated board and a log of what
 happened, so the play reacts to results. Scoring is Claude's reading of the mission
 from the board state and is not verified. Positions are zones, not geometry.
+
+## Pip and generated game plans (2026-11-29)
+
+Commentary on the page comes from Pip, an original coaching persona (a cheerful
+six-sided die); nothing is attributed to real people, and player names were removed
+from the reference-game labels. The "How each army should play this matchup" cards no
+longer show what the reference games said: Pip generates each plan for the actual
+lists from the official datasheets, applying `data/evaluation_framework.json`, an
+evaluation method distilled from the reference games (unit jobs, stat checks, score
+budgets, commitment windows, trading, deployment, screening, expansions). The old
+per-faction notes are passed to Claude only as calibration examples, labelled not to copy.

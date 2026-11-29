@@ -33,6 +33,7 @@ Reply with only one JSON object of this shape:
    "alternatives":[{"option":"<other move>","why_not":"<why it is worse here>"}],
    "opponent_response":"<opponent's best reply>","risk":"<what goes wrong>","success_signal":"<what tells you it worked>","abort_if":"<when to switch plans>",
    "calc":null,"score_after":{"a":0,"b":0}}],
+ "game_plans":GAMEPLANS,
  "predictions":[{"id":"P01","statement":"...","probability":0.6,"success":"<success criterion>","failure":"<failure criterion>","deadline":"<battle round / end of game>","type":"deployment|control|engagement|reserve|scoring|winner|other","calc":null}]}
 
 RULES
@@ -45,7 +46,8 @@ RULES
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
-- Plain language. No markdown inside strings.`;
+- "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
+- Plain language. No markdown inside strings.`.replace("GAMEPLANS", GP_SCHEMA);
 }
 
 // ---------------- dice maths from a calc spec ----------------
@@ -237,6 +239,7 @@ async function buildPlan(s, analysis) {
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
     PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
     if (GAME === "40k" && D.factions[s.fa] && D.factions[s.fb]) { const r = predict(features(s)); PLAN.forecast = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
     WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
     $("#lock").hidden = false; $("#lock").disabled = false; $("#lock").textContent = "Lock forecast for grading";

@@ -1,0 +1,22 @@
+{
+ "about": "How to evaluate a matchup. Principles distilled from how expert players reasoned in the reference battle reports (40K: TC-001, OC-002, DN-003, SC-004) and season reviews (AoS: AOS-G01, AOS-G02). They are a method to apply to the lists in front of you, not answers to copy.",
+ "common": [
+  {"area": "Units", "principle": "Give every unit one job in THIS matchup: scorer/action unit, objective anchor (control + durability), screen (cheap bodies that block deep strike, scouts and charges), damage dealer (say which targets it is for), pressure piece, or flexible reserve."},
+  {"area": "Units", "principle": "Judge a unit by what it does against these specific opponents: run the damage maths into their key pieces, and check what of theirs can kill it and how easily."},
+  {"area": "Units", "principle": "Treat big durable pieces as stat checks: count how many real answers the opponent has, and plan to remove those answers first. When the last answer dies, the stat check runs free."},
+  {"area": "Units", "principle": "Value units by the scoring and trades they will still make, not by their points: a cheap unit that soaks a big charge or steals an objective can be worth more than the unit it dies to."},
+  {"area": "Game state", "principle": "Keep a running score budget: what each side can score per round from primary and secondaries, and which side is forced to make plays to catch up."},
+  {"area": "Game state", "principle": "Find the commitment window: the round when an army's big push, once-per-game rule or reserves land. Before it, trade carefully; in it, go all in with everything that matters."},
+  {"area": "Game state", "principle": "Trade on your terms: give the opponent cheap or already-used units to kill, and only commit expensive units to fights you win on the maths."},
+  {"area": "Positioning", "principle": "Deploy around the opponent's turn-one threat ranges; if out-threatened, deploy a little defensively and move up together rather than piecemeal."},
+  {"area": "Positioning", "principle": "Hide characters and key damage dealers from fast flankers and long firing lanes early; reveal them only when they can strike or score."},
+  {"area": "Positioning", "principle": "Screen against deep strike and scouts with cheap units so reserves arrive where you want, not where the opponent wants."},
+  {"area": "Positioning", "principle": "Push on the side where you can break into the opponent's expansion objective; hold your home objective with the cheapest unit that can do it."},
+  {"area": "Mission", "principle": "Read both sides' missions before deployment: what each scores each round, which objectives matter when, and who wants to go first."}
+ ],
+ "aos": [
+  {"area": "Mission", "principle": "Pick battle tactics your army can really complete (some need shooting, magic or speed) and plan the turns around them."},
+  {"area": "Game state", "principle": "Plan when to spend limited resources such as rage dice or once-per-battle abilities: spending them early to win a fight leaves less for the decisive turn."},
+  {"area": "Positioning", "principle": "Read the battleplan's board effects (visibility, terrain, deployment shape) before deciding who should go first."}
+ ]
+}

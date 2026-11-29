@@ -130,6 +130,11 @@ ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var
 td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
 blockquote.voice{margin:8px 0;padding:8px 12px;border-left:3px solid var(--line);background:var(--bg);border-radius:0 4px 4px 0;font-style:italic;max-width:70ch}
 .coachnote{margin:6px 0;font-size:.92rem;max-width:70ch}
+.pipsay{display:flex;gap:10px;align-items:flex-start;margin:10px 0;max-width:72ch}
+svg.pip{width:40px;height:40px;flex:none;transform:rotate(-6deg)}
+.pipsay .bub{position:relative;background:var(--brass-soft);border-radius:10px;padding:8px 12px;font-size:.92rem;min-width:0}
+.pipsay .bub::before{content:"";position:absolute;left:-7px;top:12px;border:7px solid transparent;border-left:0;border-right-color:var(--brass-soft)}
+.pipsay .bub b:first-child{font-family:var(--f-display);letter-spacing:.06em;text-transform:uppercase;font-size:.78rem;margin-right:4px}
 .res{margin:10px 0 0;padding:8px 10px;background:var(--brass-soft);border-radius:4px;font-size:.92rem}
 .res.kill{outline:2px solid var(--b)}
 .vpbar{display:flex;justify-content:space-between;align-items:center;font-family:var(--f-mono);font-size:1rem;margin:4px 0 8px;gap:8px}
@@ -202,7 +207,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
-    <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game like the Art of War battle reports. Takes one to two minutes.</span>
+    <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game the way expert battle-report commentary does. Takes one to two minutes.</span>
   </div>
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
@@ -226,7 +231,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 
   <section class="stepper simsec" aria-label="Game simulation">
     <div class="st-top"><h2>Play the game out, move by move</h2></div>
-    <p class="note" style="margin-top:4px">Claude plays both armies turn by turn the way top players reason on Art of War battle reports: each activation with the player's thinking, a coach's note and the alternatives. The page rolls every charge and resolves every attack exactly from the official profiles against the units' current wounds, and the next turn reacts to what happened. About twelve steps of a minute or so each.</p>
+    <p class="note" style="margin-top:4px">Claude plays both armies turn by turn: each activation with a fictional expert player's thinking, a note from Pip and the alternatives. The page rolls every charge and resolves every attack exactly from the official profiles against the units' current wounds, and the next turn reacts to what happened. About twelve steps of a minute or so each.</p>
     <div class="tools" style="margin-top:10px">
       <label for="sim-mode">Dice<select id="sim-mode"><option value="likely">Most likely result</option><option value="roll">Roll the dice</option></select></label>
       <label for="sim-depth">Reasoning<select id="sim-depth"><option value="complex">Deepest (slower)</option><option value="default">Standard (faster)</option></select></label>
@@ -259,8 +264,10 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
       <div id="evidence"></div>
     </div>
   </div>
-  <h2 style="margin-top:22px">How each army is expected to play</h2>
-  <p class="note" style="margin-top:-4px" id="pbnote">From sourced expert commentary. Opinion from a few games, not tested predictions.</p>
+  <h2 style="margin-top:22px">How each army should play this matchup</h2>
+  <p class="note" style="margin-top:-4px" id="pbnote">Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. Reasoned opinion, not tested predictions.</p>
+  <div class="coach-bar" style="margin-top:6px"><button type="button" class="go sm" id="gp-go">Ask Pip for both game plans</button><span class="note" id="gp-status" style="margin:0"></span></div>
+  <details class="card" style="margin-top:10px"><summary><b>How Pip evaluates a matchup</b> <span class="src">the method, not the answers</span></summary><p class="src" id="fw-about"></p><ul class="plan" id="fw-list"></ul></details>
   <div class="grid2" style="margin-top:10px">
     <div class="card" id="plan-a"></div>
     <div class="card" id="plan-b"></div>
@@ -457,6 +464,9 @@ function route() {
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
+const PIP_SVG = `<svg class="pip" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="36" rx="9" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><circle cx="17.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="30.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="18.6" cy="19" r="1" fill="var(--panel)"/><circle cx="31.6" cy="19" r="1" fill="var(--panel)"/><path d="M17 29 q7 6 14 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="36" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="24" cy="37.5" r="2" fill="var(--ink)" opacity=".8"/></svg>`;
+function pipSay(html, label = "Pip") { return `<div class="pipsay">${PIP_SVG}<div class="bub"><b>${label}</b> ${html}</div></div>`; }
+const PIP_PERSONA = `Pip is this page's coaching assistant: an original character, a small, cheerful six-sided die who has watched thousands of competitive games. Pip is plain-spoken, confident and kind, explains the why in one breath, and allows itself at most one light dice pun per reply. Pip never quotes, imitates or attributes opinions to real people; it cites source games only by their IDs.`;
 function armyHasSkill() { const m = D.walk && D.walk.models; return !!m && m.army_only.accuracy > m.base_rate.accuracy + 0.005; }
 function band(conf) {
   for (const b of D.walk.bands) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
@@ -477,14 +487,74 @@ function entryFor(fac) {
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
   return {e, via};
 }
-function renderPlan(el, fac, label) {
-  const {e: entry, via} = entryFor(fac);
-  if (!entry) { el.innerHTML = `<h3>${label}: ${esc(fac)}</h3><p class="empty">No sourced expert game plan for this army yet. Send a battle-report transcript to add one.</p>`; return; }
-  const list = a => a && a.length ? `<ul class="plan">${a.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
-  el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>${via ? `<p class="src">Using guidance from a ${esc(via)} game (closest related army in our sources).</p>` : ""}
-    <p style="margin:4px 0 6px"><b>Role.</b> ${esc(entry.role)}</p><b>Game plan</b>${list(entry.game_plan)}
-    ${entry.strengths?.length ? `<b>Strengths</b>${list(entry.strengths)}` : ""}${entry.weaknesses?.length ? `<b>Watch out for</b>${list(entry.weaknesses)}` : ""}
-    ${entry.lessons?.length ? `<b>Lessons</b>${list(entry.lessons)}` : ""}<p class="src">Source games: ${entry.sources.map(esc).join(", ")}</p>`;
+let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
+function matchKey(s) { return [GAME, s.fa, s.fb, s.da, s.db, s.ma, s.mb, s.la.trim(), s.lb.trim()].join("|"); }
+function renderPlan(el, fac, label, side) {
+  const s = state(), g = GP && GP.key === matchKey(s) ? GP[side] : null;
+  const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  if (!g) {
+    el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>` + pipSay((side === "A" ? s.la : s.lb).trim()
+      ? "I'll work out this army's plan from your list: each unit's job, how it wants to deploy and push, and what to fear in this matchup. Press <i>Ask Pip</i> or run the full analysis."
+      : "Paste this army's list above and I'll plan around the units you're actually bringing.");
+    return;
+  }
+  el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>
+    ${pipSay(esc(g.role || ""), "Pip")}
+    <b>Game plan</b>${list(g.game_plan)}
+    ${Array.isArray(g.unit_jobs) && g.unit_jobs.length ? `<b>Unit jobs</b><ul class="plan">${g.unit_jobs.map(u => `<li><b>${esc(u.unit)}</b>: ${esc(u.job)}</li>`).join("")}</ul>` : ""}
+    ${list(g.strengths) ? `<b>Edges in this matchup</b>${list(g.strengths)}` : ""}${list(g.watch_out) ? `<b>Watch out for</b>${list(g.watch_out)}` : ""}
+    ${g.key_question ? `<p style="margin:6px 0 0"><b>The decision that decides it:</b> ${esc(g.key_question)}</p>` : ""}
+    <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game.</p>`;
+}
+function frameworkText() {
+  const f = D.framework; if (!f) return "";
+  return f.principles.map(x => `- [${x.area}] ${x.principle}`).join("\n");
+}
+function referenceExamples() {
+  const pb = D.playbooks; if (!pb) return "none";
+  return Object.entries(pb.factions).map(([k, v]) => `${k}: role "${v.role}"; plan: ${(v.game_plan || v.lessons || []).join(" / ")}`).join("\n").slice(0, 6000);
+}
+const GP_SCHEMA = `{"A":{"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
+function gamePlanPrompt(s) {
+  return `You are Pip. ${PIP_PERSONA}
+Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method. Generate from the units actually listed; do not copy any reference game's plan, and never mention or quote real people.
+
+GAME: ${GAME === "aos" ? "Warhammer Age of Sigmar 4th edition" : "Warhammer 40,000 11th edition"}.
+Army A: ${s.fa}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.da) || "not given"}, mission ${s.ma || "not given"}. List:
+${s.la || "(none)"}
+Army B: ${s.fb}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.db) || "not given"}, mission ${s.mb || "not given"}. List:
+${s.lb || "(none)"}
+
+EVALUATION METHOD (apply each point to these lists):
+${frameworkText()}
+
+REFERENCE EXAMPLES (how the method played out in other games with other lists; for calibration only, not to copy):
+${referenceExamples()}
+
+OFFICIAL RULES
+== Army A ==
+${armyRulesBrief(RS.a, detName(s.da))}
+${[...new Map(MATCH.a.found.map(x => [x.unit.name, x.unit])).values()].map(unitBrief).join("\n\n")}
+== Army B ==
+${armyRulesBrief(RS.b, detName(s.db))}
+${[...new Map(MATCH.b.found.map(x => [x.unit.name, x.unit])).values()].map(unitBrief).join("\n\n")}
+
+Reply with only JSON: ${GP_SCHEMA}
+Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets where they decide a job.`;
+}
+async function askPlans() {
+  const sample = await claude.use("sample"), st = $("#gp-status"), btn = $("#gp-go");
+  if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
+  const s = state();
+  if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
+  await refreshMatches();
+  btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)";
+  try {
+    const j = await sample.json(gamePlanPrompt(s), {modelTier: "default"});
+    GP = {key: matchKey(s), A: j.A, B: j.B}; st.textContent = "";
+    renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
+  } catch (e) { st.textContent = e && e.code === "rate_limited" ? "Too many requests just now; try again in a minute." : "Pip couldn't write the plans (" + (e && (e.code || e.message) || "error") + ")."; }
+  finally { btn.disabled = false; }
 }
 let RS = {};
 let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
@@ -519,7 +589,8 @@ function render() {
     const h = D.h2h[`${s.fa} vs ${s.fb}`];
     $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
   }
-  renderPlan($("#plan-a"), s.fa, "Army A"); renderPlan($("#plan-b"), s.fb, "Army B");
+  renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
+  if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join(""); }
 }
 
 async function coachPrompt(s) {
@@ -534,7 +605,7 @@ async function coachPrompt(s) {
   } else forecast = "NO DATA FORECAST: there are no tournament results for this matchup. You must give your own predicted winner and probability, and label it 'unvalidated judgement'. Keep it modest: between 40% and 65% unless the lists are wildly mismatched.";
   const pbs = D.playbooks ? [s.fa, s.fb].map(f => { const x = entryFor(f); return x.e ? `${f}${x.via ? ` (guidance from a related ${x.via} game)` : ""}: ${JSON.stringify(x.e)}` : `${f}: none.`; }).join("\n") + "\nGeneral principles: " + D.playbooks.general.map(g => g.point).join(" ") : "None for these armies yet.";
   const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
-  return `You are an expert competitive ${gameName} player and coach. Analyse this matchup the way top players on the Art of War battle reports do: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
+  return `You are Pip, an expert competitive ${gameName} coach. ${PIP_PERSONA} Write the analysis in Pip's voice. Analyse this matchup the way the best expert battle-report commentary does: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
 
 MATCH SETUP
 Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.da) || "not specified"}; mission: ${s.ma || "not given"}.
@@ -561,8 +632,11 @@ ${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautio
 
 ${forecast}
 
-SOURCED EXPERT GAME PLANS (paraphrased from Art of War battle reports)
-${pbs}
+EVALUATION METHOD (distilled from expert reference games; apply it to THESE lists, generate your own conclusions, never copy a reference game's plan or mention real people):
+${frameworkText()}
+
+REFERENCE EXAMPLES (how the method played out in other games with other lists; calibration only):
+${referenceExamples()}
 
 RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
@@ -599,7 +673,7 @@ async function runCoach() {
   if (!sample) { out.hidden = false; out.textContent = "Claude isn't available in this view. Open the page in claude.ai while signed in to use the analysis."; return; }
   PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   btn.disabled = true; btn.textContent = "Analysing…"; out.hidden = false; out.innerHTML = '<p class="empty">Reading both lists against the datasheets…</p>';
-  const show = t => { out.innerHTML = DOMPurify.sanitize(marked.parse(t)); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
+  const show = t => { out.innerHTML = pipSay("Here's how I'd play this one, and why.", "Pip's analysis") + DOMPurify.sanitize(marked.parse(t)); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
   try {
     await refreshMatches();
     const res = await sample(await coachPrompt(state()), {modelTier: "complex", cache: false, onText: ({text}) => show(text)});
@@ -629,7 +703,7 @@ async function setGame(g) {
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
   document.querySelectorAll(".detlbl2").forEach(x => x.textContent = g === "aos" ? "Battle formations" : "Detachments");
   document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
-  $("#pbnote").textContent = g === "aos" ? "From published faction guides and one annotated tournament report (sources named on each card). Opinion, not tested predictions." : "From sourced expert commentary in Art of War battle reports. Opinion from a few games, not tested predictions.";
+  $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod();
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachment");
@@ -656,7 +730,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim();
+  route(); initApp2(); initSim(); $("#gp-go").addEventListener("click", askPlans);
   await setGame("40k");
 }
 window.addEventListener("hashchange", route);

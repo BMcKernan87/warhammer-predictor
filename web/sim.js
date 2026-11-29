@@ -125,7 +125,9 @@ function styleGuide() {
 HOW TO REASON (the standard of top tournament coaching)
 - Write the reasoning of a fictional expert tournament player for each side (not any real person), thinking the decision through before each activation: what the opponent threatens next turn, this unit's job in this matchup, the scoring maths for this turn and the next, which trade is acceptable, what to hide or bait, and why this activation order.
 - Use concrete numbers from the official profiles (move, range, damage) and the board state given. If the opponent's best reply would punish a move, say what it is and how this move plays around it.
-- Each activation gets "thinking" (2-4 sentences, first person as that fictional player) and "coach" (one or two sentences an expert commentator would add: why it is right, the risk, or the better line).
+- Each activation gets "thinking" (2-4 sentences, first person as that fictional player) and "coach": a note from Pip (one or two sentences: why it is right, the risk, or the better line). ${PIP_PERSONA}
+EVALUATION METHOD to apply throughout:
+${frameworkText()}
 - Play to win the mission: units score, screen, trade and deny. Skip units with nothing useful to do.`;
 }
 function setupText() {
@@ -216,7 +218,7 @@ SCORE BEFORE THE LAST TURN WAS SCORED: Army A ${SIM.vp.A}, Army B ${SIM.vp.B}.
 GAME LOG:
 ${historyText()}
 
-Score the last turn (round ${last.round}, ${SIDE(last.side)}) and any end-of-game scoring, then write a post-game review as an expert coach would: the decisive moments, what each side did well and badly, and the lessons.
+Score the last turn (round ${last.round}, ${SIDE(last.side)}) and any end-of-game scoring, then write the post-game review as Pip (${PIP_PERSONA}): the decisive moments, what each side did well and badly, and the lessons.
 Reply with only JSON:
 {"score_previous":{"A":<vp>,"B":<vp>,"why":"..."},
  "decisive_moments":[{"round":2,"side":"A","what":"...","why_it_mattered":"..."}],
@@ -342,7 +344,7 @@ function renderSim() {
       <h3 class="mv-t">${esc(unitName(it.unit))} ${esc(verb)}${it.target ? " → " + esc(unitName(it.target)) : ""}${it.to && !it.target ? " → " + esc(it.to) : ""}</h3>
       ${it.detail ? `<p class="mv-to">${esc(it.detail)}</p>` : ""}
       ${it.thinking ? `<blockquote class="voice">${esc(it.thinking)}</blockquote>` : ""}
-      ${it.coach ? `<p class="coachnote"><b>Coach:</b> ${esc(it.coach)}</p>` : ""}
+      ${it.coach ? pipSay(esc(it.coach)) : ""}
       ${list(it.alternatives) ? `<details><summary>Alternatives considered</summary><ul class="plan">${it.alternatives.map(a => `<li><b>${esc(a.option)}</b>: ${esc(a.why_not)}</li>`).join("")}</ul></details>` : ""}
       ${it.resultText ? `<p class="res ${it.result && it.result.destroyed ? "kill" : ""}"><b>Result:</b> ${esc(it.resultText)} <span class="src">${SIM.mode === "roll" ? "(rolled)" : "(most likely outcome)"}</span></p>` : ""}`;
   } else if (it.kind === "score") {
@@ -353,7 +355,7 @@ function renderSim() {
       <dt>Objectives</dt><dd>${(it.objectives || []).map(o => `${esc(o.id)} ${esc(o.name)} (${esc(o.where)})`).join("; ")}</dd></dl>`;
   } else if (it.kind === "review") {
     const r = it.review, side = k => r.review && r.review[k] ? `<dt>${esc(k === "A" ? SIM.setup.fa : SIM.setup.fb)}</dt><dd><b>Did well:</b> ${(r.review[k].did_well || []).map(esc).join(" ")}<br><b>Mistakes:</b> ${(r.review[k].mistakes || []).map(esc).join(" ")}</dd>` : "";
-    card.innerHTML = `<div class="mv-k">${head}</div><h3 class="mv-t">Final score: ${esc(SIM.setup.fa)} ${SIM.vp.A} – ${SIM.vp.B} ${esc(SIM.setup.fb)}</h3>
+    card.innerHTML = `<div class="mv-k">${head}</div>${pipSay("Good game! Here's what decided it.", "Pip's review")}<h3 class="mv-t">Final score: ${esc(SIM.setup.fa)} ${SIM.vp.A} – ${SIM.vp.B} ${esc(SIM.setup.fb)}</h3>
       ${list(r.decisive_moments) ? `<b>Decisive moments</b><ul class="plan">${r.decisive_moments.map(d => `<li>R${esc(d.round)} ${esc(d.side === "B" ? SIM.setup.fb : SIM.setup.fa)}: ${esc(d.what)} — ${esc(d.why_it_mattered)}</li>`).join("")}</ul>` : ""}
       <dl class="mv-d">${side("A")}${side("B")}</dl>${list(r.lessons) ? `<b>Lessons</b><ul class="plan">${r.lessons.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}`;
   } else {
