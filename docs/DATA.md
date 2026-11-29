@@ -307,3 +307,11 @@ These were checked against Wahapedia's 11th edition core rules page, the BoLS co
 | worldwide head-to-head, shrunk to faction (k=30) | **0.511** | **57.7%** |
 
 The worldwide head-to-head beats the base rate (Brier −0.014, 95% CI −0.020 to −0.008) and the German model (−0.009, CI −0.017 to −0.002). It is now the page's 40K data forecast. AoS stays "even game", because it hasn't been tested yet.
+
+## Herald backfill (2026-11-29)
+
+Collected 113 more Tabletop Herald 40K singles events (8+ players, 1 Jul–29 Nov 2026), plus 10 that had no results, from the public rendered pages in the browser (`tools/herald_from_browser.py`). The new pairings layout has no "VS" marker, so cards are found by "Table". Battle points are read when the page shows them (42 games so far). History is now **4,863 games from 125 events** (was 1,683 games). Skipped: 79 games with a player missing from the rankings, 57 with no result, 15 conflicting.
+
+Walk-forward over 4,652 games: base rate 50.4%, German army model 53.0% (now beats the base rate, Brier −0.003, CI −0.005 to −0.001), player ratings 58.1%, full model 59.6%. Player skill is still the strongest signal; the page doesn't use player ratings.
+
+**Worldwide check rerun** on 2,323 German games from 1 Oct: worldwide head-to-head 57.4% (Brier 0.512), German army model 52.9% (0.522), base 50.0% (0.525). Against the German model: Brier −0.010, CI −0.015 to −0.006. Report: `reports/world_check_2026-11-29.json`.

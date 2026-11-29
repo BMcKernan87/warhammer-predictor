@@ -212,4 +212,4 @@ function worldForecast(fa, fb, draw = 0.03, g = GAME) {
   return {A: p * (1 - draw), B: (1 - p) * (1 - draw), draw, pf, h, a, b};
 }
 // Results of tools/world_check.py (walk-forward on German Herald games from 2026-10-01; worldwide data shares no games with them).
-const WORLD_CHECK = {"40k": {n: 1282, acc: 0.5773, acc_army: 0.5388, acc_base: 0.5188, brier: 0.5106, brier_army: 0.5201, brier_base: 0.5248, checked: "2026-11-29"}};
+const WORLD_CHECK = {"40k": {n: 2323, acc: 0.5738, acc_army: 0.5292, acc_base: 0.5, brier: 0.5118, brier_army: 0.5219, brier_base: 0.5252, checked: "2026-11-29"}};

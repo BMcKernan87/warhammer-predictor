@@ -21,7 +21,12 @@ for e in items:
         continue
     d = root / e["id"]
     d.mkdir(parents=True, exist_ok=True)
-    name = (e.get("name") or "").strip() or e.get("listing", "")
+    name = (e.get("name") or "").strip()
+    if not name or name.upper() in ("WARHAMMER 40K", "WARHAMMER 40.000", "WARHAMMER 40,000"):
+        import re
+        lst = e.get("listing", "")
+        m = re.match(r"^(?:Klassisch|Team|Classic)?\s*(.*?)\s+WARHAMMER 40K\s+\d+\.", lst)
+        name = (m.group(1) if m else lst).strip().title() or e["id"]
     meta = {"event_id": e["id"], "name": name, "date": e["date"], "country": e.get("country", "DE"),
             "rounds": max(rounds), "players": len(e["players"]), "ruleset": "11th edition (Herald, Jul-Nov 2026)",
             "url": f"https://www.tabletop-herald.com/en/warhammer-40000/{e.get('country', 'de').lower()}/tournaments/{e['id']}",

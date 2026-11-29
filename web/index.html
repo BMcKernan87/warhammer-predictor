@@ -572,9 +572,11 @@ function renderMethod() {
   const w = D.walk;
   ["#armyacc", "#baseacc", "#eloacc"].forEach((id, i) => $(id).textContent = w ? pct(w.models[["army_only", "base_rate", "elo_only"][i]].accuracy) : "—");
   if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; return; }
-  const names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"Army model (used on this page)"};
+  const names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"German army model"};
   $("#mstats").innerHTML = `<div>${w.n}<small>Games predicted</small></div><div>${pct(w.models.army_only.accuracy)}<small>Army model accuracy</small></div><div>${D.meta.games}<small>Games in data</small></div>`;
   $("#mtable").innerHTML = Object.entries(w.models).map(([k, v]) => `<tr><td>${names[k] || k}</td><td class="num">${pct(v.accuracy)}</td><td class="num">${v.brier.toFixed(3)}</td></tr>`).join("");
+  const WC = WORLD_CHECK[GAME];
+  if (WC) $("#mtable").innerHTML += `<tr><td><b>Worldwide head-to-head (used on this page)</b><div class="src">tested on ${WC.n.toLocaleString()} German games since Oct 1 that the worldwide data doesn't include</div></td><td class="num"><b>${pct(WC.acc)}</b><div class="src">German army model on the same games: ${pct(WC.acc_army)}</div></td><td class="num"><b>${WC.brier.toFixed(3)}</b><div class="src">vs ${WC.brier_army.toFixed(3)}</div></td></tr>`;
   $("#bnote").textContent = armyHasSkill() ? "Higher-confidence calls are right more often, and the percentages are well calibrated." : "The army model is almost never confident here, and its confident calls are not reliably right: army choice alone does not predict winners in this game's data.";
   $("#btable").innerHTML = w.bands.map(b => `<tr><td>${b.band.replace("-", "–").replace(/0\.(\d\d)/g, (m, d) => +d + "%").replace("1.00", "100%")}</td><td class="num">${b.n}</td><td class="num">${pct(b.accuracy)}</td></tr>`).join("");
 }
@@ -930,7 +932,7 @@ async function setGame(g) {
   document.querySelectorAll(".detlbl2").forEach(x => x.textContent = g === "aos" ? "Battle formations" : "Detachments");
   document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
   $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
-  document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
+  document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, Jul–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
   loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
