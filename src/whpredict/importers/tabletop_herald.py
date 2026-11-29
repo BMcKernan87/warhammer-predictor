@@ -6,7 +6,8 @@ An event folder holds three files (see docs/DATA.md for how they're collected):
   players.txt  one line per ranked player:  idx|handle|team~faction[~detachment]|results
                results is a W/L/D string, one letter per round played
   rounds.txt   one line per round:  <round> a-b a-b ...  (indices into players.txt;
-               '?handle' marks a player missing from the rankings)
+               '?handle' marks a player missing from the rankings). A pair may carry
+               battle points as a-b:vpA-vpB (collected from 2026-11-29 onwards).
 
 Winners come from the rankings' per-round W/L/D. A game is kept only if the
 result is known for at least one side and, when known for both, they agree.
@@ -84,6 +85,16 @@ def load_event(folder: str | Path) -> tuple[list[GameRecord], ImportReport]:
         # A player can play only once per round; if a parse glitch shows them twice,
         # drop every game that involves them in that round.
         seen: dict[str, int] = {}
+        vps = {}
+        for i, pair in enumerate(pairs):
+            if ":" in pair:
+                pair, vp = pair.split(":", 1)
+                pairs[i] = pair
+                try:
+                    va, vb = (int(x) for x in vp.split("-", 1))
+                    vps[pair] = (va, vb)
+                except ValueError:
+                    pass
         for pair in pairs:
             for side in pair.split("-", 1):
                 seen[side] = seen.get(side, 0) + 1
@@ -105,6 +116,9 @@ def load_event(folder: str | Path) -> tuple[list[GameRecord], ImportReport]:
                 continue
             res_a = ra if ra is not None else _OPPOSITE[rb]
             winner = {"W": "A", "L": "B", "D": "draw"}[res_a]
+            va, vb = vps.get(pair, (None, None))
+            if va is not None and ((va > vb and winner != "A") or (vb > va and winner != "B") or (va == vb and winner != "draw")):
+                va = vb = None  # battle points that disagree with the recorded result are dropped, not trusted
             records.append(GameRecord(
                 packet=MatchPacket(
                     game_id=f"TH-{meta['event_id']}-R{r}-{a_s}-{b_s}",
@@ -117,6 +131,7 @@ def load_event(folder: str | Path) -> tuple[list[GameRecord], ImportReport]:
                     round=r,
                 ),
                 winner=winner,
+                vp_a=va, vp_b=vb,
                 source=meta.get("url"),
             ))
     report.games = len(records)
