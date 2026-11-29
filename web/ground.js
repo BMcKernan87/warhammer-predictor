@@ -20,19 +20,56 @@ ${lists}`;
 }
 function metaMatchup(fa, fb, m) { const x = metaFor(fa, m); if (!x) return null; return x.matchups.find(z => norm(z.vs) === norm(fb)) || null; }
 
-// ---------- mission rules supplied by the user ----------
-let MRULES = {};
+// ---------- mission rules: built-in mission deck plus anything the user adds ----------
+let MRULES = {}, MDECK = {};
+async function loadDeck(g = GAME) {
+  if (!(g in MDECK)) MDECK[g] = fetch(`missions_${g}.json`).then(r => r.ok ? r.json() : null).then(j => (MDECK[g + "_sync"] = j)).catch(() => null);
+  return MDECK[g];
+}
+const deck = () => MDECK[GAME + "_sync"] || null;
+function fdOf(x) { const d = deck(); if (!d || !x) return null; return d.force_dispositions.find(f => norm(f) === norm(x)) || null; }
+function primaryFor(mine, theirs) { const d = deck(), a = fdOf(mine), b = fdOf(theirs); return d && a && b ? d.matrix[a][b] : null; }
+function primaryText(name) {
+  const d = deck(); if (!d || !d.primaries[name]) return "";
+  return d.primaries[name].map(l => `  - ${l.when}: ${l.what}${l.vp ? " = " + l.vp + "VP" : ""}`).join("\n");
+}
+function deckBlock(s) {
+  const d = deck(); if (!d) return "";
+  const pa = primaryFor(s.ma, s.mb), pb = primaryFor(s.mb, s.ma);
+  const side = (lbl, fd, ofd, p) => p ? `${lbl}: Force Disposition ${fdOf(fd)} into ${fdOf(ofd)}, so its PRIMARY MISSION is ${p}:\n${primaryText(p)}`
+    : `${lbl}: primary mission unknown (Force Disposition ${fd ? `"${fd}" not recognised` : "not given"}; both players' dispositions decide it).`;
+  return `MISSION RULES (${d.name}; ${d.source}) — tag scoring claims [Mission]:
+${d.structure.map(x => "- " + x).join("\n")}
+- Caps: ${d.caps}
+${side("Army A", s.ma, s.mb, pa)}
+${side("Army B", s.mb, s.ma, pb)}
+Secondary missions (each player plays Tactical or Fixed; which cards are drawn is not known in advance, so reason about which ones each list can score well or deny):
+${Object.entries(d.secondaries).map(([k, v]) => `  - ${k}: ${v}`).join("\n")}
+${s.lay ? `Deployment/terrain given: ${s.lay}.` : "Deployment card not given."}
+Known gaps in this summary: ${d.uncertain.join(" ")}`;
+}
 const mrId = (g, name) => g + "-" + slug(name || "core");
 function missionBlock(s) {
   const core = MRULES[mrId(GAME, "core")], a = s.ma && MRULES[mrId(GAME, s.ma)], b = s.mb && MRULES[mrId(GAME, s.mb)];
   const parts = [core && `== Core scoring / season rules ==\n${core.text.slice(0, 25000)}`, a && `== ${s.ma} (Army A) ==\n${a.text.slice(0, 20000)}`, b && s.mb !== s.ma && `== ${s.mb} (Army B) ==\n${b.text.slice(0, 20000)}`].filter(Boolean);
-  return parts.length ? `MISSION AND SCORING RULES (provided by the user; authoritative for scoring; tag scoring claims [Mission]):\n${parts.join("\n\n")}`
-    : `MISSION AND SCORING RULES: none provided. You do not reliably know this edition's mission scoring, so every claim about how many points something scores, battle tactics or secondary cards must be tagged [Unverified].`;
+  const built = deckBlock(s);
+  const user = parts.length ? `MISSION AND SCORING RULES ADDED BY THE USER (authoritative; where they differ from the summary below, follow these; tag scoring claims [Mission]):\n${parts.join("\n\n")}` : "";
+  if (user || built) return [user, built].filter(Boolean).join("\n\n");
+  return `MISSION AND SCORING RULES: none provided. You do not reliably know this edition's mission scoring, so every claim about how many points something scores, battle tactics or secondary cards must be tagged [Unverified].`;
 }
 function missionStatus() {
   const s = state(), el = $("#mr-status"); if (!el) return;
   const have = [["core", "core rules"], [s.ma, s.ma], [s.mb, s.mb]].filter(([k]) => k && MRULES[mrId(GAME, k)]).map(([, l]) => l);
-  el.innerHTML = have.length ? `Mission rules added: ${have.map(esc).join(", ")}. Scoring uses them.` : `No mission rules added, so scoring advice and simulated victory points are marked <span class="gtag t-unverified">Unverified</span>.`;
+  const d = deck(), pa = primaryFor(s.ma, s.mb), pb = primaryFor(s.mb, s.ma);
+  const card = (f, fd, ofd, p) => `<div class="card mcard"><small class="src">${esc(f)} · ${esc(fdOf(fd) || "?")} into ${esc(fdOf(ofd) || "?")}</small><h3>${esc(p)} <span class="gtag t-mission">Mission</span></h3>
+    <table><tbody>${d.primaries[p].map(l => `<tr><td class="src">${esc(l.when)}</td><td>${esc(l.what)}</td><td class="num"><b>${esc(l.vp)}</b></td></tr>`).join("")}</tbody></table></div>`;
+  let html = "";
+  if (d) {
+    html = pa && pb ? `<b>Primary missions:</b> ${esc(s.fa)} plays <b>${esc(pa)}</b>, ${esc(s.fb)} plays <b>${esc(pb)}</b>. Every analysis and simulation scores with these. <details class="mdet"><summary>Show the scoring</summary><div class="grid2">${card(s.fa, s.ma, s.mb, pa)}${card(s.fb, s.mb, s.ma, pb)}</div>
+      <p class="src">${esc(d.caps)}</p><p class="src">Summarised from <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27" target="_blank" rel="noopener">Wahapedia's ${esc(d.name)}</a>, checked ${esc(d.checked)}. Check your printed cards; anything you add below overrides this.</p></details>`
+      : `Pick both armies' <b>Force Disposition</b> (the "Force disposition" boxes above) to set each side's primary mission from the ${esc(d.name)}. Until then, scoring is general.`;
+  } else html = have.length ? "" : `No mission rules for this game yet, so scoring advice and simulated victory points are marked <span class="gtag t-unverified">Unverified</span>.`;
+  el.innerHTML = html + (have.length ? ` <span class="src">Your added rules: ${have.map(esc).join(", ")}.</span>` : "");
 }
 async function saveMission() {
   const db = await DBP, st = $("#mr-st"), name = $("#mr-name").value.trim() || "core";
@@ -52,7 +89,8 @@ function missionList() {
 }
 async function initMissions() {
   $("#mr-save").addEventListener("click", saveMission);
-  ["#ma", "#mb"].forEach(id => $(id).addEventListener("input", missionStatus));
+  loadDeck().then(() => missionStatus());
+  ["#ma", "#mb"].forEach(id => $(id).addEventListener("input", missionStatus)); ["#fa", "#fb"].forEach(id => $(id).addEventListener("change", missionStatus));
   missionStatus(); missionList();
   const db = await DBP; if (!db) return;
   db.collection("missions").onSnapshot(s => { s.docs.forEach(d => MRULES[d.id] = d.data()); missionStatus(); missionList(); });

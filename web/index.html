@@ -138,6 +138,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .dopt{display:flex;gap:6px;align-items:baseline;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
 .dopt input{width:auto;margin:0}
 .anslvl{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase}.anslvl.ok{color:#2f6f4f}.anslvl.mid{color:#8a5a12}.anslvl.no{color:var(--b);font-weight:700}
+.mcard table td{padding:3px 6px;vertical-align:top}.mcard h3{margin:2px 0 6px}details.mdet>summary{cursor:pointer;color:var(--muted);display:inline}
 .listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .gtag{display:inline-block;font-family:var(--f-mono);font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;padding:0 5px;border-radius:3px;margin:0 2px;vertical-align:1px;border:1px solid currentColor;line-height:1.5;font-style:normal;font-weight:600}
 .gtag.t-rule{color:#2f6f4f} .gtag.t-maths{color:#2a5d8f} .gtag.t-data{color:#7a4fa0} .gtag.t-list{color:#8a5a12} .gtag.t-mission{color:#1f7a7a}
@@ -209,7 +210,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
-      <label for="ma">Mission<input id="ma" list="mlist" autocomplete="off"></label>
+      <label for="ma">Force disposition (mission)<input id="ma" list="mlist" autocomplete="off"></label>
       <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
@@ -218,7 +219,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side b">
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
-      <label for="mb">Mission<input id="mb" list="mlist" autocomplete="off"></label>
+      <label for="mb">Force disposition (mission)<input id="mb" list="mlist" autocomplete="off"></label>
       <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
@@ -227,10 +228,10 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <datalist id="mlist"></datalist>
   <div class="row2" style="margin-top:10px;max-width:520px">
     <label for="ft">First turn<select id="ft"><option value="">Not decided</option><option value="A">Army A</option><option value="B">Army B</option></select></label>
-    <label for="lay">Battleplan / terrain<input id="lay" placeholder="e.g. Crucible of Battle, A"></label>
+    <label for="lay">Battleplan / terrain<input id="lay" list="laylist" placeholder="e.g. Crucible of Battle, A"><datalist id="laylist"><option>Tipping Point</option><option>Sweeping Engagement</option><option>Search and Destroy</option><option>Hammer and Anvil</option><option>Dawn of War</option><option>Crucible of Battle</option></datalist></label>
   </div>
-  <p class="note" id="mr-status" style="margin:8px 0 0"></p>
-  <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add mission and scoring rules</b> <span class="src">so scoring advice and simulated points are based on your actual cards</span></summary>
+  <div class="note" id="mr-status" style="margin:8px 0 0"></div>
+  <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text takes priority, so scoring advice and simulated points are based on your actual cards</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
     <label for="mr-text" style="margin-top:8px">Rules text<textarea id="mr-text" placeholder="Paste the mission's scoring rules"></textarea></label>
@@ -898,7 +899,7 @@ async function setGame(g) {
   $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
-  loadMeta(g).then(() => { renderMetaPanel(); render(); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
+  loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
