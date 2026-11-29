@@ -1,0 +1,443 @@
+/* Step-through plan, dice-math breakdown, transcript extractor and grading ledger.
+ * Depends on globals from index.html: $, esc, pct, norm, state, GAME, rulesFor, MATCH, refreshMatches,
+ * predict, features, D, detName; and window.WHCalc from calc.js. */
+"use strict";
+const C = window.WHCalc;
+const DBP = claude.use("db"); // resolves later; null when unavailable
+let PLAN = null;        // {setup, forecast, moves, predictions, analysis}
+let STEP = 0;           // index into the stepper list
+let ITEMS = [];         // moves + predictions in stepper order
+let WHATIF = {};        // per-item what-if overrides
+
+// ---------------- structured plan (second Claude call) ----------------
+function catalogue(m, side) {
+  const uniq = [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
+  return uniq.map(u => `${side} | ${u.name} | weapons: ${u.weapons.map(w => w.name).join("; ")}`).join("\n");
+}
+function planPrompt(s, analysis) {
+  return `You turn a Warhammer matchup analysis into a structured, step-by-step plan that a page will display one move at a time and check with exact dice maths.
+
+MATCH: Army A = ${s.fa} (${detName(s.da) || "detachment not given"}), mission ${s.ma || "not given"}. Army B = ${s.fb} (${detName(s.db) || "detachment not given"}), mission ${s.mb || "not given"}. First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Game: ${GAME === "aos" ? "Age of Sigmar" : "40K"}.
+
+UNITS AND WEAPON NAMES (exact names from the official datasheets; use them verbatim in calc specs):
+${catalogue(MATCH.a, "A")}
+${catalogue(MATCH.b, "B")}
+
+THE ANALYSIS TO CONVERT:
+${analysis}
+
+Reply with only one JSON object of this shape:
+{"forecast":{"winner":"A"|"B","p_a":0.55,"p_b":0.42,"p_draw":0.03},
+ "moves":[{"round":0,"side":"A","phase":"Deployment","unit":"<unit name>","action":"<what to do, one line>","target":"<enemy unit or empty>","objective":"<objective/board area or empty>",
+   "purpose":"<why this move wins the game, one sentence>","reasoning":"<2-4 sentences of the analytical case, citing stats or mission rules>",
+   "alternatives":[{"option":"<other move>","why_not":"<why it is worse here>"}],
+   "opponent_response":"<opponent's best reply>","risk":"<what goes wrong>","success_signal":"<what tells you it worked>","abort_if":"<when to switch plans>",
+   "calc":null,"score_after":{"a":0,"b":0}}],
+ "predictions":[{"id":"P01","statement":"...","probability":0.6,"success":"<success criterion>","failure":"<failure criterion>","deadline":"<battle round / end of game>","type":"deployment|control|engagement|reserve|scoring|winner|other","calc":null}]}
+
+RULES
+- 18 to 30 moves in game order: deployment (round 0) then rounds 1-5, both sides, the most important decision(s) per side per round. Each move is the BEST move the analysis recommends, not a narration.
+- "calc": include on every move or prediction that is decided by an attack (shooting or fight). Shape:
+  {"attacker":{"army":"A","unit":"<exact unit name>","weapons":[{"name":"<exact weapon name>","models":<how many models use it>}]},
+   "target":{"army":"B","unit":"<exact unit name>","models":<models in the target unit>,"wounds_remaining":null},
+   "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false},
+   "outcome":"destroy|damage_at_least|models_at_least","threshold":null,"repeats":1,"negate":false}
+  Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
+- Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
+- "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
+- Plain language. No markdown inside strings.`;
+}
+
+// ---------------- dice maths from a calc spec ----------------
+const RR = v => v === "ones" || v === "all" ? v : null;
+function findUnit(army, name) {
+  const m = army === "A" ? MATCH.a : MATCH.b, n = norm(name);
+  const look = pool => pool.find(u => norm(u.name) === n) || pool.find(u => norm(u.name).includes(n) || n.includes(norm(u.name)));
+  const listed = look([...new Map(m.found.map(x => [x.unit.name, x.unit])).values()]);
+  if (listed) return listed;
+  const all = (army === "A" ? RS.a : RS.b)?.units || [];   // not in the pasted list: fall back to the faction's datasheets
+  return look([...all].sort((a, b) => a.name.length - b.name.length));
+}
+function findWeapon(u, name) {
+  const n = norm(name);
+  return u.weapons.find(w => norm(w.name) === n) || u.weapons.find(w => norm(w.name).includes(n) || n.includes(norm(w.name)));
+}
+function calcBuild(spec, wi = {}) {
+  if (!spec || !spec.attacker || !spec.target) return {error: "No dice maths for this step."};
+  const au = findUnit(spec.attacker.army, spec.attacker.unit), tu = findUnit(spec.target.army, spec.target.unit);
+  if (!au) return {error: `Attacker "${spec.attacker.unit}" isn't in the matched list, so its profile can't be checked.`};
+  if (!tu) return {error: `Target "${spec.target.unit}" isn't in the matched list, so its profile can't be checked.`};
+  const volley = [], missing = [];
+  for (const sw of spec.attacker.weapons || []) {
+    const w = findWeapon(au, sw.name);
+    if (!w) { missing.push(sw.name); continue; }
+    const pw = C.parseWeapon(w, GAME);
+    if (GAME !== "aos" && isNaN(pw.strength)) { missing.push(sw.name + " (no numeric strength)"); continue; }
+    const base = Math.max(1, +sw.models || 1);
+    const firers = wi["m:" + w.name] ?? base;
+    volley.push({weapon: pw, firers, raw: w, base});
+  }
+  if (!volley.length) return {error: `None of the listed weapons were found on ${au.name}${missing.length ? " (" + missing.join(", ") + ")" : ""}.`};
+  const md = spec.modifiers || {};
+  const mods = {hit: wi.hit ?? (+md.hit || 0), wound: wi.wound ?? (+md.wound || 0),
+                rerollHits: RR(wi.rh ?? md.reroll_hits), rerollWounds: RR(wi.rw ?? md.reroll_wounds),
+                halfRange: wi.half ?? !!md.half_range};
+  const tModels = wi.tm ?? Math.max(1, +spec.target.models || (GAME === "aos" ? +(tu.stats?.UnitSize) || 1 : 1));
+  const target = C.parseTarget(tu, GAME, {models: tModels});
+  const wr = wi.wr ?? (spec.target.wounds_remaining ? +spec.target.wounds_remaining : null);
+  const r = C.resolve(volley, target, GAME, mods, {woundsRemaining: wr || undefined});
+  const outcome = spec.outcome || "destroy", th = +spec.threshold || 1;
+  let p1 = outcome === "damage_at_least" ? r.pAtLeastDamage(th) : outcome === "models_at_least" ? r.pAtLeastModels(th) : r.pDestroy;
+  const reps = Math.max(1, +spec.repeats || 1);
+  let p = C.atLeastOnce(p1, reps);
+  if (spec.negate) p = 1 - p;
+  return {au, tu, volley, missing, mods, target, r, p, p1, reps, outcome, th, negate: !!spec.negate, tModels, wr};
+}
+function outcomeText(b) {
+  const what = b.outcome === "damage_at_least" ? `${b.th}+ damage` : b.outcome === "models_at_least" ? `${b.th}+ models destroyed` : `the unit destroyed`;
+  return (b.negate ? "Attack falls short of " : "") + what + (b.reps > 1 ? ` in at least one of ${b.reps} attempts` : "");
+}
+const fx = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d);
+const pfmt = p => p >= .9995 && p < 1 ? ">99.9%" : p > 0 && p < .0005 ? "<0.1%" : (p * 100).toFixed(p > .1 && p < .9 ? 0 : 1) + "%";
+function renderMath(item, el) {
+  const spec = item.calc;
+  if (!spec) { el.innerHTML = `<p class="empty">This step isn't decided by an attack, so there's no dice maths. Its probability is Claude's judgement.</p>`; return; }
+  const key = item.key, wi = WHATIF[key] || (WHATIF[key] = {});
+  const b = calcBuild(spec, wi);
+  if (b.error) { el.innerHTML = `<p class="miss">${esc(b.error)}</p>`; return; }
+  const g40 = GAME !== "aos", t = b.target;
+  const rows = b.r.steps.map((s, i) => {
+    const pr = s.probs, v = b.volley[i];
+    const kws = [pr.lethal && "Lethal Hits", pr.sustained && `Sustained ${pr.sustained}`, pr.mortal && (g40 ? "Devastating Wounds" : "Crit (Mortal)"), pr.twin && "Twin-linked", pr.auto && "Torrent", pr.blastBonus && `Blast +${pr.blastBonus}`, pr.critWoundOn < 6 && `Anti ${pr.critWoundOn}+`].filter(Boolean).join(", ");
+    return `<tr><td><b>${esc(s.weapon)}</b> ×${v.firers}<div class="src">${esc(kws || "no special rules")}</div></td>
+      <td class="num">${fx(s.attacks, 1)}</td>
+      <td class="num"><b>${fx(s.hits, 1)}</b><div class="src">${pr.auto ? "auto-hit" : pfmt(pr.hit) + " each"}</div></td>
+      <td class="num"><b>${fx(s.wounds, 1)}</b><div class="src">${pr.woundOn ? pr.woundOn + "+, " : ""}${pfmt(pr.wound)}</div></td>
+      <td class="num"><b>${fx(s.unsaved + s.mortal, 2)}</b><div class="src">${pr.saveNeed > 6 ? "no save" : "saves on " + pr.saveNeed + "+"}${s.mortal > .005 ? ", " + fx(s.mortal, 2) + " mortal" : ""}</div></td>
+      <td class="num"><b>${fx(s.avgDamagePerWound * (s.unsaved + s.mortal), 1)}</b><div class="src">${fx(s.avgDamagePerWound, 2)} each</div></td></tr>`;
+  }).join("");
+  const dist = t.models > 1 ? b.r.modelsDestroyed : b.r.woundsLost;
+  const lab = t.models > 1 ? "models destroyed" : "wounds lost";
+  const mx = Math.max(...dist);
+  const cut = (() => { let last = dist.length - 1; while (last > 0 && dist[last] < 1e-4) last--; return Math.max(last, 1); })();
+  const bars = dist.slice(0, cut + 1).map((p, k) => `<div class="db" title="${k} ${lab}: ${pfmt(p)}"><span style="height:${mx ? Math.max(2, p / mx * 100) : 0}%"></span><i>${k}</i></div>`).join("");
+  const def = g40 ? `T${t.toughness} Sv${t.save}+${t.invuln ? " " + t.invuln + "++" : ""} W${t.wounds}${t.fnp ? " FNP " + t.fnp + "+" : ""}${t.dr ? " −1 damage" : ""}${t.halve ? " halve damage" : ""}`
+                  : `Save ${t.save}+ Health ${t.wounds}${t.fnp ? " Ward " + t.fnp + "+" : ""}`;
+  const sel = (id, v, opts) => `<select data-w="${id}">${opts.map(([val, l]) => `<option value="${val}"${String(v) === String(val) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  el.innerHTML = `
+    <div class="mres"><div><small>${esc(outcomeText(b))}</small><b>${pfmt(b.p)}</b></div>
+      <div><small>Expected ${g40 ? "damage" : "damage"}</small><b>${fx(b.r.expectedDamage, 1)}</b></div>
+      ${t.models > 1 ? `<div><small>Expected models killed</small><b>${fx(b.r.expectedModels, 1)} of ${t.models}</b></div>` : `<div><small>Chance it dies</small><b>${pfmt(b.r.pDestroy)}</b></div>`}
+      ${item.kind === "pred" && item.probability != null ? `<div><small>Claude's judgement</small><b>${pct(item.probability)}</b></div>` : ""}</div>
+    <p class="src">${esc(b.au.name)} into ${esc(b.tu.name)} (${b.tModels} model${b.tModels > 1 ? "s" : ""}, ${esc(def)}). Official Wahapedia profiles, exact probabilities.${b.missing.length ? " Not found on the datasheet: " + esc(b.missing.join(", ")) + "." : ""}</p>
+    <div class="scroll"><table class="pipe"><thead><tr><th>Weapon</th><th class="num">Attacks</th><th class="num">Hits</th><th class="num">Wounds</th><th class="num">Unsaved</th><th class="num">Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="distw"><div class="dist" role="img" aria-label="Distribution of ${lab}">${bars}</div><p class="src">Chance of each number of ${lab}. Hover a bar for its value. Damage column is before spill-over limits; the headline numbers include them.</p></div>
+    <fieldset class="whatif"><legend>What if</legend>
+      <label>Hit modifier${sel("hit", b.mods.hit, [[-1, "−1"], [0, "none"], [1, "+1"]])}</label>
+      <label>Wound modifier${sel("wound", b.mods.wound, [[-1, "−1"], [0, "none"], [1, "+1"]])}</label>
+      <label>Reroll hits${sel("rh", b.mods.rerollHits || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
+      <label>Reroll wounds${sel("rw", b.mods.rerollWounds || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
+      ${g40 ? `<label>Half range (Melta, Rapid Fire)${sel("half", b.mods.halfRange, [[false, "no"], [true, "yes"]])}</label>` : ""}
+      ${b.volley.map(v => `<label>${esc(v.raw.name)} models<input type="number" min="0" max="40" value="${v.firers}" data-w="m:${esc(v.raw.name)}"></label>`).join("")}
+      <label>Target models<input type="number" min="1" max="40" value="${b.tModels}" data-w="tm"></label>
+      <label>Wounds left on first model<input type="number" min="1" max="${t.wounds}" value="${b.wr || t.wounds}" data-w="wr"></label>
+      <button type="button" class="lnk" data-reset>Reset to plan</button>
+    </fieldset>`;
+  el.querySelectorAll("[data-w]").forEach(inp => inp.addEventListener("change", () => {
+    const k = inp.dataset.w; let v = inp.value;
+    if (k === "rh" || k === "rw") v = v === "none" ? "none" : v; else if (k === "half") v = v === "true"; else v = +v;
+    wi[k] = v; renderMath(item, el); refreshPredTable();
+  }));
+  el.querySelector("[data-reset]").addEventListener("click", () => { WHATIF[key] = {}; renderMath(item, el); refreshPredTable(); });
+}
+
+// ---------------- stepper ----------------
+const RLAB = r => r === 0 ? "Deployment" : r === "P" ? "Predictions" : "Round " + r;
+function buildItems() {
+  ITEMS = [];
+  if (!PLAN) return;
+  (PLAN.moves || []).forEach((m, i) => ITEMS.push({...m, kind: "move", key: "m" + i, round: Math.max(0, Math.min(5, +m.round || 0))}));
+  (PLAN.predictions || []).forEach((p, i) => ITEMS.push({...p, kind: "pred", key: "p" + i, round: "P"}));
+}
+function sideName(sd) { const s = PLAN.setup || {}; return sd === "B" ? (s.fb || "Army B") : (s.fa || "Army A"); }
+function renderStepper() {
+  const box = $("#stepper");
+  if (!PLAN || !ITEMS.length) { box.hidden = true; return; }
+  box.hidden = false;
+  STEP = Math.max(0, Math.min(ITEMS.length - 1, STEP));
+  const it = ITEMS[STEP];
+  const rounds = [...new Set(ITEMS.map(x => x.round))];
+  $("#st-rounds").innerHTML = rounds.map(r => `<button type="button" data-r="${r}" aria-pressed="${it.round === r}">${r === 0 ? "Deploy" : r === "P" ? "Predictions" : "R" + r}</button>`).join("");
+  $("#st-dots").innerHTML = ITEMS.map((x, i) => `<button type="button" class="dot ${x.kind === "pred" ? "p" : x.side === "B" ? "b" : "a"}" data-i="${i}" aria-label="${esc(RLAB(x.round))}: ${esc(x.unit || x.id || "")}" aria-current="${i === STEP}"></button>`).join("");
+  $("#st-count").textContent = `${STEP + 1} of ${ITEMS.length}`;
+  const card = $("#st-card");
+  const list = a => a && a.length ? a : null;
+  if (it.kind === "move") {
+    card.className = "mv " + (it.side === "B" ? "b" : "a");
+    const lastScore = [...ITEMS.slice(0, STEP + 1)].reverse().find(x => x.score_after && x.kind === "move");
+    card.innerHTML = `<div class="mv-k">${esc(RLAB(it.round))} · ${esc(it.phase || "")} · <b>${esc(sideName(it.side))}</b></div>
+      <h3 class="mv-t">${esc(it.unit || "")}: ${esc(it.action || "")}</h3>
+      ${it.target || it.objective ? `<p class="mv-to">${it.target ? `Target <b>${esc(it.target)}</b>` : ""}${it.target && it.objective ? " · " : ""}${it.objective ? `Objective <b>${esc(it.objective)}</b>` : ""}</p>` : ""}
+      <dl class="mv-d">
+        <dt>Purpose</dt><dd>${esc(it.purpose || "—")}</dd>
+        <dt>Reasoning</dt><dd>${esc(it.reasoning || "—")}</dd>
+        ${list(it.alternatives) ? `<dt>Alternatives considered</dt><dd><ul class="plan">${it.alternatives.map(a => `<li><b>${esc(a.option)}</b>: ${esc(a.why_not)}</li>`).join("")}</ul></dd>` : ""}
+        <dt>Opponent's best reply</dt><dd>${esc(it.opponent_response || "—")}</dd>
+        <dt>Risk</dt><dd>${esc(it.risk || "—")}</dd>
+        <dt>It worked if</dt><dd>${esc(it.success_signal || "—")}</dd>
+        <dt>Change plan if</dt><dd>${esc(it.abort_if || "—")}</dd>
+      </dl>
+      ${lastScore ? `<p class="mv-score">Projected score after ${esc(RLAB(lastScore.round).toLowerCase())}: <b>${esc(sideName("A"))} ${+lastScore.score_after.a || 0}</b> – <b>${esc(sideName("B"))} ${+lastScore.score_after.b || 0}</b></p>` : ""}`;
+  } else {
+    card.className = "mv p";
+    card.innerHTML = `<div class="mv-k">Graded prediction ${esc(it.id || "")} · ${esc(it.type || "")} · deadline ${esc(it.deadline || "—")}</div>
+      <h3 class="mv-t">${esc(it.statement || "")}</h3>
+      <dl class="mv-d"><dt>Counts as right if</dt><dd>${esc(it.success || "—")}</dd><dt>Counts as wrong if</dt><dd>${esc(it.failure || "—")}</dd>
+      <dt>Probability</dt><dd>${probCell(it)}</dd></dl>`;
+  }
+  renderMath(it, $("#st-math"));
+  $("#st-prev").disabled = STEP === 0; $("#st-next").disabled = STEP === ITEMS.length - 1;
+}
+function predProb(it) {
+  if (!it.calc) return {p: it.probability, src: "judgement"};
+  const b = calcBuild(it.calc, WHATIF[it.key] || {});
+  return b.error ? {p: it.probability, src: "judgement", note: b.error} : {p: b.p, src: "calculated", judgement: it.probability};
+}
+function probCell(it) {
+  const r = predProb(it);
+  return r.src === "calculated" ? `<b>${pfmt(r.p)}</b> <span class="chip">calculated</span>${r.judgement != null ? ` <span class="src">(Claude's judgement was ${pct(r.judgement)})</span>` : ""}`
+                                : `<b>${pct(r.p)}</b> <span class="chip j">judgement</span>${r.note ? ` <span class="src">${esc(r.note)}</span>` : ""}`;
+}
+function refreshPredTable() {
+  const tb = $("#pred-body"); if (!tb || !PLAN) return;
+  tb.innerHTML = ITEMS.filter(x => x.kind === "pred").map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.statement)}</td><td class="num">${probCell(it)}</td>
+    <td><button type="button" class="lnk" data-step="${ITEMS.indexOf(it)}">Show working</button></td></tr>`).join("");
+  tb.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => { STEP = +b.dataset.step; renderStepper(); $("#stepper").scrollIntoView({behavior: "smooth", block: "start"}); }));
+}
+function go(i) { STEP = i; renderStepper(); }
+function initStepper() {
+  $("#st-prev").addEventListener("click", () => go(STEP - 1));
+  $("#st-next").addEventListener("click", () => go(STEP + 1));
+  $("#st-rounds").addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (!b) return; const r = b.dataset.r; go(ITEMS.findIndex(x => String(x.round) === r)); });
+  $("#st-dots").addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) go(+b.dataset.i); });
+  $("#stepper").addEventListener("keydown", e => {
+    if (e.target.matches("input,select,textarea")) return;
+    if (e.key === "ArrowRight") { e.preventDefault(); go(STEP + 1); } else if (e.key === "ArrowLeft") { e.preventDefault(); go(STEP - 1); }
+  });
+  $("#lock").addEventListener("click", lockForecast);
+}
+
+async function buildPlan(s, analysis) {
+  const sample = await claude.use("sample");
+  const box = $("#plan-status");
+  if (!sample) return;
+  box.hidden = false; box.textContent = "Building the step-by-step plan and checking each attack with exact dice maths…";
+  try {
+    const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
+    if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
+    PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    if (GAME === "40k" && D.factions[s.fa] && D.factions[s.fb]) { const r = predict(features(s)); PLAN.forecast = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
+    box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
+    $("#lock").hidden = false; $("#lock").disabled = false; $("#lock").textContent = "Lock forecast for grading";
+  } catch (e) {
+    box.textContent = e && e.code === "rate_limited" ? "Too many requests just now; the written analysis above is complete. Press Analyse again in a minute for the step-by-step plan."
+      : "The step-by-step plan couldn't be built (" + (e && (e.message || e.code) || "unknown error") + "). The written analysis above is complete.";
+  }
+}
+
+// ---------------- hashing, locking ----------------
+async function sha256(s) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24); }
+async function lockForecast() {
+  const db = await DBP, btn = $("#lock");
+  if (!db) { btn.textContent = "Saving needs you signed in to claude.ai"; return; }
+  if (!PLAN) return;
+  btn.disabled = true; btn.textContent = "Locking…";
+  const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it);
+    return {id: it.id, statement: it.statement, success: it.success || "", failure: it.failure || "", deadline: it.deadline || "", type: it.type || "",
+            probability: r.p ?? null, prob_source: r.src, judgement: it.probability ?? null, calc: it.calc || null}; });
+  const s = PLAN.setup;
+  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: "coach",
+    setup: {fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
+    forecast: PLAN.forecast, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
+  const hash = await sha256(JSON.stringify(body));
+  const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;
+  try {
+    await db.doc("forecasts/" + id).set({...body, id, hash});
+    btn.textContent = `Locked · ${hash.slice(0, 12)}`;
+    $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played.`;
+  } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
+}
+
+// ---------------- Games: transcript extractor ----------------
+let GAMES = [], FORECASTS = [], GRADES = {};
+function extractPrompt(text, title) {
+  return `Extract a structured game record from this Warhammer battle-report transcript (machine speech recognition: unit names may be misheard; correct them only when obvious). Report only what the speakers say happened. Never guess missing values: use null. Do not include player names or any personal details.
+
+Reply with only one JSON object:
+{"title":"<short title, e.g. 'Custodes vs Orks'>","game":"40k"|"aos",
+ "armies":{"A":{"faction":"","detachment":"","list":["<unit, with count>"]},"B":{...}},
+ "missions":{"A":"","B":""},"layout":"","first_turn":"A"|"B"|null,
+ "deployment":"<2-4 sentences on how each side deployed and what was held in reserve>",
+ "reserves":[{"side":"A","unit":"","arrived_round":2}],
+ "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
+ "destroyed":[{"side":"B","unit":"","round":2,"by":"<attacking unit or null>"}],
+ "round_vp":[{"round":1,"a":null,"b":null}],
+ "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
+ "decisive":["<the 2-4 decisions players said mattered most>"]}
+Side A is the first army introduced. 20 to 80 events, in game order, covering every unit destroyed, every reserve arrival, objective swings and key stratagems. "verified" is true only when the final score is stated after the game ends.
+
+${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
+${text}`;
+}
+async function runExtract() {
+  const btn = $("#gx-go"), out = $("#gx-status");
+  const sample = await claude.use("sample"), db = await DBP;
+  if (!sample) { out.textContent = "Claude isn't available in this view."; return; }
+  let text = $("#gx-text").value.trim();
+  const f = $("#gx-file").files[0];
+  if (f) text = await f.text();
+  if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
+  const lim = await sample.limits().catch(() => null), cap = (lim && lim.inputBytes) || 262144;
+  const bytes = new TextEncoder().encode(text).length;
+  if (bytes > cap - 6000) { out.textContent = `That transcript is ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split it into two halves and extract each.`; return; }
+  btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
+  try {
+    const g = await sample.json(extractPrompt(text, $("#gx-title").value.trim()), {modelTier: "complex", cache: false});
+    if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
+    g.extracted = new Date().toISOString(); g.source = f ? "file: " + f.name : "pasted transcript"; g.source_hash = await sha256(text);
+    const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
+    if (db) { await db.doc("games/" + id).set({...g, id}); out.textContent = `Saved "${g.title}" with ${(g.events || []).length} events.`; }
+    else { GAMES.unshift({...g, id}); renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
+    $("#gx-text").value = ""; $("#gx-file").value = "";
+  } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
+  finally { btn.disabled = false; }
+}
+function renderGames() {
+  const el = $("#glist");
+  if (!GAMES.length) { el.innerHTML = `<p class="empty">No game records yet. Upload a battle-report transcript above to extract one.</p>`; return; }
+  el.innerHTML = GAMES.map(g => {
+    const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
+    const byR = {}; (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
+    return `<details class="card game"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · ${fin.a != null ? `final ${fin.a}–${fin.b}` : "final score not stated"}${fin.verified ? "" : " (unverified)"}</span></summary>
+      <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
+      ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
+      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${r.a ?? "—"}</td><td class="num">${r.b ?? "—"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
+      ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
+      <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>`;
+  }).join("");
+}
+
+// ---------------- Ledger: grading ----------------
+function gradeOf(fid, pid) { return (GRADES[fid]?.items || {})[pid]; }
+function ledgerStats() {
+  const rows = [];
+  for (const f of FORECASTS) for (const p of f.predictions || []) {
+    const g = gradeOf(f.id, p.id);
+    if (!g || !["hit", "miss"].includes(g.outcome) || p.probability == null) continue;
+    rows.push({p: +p.probability, y: g.outcome === "hit" ? 1 : 0, src: p.prob_source || "judgement"});
+  }
+  const brier = a => a.length ? a.reduce((t, r) => t + (r.p - r.y) ** 2, 0) / a.length : null;
+  const bins = [[0, .4], [.4, .55], [.55, .7], [.7, .85], [.85, 1.01]].map(([lo, hi]) => {
+    const a = rows.filter(r => r.p >= lo && r.p < hi);
+    return {lo, hi, n: a.length, pred: a.length ? a.reduce((t, r) => t + r.p, 0) / a.length : null, obs: a.length ? a.reduce((t, r) => t + r.y, 0) / a.length : null};
+  });
+  return {rows, brier: brier(rows), calc: rows.filter(r => r.src === "calculated"), judg: rows.filter(r => r.src !== "calculated"), brierOf: brier, bins};
+}
+function renderLedger() {
+  const st = ledgerStats(), n = st.rows.length, all = FORECASTS.reduce((t, f) => t + (f.predictions || []).length, 0);
+  const graded = FORECASTS.reduce((t, f) => t + (f.predictions || []).filter(p => gradeOf(f.id, p.id)).length, 0);
+  const hits = st.rows.filter(r => r.y).length;
+  $("#lstats").innerHTML = `<div>${FORECASTS.length}<small>Locked forecasts</small></div><div>${graded} / ${all}<small>Predictions graded</small></div>
+    <div>${n ? pct(hits / n) : "—"}<small>Right (testable, with a probability)</small></div>
+    <div>${st.brier != null ? st.brier.toFixed(3) : "—"}<small>Brier (0.250 = coin flip)</small></div>`;
+  const split = (lbl, a) => `<tr><td>${lbl}</td><td class="num">${a.length}</td><td class="num">${a.length ? pct(a.filter(r => r.y).length / a.length) : "—"}</td><td class="num">${a.length ? st.brierOf(a).toFixed(3) : "—"}</td></tr>`;
+  $("#lsplit").innerHTML = split("Calculated from dice maths", st.calc) + split("Claude's judgement", st.judg) + split("All", st.rows);
+  $("#lcal").innerHTML = st.bins.map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td><td class="num">${b.n}</td><td class="num">${b.pred != null ? pct(b.pred) : "—"}</td><td class="num">${b.obs != null ? pct(b.obs) : "—"}</td></tr>`).join("");
+  $("#lsmall").hidden = n >= 30;
+  const gopts = `<option value="">Choose a game record…</option>` + GAMES.map(g => `<option value="${esc(g.id)}">${esc(g.title || g.id)}</option>`).join("");
+  $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
+    const s = f.setup || {}, fc = f.forecast || {};
+    return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
+      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · forecast ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}</p></div>
+      <div class="fca">${((f.moves || []).length || (f.predictions || []).some(p => p.calc)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}
+      <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts}</select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
+      ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
+      <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
+      ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
+        return `<tr><td>${esc(p.id)}</td><td>${esc(p.statement)}${p.calc_note ? `<div class="src">${esc(p.calc_note)}</div>` : ""}</td>
+        <td class="num">${p.probability != null ? pct(p.probability) : "—"}<div class="src">${esc(p.prob_source || "")}</div></td>
+        <td><select data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}</div></td>
+        <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
+  }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
+  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
+  document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
+  document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
+}
+async function saveGrade(fid, items) {
+  const db = await DBP; if (!db) return;
+  const cur = GRADES[fid] || {forecast: fid, items: {}};
+  const next = {forecast: fid, items: {...cur.items}, updated: new Date().toISOString()};
+  for (const [k, v] of Object.entries(items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at: new Date().toISOString()}; }
+  GRADES[fid] = next; renderLedger();
+  try { await db.doc("grades/" + fid).set(next); } catch (e) { const el = document.querySelector(`[data-gs="${fid}"]`); if (el) el.textContent = "Couldn't save grade (" + (e.code || e.message) + ")."; }
+}
+async function gradeWithClaude(fid) {
+  const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value, g = GAMES.find(x => x.id === gid);
+  const msg = document.querySelector(`[data-gs="${fid}"]`);
+  if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
+  const sample = await claude.use("sample"); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
+  msg.textContent = "Grading each prediction against the game record…";
+  const rec = {...g}; delete rec.id;
+  const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}; in the record, sides are named by faction, so match by faction.
+
+PREDICTIONS:
+${JSON.stringify((f.predictions || []).map(p => ({id: p.id, statement: p.statement, success: p.success, failure: p.failure, deadline: p.deadline})))}
+
+GAME RECORD:
+${JSON.stringify(rec).slice(0, 200000)}
+
+Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untestable","evidence":"<one sentence citing the record, with round and timestamp if present>"}}`;
+  try {
+    const j = await sample.json(prompt, {modelTier: "complex", cache: false});
+    const items = {};
+    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by: "Claude vs " + (g.title || gid)}; }
+    await saveGrade(fid, items);
+    msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
+  } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
+}
+async function openForecast(fid) {
+  const f = FORECASTS.find(x => x.id === fid); if (!f) return;
+  if (f.game && f.game !== GAME) await setGame(f.game);
+  const s = f.setup || {};
+  $("#fa").value = s.fa; $("#fb").value = s.fb;
+  await fillDets($("#da"), s.fa, s.da); await fillDets($("#db"), s.fb, s.db);
+  $("#ma").value = s.ma || ""; $("#mb").value = s.mb || ""; $("#ft").value = s.ft || ""; $("#lay").value = s.lay || ""; $("#la").value = s.la || ""; $("#lb").value = s.lb || "";
+  await refreshMatches(); render();
+  PLAN = {setup: state(), analysis: f.analysis || "", forecast: f.forecast, moves: f.moves || [], predictions: (f.predictions || []).map(p => ({...p, probability: p.judgement ?? p.probability})), created: f.created, game: f.game};
+  WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
+  if (f.analysis) { const out = $("#coach"); out.hidden = false; out.innerHTML = DOMPurify.sanitize(marked.parse(f.analysis)); }
+  $("#lock").hidden = true; $("#plan-status").hidden = false; $("#plan-status").textContent = `Viewing locked forecast ${f.id}.`;
+  location.hash = "#predict";
+}
+
+// ---------------- data wiring ----------------
+async function initData() {
+  const db = await DBP;
+  if (!db) { ["#glist", "#flist"].forEach(s => $(s).innerHTML = `<p class="empty">Saved games and forecasts need you signed in to claude.ai.</p>`); return; }
+  const timer = setTimeout(() => { if (!FORECASTS.length) $("#flist").innerHTML = `<p class="empty">Still loading saved forecasts… If this persists, reload the page.</p>`; }, 10000);
+  db.collection("games").onSnapshot(s => { GAMES = s.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => String(b.extracted || "").localeCompare(String(a.extracted || ""))); renderGames(); renderLedger(); }, () => renderGames());
+  db.collection("forecasts").onSnapshot(s => { clearTimeout(timer); FORECASTS = s.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => String(b.locked || "").localeCompare(String(a.locked || ""))); renderLedger(); }, e => { clearTimeout(timer); $("#flist").innerHTML = `<p class="miss">Couldn't load forecasts (${esc(e.code || "")}).</p>`; });
+  db.collection("grades").onSnapshot(s => { GRADES = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); renderLedger(); });
+}
+function initApp2() {
+  initStepper();
+  $("#gx-go").addEventListener("click", runExtract);
+  $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
+  renderGames(); renderLedger(); initData();
+}

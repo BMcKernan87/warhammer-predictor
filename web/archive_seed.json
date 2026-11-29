@@ -1,0 +1,461 @@
+{
+ "forecasts/AOW-DA-NEC-001": {
+  "id": "AOW-DA-NEC-001",
+  "source": "archive (recovered historical forecast)",
+  "game": "40k",
+  "created": "2026-11-28T14:56:48Z",
+  "locked": "2026-11-28T14:56:48Z",
+  "hash": "a93b23c66f5013bd4640a6aa2459028cfc9aa64371bae3d3f93ef69b76a186d5",
+  "setup": {
+   "fa": "Dark Angels",
+   "fb": "Necrons",
+   "da": "",
+   "db": "",
+   "ma": "Unstoppable Force",
+   "mb": "Immovable Object",
+   "ft": "",
+   "lay": "",
+   "la": "",
+   "lb": ""
+  },
+  "forecast": {
+   "winner": "A",
+   "p_a": 0.6,
+   "p_b": 0.4,
+   "p_draw": 0,
+   "source": "judgement"
+  },
+  "note": "Recovered from the forecast archive. The hash is SHA-256 of the saved locked forecast file. Confidences were subjective judgements, not dice maths. The source game ends on a projected result, so P10's grade carries that caveat.",
+  "moves": [],
+  "predictions": [
+   {
+    "id": "P01",
+    "statement": "The Dark Angels deploy at least four of their six speeders on the battlefield in protected positions, avoiding an exposed forward vehicle formation.",
+    "success": "At least four speeders begin on the battlefield and are deliberately positioned to limit initial Necron shooting or charge exposure.",
+    "failure": "Fewer than four begin on the battlefield or the majority are deliberately deployed exposed.",
+    "deadline": "Deployment",
+    "type": "deployment",
+    "probability": 0.8,
+    "prob_source": "judgement",
+    "judgement": 0.8,
+    "calc": null
+   },
+   {
+    "id": "P02",
+    "statement": "The Necrons control at least one central objective at the end of both their first and second turns, with at least one C'tan directly contributing to central objective control on one of those turns.",
+    "success": "Both end-of-turn control conditions occur, and a C'tan contributes to control at least once.",
+    "failure": "Either turn lacks central control or no C'tan contributes on either turn.",
+    "deadline": "End of Necron turn 2",
+    "type": "control",
+    "probability": 0.75,
+    "prob_source": "judgement",
+    "judgement": 0.75,
+    "calc": null
+   },
+   {
+    "id": "P03",
+    "statement": "Before the end of battle round two, the Necron advance causes at least one Dark Angels speeder to reposition defensively away from a C'tan threat.",
+    "success": "An observed defensive speeder reposition explicitly associated with avoiding a C'tan.",
+    "failure": "No such reposition occurs by the deadline. Untestable if movement intent and positions cannot be established.",
+    "deadline": "End of round 2",
+    "type": "other",
+    "probability": 0.7,
+    "prob_source": "judgement",
+    "judgement": 0.7,
+    "calc": null
+   },
+   {
+    "id": "P04",
+    "statement": "At least one Deathwing Knights squad begins in reserves and enters the battlefield during battle round two or three.",
+    "success": "A Deathwing Knights unit is initially reserved and arrives in round two or three.",
+    "failure": "Both begin on the battlefield, or neither reserved squad arrives in the window.",
+    "deadline": "Round 3",
+    "type": "reserve",
+    "probability": 0.65,
+    "prob_source": "judgement",
+    "judgement": 0.65,
+    "calc": null
+   },
+   {
+    "id": "P05",
+    "statement": "By the end of battle round three, the Dark Angels deliberately use at least one Incursor or Scout unit to restrict a C'tan's movement or charge access, and that screening unit is destroyed by Necron attacks by the same deadline.",
+    "success": "Both intentional screening and subsequent destruction occur by round three.",
+    "failure": "No qualifying screen is used or the unit survives beyond the deadline.",
+    "deadline": "End of round 3",
+    "type": "other",
+    "probability": 0.7,
+    "prob_source": "judgement",
+    "judgement": 0.7,
+    "calc": null
+   },
+   {
+    "id": "P06",
+    "statement": "The Void Dragon destroys at least two Dark Angels speeder units through its own attacks or datasheet damage abilities over the course of the game.",
+    "success": "At least two of the six speeders are directly destroyed by the Void Dragon.",
+    "failure": "It destroys one or none. Damage without destruction does not count.",
+    "deadline": "End of game",
+    "type": "engagement",
+    "probability": 0.65,
+    "prob_source": "judgement",
+    "judgement": 0.65,
+    "calc": null
+   },
+   {
+    "id": "P07",
+    "statement": "Neither Deathwing Knights squad destroys a full-health C'tan solely through its own attacks in a single Fight phase.",
+    "success": "At least one Deathwing squad fights a C'tan, but neither achieves the full-health kill.",
+    "failure": "Either squad achieves such a kill. Untestable if neither squad fights a C'tan.",
+    "deadline": "End of game",
+    "type": "engagement",
+    "probability": 0.8,
+    "prob_source": "judgement",
+    "judgement": 0.8,
+    "calc": {
+     "attacker": {
+      "army": "A",
+      "unit": "Deathwing Knights",
+      "weapons": [
+       {
+        "name": "Mace of Absolution",
+        "models": 4
+       },
+       {
+        "name": "Great Weapon of the Unforgiven",
+        "models": 1
+       }
+      ]
+     },
+     "target": {
+      "army": "B",
+      "unit": "C'tan Shard of the Void Dragon",
+      "models": 1
+     },
+     "modifiers": {},
+     "outcome": "destroy",
+     "repeats": 1,
+     "negate": true
+    },
+    "calc_note": "Dice maths (official profiles: T11, 3+/4++, Feel No Pain 5+, Necrodermis -1 damage): four maces plus the Knight Master's great weapon kill a full-health C'tan in one fight with a chance of about 1 in 860 million. The calibrated number was >99.9%, not 80%."
+   },
+   {
+    "id": "P08",
+    "statement": "During battle round four or five, a surviving Dark Angels speeder captures a previously uncontrolled non-home objective and directly contributes to the three-VP objective-capture condition of Unstoppable Force.",
+    "success": "A qualifying speeder-assisted capture in round four or five produces the specified primary scoring event.",
+    "failure": "No such event occurs.",
+    "deadline": "Round 5",
+    "type": "scoring",
+    "probability": 0.65,
+    "prob_source": "judgement",
+    "judgement": 0.65,
+    "calc": null
+   },
+   {
+    "id": "P09",
+    "statement": "At least two of the three Necron utility units (Scarabs, Flayed Ones, Ophydian Destroyers) are destroyed by the end of battle round three.",
+    "success": "At least two named utility units are destroyed by the deadline.",
+    "failure": "Two or more remain alive at the end of round three.",
+    "deadline": "End of round 3",
+    "type": "other",
+    "probability": 0.7,
+    "prob_source": "judgement",
+    "judgement": 0.7,
+    "calc": null
+   },
+   {
+    "id": "P10",
+    "statement": "The Dark Angels win the game on victory points.",
+    "success": "Dark Angels finish with more victory points than Necrons.",
+    "failure": "Necron victory or a draw.",
+    "deadline": "End of game",
+    "type": "winner",
+    "probability": 0.6,
+    "prob_source": "judgement",
+    "judgement": 0.6,
+    "calc": null
+   }
+  ]
+ },
+ "grades/AOW-DA-NEC-001": {
+  "forecast": "AOW-DA-NEC-001",
+  "items": {
+   "P01": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P02": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P03": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P04": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P05": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P06": {
+    "outcome": "miss",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P07": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P08": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P09": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   },
+   "P10": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation). Graded on a projected final result.",
+    "by": "archive",
+    "at": "2026-11-28T15:00:59Z"
+   }
+  },
+  "updated": "2026-11-28T15:00:59Z"
+ },
+ "forecasts/AOW-BPF-ORK-CUST-20261128-V31-01": {
+  "id": "AOW-BPF-ORK-CUST-20261128-V31-01",
+  "source": "archive (recovered topics only)",
+  "game": "40k",
+  "created": "2026-11-28T15:28:43Z",
+  "locked": "2026-11-28T15:28:43Z",
+  "hash": null,
+  "setup": {
+   "fa": "Adeptus Custodes",
+   "fb": "Orks",
+   "da": "Lions of the Emperor",
+   "db": "",
+   "ma": "Take and Hold",
+   "mb": "Take and Hold",
+   "ft": "",
+   "lay": "Tipping Point, Layout A",
+   "la": "",
+   "lb": ""
+  },
+  "forecast": {
+   "winner": "A",
+   "p_a": 0.53,
+   "p_b": 0.44,
+   "p_draw": 0.03,
+   "source": "judgement"
+  },
+  "note": "Only the prediction topics, two confidences (P01, P10) and the historical grades survived; wording is reconstructed from the topics and the original thresholds are unknown. Predictions without a confidence can't be scored for calibration.",
+  "moves": [],
+  "predictions": [
+   {
+    "id": "P01",
+    "statement": "Both Caladius grav-tanks are deployed on the battlefield (not in reserve).",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": 0.88,
+    "prob_source": "judgement",
+    "judgement": 0.88,
+    "calc": null
+   },
+   {
+    "id": "P02",
+    "statement": "The Orks establish central objective control in battle round one.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P03",
+    "statement": "The Orks call their Waaagh in battle round two.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P04",
+    "statement": "The Allarus Custodians arrive from reserve by battle round three.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P05",
+    "statement": "The first Custodes unit lost is a Sisters of Silence unit.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P06",
+    "statement": "The Caladius tanks destroy at least two Ork vehicles by battle round four.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P07",
+    "statement": "A Kill Rig is destroyed before it can fight a second time.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P08",
+    "statement": "The Custodes score at least 13 primary VP in battle round four.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P09",
+    "statement": "An Ork vehicle starts a secondary action in battle rounds three to five.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": null,
+    "prob_source": "unknown",
+    "judgement": null,
+    "calc": null
+   },
+   {
+    "id": "P10",
+    "statement": "The Custodes win on final victory points.",
+    "success": "",
+    "failure": "",
+    "deadline": "",
+    "type": "",
+    "probability": 0.53,
+    "prob_source": "judgement",
+    "judgement": 0.53,
+    "calc": null
+   }
+  ]
+ },
+ "grades/AOW-BPF-ORK-CUST-20261128-V31-01": {
+  "forecast": "AOW-BPF-ORK-CUST-20261128-V31-01",
+  "items": {
+   "P01": {
+    "outcome": "miss",
+    "evidence": "One Caladius was held in reserve.",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P02": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P03": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P04": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P05": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P06": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P07": {
+    "outcome": "hit",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P08": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P09": {
+    "outcome": "untestable",
+    "evidence": "Historical grade recovered from the archive (2026-11-28 evaluation).",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   },
+   "P10": {
+    "outcome": "untestable",
+    "evidence": "Exact final VP not verified in the transcript.",
+    "by": "archive",
+    "at": "2026-11-28T16:39:05Z"
+   }
+  },
+  "updated": "2026-11-28T16:39:05Z"
+ }
+}

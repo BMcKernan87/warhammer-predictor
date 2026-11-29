@@ -168,3 +168,20 @@ abilities, keywords, points, leader attachments, detachments with their rules,
 stratagems and enhancements (40K); warscrolls, weapons, abilities and faction
 rules including battle formations (AoS). Space Marine chapters are filtered
 from the Space Marines file by chapter keyword. Powered by Wahapedia.
+
+## Coach web page: step-through plan, dice maths, ledger (2026-11-28)
+
+`web/` holds the published page (rules JSON excluded: rebuild with `rules_build`).
+- `calc.js`: exact dice kernel ported from `combat.py`, matching it to 1e-9 on the
+  test cases; adds Devastating Wounds, Anti-X (incl. "Anti-Monster/Vehicle"), Blast,
+  Torrent, Melta/Rapid Fire at half range, FNP and -1 damage parsed from abilities,
+  and AoS Crit (2 Hits / Auto-wound / Mortal) and Ward.
+- After the written analysis, a second Claude call returns a structured plan (moves and
+  graded predictions with attack specs). The page computes attack-decided
+  probabilities from the official profiles and uses them instead of Claude's estimate.
+- Games tab extracts a game record from a battle-report transcript; Ledger grades
+  locked (SHA-256) forecasts against records and reports Brier and calibration,
+  split by calculated vs judgement probabilities.
+- Archive P07 recomputed with the full profile (FNP 5+, Necrodermis): a full Deathwing
+  Knights squad kills a full-health C'tan in one fight about 1 time in 860 million.
+  The stated 80% should have been >99.9%. `web/archive_seed.json` is the seeded ledger.

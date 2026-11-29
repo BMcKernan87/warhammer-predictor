@@ -1,0 +1,608 @@
+<title>Warhammer Matchup Coach</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a command-console tool — sticky tab bar, two opposed army panels, verdict strip, evidence below. */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#18202a; --muted:#5b6672; --line:#d5dbe2;
+  --brass:#9a6a12; --brass-soft:#f3e6cc; --a:#1f5f8b; --b:#9b3a2a; --good:#2f7a4a; --warn:#a46a00;
+  --f-display:"Barlow Condensed","Arial Narrow",sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12161b; --panel:#1a2027; --ink:#e7ebef; --muted:#9aa6b2; --line:#2c353f;
+  --brass:#d9a547; --brass-soft:#3a2f1a; --a:#6fb0de; --b:#e07f6b; --good:#6cc28d; --warn:#e3b04f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161b; --panel:#1a2027; --ink:#e7ebef; --muted:#9aa6b2; --line:#2c353f;
+  --brass:#d9a547; --brass-soft:#3a2f1a; --a:#6fb0de; --b:#e07f6b; --good:#6cc28d; --warn:#e3b04f; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 24px;margin-bottom:14px}
+h1{font-family:var(--f-display);font-weight:700;font-size:2.1rem;letter-spacing:.02em;text-transform:uppercase;margin:0;line-height:1}
+h1 span{color:var(--brass)}
+.sub{color:var(--muted);font-size:.85rem;margin:6px 0 0}
+h2{font-family:var(--f-display);font-weight:600;font-size:1.35rem;letter-spacing:.04em;text-transform:uppercase;margin:0 0 10px;text-wrap:balance}
+h3{font-family:var(--f-display);font-weight:600;font-size:1.1rem;letter-spacing:.03em;margin:0 0 6px}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:18px;overflow-x:auto}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+nav a{font-family:var(--f-display);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:1rem;color:var(--muted);text-decoration:none;padding:10px 14px;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap}
+nav a[aria-current="page"]{color:var(--ink);border-color:var(--brass)}
+nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.duel{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;min-width:0}
+.side.a{border-top:4px solid var(--a)} .side.b{border-top:4px solid var(--b)}
+.vs{align-self:center;font-family:var(--f-display);font-weight:700;font-size:1.6rem;color:var(--brass)}
+label{display:grid;gap:3px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+input,select{font:inherit;font-size:.95rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px;width:100%;box-sizing:border-box;text-transform:none;letter-spacing:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.verdict{margin:16px 0;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.bar{display:flex;height:34px;border-radius:4px;overflow:hidden;font-family:var(--f-mono);font-weight:500;font-size:.9rem}
+.bar div{display:flex;align-items:center;padding:0 10px;color:#fff;white-space:nowrap;transition:flex-basis .3s}
+.bar .pa{background:var(--a)} .bar .pd{background:var(--muted);justify-content:center;padding:0} .bar .pb{background:var(--b);justify-content:flex-end}
+.call{margin:12px 0 0;font-size:1rem}
+.chip{display:inline-block;font-family:var(--f-mono);font-size:.75rem;padding:2px 8px;border-radius:99px;background:var(--brass-soft);color:var(--ink);margin-left:6px;vertical-align:middle}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pos{color:var(--good)} .neg{color:var(--b)} .zero{color:var(--muted)}
+.scroll{overflow-x:auto}
+.note{font-size:.82rem;color:var(--muted);margin:10px 0 0;max-width:72ch}
+ul.plan{margin:6px 0 10px;padding-left:18px} ul.plan li{margin:3px 0;max-width:70ch}
+.src{font-size:.78rem;color:var(--muted)}
+.empty{color:var(--muted);font-style:italic}
+.ci{position:relative;height:14px;min-width:120px}
+.ci .rng{position:absolute;top:6px;height:2px;background:var(--muted);opacity:.6}
+.ci .dot{position:absolute;top:2px;width:10px;height:10px;border-radius:50%;background:var(--brass);transform:translateX(-5px)}
+.ci .mid{position:absolute;top:0;bottom:0;width:1px;background:var(--line);left:50%}
+.legend{font-size:.78rem;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
+.tools label{min-width:160px}
+.stat{display:flex;flex-wrap:wrap;gap:24px;margin:4px 0 14px}
+.stat div{font-family:var(--f-mono);font-size:1.4rem} .stat small{display:block;font-family:var(--f-body);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.warn{border-left:3px solid var(--warn);padding:8px 12px;background:var(--brass-soft);border-radius:0 4px 4px 0;font-size:.88rem;margin:12px 0 0}
+textarea{font:inherit;font-family:var(--f-mono);font-size:.8rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px;width:100%;box-sizing:border-box;min-height:150px;resize:vertical;text-transform:none;letter-spacing:0}
+.go{font-family:var(--f-display);font-weight:700;font-size:1.15rem;letter-spacing:.08em;text-transform:uppercase;background:var(--brass);color:var(--panel);border:0;border-radius:4px;padding:12px 22px;cursor:pointer}
+.go:disabled{opacity:.55;cursor:progress}
+.coach{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--brass);border-radius:6px;padding:18px 20px;min-width:0}
+.coach h2{margin-top:18px} .coach h2:first-child{margin-top:0}
+.coach table{margin:8px 0 12px} .coach p,.coach li{max-width:78ch}
+.coach-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.seg button{font-family:var(--f-display);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:1rem;background:var(--panel);color:var(--muted);border:0;padding:8px 16px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.units{display:grid;gap:6px;margin-top:6px}
+.u{font-size:.85rem;border-bottom:1px dashed var(--line);padding-bottom:6px}
+.u b{font-weight:600} .u .st{font-family:var(--f-mono);font-size:.76rem;color:var(--muted);display:block}
+.miss{color:var(--warn);font-size:.82rem}
+.foot{margin-top:28px;font-size:.78rem;color:var(--muted)}
+.go.sm{font-size:.95rem;padding:8px 14px}
+.lnk{font:inherit;font-size:.85rem;background:none;border:0;color:var(--brass);text-decoration:underline;cursor:pointer;padding:0}
+.chip.j{background:var(--line)}
+.stepper{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.stepper:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.st-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.st-top h2{margin:0}
+.st-nav{display:flex;align-items:center;gap:10px;font-family:var(--f-mono);font-size:.9rem}
+.st-nav button{font-size:1.2rem;width:42px;height:38px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+.st-nav button:disabled{opacity:.4;cursor:default}
+.st-rounds{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.st-rounds button{font-family:var(--f-display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:.9rem;border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:99px;padding:4px 12px;cursor:pointer}
+.st-rounds button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.st-dots{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.st-dots .dot{width:16px;height:16px;border-radius:3px;border:0;cursor:pointer;opacity:.45;padding:0}
+.st-dots .dot.a{background:var(--a)} .st-dots .dot.b{background:var(--b)} .st-dots .dot.p{background:var(--brass)}
+.st-dots .dot[aria-current="true"]{opacity:1;outline:2px solid var(--ink);outline-offset:1px}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px}
+.key.a{background:var(--a);margin-left:0} .key.b{background:var(--b)} .key.p{background:var(--brass)}
+.st-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;margin-top:10px}
+.mv{border-left:4px solid var(--a);padding:4px 0 4px 14px;min-width:0}
+.mv.b{border-color:var(--b)} .mv.p{border-color:var(--brass)}
+.mv-k{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.mv-t{font-family:var(--f-body);font-size:1.08rem;font-weight:600;margin:4px 0 6px;letter-spacing:0;text-wrap:balance}
+.mv-to{margin:0 0 8px;font-size:.9rem}
+.mv-d{margin:0;display:grid;gap:2px}
+.mv-d dt{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-top:8px}
+.mv-d dd{margin:0;max-width:70ch}
+.mv-score{margin:12px 0 0;font-family:var(--f-mono);font-size:.85rem;background:var(--bg);padding:6px 10px;border-radius:4px}
+.math{background:var(--bg);border-radius:6px;padding:12px;min-width:0}
+.mres{display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:6px}
+.mres small{display:block;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;max-width:22ch}
+.mres b{font-family:var(--f-mono);font-size:1.35rem;font-weight:500}
+table.pipe td,table.pipe th{padding:5px 6px;font-size:.8rem}
+.dist{display:flex;align-items:flex-end;gap:2px;height:90px;margin-top:10px;border-bottom:1px solid var(--line)}
+.db{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:6px;position:relative}
+.db span{display:block;background:var(--brass);border-radius:2px 2px 0 0}
+.db i{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-style:normal;font-family:var(--f-mono);font-size:.65rem;color:var(--muted)}
+.distw .src{margin-top:20px}
+.whatif{border:1px solid var(--line);border-radius:6px;margin:10px 0 0;padding:8px 10px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end}
+.whatif legend{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 4px}
+.whatif input,.whatif select{padding:4px 6px;font-size:.85rem;background:var(--panel)}
+.game summary{cursor:pointer} .game h3{margin-top:12px}
+ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var(--a);padding:2px 0 2px 8px;margin:3px 0;font-size:.88rem} ul.ev li.b{border-color:var(--b)}
+.fch{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-start}
+.fch h3{margin:0}
+.fca{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fca select{width:auto;max-width:220px;padding:5px 8px;font-size:.85rem}
+.fc td select{padding:3px 5px;font-size:.82rem;width:auto}
+td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
+@media (max-width:860px){.st-body{grid-template-columns:1fr}}
+@media (max-width:760px){.duel{grid-template-columns:1fr}.vs{justify-self:center}.grid2{grid-template-columns:1fr}h1{font-size:1.7rem}}
+@media (prefers-reduced-motion:reduce){.bar div{transition:none}}
+</style>
+
+<div class="wrap">
+<header>
+  <div>
+    <h1>Matchup <span>Coach</span></h1>
+    <p class="sub" id="meta">Warhammer 40,000 and Age of Sigmar · army vs army</p>
+  </div>
+  <div class="seg" role="group" aria-label="Game">
+    <button type="button" id="g40k" aria-pressed="true">40K</button>
+    <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
+  </div>
+</header>
+<nav aria-label="Sections">
+  <a href="#predict" data-view="predict">Matchup</a>
+  <a href="#factions" data-view="factions">Factions</a>
+  <a href="#detachments" data-view="detachments">Detachments</a>
+  <a href="#games" data-view="games">Games</a>
+  <a href="#ledger" data-view="ledger">Ledger</a>
+  <a href="#method" data-view="method">How accurate</a>
+</nav>
+
+<main>
+<section id="v-predict">
+  <div class="duel">
+    <div class="side a">
+      <label for="fa">Army A<select id="fa"></select></label>
+      <label for="da"><span class="detlbl">Detachment</span><select id="da"></select></label>
+      <label for="ma">Mission<input id="ma" list="mlist" autocomplete="off"></label>
+      <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
+    </div>
+    <div class="vs" aria-hidden="true">VS</div>
+    <div class="side b">
+      <label for="fb">Army B<select id="fb"></select></label>
+      <label for="db"><span class="detlbl">Detachment</span><select id="db"></select></label>
+      <label for="mb">Mission<input id="mb" list="mlist" autocomplete="off"></label>
+      <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
+    </div>
+  </div>
+  <datalist id="mlist"></datalist>
+  <div class="row2" style="margin-top:10px;max-width:520px">
+    <label for="ft">First turn<select id="ft"><option value="">Not decided</option><option value="A">Army A</option><option value="B">Army B</option></select></label>
+    <label for="lay">Battleplan / terrain<input id="lay" placeholder="e.g. Crucible of Battle, A"></label>
+  </div>
+
+  <div class="verdict" aria-live="polite" id="verdict">
+    <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
+    <p class="call" id="call"></p>
+    <p class="note" style="margin-top:6px" id="vnote"></p>
+  </div>
+
+  <div class="coach-bar">
+    <button class="go" id="go" type="button">Analyse matchup</button>
+    <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game like the Art of War battle reports. Takes one to two minutes.</span>
+  </div>
+  <div class="coach" id="coach" hidden aria-live="polite"></div>
+  <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
+
+  <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
+    <div class="st-top">
+      <h2>Step through the plan</h2>
+      <div class="st-nav"><button type="button" id="st-prev" aria-label="Previous move">&larr;</button><span id="st-count" aria-live="polite"></span><button type="button" id="st-next" aria-label="Next move">&rarr;</button></div>
+    </div>
+    <div class="st-rounds" id="st-rounds" role="group" aria-label="Jump to round"></div>
+    <div class="st-dots" id="st-dots"></div>
+    <p class="legend"><span class="key a"></span>Army A move <span class="key b"></span>Army B move <span class="key p"></span>Graded prediction · ← → keys step</p>
+    <div class="st-body">
+      <article id="st-card" class="mv"></article>
+      <div class="math"><h3>Dice maths</h3><div id="st-math"></div></div>
+    </div>
+    <h3 style="margin-top:16px">Graded predictions</h3>
+    <p class="note" style="margin-top:0">Where a prediction is decided by an attack, the page computes its probability exactly from the official profiles and uses that instead of Claude's estimate.</p>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
+  </section>
+
+  <h2 style="margin-top:22px">The evidence behind it</h2>
+  <div class="grid2">
+    <div class="card">
+      <h2>Why</h2>
+      <div id="whybox"></div>
+    </div>
+    <div class="card">
+      <h2>Faction evidence</h2>
+      <div id="evidence"></div>
+    </div>
+  </div>
+  <h2 style="margin-top:22px">How each army is expected to play</h2>
+  <p class="note" style="margin-top:-4px">From sourced expert commentary in Art of War battle reports (40K only so far). Opinion from a few games, not tested predictions.</p>
+  <div class="grid2" style="margin-top:10px">
+    <div class="card" id="plan-a"></div>
+    <div class="card" id="plan-b"></div>
+  </div>
+</section>
+
+<section id="v-factions" hidden>
+  <h2>Faction win rates</h2>
+  <p class="note" style="margin-top:-4px">Raw rate counts draws as half a win; mirror matches excluded. Skill-adjusted is the expected rate against an average army once the strength of each faction's players is accounted for. The bar shows the 95% range around the raw rate; the line marks 50%.</p>
+  <div class="tools">
+    <label for="minn">Minimum games<select id="minn"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
+    <label for="sortf">Sort by<select id="sortf"><option value="adj">Skill-adjusted</option><option value="wr">Raw win rate</option><option value="n">Games</option></select></label>
+  </div>
+  <div class="card scroll"><table><thead><tr><th>Faction</th><th class="num">Games</th><th class="num">Raw</th><th>95% range</th><th class="num">Skill-adj.</th></tr></thead><tbody id="ftable"></tbody></table></div>
+</section>
+
+<section id="v-detachments" hidden>
+  <h2>Detachments</h2>
+  <p class="note" style="margin-top:-4px">Lists as recorded on Tabletop Herald, which joins multiple detachments together and shortens long names. Only lists with 15+ games are shown.</p>
+  <div class="tools"><label for="dfac">Faction<select id="dfac"></select></label></div>
+  <div class="card scroll"><table><thead><tr><th>Faction / detachments</th><th class="num">Games</th><th class="num">Win rate</th></tr></thead><tbody id="dtable"></tbody></table></div>
+</section>
+
+<section id="v-games" hidden>
+  <h2>Game records</h2>
+  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out.</p>
+  <div class="card gx">
+    <div class="row2"><label for="gx-file">Transcript file<input type="file" id="gx-file" accept=".md,.txt,text/plain,text/markdown"></label>
+    <label for="gx-title">Title (optional)<input id="gx-title" placeholder="e.g. Dark Angels vs Necrons"></label></div>
+    <label for="gx-text" style="margin-top:10px">…or paste the transcript<textarea id="gx-text" placeholder="Paste a full transcript"></textarea></label>
+    <div class="coach-bar"><button type="button" class="go sm" id="gx-go">Extract game record</button><span class="note" id="gx-status" style="margin:0"></span></div>
+  </div>
+  <div id="glist" style="margin-top:14px;display:grid;gap:10px"></div>
+</section>
+
+<section id="v-ledger" hidden>
+  <h2>Forecast ledger</h2>
+  <p class="note" style="margin-top:-4px">Every locked forecast, graded against what happened. A Brier score measures how good the probabilities were: 0 is perfect, 0.250 is what always saying 50% earns. Untestable predictions don't count.</p>
+  <div class="stat" id="lstats"></div>
+  <p class="warn" id="lsmall">Fewer than 30 graded predictions so far, so these numbers can swing a lot with each new game.</p>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card"><h3>Calculated vs judgement</h3><table><thead><tr><th>Probability from</th><th class="num">Graded</th><th class="num">Right</th><th class="num">Brier</th></tr></thead><tbody id="lsplit"></tbody></table></div>
+    <div class="card"><h3>Calibration</h3><table><thead><tr><th>Stated chance</th><th class="num">Graded</th><th class="num">Avg stated</th><th class="num">Came true</th></tr></thead><tbody id="lcal"></tbody></table><p class="note">Well calibrated means "Came true" is close to "Avg stated" in every row.</p></div>
+  </div>
+  <div id="flist" style="margin-top:14px;display:grid;gap:12px"></div>
+</section>
+
+<section id="v-method" hidden>
+  <h2>How accurate are the predictions?</h2>
+  <p class="note" style="margin-top:-4px">Walk-forward test: every game was predicted by a model trained only on games played before it.</p>
+  <div class="stat" id="mstats"></div>
+  <div class="grid2">
+    <div class="card"><h3>Accuracy by model</h3><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
+    <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note">Higher-confidence calls are right more often, and the percentages are well calibrated.</p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>What limits accuracy</h3>
+    <ul class="plan">
+      <li>Who is playing matters more than what they play. Army and detachment alone pick about 54% of winners; this page leaves players out by design.</li>
+      <li>Most matchups look close to even on army alone: only about one game in ten gets a 60%+ call.</li>
+      <li>Mission cards, terrain and first turn are not recorded in the tournament data yet, so they inform the guidance but not the percentages.</li>
+      <li>Data covers German Tabletop Herald events from September to November 2026 only.</li>
+      <li>The step-through plan's dice maths is exact for the profiles and modifiers shown, but covers one attack sequence, not positioning, line of sight or who strikes first. Devastating Wounds and Anti-X are modelled; rules that change saves or hit rolls outside the what-if controls are not.</li>
+      <li>Faction rates mix all detachments, missions and players; small samples have wide ranges.</li>
+    </ul>
+    <p class="note">Snapshot of the data and model as of the date above. It does not update on its own; ask Claude to refresh it after new events are collected.</p>
+  </div>
+</section>
+</main>
+<p class="foot">Rules data powered by Wahapedia (data export, updated <span id="wupd"></span>). Tournament statistics: German Tabletop Herald 40K events, Sep–Nov 2026. Not affiliated with Games Workshop.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
+<script src="calc.js"></script>
+<script src="app2.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+const CHAPTERS = ["Black Templars","Blood Angels","Dark Angels","Deathwatch","Imperial Fists","Iron Hands","Raven Guard","Salamanders","Space Wolves","Ultramarines","White Scars"];
+const MISSIONS = {"40k": ["Take and Hold","Priority Assets","Purge the Foe","Reconnaissance","Disruption"], "aos": []};
+let D, IDX, GAME = "40k";
+const RULES = {};
+
+async function rulesFor(army) {
+  const g = GAME, list = IDX[g].factions;
+  let f = list.find(x => norm(x.faction) === norm(army)), chapter = null;
+  if (!f && g === "40k" && CHAPTERS.includes(army)) { f = list.find(x => x.id === "SM"); chapter = army; }
+  if (!f) return null;
+  const key = g + "/" + f.id;
+  if (!RULES[key]) RULES[key] = fetch(`rules/${key}.json`).then(r => r.json());
+  const data = await RULES[key];
+  if (!chapter) return data;
+  const others = CHAPTERS.filter(c => c !== chapter);
+  return {...data, faction: chapter, units: data.units.filter(u => !u.keywords.some(k => others.includes(k)))};
+}
+function armyList() {
+  if (GAME === "aos") return IDX.aos.factions.filter(f => f.id !== "EnS").map(f => f.faction).sort();
+  const w = IDX["40k"].factions.filter(f => f.id !== "TL").map(f => f.faction.replace("’", "'"));
+  return [...new Set([...w, ...CHAPTERS])].sort();
+}
+async function fillDets(sel, army, keep) {
+  const r = await rulesFor(army);
+  let opts = [];
+  if (r && GAME === "40k") opts = r.detachments.map(d => d.name + (d.force_disposition ? ` (${d.force_disposition})` : ""));
+  if (r && GAME === "aos") opts = [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))];
+  sel.innerHTML = `<option value="">Not specified</option>` + opts.sort().map(d => `<option${d.startsWith(keep || "\u0000") ? " selected" : ""}>${esc(d)}</option>`).join("");
+}
+const detName = v => v.replace(/ \([^)]*\)$/, "");
+
+function matchUnits(rules, text) {
+  if (!rules || !text.trim()) return {found: [], missed: []};
+  const units = [...rules.units].sort((a, b) => b.name.length - a.name.length);
+  const words = {}; for (const u of units) for (const w of norm(u.name).split(" ")) if (w.length >= 6) words[w] = (words[w] || 0) + 1;
+  const found = [], missed = [], seen = new Set();
+  for (const raw of text.split(/\n/)) {
+    const line = " " + norm(raw) + " ";
+    if (!line.trim() || /^ ?(example|\+|points|total|detachment|army|faction)/.test(line.trim()) && !/\d/.test(line)) continue;
+    let u = units.find(x => line.includes(" " + norm(x.name)) || line.includes(norm(x.name) + "s"));
+    if (!u) u = units.find(x => norm(x.name).split(" ").some(w => w.length >= 6 && words[w] === 1 && line.includes(w)));
+    if (u) { if (!seen.has(u.name)) { seen.add(u.name); found.push({unit: u, line: raw.trim()}); } else found.push({unit: u, line: raw.trim(), dup: true}); }
+    else if (raw.trim().length > 2 && /[a-z]/i.test(raw) && !/^example/i.test(raw.trim())) missed.push(raw.trim());
+  }
+  return {found, missed};
+}
+function statLine(u) {
+  if (GAME === "aos") { const s = u.stats; return `Move ${s.Move} · Save ${s.Save} · Control ${s.Control} · Health ${s.Health}${s.Ward ? " · Ward " + s.Ward : ""}${s.Cost ? " · " + s.Cost + " pts" : ""}`; }
+  return u.models.map(m => `${m.name !== u.name && u.models.length > 1 ? m.name + ": " : ""}M${m.M} T${m.T} Sv${m.Sv}${m.inv_sv ? " " + m.inv_sv + "++" : ""} W${m.W} Ld${m.Ld} OC${m.OC}`).join(" | ") +
+    (u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
+}
+function showMatches(el, m) {
+  el.innerHTML = (m.found.filter(x => !x.dup).map(x => `<div class="u"><b>${esc(x.unit.name)}</b><span class="st">${esc(statLine(x.unit))}</span></div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+    (m.missed.length ? `<div class="miss">Not matched (Claude will reason without official stats): ${m.missed.slice(0, 8).map(esc).join("; ")}${m.missed.length > 8 ? "…" : ""}</div>` : "");
+}
+function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
+function unitBrief(u) {
+  if (GAME === "aos") {
+    return `### ${u.name} (${u.role})\nStats: ${statLine(u)}\nKeywords: ${u.keywords.join(", ")}\nWeapons:\n${u.weapons.map(w => `- ${w.name} [${w.type}${w.range ? " " + w.range : ""}] Atk ${w.A} Hit ${w.hit} Wnd ${w.wound} Rnd ${w.rend} Dmg ${w.D}${w.abilities ? " — " + w.abilities : ""}`).join("\n")}\nAbilities:\n${u.abilities.map(a => `- ${a.name}${a.phase ? " (" + a.phase + ")" : ""}: ${clip(a.text, 320)}`).join("\n")}`;
+  }
+  return `### ${u.name} (${u.role})\nProfile: ${statLine(u)}\nKeywords: ${u.keywords.join(", ")}\n${u.composition.length ? "Composition: " + clip(u.composition.join("; "), 200) + "\n" : ""}Weapons:\n${u.weapons.map(w => `- ${w.name} [${w.type}${w.range && w.range !== "Melee" ? " " + w.range + '"' : ""}] A${w.A} ${w.skill === "-" ? "N/A (auto-hit)" : (w.type === "Melee" ? "WS" : "BS") + w.skill + "+"} S${w.S} AP${w.AP} D${w.D}${w.abilities ? " — " + w.abilities : ""}`).join("\n")}\nAbilities: ${u.abilities.map(a => a.text ? `\n- ${a.name}: ${clip(a.text, 320)}` : a.name).join(", ")}${u.leads.length ? "\nCan lead: " + u.leads.join(", ") : ""}${u.damaged ? "\nDamaged profile: " + clip(u.damaged, 200) : ""}`;
+}
+function armyRulesBrief(rules, det) {
+  if (!rules) return "(no official rules found for this army)";
+  if (GAME === "aos") {
+    const traits = rules.faction_rules.filter(x => x.kind === "Battle Traits");
+    const form = rules.faction_rules.filter(x => x.kind === "Battle Formations" && x.group === det);
+    return `Battle traits:\n${traits.map(t => `- ${t.name}: ${clip(t.text, 400)}`).join("\n")}\n${det ? `Battle formation ${det}:\n${form.map(t => `- ${t.name}: ${clip(t.text, 400)}`).join("\n")}` : "Battle formation: not specified"}`;
+  }
+  const d = rules.detachments.find(x => x.name === det);
+  if (!d) return "Detachment: not specified (do not assume a detachment's rules).";
+  const strats = rules.stratagems.filter(s => s.detachment === d.name);
+  const enh = rules.enhancements.filter(e => e.detachment === d.name);
+  return `Detachment ${d.name} (force disposition: ${d.force_disposition || "n/a"}):\n${d.abilities.map(a => `- ${a.name}: ${clip(a.text, 500)}`).join("\n")}\nStratagems:\n${strats.map(s => `- ${s.name} (${s.cp} CP, ${s.turn}, ${s.phase}): ${clip(s.text, 330)}`).join("\n")}\nEnhancements:\n${enh.map(e => `- ${e.name} (${e.cost} pts): ${clip(e.text, 250)}`).join("\n")}`;
+}
+
+function features(s) {
+  const fl = f => D.flogit[f] ?? 0;
+  const dd = (f, det) => {
+    if (!det || !D.dets[f]) return 0;
+    let sum = 0, n = 0;
+    for (const [k, v] of Object.entries(D.dets[f])) if (norm(k).includes(norm(det))) { const w = (D.detstats[`${f} / ${k}`] || {n: 1}).n; sum += v * w; n += w; }
+    return n ? sum / n : 0;
+  };
+  return {faction_diff: fl(s.fa) - fl(s.fb), detachment_diff: dd(s.fa, detName(s.da)) - dd(s.fb, detName(s.db))};
+}
+function renderFactions() {
+  const min = +$("#minn").value, key = $("#sortf").value;
+  const rows = Object.entries(D.factions).filter(([f, v]) => v.n >= min).sort((a, b) => ((b[1][key] ?? b[1].wr) - (a[1][key] ?? a[1].wr)));
+  $("#ftable").innerHTML = rows.map(([f, v]) => `<tr><td>${esc(f)}</td><td class="num">${v.n}</td><td class="num">${pct(v.wr)}</td>
+    <td><div class="ci" role="img" aria-label="95% range ${pct(v.lo)} to ${pct(v.hi)}"><span class="mid"></span><span class="rng" style="left:${v.lo * 100}%;width:${(v.hi - v.lo) * 100}%"></span><span class="dot" style="left:${v.wr * 100}%"></span></div></td>
+    <td class="num">${v.adj != null ? pct(v.adj) : "—"}</td></tr>`).join("");
+}
+function renderDets() {
+  const f = $("#dfac").value;
+  const rows = Object.entries(D.detstats).filter(([k, v]) => v.n >= 15 && (!f || k.startsWith(f + " / "))).sort((a, b) => b[1].wr - a[1].wr);
+  $("#dtable").innerHTML = rows.length ? rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${pct(v.wr)}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="empty">No detachment for this faction has 15+ games yet.</td></tr>`;
+}
+function renderMethod() {
+  const w = D.walk, names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"Army model (used on this page)"};
+  $("#mstats").innerHTML = `<div>${w.n}<small>Games predicted</small></div><div>${pct(w.models.army_only.accuracy)}<small>Army model accuracy</small></div><div>${D.meta.games}<small>Games in data</small></div>`;
+  $("#mtable").innerHTML = Object.entries(w.models).map(([k, v]) => `<tr><td>${names[k] || k}</td><td class="num">${pct(v.accuracy)}</td><td class="num">${v.brier.toFixed(3)}</td></tr>`).join("");
+  $("#btable").innerHTML = w.bands.map(b => `<tr><td>${b.band.replace("-", "–").replace(/0\.(\d\d)/g, (m, d) => +d + "%").replace("1.00", "100%")}</td><td class="num">${b.n}</td><td class="num">${pct(b.accuracy)}</td></tr>`).join("");
+}
+function route() {
+  const v = (location.hash || "#predict").slice(1);
+  const view = ["predict", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
+  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+}
+function band(conf) {
+  for (const b of D.walk.bands) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
+}
+function predict(x) {
+  const m = D.model, z = m.coef.map((row, c) => m.intercept[c] + row.reduce((t, w, j) => t + w * x[m.features[j]], 0));
+  const mx = Math.max(...z), e = z.map(v => Math.exp(v - mx)), sum = e.reduce((a, b) => a + b, 0);
+  const p = Object.fromEntries(m.classes.map((c, i) => [c, e[i] / sum]));
+  const iA = m.classes.indexOf("A"), iB = m.classes.indexOf("B");
+  const w = m.coef[iA].map((v, j) => v - m.coef[iB][j]), b0 = m.intercept[iA] - m.intercept[iB];
+  const xs = m.features.map(f => x[f]), full = b0 + w.reduce((t, v, j) => t + v * xs[j], 0), sig = t => 1 / (1 + Math.exp(-t));
+  const contrib = m.features.map((f, j) => ({f, x: xs[j], d: sig(full) - sig(full - w[j] * xs[j])}));
+  return {p, pdec: sig(full), contrib};
+}
+function state() { return {fa: $("#fa").value, fb: $("#fb").value, da: $("#da").value, db: $("#db").value, ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
+function entryFor(fac) {
+  const pb = D.playbooks; let e = pb.factions[fac], via = null;
+  if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
+  return {e, via};
+}
+function renderPlan(el, fac, label) {
+  const {e: entry, via} = GAME === "40k" ? entryFor(fac) : {};
+  if (!entry) { el.innerHTML = `<h3>${label}: ${esc(fac)}</h3><p class="empty">No sourced expert game plan for this army yet. Send a battle-report transcript to add one.</p>`; return; }
+  const list = a => a && a.length ? `<ul class="plan">${a.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
+  el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>${via ? `<p class="src">Using guidance from a ${esc(via)} game (closest related army in our sources).</p>` : ""}
+    <p style="margin:4px 0 6px"><b>Role.</b> ${esc(entry.role)}</p><b>Game plan</b>${list(entry.game_plan)}
+    ${entry.strengths?.length ? `<b>Strengths</b>${list(entry.strengths)}` : ""}${entry.weaknesses?.length ? `<b>Watch out for</b>${list(entry.weaknesses)}` : ""}
+    ${entry.lessons?.length ? `<b>Lessons</b>${list(entry.lessons)}` : ""}<p class="src">Source games: ${entry.sources.map(esc).join(", ")}</p>`;
+}
+let RS = {};
+let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
+async function refreshMatches() {
+  const s = state(), [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
+  MATCH = {a: matchUnits(ra, s.la), b: matchUnits(rb, s.lb)};
+  RS = {a: ra, b: rb};
+  showMatches($("#ua"), MATCH.a); showMatches($("#ub"), MATCH.b);
+}
+function render() {
+  const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
+  if (GAME === "aos" || !fa || !fb) {
+    $("#bar").hidden = true;
+    $("#call").innerHTML = GAME === "aos" ? "No tournament results for Age of Sigmar yet, so there's no data-based forecast. The analysis gives Claude's reasoned prediction, clearly marked as unvalidated." : "No tournament data for one of these armies, so there's no data-based forecast.";
+    $("#vnote").textContent = "";
+    $("#whybox").innerHTML = `<p class="empty">No tournament data for this matchup.</p>`;
+    $("#evidence").innerHTML = `<p class="empty">${GAME === "aos" ? "Tournament statistics cover 40K only so far." : "One or both armies have no recorded tournament games."}</p>`;
+  } else {
+    $("#bar").hidden = false;
+    const r = predict(features(s)), [ea, ed, eb] = [r.p.A, r.p.draw, r.p.B], bar = $("#bar").children;
+    bar[0].style.flexBasis = (ea * 100) + "%"; bar[0].textContent = pct(ea);
+    bar[1].style.flexBasis = (ed * 100) + "%"; bar[1].textContent = "";
+    bar[2].style.flexBasis = (eb * 100) + "%"; bar[2].textContent = pct(eb);
+    const conf = Math.max(r.pdec, 1 - r.pdec), bd = band(conf), favA = ea >= eb;
+    $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
+    $("#vnote").textContent = "Data forecast from army and detachment only, assuming evenly matched players. On its own it picks about 54% of winners.";
+    const LBL = {faction_diff: "Faction strength", detachment_diff: "Detachment choice"};
+    $("#whybox").innerHTML = `<p class="note" style="margin-top:0">Starting from an even game, each factor shifts ${esc(s.fa)}'s chance of winning a decisive game by:</p><div class="scroll"><table><thead><tr><th>Factor</th><th class="num">Effect on A</th></tr></thead><tbody>` +
+      r.contrib.map(c => { const p = c.d * 100, cls = Math.abs(p) < .05 ? "zero" : p > 0 ? "pos" : "neg"; return `<tr><td>${LBL[c.f]}</td><td class="num ${cls}">${p >= 0 ? "+" : ""}${p.toFixed(1)} pts</td></tr>`; }).join("") + `</tbody></table></div>`;
+    const fx = (f, v) => `<b>${esc(f)}</b>: ${pct(v.wr)} over ${v.n} games (95% range ${pct(v.lo)}–${pct(v.hi)})${v.adj != null ? `; ${pct(v.adj)} against an average army after adjusting for player skill` : ""}.`;
+    const h = D.h2h[`${s.fa} vs ${s.fb}`];
+    $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
+  }
+  renderPlan($("#plan-a"), s.fa, "Army A"); renderPlan($("#plan-b"), s.fb, "Army B");
+}
+
+async function coachPrompt(s) {
+  const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
+  const uniq = m => [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
+  const ua = uniq(MATCH.a), ub = uniq(MATCH.b);
+  const fa = D.factions[s.fa], fb = D.factions[s.fb], has = GAME === "40k" && fa && fb;
+  let forecast;
+  if (has) {
+    const r = predict(features(s));
+    forecast = `DATA FORECAST (40K tournament model, faction + detachment, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~54% of winners, so this is a weak prior.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
+  } else forecast = "NO DATA FORECAST: there are no tournament results for this matchup. You must give your own predicted winner and probability, and label it 'unvalidated judgement'. Keep it modest: between 40% and 65% unless the lists are wildly mismatched.";
+  const pbs = GAME === "40k" ? [s.fa, s.fb].map(f => { const x = entryFor(f); return x.e ? `${f}${x.via ? ` (guidance from a related ${x.via} game)` : ""}: ${JSON.stringify(x.e)}` : `${f}: none.`; }).join("\n") + "\nGeneral principles: " + D.playbooks.general.map(g => g.point).join(" ") : "None for Age of Sigmar yet.";
+  const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
+  return `You are an expert competitive ${gameName} player and coach. Analyse this matchup the way top players on the Art of War battle reports do: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
+
+MATCH SETUP
+Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.da) || "not specified"}; mission: ${s.ma || "not given"}.
+Army B: ${s.fb}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.db) || "not specified"}; mission: ${s.mb || "not given"}.
+First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Battleplan/terrain: ${s.lay || "not given"}.
+
+ARMY A LIST (as pasted)
+${s.la || "(not provided)"}
+
+ARMY B LIST (as pasted)
+${s.lb || "(not provided)"}
+
+OFFICIAL RULES FROM WAHAPEDIA (current data export). These are authoritative: use these exact profiles and rules.
+== Army A army rules ==
+${armyRulesBrief(ra, detName(s.da))}
+== Army A unit datasheets ==
+${ua.map(unitBrief).join("\n\n") || "(no units matched)"}
+${MATCH.a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.a.missed.join("; ") : ""}
+== Army B army rules ==
+${armyRulesBrief(rb, detName(s.db))}
+== Army B unit datasheets ==
+${ub.map(unitBrief).join("\n\n") || "(no units matched)"}
+${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.b.missed.join("; ") : ""}
+
+${forecast}
+
+SOURCED EXPERT GAME PLANS (paraphrased from Art of War battle reports)
+${pbs}
+
+RULES FOR YOUR ANSWER (accuracy matters more than length)
+- Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
+- Rules not given above (core rules, mission rules): rely on general knowledge only when confident, and mark anything uncertain "(unverified)".
+- ${has ? "WIN PROBABILITY: use the data forecast as the stated forecast. You may argue the lists make the true edge larger or smaller, and why." : "WIN PROBABILITY: give your own, labelled 'unvalidated judgement'."}
+- You may compute simple expected values from the official profiles (hits, wounds, saves, damage) and should show the arithmetic briefly when a key decision depends on it. Do not invent profiles or modifiers.
+- Cite expert game plans by source game (e.g. TC-001) when you use them; mark your own reasoning as analysis.
+- Plain, direct language. Name units from the lists. No filler.
+
+Write in Markdown with exactly these sections:
+## Verdict
+Forecast, the decisive strategic factor in one sentence, and 2-3 sentences on whether the lists strengthen or weaken the edge.
+## Army identities
+For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
+## Who controls the pace
+## Mission economics
+What each mission rewards, the scoring race, when to switch from scoring pressure to protecting resources, and who wants first turn and why.
+## Unit jobs
+One table per army: Unit | Role (Hammer, Anvil, Initiator, Force multiplier, Points factory, Screen) | Job in this matchup | Preserve it when | Cost of losing it.
+## Key engagements
+2-3 decisive engagements with expected-damage arithmetic from the official profiles. For each: attacker's goal, order of activations, defender's best and alternative response, abort condition.
+## Deployment
+## Round by round
+Rounds 1 to 5: each side's best moves, the key trade, what to deny, and the signal to change plan.
+## Battle cards
+For each army: win condition, three highest-priority decisions, critical reminders, main failure condition, endgame.
+## Graded predictions
+Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. The winner prediction must use the stated forecast.
+## What would change the forecast`;
+}
+async function runCoach() {
+  const btn = $("#go"), out = $("#coach"), note = $("#go-note");
+  const sample = await claude.use("sample");
+  if (!sample) { out.hidden = false; out.textContent = "Claude isn't available in this view. Open the page in claude.ai while signed in to use the analysis."; return; }
+  PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
+  btn.disabled = true; btn.textContent = "Analysing…"; out.hidden = false; out.innerHTML = '<p class="empty">Reading both lists against the datasheets…</p>';
+  const show = t => { out.innerHTML = DOMPurify.sanitize(marked.parse(t)); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
+  try {
+    await refreshMatches();
+    const res = await sample(await coachPrompt(state()), {modelTier: "complex", cache: false, onText: ({text}) => show(text)});
+    show(res.text + (res.truncated ? "\n\n_(The answer was cut short. Run it again for a complete version.)_" : ""));
+    note.textContent = "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
+    if (!res.truncated) await buildPlan(state(), res.text);
+  } catch (e) {
+    out.textContent = e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
+  } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
+}
+const EXAMPLES = {
+  "40k": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
+    la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
+    lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
+  "aos": {fa: "Stormcast Eternals", fb: "Skaven", da: "", db: "", ma: "", mb: "", lay: "", la: "", lb: ""}
+};
+async function applyExample() {
+  const e = EXAMPLES[GAME];
+  $("#fa").value = e.fa; $("#fb").value = e.fb;
+  await fillDets($("#da"), e.fa, e.da); await fillDets($("#db"), e.fb, e.db);
+  $("#ma").value = e.ma; $("#mb").value = e.mb; $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb;
+}
+async function setGame(g) {
+  GAME = g; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
+  document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachment");
+  const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
+  $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
+  $("#mlist").innerHTML = MISSIONS[g].map(m => `<option value="${m}">`).join("");
+  $("#lay").placeholder = g === "aos" ? "e.g. battleplan name" : "e.g. Crucible of Battle, A";
+  $("#wupd").textContent = IDX[g].last_update.slice(0, 10);
+  $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
+  await applyExample(); await refreshMatches(); render();
+}
+let mt;
+const relist = () => { clearTimeout(mt); mt = setTimeout(refreshMatches, 250); };
+async function boot() {
+  [D, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("rules/index.json").then(r => r.json())]);
+  const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort(), opt = f => `<option>${esc(f)}</option>`;
+  $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(opt).join("");
+  $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
+  $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
+  ["#da", "#db", "#ft"].forEach(id => $(id).addEventListener("change", render));
+  ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
+  $("#go").addEventListener("click", runCoach);
+  $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
+  $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
+  $("#dfac").addEventListener("change", renderDets);
+  renderFactions(); renderDets(); renderMethod(); route(); initApp2();
+  await setGame("40k");
+}
+window.addEventListener("hashchange", route);
+boot().catch(e => { document.querySelector("main").innerHTML = `<p class="warn">The page data failed to load (${esc(e.message)}). Reload the page; if it persists, ask Claude to republish it.</p>`; });
+</script>
