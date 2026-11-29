@@ -1,0 +1,119 @@
+{
+ "l2": 200.0,
+ "games": 3345,
+ "scored": 2893,
+ "units_in_vocab": 583,
+ "world": {
+  "brier": 0.2459,
+  "acc": 0.5513
+ },
+ "with_units": {
+  "brier": 0.2446,
+  "acc": 0.5569
+ },
+ "diff": {
+  "mean": -0.00126,
+  "lo": -0.0026,
+  "hi": 0.00016
+ },
+ "strongest_positive": [
+  [
+   0.08110567331015607,
+   "Thousand Sons|tzaangor enlightened with fatecaster greatbows"
+  ],
+  [
+   0.049711561750533095,
+   "T'au Empire|crisis starscythe battlesuits"
+  ],
+  [
+   0.0495659915020946,
+   "Tyranids|hormagaunts"
+  ],
+  [
+   0.04816422328015148,
+   "Tyranids|maleceptor"
+  ],
+  [
+   0.047612257106154986,
+   "T'au Empire|kroot hounds"
+  ],
+  [
+   0.04674116468008493,
+   "Tyranids|von ryan's leapers"
+  ],
+  [
+   0.046671844827678256,
+   "Tyranids|tyranid prime with lash whip"
+  ],
+  [
+   0.046113862733730554,
+   "Ultramarines|impulsor"
+  ],
+  [
+   0.0432267053157186,
+   "T'au Empire|commander in enforcer battlesuit"
+  ],
+  [
+   0.04240894343053682,
+   "Ultramarines|reiver squad"
+  ],
+  [
+   0.04227928171753761,
+   "Tyranids|the red terror"
+  ],
+  [
+   0.04215732798748562,
+   "Necrons|imotekh the stormlord"
+  ]
+ ],
+ "strongest_negative": [
+  [
+   -0.047086400157964815,
+   "Chaos Space Marines|cultist mob"
+  ],
+  [
+   -0.04876242897550095,
+   "World Eaters|chaos spawn"
+  ],
+  [
+   -0.048994805347730555,
+   "Grey Knights|grand master in nemesis dreadknight"
+  ],
+  [
+   -0.04899539526732359,
+   "Aeldari|howling banshees"
+  ],
+  [
+   -0.051151983382704824,
+   "Tyranids|neurolictor"
+  ],
+  [
+   -0.05128988123920089,
+   "Necrons|ophydian destroyers"
+  ],
+  [
+   -0.05409960850907816,
+   "Salamanders|impulsor"
+  ],
+  [
+   -0.05586112488716618,
+   "Aeldari|fire dragons"
+  ],
+  [
+   -0.061383345086282126,
+   "Death Guard|foetid bloat-drone with heavy blight launcher"
+  ],
+  [
+   -0.06148961981481221,
+   "Necrons|plasmancer"
+  ],
+  [
+   -0.06408538360235197,
+   "Chaos Space Marines|chaos terminator squad"
+  ],
+  [
+   -0.06714474870959766,
+   "Adepta Sororitas|arco-flagellants"
+  ]
+ ]
+}

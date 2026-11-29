@@ -198,7 +198,7 @@ const SM_CHAPTERS = ["Ultramarines", "Imperial Fists", "Iron Hands", "Raven Guar
 function worldFor(f, g = GAME) {
   const W = WORLD_SYNC[g]; if (!W || !f) return null;
   const k = x => String(x).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z']/g, "");
-  const hit = Object.keys(W.factions).find(x => k(x) === k(f)) || (SM_CHAPTERS.includes(f) && f !== "Black Templars" ? "Space Marines" : null);
+  const hit = Object.keys(W.factions).find(x => k(x) === k(f)) || Object.keys(W.factions).find(x => k(x).replace(/s$/, "") === k(f).replace(/s$/, "")) || (SM_CHAPTERS.includes(f) && f !== "Black Templars" ? "Space Marines" : null);
   return hit && W.factions[hit] ? {name: hit, ...W.factions[hit]} : null;
 }
 // Validated on German Herald games it never saw (see "How accurate"): worldwide head-to-head, shrunk toward the faction-level estimate.

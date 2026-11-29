@@ -323,3 +323,21 @@ Walk-forward over 4,652 games: base rate 50.4%, German army model 53.0% (now bea
 **Detachments, tested and not used** (`tools/det_check.py`, `reports/det_check_2026-11-29.json`): shifting the worldwide matchup forecast by worldwide detachment-combination win rates (the top 10 combos per faction, shrunk by the games each combo has) made predictions on 2,207 German games slightly worse at every weighting tried (k = 30, 100, 300; Brier +0.0005 to +0.0034, CIs include 0). The tested forecast therefore ignores detachments.
 
 **Page list estimate (untested):** under the tested forecast, the page shows a list-adjusted number that updates live. It starts from the army-matchup forecast and shifts it on the log-odds scale, capped at ±0.45 (about ±11 points): 0.012 per point of unit-effectiveness difference versus each faction's typical unit, 0.6 × the difference in the share of the opponent's top-6 points with no answer (no unit destroys 25%+ in one activation), and 0.15 × log(OC ratio). These weights are judgement, because no game records with full lists exist to fit them. The estimate is saved with locked forecasts (`forecast_list`) and scored in the Ledger. Next step to test it: collect the published army lists for Herald events and fit the weights on those games.
+
+## Do lists predict results? Tested (2026-11-29)
+
+**Data:** 2,547 army lists from the logged-in Lists tab of 134 Herald events, collected through the user's own account with their permission. They are stored in `data/private/` and not committed. German app exports are read by `listparse.js` (`deGerman`). 3,476 games have both players' lists, and 3,432 of those were measured with the page's own code (`tools/featrun.js`).
+
+**1. Page list measures** (unit effectiveness, unanswered threats, Objective Control), with the worldwide matchup forecast as the baseline, walk-forward on 3,027 scored games (`reports/list_fit_2026-11-29.json`):
+
+| | Brier (binary) | accuracy |
+|---|---|---|
+| worldwide matchup | 0.2462 | 54.9% |
+| + fitted list weights | 0.2469 | 55.4% |
+| + hand-set weights (previous page) | 0.2479 | 54.2% |
+
+The fitted weights come out tiny (per point of effectiveness 0.008, unanswered share 0.10, OC log-ratio −0.01) and don't help: +0.0008 Brier, CI −0.0008 to +0.0024. The hand-set weights were worse (+0.0017).
+
+**2. Specific units** (L2-penalised logistic on unit counts A minus B, 583 units seen 15+ times, `tools/unit_presence.py`). Shrinkage was chosen on the earlier half (λ=200) and judged on the later 1,447 games only: Brier −0.0010, CI −0.0029 to +0.0010; accuracy 58.3% vs 59.0% for the matchup alone. Not reliable.
+
+**Decision:** the page no longer shifts the win odds for list contents. It shows the test result and keeps the list factors as information about how to play. Pip is told to keep any list adjustment within 5 points and to call it judgement.

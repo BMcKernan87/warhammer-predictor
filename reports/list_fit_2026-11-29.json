@@ -1,0 +1,40 @@
+{
+ "n_scored": 3027,
+ "n_total": 3345,
+ "models": {
+  "world": {
+   "brier_binary": 0.2462,
+   "accuracy": 0.5487
+  },
+  "fitted": {
+   "brier_binary": 0.2469,
+   "accuracy": 0.5537
+  },
+  "hand": {
+   "brier_binary": 0.2479,
+   "accuracy": 0.5421
+  }
+ },
+ "fitted_vs_world": {
+  "mean": 0.0008,
+  "lo": -0.00079,
+  "hi": 0.00244
+ },
+ "hand_vs_world": {
+  "mean": 0.0017,
+  "lo": -7e-05,
+  "hi": 0.00342
+ },
+ "weights_all_games": {
+  "per_unit": {
+   "eff": 0.0079,
+   "ans": 0.1037,
+   "oc": -0.0106
+  },
+  "standardised": [
+   0.0546,
+   0.0304,
+   -0.0072
+  ]
+ }
+}

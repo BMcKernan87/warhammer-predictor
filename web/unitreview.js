@@ -538,16 +538,20 @@ function urListAdjust(X, K, pA) {
   f.forEach(x => x.pts = (sg(lg(pA) + x.x) - pA) * 100);
   return {p, base: pA, factors: f, capped: raw !== tot};
 }
+// Tested 2026-11-29 on 3,476 German games with both players' full lists (tools/list_fit.py, tools/unit_presence.py):
+// neither these list measures nor the specific units chosen improved on the army-matchup forecast, so the page no longer
+// shifts the odds for list contents. The factors are still shown, as information about the matchup.
+const LIST_TEST = {games: 3476, scored: 3027, world_acc: 0.5487, fitted_acc: 0.5537, brier_world: 0.2462, brier_fitted: 0.2469, brier_hand: 0.2479, units_later_half: {n: 1447, acc: 0.583, acc_world: 0.590}};
 async function urRenderListAdj() {
   const el = $("#listadj"); if (!el) return;
   const s = state(), wfc = worldForecast(s.fa, s.fb);
   let base = null; if (wfc && WORLD_CHECK[GAME]) base = wfc.A / (wfc.A + wfc.B); else if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); base = r.p.A / (r.p.A + r.p.B); }
-  const X = UR.both; if (!X || base == null) { el.innerHTML = X ? "" : `<p class="src">Paste both lists to see how they change the odds.</p>`; UR.listAdj = null; return; }
-  const K = UR.keys || (UR.keys = urKeyMaths(X)), r = urListAdjust(X, K, base); UR.listAdj = r;
+  const X = UR.both; if (!X || base == null) { el.innerHTML = X ? "" : `<p class="src">Paste both lists to see what they change on the table.</p>`; UR.listAdj = null; return; }
+  const K = UR.keys || (UR.keys = urKeyMaths(X)), r = urListAdjust(X, K, base); UR.listAdj = null;
   if (!r) { el.innerHTML = ""; return; }
-  const sgn = v => (v >= 0 ? "+" : "") + v.toFixed(1);
-  el.innerHTML = `<div class="listadj"><div><small class="src">With these two lists (page estimate, not yet tested)</small>
-      <p><b>${esc(s.fa)} ${pct(r.p)}</b> · ${esc(s.fb)} ${pct(1 - r.p)} <span class="src">of decisive games (army matchup alone: ${pct(r.base)})</span></p></div>
-    <table class="adjt"><tbody>${r.factors.map(x => `<tr><td>${esc(x.label)}<div class="src">${esc(x.detail)}</div></td><td class="num ${Math.abs(x.pts) < 0.05 ? "zero" : x.pts > 0 ? "pos" : "neg"}">${sgn(x.pts)} pts</td></tr>`).join("")}</tbody></table>
-    <p class="src">Calculated from the List composition panel below. The weights are judgement, not fitted to results: no game records with full lists exist yet to test them. The number is saved with locked forecasts so the Ledger can show whether it beats the army-matchup forecast.${r.capped ? " The total shift is capped at about ±11 points." : ""} <span class="gtag t-judgement">Judgement</span></p></div>`;
+  const T = LIST_TEST;
+  el.innerHTML = `<div class="listadj"><div><small class="src">What these two lists change</small>
+      <p>The odds above stay the same whatever the lists contain. <b>We tested it:</b> on ${T.games.toLocaleString()} German games where both players' full lists are known, neither list strength nor the specific units chosen predicted the winner better than the army matchup alone (${pct(T.fitted_acc)} vs ${pct(T.world_acc)} of winners, and a worse Brier score). Player skill and decisions swamp list differences. <span class="gtag t-data">Data</span></p></div>
+    <table class="adjt"><tbody>${r.factors.map(x => `<tr><td>${esc(x.label)}<div class="src">${esc(x.detail)}</div></td></tr>`).join("")}</tbody></table>
+    <p class="src">These still matter for how to play the game (see List composition and Key engagements below); they just don't shift who is likely to win in tournament results.</p></div>`;
 }
