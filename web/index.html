@@ -178,6 +178,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
+  <a href="#enemy" data-view="enemy">Know thy enemy</a>
   <a href="#games" data-view="games">Games</a>
   <a href="#ledger" data-view="ledger">Ledger</a>
   <a href="#method" data-view="method">How accurate</a>
@@ -302,6 +303,20 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="card scroll"><table><thead><tr><th>Faction / detachments</th><th class="num">Games</th><th class="num">Win rate</th></tr></thead><tbody id="dtable"></tbody></table></div>
 </section>
 
+<section id="v-enemy" hidden>
+  <h2>Know thy enemy</h2>
+  <p class="note" style="margin-top:-4px">A breakdown of each army the way an expert would brief a team: its army rule and the numbers it changes, the builds you'll see, the units and detachment tools that matter, how it plays the early game, and how to beat it. Death Guard is the hand-made reference; Pip writes the rest from the official rules and our tournament results, and saves them here for everyone.</p>
+  <div class="tools">
+    <label for="kte-f">Army<select id="kte-f"></select></label>
+    <button type="button" class="go sm" id="kte-gen">Generate this breakdown</button>
+    <button type="button" class="lnk" id="kte-all">Write up every army</button>
+    <button type="button" class="lnk" id="kte-stop" hidden>Stop</button>
+    <span class="src" id="kte-n"></span>
+  </div>
+  <p class="note" id="kte-st" aria-live="polite" style="margin:6px 0 0"></p>
+  <div id="kte-body" style="margin-top:10px"></div>
+</section>
+
 <section id="v-games" hidden>
   <h2>Game records</h2>
   <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out.</p>
@@ -355,6 +370,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="calc.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>
+<script src="kte.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -489,7 +505,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "enemy", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -561,7 +577,7 @@ function renderPlan(el, fac, label, side) {
     ${Array.isArray(g.unit_jobs) && g.unit_jobs.length ? `<b>Unit jobs</b><ul class="plan">${g.unit_jobs.map(u => `<li><b>${esc(u.unit)}</b>: ${esc(u.job)}</li>`).join("")}</ul>` : ""}
     ${list(g.strengths) ? `<b>Edges in this matchup</b>${list(g.strengths)}` : ""}${list(g.watch_out) ? `<b>Watch out for</b>${list(g.watch_out)}` : ""}
     ${g.key_question ? `<p style="margin:6px 0 0"><b>The decision that decides it:</b> ${esc(g.key_question)}</p>` : ""}
-    <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game.</p>`;
+    <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#enemy" data-kte="${esc(fac)}">Know thy enemy: ${esc(fac)} →</a></p>`;
 }
 function frameworkText() {
   const f = D.framework; if (!f) return "";
@@ -587,6 +603,9 @@ ${frameworkText()}
 
 REFERENCE EXAMPLES (how the method played out in other games with other lists; for calibration only, not to copy):
 ${referenceExamples()}
+
+FACTION BREAKDOWNS (Pip's know-thy-enemy notes):
+${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
 
 OFFICIAL RULES
 == Army A ==
@@ -695,6 +714,9 @@ ${frameworkText()}
 REFERENCE EXAMPLES (how the method played out in other games with other lists; calibration only):
 ${referenceExamples()}
 
+FACTION BREAKDOWNS (Pip's know-thy-enemy notes; use where they fit these lists):
+${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
+
 RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
 - Rules not given above (core rules, mission rules): rely on general knowledge only when confident, and mark anything uncertain "(unverified)".
@@ -765,7 +787,7 @@ async function setGame(g) {
   document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
   $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
-  renderFactions(); renderDets(); renderMethod();
+  renderFactions(); renderDets(); renderMethod(); kteFill();
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
@@ -792,7 +814,8 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim(); $("#gp-go").addEventListener("click", askPlans);
+  route(); initApp2(); initSim(); initKte();
+  document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); }); $("#gp-go").addEventListener("click", askPlans);
   await setGame("40k");
 }
 window.addEventListener("hashchange", route);

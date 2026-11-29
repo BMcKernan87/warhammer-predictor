@@ -147,7 +147,9 @@ ${uniq(MATCH.a).map(unitBrief).join("\n\n")}
 == Army B rules ==
 ${armyRulesBrief(RS.b, detName(SIM.setup.db))}
 == Army B datasheets ==
-${uniq(MATCH.b).map(unitBrief).join("\n\n")}`;
+${uniq(MATCH.b).map(unitBrief).join("\n\n")}
+
+${[SIM.setup.fa, SIM.setup.fb].map(kteBrief).filter(Boolean).join("\n")}`;
 }
 function historyText() {
   if (!SIM.turns.length) return "(no turns played yet)";

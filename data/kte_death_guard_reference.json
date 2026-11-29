@@ -1,0 +1,47 @@
+{
+ "game": "40k",
+ "faction": "Death Guard",
+ "source": "reference",
+ "source_note": "Summarised and paraphrased by Pip from a battle-report channel's faction breakdown video (KTE-001, Nov 2026), checked against the official datasheets. Used as the reference example for every other faction's breakdown.",
+ "generated": "2026-11-29",
+ "headline": "A patient, debuff-heavy army that waits for you to come close, then hits very hard while a wall of Poxwalkers soaks the return fire.",
+ "why_it_matters": "Shamblerot Vectorium combined with Paragons of Putrescence has been a top-table build in 11th edition and plays well into the top of the meta. It suits Disruption (free Poxwalker units help it score and leak points) and also appears as a skirmish-heavy Priority Assets build. In our German tournament data that pairing is the most played Death Guard combination and wins about 63% of 45 games.",
+ "army_rule": {
+  "name": "Nurgle's Gift (Contagion Range)",
+  "what_it_does_to_you": "Enemy units within Contagion Range of Death Guard models are Afflicted. The range grows during the battle, and Paragons characters add 3\" more, so by the mid game most of the middle of the table is covered (up to the 12\" cap). The usual choices are -1 Toughness and -1 to your saves.",
+  "breakpoints": ["Terminators drop from T6 to T5 and Marine bodies from T5 to T4.", "T10 vehicles drop to T9, which changes many wound rolls.", "A 2+ save becomes a 3+, so AP1 weapons such as the Defiler's and the Knight's effectively become AP2."]
+ },
+ "archetypes": [
+  {"name": "Tall stat check (team events)", "detachments": ["Shamblerot Vectorium", "Paragons of Putrescence"], "style": "Few, very large threats protected by Poxwalkers.",
+   "core_units": ["Mortarion", "Defiler", "a Chaos Knight with twin battle cannons", "Typhus with a 20-model Poxwalker unit and a Noxious Blightbringer", "three Myphitic Blight-haulers", "a Rhino with two Malignant Plaguecasters", "extra Poxwalker units"],
+   "plays": "Stages up, draws you into the debuff aura, then trades with the Knight and Defiler while Shambling Wall pushes damage onto Poxwalkers."},
+  {"name": "Skirmish Priority Assets (singles)", "detachments": ["Shamblerot Vectorium", "Paragons of Putrescence"], "style": "Wider and more defensive, with a reserve threat.",
+   "core_units": ["Deathshroud Terminators with a Lord of Contagion in reserve", "many Plague Marine squads", "extra Rhinos", "Chaos Spawn"],
+   "plays": "Drops Mortarion and the Defiler for more Plague Marines. Uses Rhino packages to pull out your damage first, then answers, while the deep-strike threat forces you to screen and stay compact."}
+ ],
+ "key_units": [
+  {"unit": "Poxwalkers (20) with Typhus and a Noxious Blightbringer", "role": "Objective anchor and damage sponge", "why": "20 bodies with Feel No Pain 5+ and good OC, which matters because the meta brings anti-tank and skimps on anti-infantry. Typhus gives -1 to hit in melee, and the Rejuvenating Swarm enhancement gives -1 to wound against higher Strength, so it is far tougher than its T5 profile suggests.", "synergies": "Poxwalkers regrow models when they kill, and Typhus's datasheet mortal wounds also heal them without making him lose any hidden position. The Blightbringer adds move and rerolls to advance and charge, so the unit can tie up more than you expect."},
+  {"unit": "Mortarion", "role": "Durable centrepiece and reactive engine", "why": "Very tough. His real value is a pick-one datasheet trick each turn: a 5\" reactive move for a nearby unit, a shoot-back, or fight on death.", "synergies": "Moves Poxwalkers off an objective when you finally commit enough to kill them, pulls Plague Marines back into a Rhino, or gives the Defiler a shoot-back."},
+  {"unit": "Defiler", "role": "Mid-range damage and cover stripping", "why": "Lots of AP1 shots that the -1 save debuff effectively turns into AP2. It strips cover from its target so the Knight can follow up.", "synergies": "Protected by Shambling Wall when it steps out."},
+  {"unit": "Chaos Knight with twin battle cannons", "role": "Main damage dealer", "why": "Huge numbers of flat 3-damage shots that shred targets once Toughness and saves are lowered.", "synergies": "Its big guns are Blast, so once it is engaged it cannot shoot them into the combat, and Shambling Wall cannot protect it."},
+  {"unit": "Myphitic Blight-haulers", "role": "Cheap anti-vehicle skirmishers", "why": "+1 to hit and wound against Monsters and Vehicles; they pick up light vehicles and reliably chip tougher ones.", "synergies": "Good targets for Mortarion's reactive move."},
+  {"unit": "Malignant Plaguecasters in a Rhino", "role": "Anti-infantry and action units", "why": "Strong D3-damage anti-infantry flamer, fired out of the Rhino. The Rhino's hits help wound targets.", "synergies": "Paragons lets solo characters shoot and do actions, then Mortarion can move them back to safety."}
+ ],
+ "detachment_tools": [
+  {"detachment": "Paragons of Putrescence", "rule": "Death Guard characters add 3\" to Contagion Range, so the debuffs arrive early.",
+   "key_tools": [{"name": "Rejuvenating Swarm", "use": "-1 to wound against higher Strength on the big Poxwalker unit."}, {"name": "+1 OC stratagem", "use": "In either command phase, a character's unit gains OC, so six Poxwalkers can hold like twelve."}, {"name": "+6\" Contagion Range stratagem", "use": "The Knight and Defiler do not need to get close to debuff hidden or durable targets."}, {"name": "Shoot-and-act stratagem", "use": "Solo Plaguecasters do an action and still shoot."}]},
+  {"detachment": "Shamblerot Vectorium", "rule": "Free Poxwalker units arrive in battle rounds 2, 3 and 4. They can wait in reserve and be given deep strike by stratagem, but not with Rapid Ingress.",
+   "key_tools": [{"name": "Shambling Wall", "use": "Damage aimed at a nearby big unit goes onto Poxwalkers instead; under the latest FAQ it removes models equal to the damage. It cannot protect the Knight."}, {"name": "Grip of the Walking Pox", "use": "For each Poxwalker you kill in melee, a 6 sends mortal wounds back, which can also regrow Poxwalkers."}, {"name": "Smeared With Filth", "use": "Killing a Poxwalker unit Afflicts your unit even with no Death Guard nearby."}, {"name": "Gnawing Hunger", "use": "+1 Move and bonus Attacks and Strength for a Poxwalker unit, characters included."}, {"name": "Hidden Amongst The Dead", "use": "Gives reserve Poxwalkers deep strike into your backfield."}, {"name": "Shock And Horror", "use": "Battle-shock pressure after a charge."}]}
+ ],
+ "early_game": "It does not rush. Poxwalkers move onto the nearest middle objective, needing as few as six models thanks to the OC stratagem, and the army stages so every unit is within about 9\". Mortarion fills a gap where he can make reactive moves, the Defiler fans out, and the Knight hides so it cannot be tied up behind a wall. Another Poxwalker unit takes their expansion. The message to you is: come into my aura and I will hit you.",
+ "weaknesses": ["Few units in the tall version: kill a cheap unit and the free Poxwalkers have to plug holes instead of attacking your backfield.", "The Knight cannot shoot its Blast weapons once engaged, and Shambling Wall cannot protect it.", "Poxwalkers can only regrow models while some of the unit survives: kill all 20 and the healing stops.", "Mortarion's reactive tricks work once per turn, so several threats at once overload them.", "Few answers to a durable hidden unit in the tall version: Poxwalkers and Blight-haulers do little to non-vehicles."],
+ "how_to_beat": [
+  {"step": "Kill the Poxwalker unit on their expansion objective early.", "why": "It costs them a scoring unit and forces their free units to defend instead of raiding your backfield."},
+  {"step": "Commit to the big Poxwalker unit only if you can remove all 20 models.", "why": "Leaving one alive lets it regrow. Expect -1 to hit and -1 to wound to make it tougher than it looks, and watch for Mortarion's or Deathshroud's heroic intervention."},
+  {"step": "Tie up the Knight, ideally behind terrain.", "why": "Its Blast guns go quiet in combat, and Shambling Wall cannot save it."},
+  {"step": "Do everything in the same turn: Poxwalker kill, Ingress into the Defiler, long charge onto the Knight.", "why": "Mortarion can only answer one threat per turn, so overloading his reactive tricks blunts the army."},
+  {"step": "Park a durable hidden unit on the centre against the tall version.", "why": "It forces them to spend Knight or Defiler damage first and lets you respond."}
+ ],
+ "tricks_to_respect": ["Mortarion's 5\" reactive move, shoot-back or fight on death", "Mortal wounds back when you kill Poxwalkers in melee", "Free Poxwalkers deep striking into your backfield in rounds 2-4", "Battle-shock pressure from the Blightbringer and Shock And Horror"],
+ "if_you_play_it": ["Make the opponent come to you; trade only once they are Afflicted.", "Keep the Knight where it cannot be charged behind a wall.", "Spend CP on Ingress and backfield Poxwalker plays rather than lots of stratagems."]
+}
