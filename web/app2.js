@@ -248,7 +248,7 @@ function initStepper() {
 }
 
 async function buildPlan(s, analysis) {
-  const sample = await claude.use("sample");
+  const sample = await askFor();
   const box = $("#plan-status");
   if (!sample) return;
   box.hidden = false; box.textContent = "Building the step-by-step plan and checking each attack with exact dice maths…";
@@ -332,7 +332,7 @@ ${text}`;
 }
 async function runExtract() {
   const btn = $("#gx-go"), out = $("#gx-status");
-  const sample = await claude.use("sample"), db = await DBP;
+  const sample = await askFor(), db = await DBP;
   if (!sample) { out.textContent = "Claude isn't available in this view."; return; }
   let text = $("#gx-text").value.trim();
   const f = $("#gx-file").files[0];
@@ -453,7 +453,7 @@ async function gradeWithClaude(fid) {
   const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value, g = GAMES.find(x => x.id === gid);
   const msg = document.querySelector(`[data-gs="${fid}"]`);
   if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
-  const sample = await claude.use("sample"); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
+  const sample = await askFor(); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
   msg.textContent = "Grading each prediction against the game record…";
   const rec = {...g}; delete rec.id;
   const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}; in the record, sides are named by faction, so match by faction.

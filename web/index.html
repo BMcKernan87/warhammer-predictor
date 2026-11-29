@@ -139,6 +139,10 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .dopt input{width:auto;margin:0}
 .anslvl{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase}.anslvl.ok{color:#2f6f4f}.anslvl.mid{color:#8a5a12}.anslvl.no{color:var(--b);font-weight:700}
 .mcard table td{padding:3px 6px;vertical-align:top}.mcard h3{margin:2px 0 6px}details.mdet>summary{cursor:pointer;color:var(--muted);display:inline}
+.llm-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:grid;place-items:center;padding:16px}
+.llm-box{width:min(760px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);display:grid;gap:8px}
+.llm-box textarea{width:100%;min-height:110px;font-family:var(--f-mono);font-size:.78rem}.llm-box .llm-a{min-height:150px}
+.llmset{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}.llmset select{font-size:.8rem;padding:2px 6px;width:auto;max-width:100%}.llmset label{margin:0}
 .listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .gtag{display:inline-block;font-family:var(--f-mono);font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;padding:0 5px;border-radius:3px;margin:0 2px;vertical-align:1px;border:1px solid currentColor;line-height:1.5;font-style:normal;font-weight:600}
 .gtag.t-rule{color:#2f6f4f} .gtag.t-maths{color:#2a5d8f} .gtag.t-data{color:#7a4fa0} .gtag.t-list{color:#8a5a12} .gtag.t-mission{color:#1f7a7a}
@@ -193,6 +197,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
   </div>
 </header>
+<div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, paste an answer from another assistant)</option><option value="manual">Another assistant: copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
 <nav aria-label="Sections">
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#factions" data-view="factions">Factions</a>
@@ -421,6 +426,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="kte.js"></script>
 <script src="ground.js"></script>
 <script src="unitreview.js"></script>
+<script src="llm.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -700,7 +706,7 @@ Reply with only JSON: ${GP_SCHEMA}
 Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets where they decide a job.`;
 }
 async function askPlans() {
-  const sample = await claude.use("sample"), st = $("#gp-status"), btn = $("#gp-go");
+  const sample = await askFor(), st = $("#gp-status"), btn = $("#gp-go");
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   const s = state();
   if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
@@ -859,7 +865,7 @@ Exactly 6 binary, checkable predictions with probability and success/failure cri
 async function runCoach() {
   await loadMeta();
   const btn = $("#go"), out = $("#coach"), note = $("#go-note");
-  const sample = await claude.use("sample");
+  const sample = await askFor();
   if (!sample) { out.hidden = false; out.textContent = "Claude isn't available in this view. Open the page in claude.ai while signed in to use the analysis."; return; }
   PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   btn.disabled = true; btn.textContent = "Analysing…"; out.hidden = false; out.innerHTML = '<p class="empty">Reading both lists against the datasheets…</p>';
@@ -868,10 +874,10 @@ async function runCoach() {
     await refreshMatches();
     const res = await sample(await coachPrompt(state()), {modelTier: "complex", cache: false, onText: ({text}) => show(text)});
     show(res.text + (res.truncated ? "\n\n_(The answer was cut short. Run it again for a complete version.)_" : ""));
-    note.textContent = "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
+    note.textContent = LLM.last === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
     if (!res.truncated) await buildPlan(state(), res.text);
   } catch (e) {
-    out.textContent = e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
+    out.textContent = e && e.code === "cancelled" ? "Cancelled. Press Analyse to try again." : e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
 }
 const EXAMPLES = {
@@ -927,7 +933,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview();
+  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm();
   $("#kte-legend").innerHTML = TAG_LEGEND();
   ["#coach", "#plan-a", "#plan-b", "#st-card", "#pred-body", "#sim-card", "#kte-body", "#mr-status", "#ur-body"].forEach(watchTags);
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();

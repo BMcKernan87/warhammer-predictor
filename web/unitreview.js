@@ -343,13 +343,13 @@ async function urRender() {
 }
 async function urAsk() {
   const st = $("#ur-st"), b = $("#ur-go");
-  const sample = await claude.use("sample"); if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
+  const sample = await askFor(); if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   if (!UR.last) await urRender(); const R = UR.last; if (!R || R.error) return;
   b.disabled = true; st.textContent = "Pip is reviewing each unit… (about a minute)";
   try {
     const j = await sample.json(urPrompt(R), {modelTier: "default"});
     if (!j || !Array.isArray(j.units)) throw {message: "unexpected reply"};
-    UR.pip[R.key] = j; st.textContent = ""; await urRender();
+    UR.pip[R.key] = j; st.textContent = llmSourceNote(); await urRender();
   } catch (e) { st.textContent = "Pip couldn't finish the review (" + (e.code || e.message || "error") + ")."; }
   finally { b.disabled = false; }
 }

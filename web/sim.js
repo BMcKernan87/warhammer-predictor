@@ -281,7 +281,7 @@ function pushItem(it) { SIM.items.push({...it, snap: snapshot(SIM), key: "s" + S
 
 // ---------- run ----------
 async function runSim() {
-  const sample = await claude.use("sample");
+  const sample = await askFor();
   const st = $("#sim-status");
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   await refreshMatches();
@@ -339,7 +339,7 @@ async function runSim() {
     SIM.review = fin;
     pushItem({kind: "review", round: "end", side: SIM.vp.A >= SIM.vp.B ? "A" : "B", title: "Post-game review", review: fin});
     SIM.done = true;
-    st.textContent = `Game simulated: ${SIM.setup.fa} ${SIM.vp.A} – ${SIM.vp.B} ${SIM.setup.fb}. Step through every move below.`;
+    st.textContent = `Game simulated: ${SIM.setup.fa} ${SIM.vp.A} – ${SIM.vp.B} ${SIM.setup.fb}. Step through every move below.${LLM.pasted ? " Some or all turns were pasted from another assistant, not Claude." : ""}`;
     $("#sim-save").hidden = false;
     if (SIMLINK) { SIM.game_id = SIMLINK; SIMLINK = null; await saveSim(); st.textContent += " Saved and checked against the game record in the Ledger."; }
   } catch (e) {
