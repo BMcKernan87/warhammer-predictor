@@ -102,3 +102,16 @@ Elo-only (CI [-0.018, +0.003]), so the release gate is not passed. On
 Grotkicken alone (never examined before): full 63% accuracy. Calibration is
 reasonable. Player skill is the dominant signal. Full report:
 `reports/backtest_2026-11-28_herald.json`.
+
+## Parser fix and new history (2026-11-28, evening)
+
+- **Bug:** the first collection snippets identified players by the rank number
+  shown before their name, so players without a Tabletop Herald rank were
+  invisible and their neighbours' pairings got chained ("16-3 3-5 5-7").
+  Every chained game puts a player in two games in one round, which the
+  importer's duplicate check drops, so earlier data is clean but incomplete.
+  Fixed snippets (card-based) are in `tools/herald_collect.js`.
+- Added Heiner Cup #11 (33 games), Games Island 56 (24), No Mercy Cup 17 (30)
+  with the fixed parser: zero result conflicts.
+- History now: 1,515 games, 576 players, 70 in two or more events. 67 of the
+  196 December test registrants appear in the history.
