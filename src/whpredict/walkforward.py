@@ -11,10 +11,14 @@ import numpy as np
 
 from .features import History, walk
 from .metrics import accuracy_per_game, bootstrap_mean_diff, brier_per_game, logloss_per_game, reliability_table
-from .models import model_zoo
+from .models import army_model, model_zoo
 from .schemas import GameRecord
 
-MODELS = ("base_rate", "faction_only", "elo_only", "full")
+MODELS = ("base_rate", "faction_only", "elo_only", "full", "army_only")
+
+
+def _make(name):
+    return army_model() if name == "army_only" else model_zoo()[name]
 
 
 def run(records: list[GameRecord], min_train: int = 200, n_boot: int = 5000) -> dict:
@@ -47,7 +51,7 @@ def run(records: list[GameRecord], min_train: int = 200, n_boot: int = 5000) -> 
         te = dates == d
         ytr = [y[i] for i in np.where(tr)[0]]
         for name in MODELS:
-            preds[name][te] = model_zoo()[name].fit(X[tr], ytr).predict_proba(X[te])
+            preds[name][te] = _make(name).fit(X[tr], ytr).predict_proba(X[te])
 
     scored = ~np.isnan(preds["full"][:, 0])
     ys = [y[i] for i in np.where(scored)[0]]
@@ -62,6 +66,15 @@ def run(records: list[GameRecord], min_train: int = 200, n_boot: int = 5000) -> 
                                "accuracy": float(np.nanmean(acc))}
     for base in ("base_rate", "faction_only", "elo_only"):
         out["comparisons"][f"full_vs_{base}"] = bootstrap_mean_diff(per["full"], per[base], n_boot)
+    out["comparisons"]["army_only_vs_base_rate"] = bootstrap_mean_diff(per["army_only"], per["base_rate"], n_boot)
+    p_army = preds["army_only"][scored]
+    acc_army = accuracy_per_game(p_army, ys)
+    conf_a = np.maximum(p_army[:, 0], p_army[:, 1]) / (p_army[:, 0] + p_army[:, 1])
+    out["army_by_confidence"] = []
+    for lo, hi in ((0.5, 0.55), (0.55, 0.6), (0.6, 0.7), (0.7, 1.01)):
+        m = (conf_a >= lo) & (conf_a < hi) & ~np.isnan(acc_army)
+        out["army_by_confidence"].append({"band": f"{lo:.2f}-{min(hi, 1):.2f}", "n": int(m.sum()),
+                                          "accuracy": float(acc_army[m].mean()) if m.any() else None})
 
     p_full = preds["full"][scored]
     acc_full = accuracy_per_game(p_full, ys)

@@ -145,3 +145,12 @@ better than a coin flip overall. They are useful when the model is confident
 (60%+, about a quarter of games). They are not "highly accurate", and the
 limit is information about the players rather than the model.
 Full output: `reports/walkforward_2026-11-28.json`.
+
+## Army-only model (2026-11-28)
+
+`models.army_model()`: faction and detachment only, no player information.
+Walk-forward over the same 1,445 games: 53.9% winner accuracy, Brier 0.519
+(base rate 51.3%, 0.525; difference −0.005 [−0.011, +0.001], so only
+borderline significant). Calls of 55–60% were right 57% of the time (n=429),
+60–70% right 59% (n=128). Army choice explains a small part of results;
+player skill explains more. This is the model behind the army-vs-army web page.

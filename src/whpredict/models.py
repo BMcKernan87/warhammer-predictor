@@ -89,6 +89,11 @@ def model_zoo() -> dict[str, object]:
 CANDIDATES = ("full", "full_v2")
 
 
+def army_model() -> LogisticWinner:
+    """Army-vs-army model: faction and detachment only, for when the players are unknown."""
+    return LogisticWinner(features=["faction_diff", "detachment_diff"], model_id="army-only")
+
+
 @dataclass
 class TrainedPredictor:
     """A fitted model plus the history (ratings, priors) needed to featurize new packets."""
