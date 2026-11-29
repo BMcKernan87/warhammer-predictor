@@ -57,7 +57,7 @@
         name: w.name, attacks: w.A, hit: parseInt(w.hit) || 7, wound: parseInt(w.wound) || 7,
         rend: Math.abs(parseInt(w.rend) || 0), damage: w.D,
         sustained: has(/crit \(2 hits\)/i) ? 1 : 0, lethal: has(/crit \(auto-wound\)/i), mortal: has(/crit \(mortal\)/i),
-        torrent: false, twin: false, anti: [], blast: 0, notes: txt,
+        torrent: false, twin: false, anti: [], blast: 0, notes: txt, melee: /melee/i.test(w.type || ""),
       };
     }
     return {
@@ -66,25 +66,40 @@
       lethal: has(/lethal hits/i), sustained: num(/sustained hits (\d)/i, 0), mortal: has(/devastating wounds/i),
       twin: has(/twin-linked/i), torrent: has(/torrent/i), anti, blast: has(/blast/i) ? 1 : 0,
       melta: num(/melta (\d)/i, 0), rapid: num(/rapid fire (\d)/i, 0), notes: txt,
+      melee: /melee/i.test(w.type || ""), heavy: has(/\bheavy\b/i), lance: has(/\blance\b/i), ignoresCover: has(/ignores cover/i),
+      precision: has(/precision/i), indirect: has(/indirect fire/i),
     };
   }
 
   // Defensive profile from a Wahapedia unit (40K or AoS).
   function parseTarget(unit, game, opts = {}) {
-    const abil = (unit.abilities || []).map(a => (a.name || "") + " " + (a.text || "")).join(" \n ");
+    // Attached leaders: their abilities that affect "this model's unit" / "that unit" apply to the bodyguard too.
+    const leaderAb = (opts.leaders || []).flatMap(l => (l.abilities || []).filter(x => /unit/i.test(x.text || "")).map(x => ({...x, text: String(x.text).replace(/attack targets that unit/gi, "attack targets this unit")})));
+    const abil = [...(unit.abilities || []), ...leaderAb].map(a => (a.name || "") + " " + (a.text || "")).join(" \n ");
     const fnpM = abil.match(/feel no pain (\d)\+/i);
     const dr = /subtract 1 from the damage characteristic/i.test(abil) || /-1 d\b/i.test(abil) ? 1 : 0;
     const halve = /halve the damage/i.test(abil);
+    // Defensive hit/wound penalties written as "each time a (melee/ranged) attack targets this unit/model ... subtract 1 from the Hit/Wound roll".
+    const sentences = abil.split(/(?<=[.:])\s+|\n/);
+    const def = {hitRanged: 0, hitMelee: 0, wound: 0, woundIfStronger: 0, stealth: (unit.abilities || []).some(a => /^stealth$/i.test((a.name || "").trim())), notes: []};
+    for (const t of sentences) {
+      if (!/attack targets (this|that) (unit|model)/i.test(t)) continue;
+      if (/\bif this unit has\b|\bwithin \d|battle-shocked|once per|the first time/i.test(t)) continue;
+      const melee = /melee attack targets/i.test(t), ranged = /ranged attack targets/i.test(t);
+      if (/subtract 1 from the hit roll/i.test(t)) { if (!ranged) def.hitMelee = -1; if (!melee) def.hitRanged = -1; def.notes.push("-1 to be hit" + (melee ? " in melee" : ranged ? " at range" : "")); }
+      if (/subtract 1 from the wound roll/i.test(t)) { if (/strength characteristic of that attack is greater than/i.test(t)) def.woundIfStronger = -1; else def.wound = -1; def.notes.push("-1 to be wounded" + (/greater than/i.test(t) ? " by stronger attacks" : "")); }
+    }
+    if (def.stealth) def.notes.push("Stealth: -1 to be hit at range");
     if (game === "aos") {
       const s = unit.stats || {};
       return {name: unit.name, toughness: null, save: parseInt(s.Save) || 7, invuln: null, wounds: parseInt(s.Health) || 1,
               models: opts.models || parseInt(s.UnitSize) || 1, fnp: s.Ward ? parseInt(s.Ward) : null, dr: 0, halve: false,
-              keywords: (unit.keywords || []).map(k => k.toUpperCase())};
+              keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
     }
     const m = (unit.models || [])[0] || {};
     return {name: unit.name, toughness: parseInt(m.T), save: parseInt(m.Sv) || 7, invuln: m.inv_sv ? parseInt(m.inv_sv) : null,
             wounds: parseInt(m.W) || 1, models: opts.models || 1, fnp: fnpM ? +fnpM[1] : null, dr, halve,
-            keywords: (unit.keywords || []).map(k => k.toUpperCase())};
+            keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
   }
 
   function saveFail(save, ap, invuln) {
@@ -97,7 +112,17 @@
   // ---------- one weapon: distributions of (saveable wounds, unsaveable wounds) ----------
   // Returns {pmf: 2D array [normalUnsaved][mortal]} flattened as list of {n, m, p}.
   function weaponOutcomes(w, t, game, mods, firers) {
-    const hm = mods.hit || 0, wm = mods.wound || 0;
+    const applied = [];
+    let hm = mods.hit || 0, wm = mods.wound || 0;
+    const d = t.def || {};
+    if (!w.melee && d.stealth && game !== "aos") { hm -= 1; applied.push("Stealth -1 hit"); }
+    if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push("target -1 to be hit"); }
+    if (w.melee && d.hitMelee) { hm += d.hitMelee; applied.push("target -1 to be hit in melee"); }
+    if (d.wound) { wm += d.wound; applied.push("target -1 to be wounded"); }
+    if (d.woundIfStronger && game !== "aos" && w.strength > t.toughness) { wm += d.woundIfStronger; applied.push("target -1 to be wounded (S>T)"); }
+    if (w.heavy && mods.stationary) { hm += 1; applied.push("Heavy +1 hit (stayed still)"); }
+    if (w.lance && mods.charged) { wm += 1; applied.push("Lance +1 wound (charged)"); }
+    if (w.indirect && mods.indirect) { hm -= 1; applied.push("Indirect -1 hit"); }
     let pW, cW, pH, cH, woundOn = null, critW = 6;
     if (game === "aos") {
       [pH, cH] = roll(w.hit, hm, mods.rerollHits, 6);
@@ -108,7 +133,10 @@
       [pW, cW] = roll(wt, wm, w.twin ? "all" : mods.rerollWounds, critW);
       if (w.skill != null) [pH, cH] = roll(w.skill, hm, mods.rerollHits, mods.critHitOn || 6);
     }
-    const pSaveFail = game === "aos" ? saveFail(t.save, w.rend, null) : saveFail(t.save, w.ap, t.invuln);
+    let coverSave = t.save;
+    if (mods.cover && !w.melee && !w.ignoresCover && !(game !== "aos" && t.save <= 3 && w.ap === 0)) { coverSave = Math.max(2, t.save - 1); applied.push("target in cover +1 save"); }
+    if (Math.abs(hm) > 1 || Math.abs(wm) > 1) applied.push("modifiers capped at ±1");
+    const pSaveFail = game === "aos" ? saveFail(coverSave, w.rend, null) : saveFail(coverSave, w.ap, t.invuln);
     // per wound roll: [fail], normal wound -> saveable, crit wound -> mortal (if dev) or saveable
     const wRoll = {none: 1 - pW - cW, norm: pW, crit: cW};
     const toN = wRoll.norm + (w.mortal ? 0 : wRoll.crit), toM = w.mortal ? wRoll.crit : 0;
@@ -162,9 +190,9 @@
       if (atk[a] > 1e-15) for (const [k, p] of cur) total.set(k, (total.get(k) || 0) + p * atk[a]);
     }
     const auto = (w.skill == null && game !== "aos");
-    const saveNeed = game === "aos" ? t.save + w.rend : (t.invuln ? Math.min(t.save + w.ap, t.invuln) : t.save + w.ap);
+    const saveNeed = game === "aos" ? coverSave + w.rend : (t.invuln ? Math.min(coverSave + w.ap, t.invuln) : coverSave + w.ap);
     return {dist: total, pSaveFail, probs: {hit: auto ? 1 : pH + cH, critHit: auto ? 0 : cH, wound: pW + cW, critWound: cW,
-      woundOn, critWoundOn: critW, saveNeed, blastBonus, sustained: w.sustained, lethal: !!w.lethal, mortal: !!w.mortal, twin: !!w.twin, auto,
+      woundOn, critWoundOn: critW, saveNeed, applied, blastBonus, sustained: w.sustained, lethal: !!w.lethal, mortal: !!w.mortal, twin: !!w.twin, auto,
       attacksMean: mean(atk)}};
   }
 

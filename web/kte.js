@@ -67,6 +67,9 @@ Write a scouting report on ${f} for competitive ${GAME === "aos" ? "Age of Sigma
 TOURNAMENT DATA (German Tabletop Herald events, ${D.meta && D.meta.through ? "through " + D.meta.through : "recent"}):
 ${stats}
 
+WORLDWIDE RESULTS AND REAL WINNING LISTS (Listhammer, last 4 weeks; the archetypes and core_units must come from these real lists and combinations):
+${metaBrief(f, await loadMeta(), {lists: 3, full: true})}
+
 EVALUATION METHOD:
 ${frameworkText()}
 
@@ -80,7 +83,8 @@ DATASHEETS:
 ${units}
 
 Rules for your answer:
-- Base archetypes on the most played combinations in the data where given; otherwise infer the strongest likely builds and say so in confidence_note.
+- Base archetypes on the real winning lists and most played combinations above; name the real list a build comes from (e.g. "like the 5-0 list at <event>"). Only infer a build that is not in them if you say so in confidence_note.
+- ${GROUND_RULES.replace(/\n/g, " ")} Put tags inside the strings.
 - Use exact datasheet, stratagem and enhancement names from the rules above. Use numbers from the profiles.
 - 2-3 archetypes, 5-8 key units, the 2-3 most relevant detachments, 4-6 weaknesses, 4-6 how_to_beat steps.
 - Never mention or quote real people.

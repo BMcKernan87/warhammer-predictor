@@ -23,6 +23,14 @@ UNITS AND WEAPON NAMES (exact names from the official datasheets; use them verba
 ${catalogue(MATCH.a, "A")}
 ${catalogue(MATCH.b, "B")}
 
+PARSED ROSTERS (models per unit, attached leaders):
+Army A:
+${rosterSummary(MATCH.a)}
+Army B:
+${rosterSummary(MATCH.b)}
+
+${missionBlock(s)}
+
 THE ANALYSIS TO CONVERT:
 ${analysis}
 
@@ -41,12 +49,15 @@ RULES
 - "calc": include on every move or prediction that is decided by an attack (shooting or fight). Shape:
   {"attacker":{"army":"A","unit":"<exact unit name>","weapons":[{"name":"<exact weapon name>","models":<how many models use it>}]},
    "target":{"army":"B","unit":"<exact unit name>","models":<models in the target unit>,"wounds_remaining":null},
-   "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false},
+   "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"charged":false},
    "outcome":"destroy|damage_at_least|models_at_least","threshold":null,"repeats":1,"negate":false}
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
+- The page applies Stealth, "-1 to be hit/wounded" abilities (including attached leaders'), Heavy (stationary), Lance (charged) and cover automatically from these flags; do not also put them in "hit"/"wound".
+- "score_after" must follow the mission rules given; if none are given, say so in "reasoning" with [Unverified].
+- ${GROUND_RULES.replace(/\n/g, " ")} Put the tags inside "reasoning", "purpose", "risk" and game plan strings.
 - Plain language. No markdown inside strings.`.replace("GAMEPLANS", GP_SCHEMA);
 }
 
@@ -83,9 +94,11 @@ function calcBuild(spec, wi = {}) {
   const md = spec.modifiers || {};
   const mods = {hit: wi.hit ?? (+md.hit || 0), wound: wi.wound ?? (+md.wound || 0),
                 rerollHits: RR(wi.rh ?? md.reroll_hits), rerollWounds: RR(wi.rw ?? md.reroll_wounds),
-                halfRange: wi.half ?? !!md.half_range};
+                halfRange: wi.half ?? !!md.half_range, cover: wi.cover ?? !!md.cover, stationary: wi.stat ?? !!md.stationary, charged: wi.chg ?? !!md.charged};
   const tModels = wi.tm ?? Math.max(1, +spec.target.models || (GAME === "aos" ? +(tu.stats?.UnitSize) || 1 : 1));
-  const target = C.parseTarget(tu, GAME, {models: tModels});
+  const tm = spec.target.army === "A" ? MATCH.a : MATCH.b, tent = tm.found.find(f => f.unit === tu), trs = spec.target.army === "A" ? RS.a : RS.b;
+  const leaders = tent ? leadersOf(tm, tent).map(e => { const en = enhAbility(trs, e); return {...e.unit, abilities: [...(e.unit.abilities || []), ...(en ? [en] : [])]}; }) : [];
+  const target = C.parseTarget(tu, GAME, {models: tModels, leaders});
   const wr = wi.wr ?? (spec.target.wounds_remaining ? +spec.target.wounds_remaining : null);
   const r = C.resolve(volley, target, GAME, mods, {woundsRemaining: wr || undefined});
   const outcome = spec.outcome || "destroy", th = +spec.threshold || 1;
@@ -111,7 +124,7 @@ function renderMath(item, el) {
   const rows = b.r.steps.map((s, i) => {
     const pr = s.probs, v = b.volley[i];
     const kws = [pr.lethal && "Lethal Hits", pr.sustained && `Sustained ${pr.sustained}`, pr.mortal && (g40 ? "Devastating Wounds" : "Crit (Mortal)"), pr.twin && "Twin-linked", pr.auto && "Torrent", pr.blastBonus && `Blast +${pr.blastBonus}`, pr.critWoundOn < 6 && `Anti ${pr.critWoundOn}+`].filter(Boolean).join(", ");
-    return `<tr><td><b>${esc(s.weapon)}</b> ×${v.firers}<div class="src">${esc(kws || "no special rules")}</div></td>
+    return `<tr><td><b>${esc(s.weapon)}</b> ×${v.firers}<div class="src">${esc(kws || "no special rules")}${pr.applied && pr.applied.length ? `<br>Applied: ${esc(pr.applied.join(", "))}` : ""}</div></td>
       <td class="num">${fx(s.attacks, 1)}</td>
       <td class="num"><b>${fx(s.hits, 1)}</b><div class="src">${pr.auto ? "auto-hit" : pfmt(pr.hit) + " each"}</div></td>
       <td class="num"><b>${fx(s.wounds, 1)}</b><div class="src">${pr.woundOn ? pr.woundOn + "+, " : ""}${pfmt(pr.wound)}</div></td>
@@ -140,6 +153,8 @@ function renderMath(item, el) {
       <label>Reroll hits${sel("rh", b.mods.rerollHits || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
       <label>Reroll wounds${sel("rw", b.mods.rerollWounds || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
       ${g40 ? `<label>Half range (Melta, Rapid Fire)${sel("half", b.mods.halfRange, [[false, "no"], [true, "yes"]])}</label>` : ""}
+      <label>Target in cover${sel("cover", b.mods.cover, [[false, "no"], [true, "yes"]])}</label>
+      ${g40 ? `<label>Attacker stayed still (Heavy)${sel("stat", b.mods.stationary, [[false, "no"], [true, "yes"]])}</label><label>Attacker charged (Lance)${sel("chg", b.mods.charged, [[false, "no"], [true, "yes"]])}</label>` : ""}
       ${b.volley.map(v => `<label>${esc(v.raw.name)} models<input type="number" min="0" max="40" value="${v.firers}" data-w="m:${esc(v.raw.name)}"></label>`).join("")}
       <label>Target models<input type="number" min="1" max="40" value="${b.tModels}" data-w="tm"></label>
       <label>Wounds left on first model<input type="number" min="1" max="${t.wounds}" value="${b.wr || t.wounds}" data-w="wr"></label>
@@ -147,7 +162,7 @@ function renderMath(item, el) {
     </fieldset>`;
   el.querySelectorAll("[data-w]").forEach(inp => inp.addEventListener("change", () => {
     const k = inp.dataset.w; let v = inp.value;
-    if (k === "rh" || k === "rw") v = v === "none" ? "none" : v; else if (k === "half") v = v === "true"; else v = +v;
+    if (k === "rh" || k === "rw") v = v === "none" ? "none" : v; else if (["half", "cover", "stat", "chg"].includes(k)) v = v === "true"; else v = +v;
     wi[k] = v; renderMath(item, el); refreshPredTable();
   }));
   el.querySelector("[data-reset]").addEventListener("click", () => { WHATIF[key] = {}; renderMath(item, el); refreshPredTable(); });
@@ -332,8 +347,10 @@ function renderGames() {
       ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${r.a ?? "—"}</td><td class="num">${r.b ?? "—"}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
-      <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>`;
+      <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
+      <div class="tools" style="margin:-4px 0 4px"><button type="button" class="lnk" data-simgame="${esc(g.id)}">Simulate this game's matchup</button><span class="src">plays the same lists in the simulator and checks it against what really happened (Ledger → Simulation checks)</span></div>`;
   }).join("");
+  el.querySelectorAll("[data-simgame]").forEach(b => b.addEventListener("click", () => simulateGame(b.dataset.simgame)));
 }
 
 // ---------------- Ledger: grading ----------------
@@ -381,6 +398,7 @@ function renderLedger() {
   document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
+  if (typeof renderSimChecks === "function") renderSimChecks();
 }
 async function saveGrade(fid, items) {
   const db = await DBP; if (!db) return;

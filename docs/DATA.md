@@ -251,3 +251,21 @@ datasheets), our tournament stats (win rate, most played detachment combinations
 Herald's abbreviated names expanded, best and worst matchups) and the evaluation
 framework, then cached in the page's shared db (`kte/<game>-<army>`). The breakdowns
 also feed the analysis, game plans and simulator.
+
+## Grounding pass (2026-11-29)
+
+- **List reading** (`web/listparse.js`): reads app exports and plain lists — model counts, wargear lines, enhancements, Warlord, detachments and force disposition from the header, "Attached unit" groups and "X leading Y". Tested on 159 real tournament lists: 2,029 units read; points totals matched on 135 of 146 lists that state them; all detachments found on 129 of 159. Leaders can also be attached by hand on the Matchup tab.
+- **Rules applied automatically** (`web/calc.js`): Stealth, "-1 to be hit / wounded" abilities (including those of attached leaders and their enhancements), cover (+1 save, not for 3+ saves against AP0, not against Ignores Cover), Heavy when stationary, Lance after a charge, Indirect Fire. Attached leaders cannot be shot while their bodyguard lives except with Precision. The simulator moves leaders with their bodyguard.
+- **Real tournament lists**: Listhammer (listhammer.info) faction pages, GT-level events, last 4 weeks (5 Nov–1 Dec 2026): win rates, matchups, detachment combinations and 3 winning lists per faction for 54 factions. Player names removed. Raw file kept in `data/private/listhammer/` (not committed: the site permits reference use, not redistribution or training).
+- **Mission rules**: users paste or upload their mission and scoring text on the Matchup tab; it is stored in the page's shared database and fed to every analysis and the simulator. Without it, scoring claims are tagged Unverified.
+- **Source tags**: every generated claim ends with [Rule], [Maths], [Data], [List], [Mission], [Judgement] or [Unverified], rendered as coloured labels.
+- **Simulation checks**: a game record can be replayed in the simulator with the same lists; the Ledger compares winner, victory points and destroyed units with the real game.
+
+## Unit review (2026-11-29)
+
+`web/unitreview.js`. Each unit in a list gets a score per battlefield role: hammer, ranged threat, anvil, screen, skirmisher/action unit, objective holder, support/force multiplier, transport (40K only) and harasser. Role definitions follow Goonhammer's "Assessing army lists, part 2: real battlefield roles" and Bell of Lost Souls' piece on trades, baits and bricks.
+
+- **Role score** = the unit's percentile among every datasheet of its own faction (at default size and loadout) on that role's measure. Measures: exact expected damage against the opponent's actual units (or five real reference datasheets when no opponent is pasted) per 100 points and in total; standard volleys needed to destroy it (20 attacks S5 AP-1 D1, and 4 attacks S12 AP-3 D6+1; AoS equivalents); models per 100 points; Move plus Deep Strike/Scouts/Infiltrators/Fly/Lone Operative/Stealth; OC per 100 points; rules that buff friendly units or debuff enemies; transport capacity.
+- **Synergy** (0–100, starts at 50): attached leaders, enhancements, keyword-specific buffs from other units in the list; minus for a leader left unattached or with nothing to lead.
+- **Effectiveness** = 75% role score + 25% synergy, for the role the unit plays in this list. Pip (Claude) picks that role from the list and opponent, writes the verdict with source tags, and names a better option where there is one; the page lists faction units that score higher for the same job at up to 125% of the points.
+- Limits: no detachment rules or stratagems, no terrain, loadouts from the list's wargear lines or the datasheet default. It is a score, not a win probability.

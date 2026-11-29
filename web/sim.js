@@ -5,7 +5,7 @@
  * Depends on index.html globals ($, esc, pct, norm, state, GAME, MATCH, RS, rulesFor, unitBrief,
  * armyRulesBrief, detName, D, predict, features) and app2.js (C, DBP, renderMath, fx, pfmt, sha256, slug). */
 "use strict";
-let SIM = null, SIMSTEP = 0, SIMSTOP = null;
+let SIM = null, SIMSTEP = 0, SIMSTOP = null, SIMLINK = null;
 
 // ---------- roster ----------
 function lineCount(line, u) {
@@ -21,21 +21,29 @@ function woundsPer(u) {
 function buildRoster() {
   const units = {}, order = [];
   for (const [side, m] of [["A", MATCH.a], ["B", MATCH.b]]) {
-    let i = 0;
+    let i = 0; const idOf = new Map();
     for (const f of m.found) {
-      i++; const id = side + i, n = lineCount(f.line, f.unit), W = woundsPer(f.unit);
-      units[id] = {id, side, name: f.unit.name, models: n, W, wl: n * W, max: n * W, pos: "not deployed", status: "table", engaged: []};
+      i++; const id = side + i, n = f.models || lineCount(f.line, f.unit), W = woundsPer(f.unit);
+      idOf.set(f, id);
+      units[id] = {id, side, name: f.unit.name, fi: m.found.indexOf(f), models: n, W, wl: n * W, max: n * W, pos: "not deployed", status: "table", engaged: [], enh: f.enh || null, warlord: !!f.warlord};
       order.push(id);
+    }
+    // attached leaders: point each leader at its bodyguard unit
+    for (const f of m.found) if (f.group != null && f.role !== "bodyguard") {
+      const bg = m.found.find(o => o !== f && o.group === f.group && o.role === "bodyguard");
+      if (bg) { units[idOf.get(f)].attachedTo = idOf.get(bg); (units[idOf.get(bg)].leaders ||= []).push(idOf.get(f)); }
     }
   }
   return {units, order};
 }
+function entryOf(u) { const m = u.side === "A" ? MATCH.a : MATCH.b; return m.found[u.fi] || m.found.find(f => f.unit.name === u.name); }
 const alive = u => u && u.status !== "destroyed";
 function modelsAlive(u) { return u.wl <= 0 ? 0 : Math.ceil(u.wl / u.W); }
 function firstWounds(u) { const n = modelsAlive(u); return n ? u.wl - (n - 1) * u.W : 0; }
 function rosterText(S) {
   return S.order.map(id => { const u = S.units[id];
-    return `${id} ${u.name}: ${u.status === "destroyed" ? "DESTROYED" : `${modelsAlive(u)}/${u.models} models, ${u.wl}/${u.max} wounds, ${u.status === "reserves" ? "in reserves" : "at " + u.pos}${u.engaged.length ? ", engaged with " + u.engaged.join("+") : ""}`}`; }).join("\n");
+    const e = entryOf(u) || {}, gear = (e.wargear || []).slice(0, 6).join(", ");
+    return `${id} ${u.name}${u.attachedTo ? ` (attached leader of ${u.attachedTo}; moves with it)` : ""}${u.leaders ? ` (led by ${u.leaders.join("+")})` : ""}${u.enh ? ` [Enhancement: ${u.enh}]` : ""}${u.warlord ? " [Warlord]" : ""}: ${u.status === "destroyed" ? "DESTROYED" : `${modelsAlive(u)}/${u.models} models, ${u.wl}/${u.max} wounds, ${u.status === "reserves" ? "in reserves" : "at " + u.pos}${u.engaged.length ? ", engaged with " + u.engaged.join("+") : ""}`}${gear && u.status !== "destroyed" ? ` · wargear: ${gear}` : ""}`; }).join("\n");
 }
 function snapshot(S) { return {u: S.order.map(id => { const u = S.units[id]; return [id, u.wl, u.status, u.pos]; }), vp: {...S.vp}, obj: S.control ? {...S.control} : {}}; }
 
@@ -45,9 +53,10 @@ function pickFromPmf(pmf, mode) {
   let c = 0; for (let k = 0; k < pmf.length; k++) { c += pmf[k]; if (c >= 0.5) return k; } return pmf.length - 1;
 }
 function p2d6AtLeast(d) { let n = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= d) n++; return n / 36; }
-function datasheet(u) {
-  const m = u.side === "A" ? MATCH.a : MATCH.b;
-  return (m.found.find(f => f.unit.name === u.name) || {}).unit;
+function datasheet(u) { return (entryOf(u) || {}).unit; }
+function leaderSheets(S, u) { // datasheets plus enhancement text of alive leaders attached to u
+  const rs = u.side === "A" ? RS.a : RS.b;
+  return (u.leaders || []).map(id => S.units[id]).filter(alive).map(l => { const e = entryOf(l), ds = datasheet(l); if (!ds) return null; const en = enhAbility(rs, e || {}); return {...ds, abilities: [...(ds.abilities || []), ...(en ? [en] : [])]}; }).filter(Boolean);
 }
 function resolveAttack(S, mv) {
   const att = S.units[mv.unit];
@@ -69,22 +78,30 @@ function resolveAttack(S, mv) {
     volley.push({weapon: pw, firers}); wnames.push({name: raw.name, models: firers});
   }
   if (!volley.length) return {...res, note: `None of the named weapons were found on ${att.name}'s datasheet; not resolved.`};
+  // an attached leader cannot be picked out while its bodyguard lives, except by Precision attacks
+  if (GAME !== "aos" && tgt.attachedTo && alive(S.units[tgt.attachedTo]) && !volley.every(v => v.weapon.precision)) {
+    res.redirect = `${tgt.name} is attached to ${S.units[tgt.attachedTo].name}, so the attacks hit the bodyguard first.`; tgt = S.units[tgt.attachedTo];
+  }
+  const td2 = datasheet(tgt); if (!td2) return {...res, note: "Profile not found for this unit; not resolved."};
   const md = mv.modifiers || {};
   const mods = {hit: +md.hit || 0, wound: +md.wound || 0, rerollHits: ["ones", "all"].includes(md.reroll_hits) ? md.reroll_hits : null,
-                rerollWounds: ["ones", "all"].includes(md.reroll_wounds) ? md.reroll_wounds : null, halfRange: !!md.half_range};
+                rerollWounds: ["ones", "all"].includes(md.reroll_wounds) ? md.reroll_wounds : null, halfRange: !!md.half_range,
+                cover: !!md.cover && mv.type === "shoot", stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect,
+                charged: mv.type === "fight" && (S.turnCharges[att.id] === true || !!md.charged)};
   const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl};
-  const target = C.parseTarget(td, GAME, {models: before.models});
+  const target = C.parseTarget(td2, GAME, {models: before.models, leaders: leaderSheets(S, tgt)});
   target.wounds = tgt.W;
   const r = C.resolve(volley, target, GAME, mods, {woundsRemaining: before.first});
+  const applied = [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))];
   const lost = Math.min(before.wl, pickFromPmf(r.woundsLost, S.mode));
   tgt.wl = before.wl - lost;
   const killed = before.models - modelsAlive(tgt);
-  if (tgt.wl <= 0) { tgt.status = "destroyed"; tgt.engaged = []; S.order.forEach(id => { const u = S.units[id]; u.engaged = u.engaged.filter(x => x !== tgt.id); }); }
+  if (tgt.wl <= 0) { tgt.status = "destroyed"; tgt.engaged = []; S.order.forEach(id => { const u = S.units[id]; u.engaged = u.engaged.filter(x => x !== tgt.id); }); (tgt.leaders || []).forEach(l => { if (S.units[l]) S.units[l].attachedTo = null; }); }
   if (mv.type === "fight" && alive(tgt) && !att.engaged.includes(tgt.id)) { att.engaged.push(tgt.id); tgt.engaged.push(att.id); }
   const spec = {attacker: {army: att.side, unit: att.name, weapons: wnames}, target: {army: tgt.side, unit: tgt.name, models: before.models, wounds_remaining: before.first},
-                modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange},
+                modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange, cover: mods.cover, stationary: mods.stationary, charged: mods.charged, indirect: mods.indirect},
                 outcome: "damage_at_least", threshold: Math.max(1, lost), repeats: 1};
-  return {...res, ok: true, target: tgt.id, lost, killed, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: r.pDestroy,
+  return {...res, ok: true, target: tgt.id, applied, lost, killed, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: r.pDestroy,
           pAtLeast: lost > 0 ? r.pAtLeastDamage(lost) : r.pAtLeastDamage(1), spec, before};
 }
 function resolveCharge(S, mv) {
@@ -95,7 +112,7 @@ function resolveCharge(S, mv) {
   const p = d > 12 ? 0 : p2d6AtLeast(d);
   const success = S.mode === "roll" ? Math.random() < p : p >= 0.5;
   S.turnCharges[u.id] = success;
-  if (success) { u.pos = t.pos; if (!u.engaged.includes(t.id)) u.engaged.push(t.id); if (!t.engaged.includes(u.id)) t.engaged.push(u.id); }
+  if (success) { u.pos = t.pos; (u.leaders || []).forEach(l => { const x = S.units[l]; if (alive(x) && x.attachedTo === u.id) { x.pos = t.pos; S.turnCharges[x.id] = true; } }); if (!u.engaged.includes(t.id)) u.engaged.push(t.id); if (!t.engaged.includes(u.id)) t.engaged.push(u.id); }
   return {kind: "charge", ok: true, success, p, distance: d};
 }
 function applyMove(S, mv) {
@@ -105,7 +122,7 @@ function applyMove(S, mv) {
   if (mv.type === "charge") return resolveCharge(S, mv);
   if (!alive(u)) return {kind: mv.type, ok: false, note: `${u.name} was destroyed before it could act.`};
   if (["move", "advance", "fall_back", "deep_strike", "reserve_arrival", "deploy", "pile_in"].includes(mv.type)) {
-    if (mv.to) u.pos = mv.to;
+    if (mv.to) { u.pos = mv.to; (u.leaders || []).forEach(l => { const x = S.units[l]; if (alive(x) && x.attachedTo === u.id) x.pos = mv.to; }); }
     if (mv.type === "deep_strike" || mv.type === "reserve_arrival") u.status = "table";
     if (mv.type === "fall_back") { u.engaged.forEach(x => { const o = S.units[x]; if (o) o.engaged = o.engaged.filter(y => y !== u.id); }); u.engaged = []; }
   }
@@ -128,7 +145,8 @@ HOW TO REASON (the standard of top tournament coaching)
 - Each activation gets "thinking" (2-4 sentences, first person as that fictional player) and "coach": a note from Pip (one or two sentences: why it is right, the risk, or the better line). ${PIP_PERSONA}
 EVALUATION METHOD to apply throughout:
 ${frameworkText()}
-- Play to win the mission: units score, screen, trade and deny. Skip units with nothing useful to do.`;
+- Play to win the mission: units score, screen, trade and deny. Skip units with nothing useful to do.
+- ${GROUND_RULES.replace(/\n/g, " ")} Victory points must follow the mission rules given; if none are given, mark scoring [Unverified].`;
 }
 function setupText() {
   const s = SIM.setup;
@@ -149,7 +167,24 @@ ${armyRulesBrief(RS.b, detName(SIM.setup.db))}
 == Army B datasheets ==
 ${uniq(MATCH.b).map(unitBrief).join("\n\n")}
 
-${[SIM.setup.fa, SIM.setup.fb].map(kteBrief).filter(Boolean).join("\n")}`;
+${[SIM.setup.fa, SIM.setup.fb].map(kteBrief).filter(Boolean).join("\n")}
+
+ARMY LISTS AS WRITTEN
+-- Army A --
+${(SIM.setup.la || "(not provided)").slice(0, 12000)}
+-- Army B --
+${(SIM.setup.lb || "(not provided)").slice(0, 12000)}
+
+PARSED ROSTERS (models, wargear, enhancements, attached leaders):
+Army A:
+${rosterSummary(MATCH.a)}
+Army B:
+${rosterSummary(MATCH.b)}
+
+${missionBlock(SIM.setup)}
+
+ATTACK MODIFIERS the page applies automatically from the datasheets: Stealth, "-1 to be hit/wounded" abilities (including attached leaders' and enhancements'), Heavy (set "stationary" true when the unit did not move), Lance (after a successful charge), cover (set "cover" true only when the target is in or behind terrain), Indirect (set "indirect" true when firing without line of sight). Do not add these again in "hit"/"wound".
+Attached leaders are listed with "attached leader of": attacks at them hit the bodyguard first unless every weapon has Precision.`;
 }
 function historyText() {
   if (!SIM.turns.length) return "(no turns played yet)";
@@ -157,7 +192,7 @@ function historyText() {
 }
 const MOVE_SCHEMA = `{"unit":"A3","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|End","type":"move|advance|fall_back|remain|deep_strike|reserve_arrival|shoot|charge|fight|ability|stratagem|action",
  "to":"<zone or objective id, for movement>","target":"<enemy unit id, for shoot/charge/fight>","fallback_target":"<second choice id or null>",
- "weapons":[{"name":"<exact weapon name>","models":<models using it>}],"modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false},
+ "weapons":[{"name":"<exact weapon name>","models":<models using it>}],"modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"indirect":false},
  "distance":<charge distance in inches after moving, for charges>,"engaged":<true if fighting without charging this turn>,
  "detail":"<for ability/stratagem/action: what and its effect>","thinking":"...","coach":"...",
  "alternatives":[{"option":"...","why_not":"..."}]}`;
@@ -236,7 +271,7 @@ function resultText(r, mv) {
   if (r.kind === "charge") return `${r.success ? "Charge made" : "Charge failed"} (${r.distance}" needed, ${pfmt(r.p)} chance).`;
   if (r.kind === "shoot" || r.kind === "fight") {
     const t = S.units[r.target];
-    return `${r.redirect ? r.redirect + " " : ""}${r.lost} wound${r.lost === 1 ? "" : "s"} on ${t.name}${r.killed ? `, ${r.killed} model${r.killed === 1 ? "" : "s"} slain` : ""}${r.destroyed ? " — destroyed" : ` — ${t.wl}/${t.max} wounds left`} (expected ${fx(r.expected, 1)}; ${r.lost ? "at least this much" : "chance of any damage"} ${pfmt(r.pAtLeast)}${r.destroyed ? "" : `; chance to destroy it ${pfmt(r.pDestroy)}`}).`;
+    return `${r.redirect ? r.redirect + " " : ""}${r.lost} wound${r.lost === 1 ? "" : "s"} on ${t.name}${r.killed ? `, ${r.killed} model${r.killed === 1 ? "" : "s"} slain` : ""}${r.destroyed ? " — destroyed" : ` — ${t.wl}/${t.max} wounds left`} (expected ${fx(r.expected, 1)}; ${r.lost ? "at least this much" : "chance of any damage"} ${pfmt(r.pAtLeast)}${r.destroyed ? "" : `; chance to destroy it ${pfmt(r.pDestroy)}`})${r.applied && r.applied.length ? ` [applied: ${r.applied.join(", ")}]` : ""}.`;
   }
   return "";
 }
@@ -303,6 +338,7 @@ async function runSim() {
     SIM.done = true;
     st.textContent = `Game simulated: ${SIM.setup.fa} ${SIM.vp.A} – ${SIM.vp.B} ${SIM.setup.fb}. Step through every move below.`;
     $("#sim-save").hidden = false;
+    if (SIMLINK) { SIM.game_id = SIMLINK; SIMLINK = null; await saveSim(); st.textContent += " Saved and checked against the game record in the Ledger."; }
   } catch (e) {
     st.textContent = e && e.name === "AbortError" || (e && e.code === "aborted") ? "Simulation stopped. Everything played so far is below."
       : `The simulation stopped at step ${call} (${e && (e.code || e.message) || "unknown error"}). Everything played so far is below.`;
@@ -373,7 +409,7 @@ async function saveSim() {
   const db = await DBP, b = $("#sim-save");
   if (!db || !SIM) { b.textContent = "Saving needs you signed in"; return; }
   const body = {created: SIM.created, game: SIM.game, setup: {fa: SIM.setup.fa, fb: SIM.setup.fb, da: detName(SIM.setup.da), db: detName(SIM.setup.db), ma: SIM.setup.ma, mb: SIM.setup.mb, la: SIM.setup.la, lb: SIM.setup.lb},
-    mode: SIM.mode, vp: SIM.vp, units: SIM.units, order: SIM.order, objectives: SIM.objectives, plans: SIM.plans, items: SIM.items, review: SIM.review || null};
+    mode: SIM.mode, game_id: SIM.game_id || null, vp: SIM.vp, units: SIM.units, order: SIM.order, objectives: SIM.objectives, plans: SIM.plans, items: SIM.items, review: SIM.review || null};
   let txt = JSON.stringify(body);
   if (txt.length > 240000) { body.items = SIM.items.map((x, i) => (x.kind === "move" && i % 3) ? {...x, snap: null} : x); txt = JSON.stringify(body); }
   const id = `${SIM.created.slice(0, 10)}-${slug(SIM.setup.fa)}-vs-${slug(SIM.setup.fb)}-${(await sha256(txt)).slice(0, 6)}`;
@@ -387,6 +423,7 @@ async function loadSimList() {
     const sel = $("#sim-open");
     sel.hidden = !SIMLIST.length;
     sel.innerHTML = `<option value="">Open a saved simulation…</option>` + SIMLIST.map(x => `<option value="${esc(x.id)}">${esc(x.setup.fa)} ${x.vp.A}–${x.vp.B} ${esc(x.setup.fb)} · ${esc(String(x.created).slice(0, 10))}</option>`).join("");
+    renderSimChecks();
   });
 }
 async function openSim(id) {
@@ -415,4 +452,52 @@ function initSim() {
     if (e.key === "ArrowRight") { e.preventDefault(); simGo(SIMSTEP + 1); } else if (e.key === "ArrowLeft") { e.preventDefault(); simGo(SIMSTEP - 1); } });
   $("#sim-open").addEventListener("change", e => e.target.value && openSim(e.target.value));
   loadSimList();
+}
+
+// ---------- checking simulations against real games ----------
+function matchFaction(name) {
+  const k = x => String(x || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+  const n = k(name); if (!n) return null;
+  const all = armyList();
+  return all.find(f => k(f) === n) || all.find(f => k(f).startsWith(n) || n.startsWith(k(f))) || all.find(f => k(f).includes(n) || n.includes(k(f))) || all.find(f => n.split(" ").some(w => w.length > 4 && k(f).includes(w))) || null;
+}
+async function simulateGame(gid) {
+  const g = GAMES.find(x => x.id === gid); if (!g) return;
+  if (g.game && g.game !== GAME) await setGame(g.game);
+  const A = g.armies?.A || {}, B = g.armies?.B || {}, fa = matchFaction(A.faction), fb = matchFaction(B.faction);
+  if (!fa || !fb) { alertish(`Couldn't match the record's armies (${A.faction || "?"}, ${B.faction || "?"}) to the official rules.`); return; }
+  $("#fa").value = fa; $("#fb").value = fb;
+  await fillDets($("#da"), fa, A.detachment || ""); await fillDets($("#db"), fb, B.detachment || "");
+  $("#la").value = (A.list || []).join("\n"); $("#lb").value = (B.list || []).join("\n");
+  $("#ma").value = g.missions?.A || ""; $("#mb").value = g.missions?.B || ""; $("#lay").value = g.layout || ""; $("#ft").value = g.first_turn || "";
+  LASTLIST.a = LASTLIST.b = "__keep"; ATTACH.a = {}; ATTACH.b = {};
+  await refreshMatches(); render(); location.hash = "#predict";
+  SIMLINK = gid; $("#sim-status").textContent = `Simulating the matchup from "${g.title || gid}" (lists as recorded) so it can be checked against what really happened.`;
+  document.querySelector(".simsec").scrollIntoView({behavior: "smooth"});
+  runSim();
+}
+function alertish(t) { const el = $("#gx-status"); if (el) el.textContent = t; }
+function simCheck(sim, g) {
+  const fin = g.final || {}, sw = sim.vp.A > sim.vp.B ? "A" : sim.vp.B > sim.vp.A ? "B" : "draw";
+  const winner = fin.winner ? sw === fin.winner : null;
+  const vpErr = fin.a != null && fin.b != null ? (Math.abs(sim.vp.A - fin.a) + Math.abs(sim.vp.B - fin.b)) / 2 : null;
+  const simDead = Object.values(sim.units || {}).filter(u => u.status === "destroyed").map(u => ({side: u.side, n: norm(u.name)}));
+  const realDead = (g.destroyed || []).map(d => ({side: d.side, n: norm(d.unit || "")})).filter(d => d.n);
+  const same = (x, y) => x.side === y.side && (x.n === y.n || x.n.includes(y.n) || y.n.includes(x.n));
+  const used = new Set(); let tp = 0;
+  for (const d of simDead) { const k = realDead.findIndex((r, i) => !used.has(i) && same(d, r)); if (k >= 0) { used.add(k); tp++; } }
+  return {sw, winner, vpErr, tp, simN: simDead.length, realN: realDead.length, precision: simDead.length ? tp / simDead.length : null, recall: realDead.length ? tp / realDead.length : null, verified: !!fin.verified};
+}
+function renderSimChecks() {
+  const el = $("#lsim"); if (!el || typeof GAMES === "undefined") return;
+  const rows = SIMLIST.filter(x => x.game_id).map(x => ({x, g: GAMES.find(g => g.id === x.game_id)})).filter(r => r.g).map(r => ({...r, c: simCheck(r.x, r.g)}));
+  if (!rows.length) { el.innerHTML = `<p class="empty">No simulations of recorded games yet. On the Games tab, press "Simulate this game's matchup" on a record: the simulator plays the same lists, and the result is compared with what really happened here.</p>`; return; }
+  const w = rows.filter(r => r.c.winner != null), ve = rows.filter(r => r.c.vpErr != null);
+  const tp = rows.reduce((t, r) => t + r.c.tp, 0), sn = rows.reduce((t, r) => t + r.c.simN, 0), rn = rows.reduce((t, r) => t + r.c.realN, 0);
+  el.innerHTML = `<div class="stat"><div>${rows.length}<small>Simulated real games</small></div><div>${w.length ? `${w.filter(r => r.c.winner).length} / ${w.length}` : "—"}<small>Winner matched</small></div>
+    <div>${ve.length ? fx(ve.reduce((t, r) => t + r.c.vpErr, 0) / ve.length, 1) : "—"}<small>Avg VP error per side</small></div>
+    <div>${sn ? pct(tp / sn) : "—"}<small>Simulated kills that really happened</small></div><div>${rn ? pct(tp / rn) : "—"}<small>Real kills the simulation found</small></div></div>
+    <div class="scroll"><table><thead><tr><th>Game</th><th>Simulated</th><th>Real</th><th class="num">VP error</th><th class="num">Kills matched</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.g.title || r.g.id)}</td><td>${esc(r.x.setup.fa)} ${r.x.vp.A}–${r.x.vp.B} ${esc(r.x.setup.fb)}</td><td>${r.g.final?.a ?? "?"}–${r.g.final?.b ?? "?"}${r.c.verified ? "" : " <span class=\"src\">(unverified)</span>"}${r.c.winner == null ? "" : r.c.winner ? " ✓" : " ✗"}</td><td class="num">${r.c.vpErr != null ? fx(r.c.vpErr, 1) : "—"}</td><td class="num">${r.c.tp} of ${r.c.simN} sim / ${r.c.realN} real</td></tr>`).join("")}</tbody></table></div>
+    <p class="src">One game is one roll of the dice, so a single mismatch says little; the totals become meaningful after a few dozen games. Without mission rules added, simulated victory points are only rough. <span class="gtag t-data">Data</span></p>`;
 }
