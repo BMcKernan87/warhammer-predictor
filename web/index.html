@@ -29,7 +29,7 @@ nav a{font-family:var(--f-display);font-weight:600;letter-spacing:.06em;text-tra
 nav a[aria-current="page"]{color:var(--ink);border-color:var(--brass)}
 nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .duel{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
-.side{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;min-width:0}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:10px;min-width:0;align-content:start}
 .side.a{border-top:4px solid var(--a)} .side.b{border-top:4px solid var(--b)}
 .vs{align-self:center;font-family:var(--f-display);font-weight:700;font-size:1.6rem;color:var(--brass)}
 label{display:grid;gap:3px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
@@ -130,6 +130,15 @@ ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var
 td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
 blockquote.voice{margin:8px 0;padding:8px 12px;border-left:3px solid var(--line);background:var(--bg);border-radius:0 4px 4px 0;font-style:italic;max-width:70ch}
 .coachnote{margin:6px 0;font-size:.92rem;max-width:70ch}
+.detfield{display:grid;gap:4px}
+.detfield .lbl{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+details.detpick{border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detopts{display:grid;gap:2px;padding:4px 10px 10px;max-height:240px;overflow:auto;border-top:1px solid var(--line)}
+.dopt{display:flex;gap:6px;align-items:baseline;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
+.dopt input{width:auto;margin:0}
+.listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.listbar select{width:auto;max-width:100%;padding:5px 8px;font-size:.85rem}
 .pipsay{display:flex;gap:10px;align-items:flex-start;margin:10px 0;max-width:72ch}
 svg.pip{width:40px;height:40px;flex:none;transform:rotate(-6deg)}
 .pipsay .bub{position:relative;background:var(--brass-soft);border-radius:10px;padding:8px 12px;font-size:.92rem;min-width:0}
@@ -179,16 +188,18 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="duel">
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
-      <label for="da"><span class="detlbl">Detachment</span><select id="da"></select></label>
+      <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
       <label for="ma">Mission<input id="ma" list="mlist" autocomplete="off"></label>
+      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
     </div>
     <div class="vs" aria-hidden="true">VS</div>
     <div class="side b">
       <label for="fb">Army B<select id="fb"></select></label>
-      <label for="db"><span class="detlbl">Detachment</span><select id="db"></select></label>
+      <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
       <label for="mb">Mission<input id="mb" list="mlist" autocomplete="off"></label>
+      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
     </div>
@@ -371,14 +382,21 @@ function armyList() {
   const w = IDX["40k"].factions.filter(f => f.id !== "TL").map(f => f.faction.replace("’", "'"));
   return [...new Set([...w, ...CHAPTERS])].sort();
 }
-async function fillDets(sel, army, keep) {
+async function fillDets(box, army, keep) {
   const r = await rulesFor(army);
   let opts = [];
-  if (r && GAME === "40k") opts = r.detachments.map(d => d.name + (d.force_disposition ? ` (${d.force_disposition})` : ""));
-  if (r && GAME === "aos") opts = [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))];
-  sel.innerHTML = `<option value="">Not specified</option>` + opts.sort().map(d => `<option${d.startsWith(keep || "\u0000") ? " selected" : ""}>${esc(d)}</option>`).join("");
+  if (r && GAME === "40k") opts = r.detachments.map(d => [d.name, d.force_disposition]);
+  if (r && GAME === "aos") opts = [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => [g, ""]);
+  const want = String(keep || "").split(" + ").map(x => norm(detName(x))).filter(Boolean);
+  const type = GAME === "aos" ? "radio" : "checkbox";
+  box.innerHTML = opts.sort((a, b) => a[0].localeCompare(b[0])).map(([n, fd]) => `<label class="dopt"><input type="${type}" name="${box.id}-opt" value="${esc(n)}"${want.includes(norm(n)) ? " checked" : ""}> ${esc(n)}${fd ? ` <span class="src">${esc(fd)}</span>` : ""}</label>`).join("")
+    + (GAME === "aos" ? `<label class="dopt"><input type="radio" name="${box.id}-opt" value=""${want.length ? "" : " checked"}> Not specified</label>` : "")
+    || `<p class="src">No ${GAME === "aos" ? "battle formations" : "detachments"} found.</p>`;
+  detSummary(box);
 }
-const detName = v => v.replace(/ \([^)]*\)$/, "");
+function detVal(box) { return [...box.querySelectorAll("input:checked")].map(i => i.value).filter(Boolean).join(" + "); }
+function detSummary(box) { const v = detVal(box); $("#" + box.id + "-sum").textContent = v || "Not specified"; }
+const detName = v => String(v || "").split(" + ").map(x => x.replace(/ \([^)]*\)$/, "")).join(" + ");
 
 function matchUnits(rules, text) {
   if (!rules || !text.trim()) return {found: [], missed: []};
@@ -389,6 +407,11 @@ function matchUnits(rules, text) {
     const line = " " + norm(raw) + " ";
     if (!line.trim() || /^ ?(example|\+|points|total|detachment|army|faction)/.test(line.trim()) && !/\d/.test(line)) continue;
     let u = units.find(x => line.includes(" " + norm(x.name)) || line.includes(norm(x.name) + "s"));
+    if (!u) { // singular/plural tolerant: every word of the datasheet name appears in the line
+      const sg = w => w.length > 3 ? w.replace(/(ies)$/, "y").replace(/s$/, "") : w;
+      const lw = new Set(line.trim().split(" ").map(sg));
+      u = units.find(x => { const nw = norm(x.name).split(" ").filter(w => !["the", "of", "with"].includes(w)).map(sg); return nw.length && nw.every(w => lw.has(w)); });
+    }
     if (!u) u = units.find(x => norm(x.name).split(" ").some(w => w.length >= 6 && words[w] === 1 && line.includes(w)));
     if (u) { if (!seen.has(u.name)) { seen.add(u.name); found.push({unit: u, line: raw.trim()}); } else found.push({unit: u, line: raw.trim(), dup: true}); }
     else if (raw.trim().length > 2 && /[a-z]/i.test(raw) && !/^example/i.test(raw.trim())) missed.push(raw.trim());
@@ -418,20 +441,26 @@ function armyRulesBrief(rules, det) {
     const form = rules.faction_rules.filter(x => x.kind === "Battle Formations" && x.group === det);
     return `Battle traits:\n${traits.map(t => `- ${t.name}: ${clip(t.text, 400)}`).join("\n")}\n${det ? `Battle formation ${det}:\n${form.map(t => `- ${t.name}: ${clip(t.text, 400)}`).join("\n")}` : "Battle formation: not specified"}`;
   }
-  const d = rules.detachments.find(x => x.name === det);
-  if (!d) return "Detachment: not specified (do not assume a detachment's rules).";
+  const ds = String(det || "").split(" + ").map(n => rules.detachments.find(x => x.name === n)).filter(Boolean);
+  if (!ds.length) return "Detachment: not specified (do not assume a detachment's rules).";
+  return (ds.length > 1 ? `This army uses ${ds.length} detachments together: ${ds.map(d => d.name).join(" + ")}.\n` : "") + ds.map(d => {
   const strats = rules.stratagems.filter(s => s.detachment === d.name);
   const enh = rules.enhancements.filter(e => e.detachment === d.name);
   return `Detachment ${d.name} (force disposition: ${d.force_disposition || "n/a"}):\n${d.abilities.map(a => `- ${a.name}: ${clip(a.text, 500)}`).join("\n")}\nStratagems:\n${strats.map(s => `- ${s.name} (${s.cp} CP, ${s.turn}, ${s.phase}): ${clip(s.text, 330)}`).join("\n")}\nEnhancements:\n${enh.map(e => `- ${e.name} (${e.cost} pts): ${clip(e.text, 250)}`).join("\n")}`;
+  }).join("\n\n");
 }
 
 function features(s) {
   const fl = f => D.flogit[f] ?? 0;
-  const dd = (f, det) => {
-    if (!det || !D.dets[f]) return 0;
+  const dd1 = (f, det) => {
     let sum = 0, n = 0;
     for (const [k, v] of Object.entries(D.dets[f])) if (norm(k).includes(norm(det))) { const w = (D.detstats[`${f} / ${k}`] || {n: 1}).n; sum += v * w; n += w; }
     return n ? sum / n : 0;
+  };
+  const dd = (f, det) => { // several detachments: average their offsets
+    if (!det || !D.dets[f]) return 0;
+    const parts = det.split(" + ").filter(Boolean);
+    return parts.reduce((t, p) => t + dd1(f, p), 0) / parts.length;
   };
   return {faction_diff: fl(s.fa) - fl(s.fb), detachment_diff: dd(s.fa, detName(s.da)) - dd(s.fb, detName(s.db))};
 }
@@ -481,11 +510,39 @@ function predict(x) {
   const contrib = m.features.map((f, j) => ({f, x: xs[j], d: sig(full) - sig(full - w[j] * xs[j])}));
   return {p, pdec: sig(full), contrib};
 }
-function state() { return {fa: $("#fa").value, fb: $("#fb").value, da: $("#da").value, db: $("#db").value, ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
+function state() { return {fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
 function entryFor(fac) {
   const pb = D.playbooks || {factions: {}, aliases: {}, general: []}; let e = pb.factions[fac], via = null;
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
   return {e, via};
+}
+// ---------- saved army lists (shared db collection "lists") ----------
+let LISTS = [];
+async function initLists() {
+  for (const side of ["a", "b"]) {
+    $("#p" + side).addEventListener("change", async e => {
+      const x = LISTS.find(l => l.id === e.target.value); e.target.value = ""; if (!x) return;
+      if (x.game && x.game !== GAME) await setGame(x.game);
+      $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
+      $("#l" + side).value = x.text; await refreshMatches(); render();
+    });
+    $("#s" + side).addEventListener("click", () => saveList(side));
+  }
+  const db = await DBP; if (!db) { document.querySelectorAll(".listbar").forEach(b => b.hidden = true); return; }
+  db.collection("lists").onSnapshot(s => {
+    LISTS = s.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const opts = `<option value="">Load a saved list…</option>` + LISTS.filter(l => (l.game || "40k") === GAME).map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+    $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
+  });
+}
+async function saveList(side) {
+  const db = await DBP, st = $("#s" + side + "-st"), text = $("#l" + side).value.trim(), fac = $("#f" + side).value;
+  if (!db || !text) { st.textContent = text ? "Saving needs you signed in." : "Paste a list first."; return; }
+  const m = side === "a" ? MATCH.a : MATCH.b, n = m.found.length;
+  const name = `${fac}${detVal($("#d" + side)) ? " · " + detVal($("#d" + side)) : ""} (${n} units)`;
+  const id = slug(fac) + "-" + (await sha256(text)).slice(0, 8);
+  try { await db.doc("lists/" + id).set({name, game: GAME, faction: fac, detachments: detVal($("#d" + side)), text, saved: new Date().toISOString()}); st.textContent = "Saved."; }
+  catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
 function matchKey(s) { return [GAME, s.fa, s.fb, s.da, s.db, s.ma, s.mb, s.la.trim(), s.lb.trim()].join("|"); }
@@ -685,7 +742,10 @@ async function runCoach() {
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
 }
 const EXAMPLES = {
-  "40k": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
+  "40k": {fa: "Orks", fb: "Necrons", da: "", db: "", ma: "", mb: "", lay: "",
+    la: "Nazdreg\nWarboss\nWeirdboy\nBig Mek with Shokk Attack Gun\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nWartrakk\nWartrakk\nDeff Dread\nTrukk\nTrukk\nBattlewagon",
+    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord\nTechnomancer\nPlasmancer\nHexmark Destroyer\n10 Immortals\n10 Necron Warriors\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
+  "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
     lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
   "aos": {fa: "Stormcast Eternals", fb: "Skaven", da: "", db: "", ma: "", mb: "", lay: "", la: "", lb: ""}
@@ -706,7 +766,7 @@ async function setGame(g) {
   $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod();
-  document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachment");
+  document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
   $("#mlist").innerHTML = MISSIONS[g].map(m => `<option value="${m}">`).join("");
@@ -724,7 +784,9 @@ async function boot() {
 
   $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
-  ["#da", "#db", "#ft"].forEach(id => $(id).addEventListener("change", render));
+  ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); render(); }));
+  $("#ft").addEventListener("change", render);
+  initLists();
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   $("#go").addEventListener("click", runCoach);
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
