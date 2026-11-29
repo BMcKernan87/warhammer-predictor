@@ -113,13 +113,20 @@ function applyMove(S, mv) {
 }
 
 // ---------- prompts ----------
+// Fallback wording if a request is declined: drop first-person voice and keep it a plain game analysis.
+function plainer(p) {
+  return "This is an analysis of the Warhammer tabletop board game (miniatures and dice). " +
+    p.replace(/first person as that fictional player/g, "plain analysis of the decision").replace(/Write the reasoning of a fictional expert tournament player for each side \(not any real person\), thinking/g, "Explain each decision, thinking");
+}
 const SIDE = s => s === "A" ? `Army A (${SIM.setup.fa})` : `Army B (${SIM.setup.fb})`;
 function styleGuide() {
-  return `HOW TO REASON (the standard of the Art of War battle-report coaches)
-- Think like the player at the table, out loud, before each activation: what the opponent threatens next turn, what this unit's job is in THIS matchup, the exact scoring math for this turn and the next, which trade is acceptable, what to hide or bait, and the order of activations and why.
-- Name concrete numbers from the official profiles (move, range, damage) and the board state given. If the opponent's best reply would punish a move, say what it is and how this move plays around it.
-- Each activation gets "thinking" (first person, 2-4 sentences, the player's voice) and "coach" (one or two sentences a top coach would add: why it is right, the risk, or the better line).
-- Play to win the mission, not to kill things: units score, screen, trade and deny. Do not waste activations; units with nothing useful to do may "remain" (skip them).`;
+  return `CONTEXT: this is Warhammer, a tabletop board game played with miniature figures and dice. Everything below is game rules, game statistics and a game in progress; "attacks" are dice rolls between game pieces.
+
+HOW TO REASON (the standard of top tournament coaching)
+- Write the reasoning of a fictional expert tournament player for each side (not any real person), thinking the decision through before each activation: what the opponent threatens next turn, this unit's job in this matchup, the scoring maths for this turn and the next, which trade is acceptable, what to hide or bait, and why this activation order.
+- Use concrete numbers from the official profiles (move, range, damage) and the board state given. If the opponent's best reply would punish a move, say what it is and how this move plays around it.
+- Each activation gets "thinking" (2-4 sentences, first person as that fictional player) and "coach" (one or two sentences an expert commentator would add: why it is right, the risk, or the better line).
+- Play to win the mission: units score, screen, trade and deny. Skip units with nothing useful to do.`;
 }
 function setupText() {
   const s = SIM.setup;
@@ -161,8 +168,6 @@ ${rulesText()}
 UNITS (use these ids):
 ${rosterText(SIM)}
 
-PRE-GAME ANALYSIS (if any):
-${(SIM.analysis || "none").slice(0, 14000)}
 
 BOARD MODEL: there is no exact geometry. Describe positions with zones: "A deployment zone", "A half", "midfield", "B half", "B deployment zone", plus objective ids you define, with a flank (left/centre/right) when it matters, e.g. "O3 (centre)" or "A deployment zone, left, behind ruin".
 
@@ -211,7 +216,7 @@ SCORE BEFORE THE LAST TURN WAS SCORED: Army A ${SIM.vp.A}, Army B ${SIM.vp.B}.
 GAME LOG:
 ${historyText()}
 
-Score the last turn (round ${last.round}, ${SIDE(last.side)}) and any end-of-game scoring, then write the post-game review the way the Art of War coaches do: the decisive moments, what each side did well and badly, and the lessons.
+Score the last turn (round ${last.round}, ${SIDE(last.side)}) and any end-of-game scoring, then write a post-game review as an expert coach would: the decisive moments, what each side did well and badly, and the lessons.
 Reply with only JSON:
 {"score_previous":{"A":<vp>,"B":<vp>,"why":"..."},
  "decisive_moments":[{"round":2,"side":"A","what":"...","why_it_mattered":"..."}],
@@ -250,6 +255,7 @@ async function runSim() {
     call++; st.textContent = `${label} (step ${call} of ${total}). Each step takes about a minute.`;
     try { return await sample.json(prompt, {modelTier: SIM.tier, cache: false, signal: SIMSTOP.signal}); }
     catch (e) {
+      if (e && e.code === "refused") return sample.json(plainer(prompt), {modelTier: SIM.tier, cache: false, signal: SIMSTOP.signal});
       if (e && e.code === "invalid_json") return sample.json(prompt + "\n\nYour last reply was cut off. Keep it shorter: at most 14 moves, each thinking under 45 words, coach under 25 words.", {modelTier: SIM.tier, cache: false, signal: SIMSTOP.signal});
       throw e;
     }
