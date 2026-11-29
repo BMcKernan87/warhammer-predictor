@@ -115,3 +115,33 @@ reasonable. Player skill is the dominant signal. Full report:
   with the fixed parser: zero result conflicts.
 - History now: 1,515 games, 576 players, 70 in two or more events. 67 of the
   196 December test registrants appear in the history.
+
+## Walk-forward accuracy (2026-11-28, 1,683 games, 26 events)
+
+Added (card parser, zero conflicts): Holz-Hammer, Sachsengeballer 43, Mini
+Turnier 5, Crew42 September, 7. TBP Cup.
+
+Every game predicted by models fitted only on games from earlier dates
+(`whpredict.walkforward`); the first ~240 games are warm-up. 1,445 scored.
+
+| model | Brier | winner accuracy |
+|---|---|---|
+| base rate | 0.525 | 51% |
+| faction only | 0.521 | 53% |
+| Elo only | 0.514 | 58% |
+| full (v1) | 0.512 | 57% |
+
+- Full beats base rate (−0.012 [−0.021, −0.003]) and faction-only
+  (−0.009 [−0.016, −0.001]); not distinguishable from Elo only
+  (−0.002 [−0.010, +0.007]).
+- Calibrated: predicted 0.67 → observed 0.68; 0.35 → 0.40.
+- Confidence matters: 50–55% calls are right 53% of the time (n=673);
+  55–60% → 56% (382); 60–70% → 64% (268); 70%+ → 66% (85).
+- Accuracy by player history (3+ prior games): neither 53% (627),
+  one 61% (275), both 58% (506).
+
+**Verdict:** the predictions are honest and calibrated but only modestly
+better than a coin flip overall. They are useful when the model is confident
+(60%+, about a quarter of games). They are not "highly accurate", and the
+limit is information about the players rather than the model.
+Full output: `reports/walkforward_2026-11-28.json`.
