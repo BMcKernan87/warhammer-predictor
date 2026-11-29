@@ -51,7 +51,13 @@
     const txt = String(w.abilities || "");
     const has = re => re.test(txt);
     const num = (re, d = 0) => { const m = txt.match(re); return m ? +m[1] : d; };
-    const anti = [...txt.matchAll(/anti-([a-z \-\/]+?)\s+(\d)\+/gi)].flatMap(m => m[1].split("/").map(k => ({kw: k.trim().toUpperCase(), on: +m[2]})));
+    // 11th edition: "ABILITY: KW1/KW2" applies only against units with one of those keywords; "non-KW1/KW2" only against units with none of them.
+    const parts = txt.split(/,(?![^()]*\))/).map(x => x.trim()).filter(Boolean);
+    const condOf = p => { const m = p.match(/:\s*(non-)?([A-Za-z \/\-']+)$/); return m ? {neg: !!m[1], kws: m[2].split("/").map(k => k.trim().toUpperCase())} : null; };
+    const part = re => parts.find(p => re.test(p.split(":")[0]));
+    const anti = [...txt.matchAll(/anti-(non-)?([a-z \-\/]+?)\s+(\d)\+/gi)].map(m => ({neg: !!m[1], kws: m[2].split("/").map(k => k.trim().toUpperCase()), on: +m[3], kw: m[2].trim().toUpperCase()}));
+    const lethalP = part(/lethal hits/i), devP = part(/devastating wounds/i), susP = part(/sustained hits/i);
+    const susN = susP ? (susP.match(/sustained hits (\d)/i) ? +susP.match(/sustained hits (\d)/i)[1] : /sustained hits d3/i.test(susP) ? 2 : /sustained hits d6/i.test(susP) ? 3.5 : 1) : 0;
     if (game === "aos") {
       return {
         name: w.name, attacks: w.A, hit: parseInt(w.hit) || 7, wound: parseInt(w.wound) || 7,
@@ -63,8 +69,9 @@
     return {
       name: w.name, attacks: w.A, skill: (w.skill === "-" || w.skill === "N/A" || /torrent/i.test(txt)) ? null : parseInt(w.skill),
       strength: parseInt(w.S), ap: Math.abs(parseInt(w.AP) || 0), damage: w.D,
-      lethal: has(/lethal hits/i), sustained: num(/sustained hits (\d)/i, 0), mortal: has(/devastating wounds/i),
-      twin: has(/twin-linked/i), torrent: has(/torrent/i), anti, blast: has(/blast/i) ? 1 : 0,
+      lethal: !!lethalP, lethalCond: lethalP ? condOf(lethalP) : null, sustained: susN, sustainedCond: susP ? condOf(susP) : null, mortal: !!devP, mortalCond: devP ? condOf(devP) : null,
+      cleave: num(/cleave (\d)/i, 0), psychic: has(/\bpsychic\b/i),
+      twin: has(/twin-linked/i), torrent: has(/torrent/i), anti, blast: has(/blast/i) ? num(/blast (\d)/i, 1) : 0,
       melta: num(/melta (\d)/i, 0), rapid: num(/rapid fire (\d)/i, 0), notes: txt,
       melee: /melee/i.test(w.type || ""), heavy: has(/\bheavy\b/i), lance: has(/\blance\b/i), ignoresCover: has(/ignores cover/i),
       precision: has(/precision/i), indirect: has(/indirect fire/i),
@@ -111,30 +118,46 @@
 
   // ---------- one weapon: distributions of (saveable wounds, unsaveable wounds) ----------
   // Returns {pmf: 2D array [normalUnsaved][mortal]} flattened as list of {n, m, p}.
+  function kwMatch(t, c) { const ks = (t.keywords || []).map(k => k.toUpperCase()); const has = c.kws ? c.kws.some(k => ks.includes(k) || ks.some(x => x === k.replace(/S$/, ""))) : ks.some(x => x.includes(c.kw)); return c.neg ? !has : has; }
   function weaponOutcomes(w, t, game, mods, firers) {
     const applied = [];
+    w = {...w};
+    if (w.lethal && w.lethalCond && !kwMatch(t, w.lethalCond)) w.lethal = false;
+    if (w.mortal && w.mortalCond && !kwMatch(t, w.mortalCond)) w.mortal = false;
+    if (w.sustained && w.sustainedCond && !kwMatch(t, w.sustainedCond)) w.sustained = 0;
     let hm = mods.hit || 0, wm = mods.wound || 0;
     const d = t.def || {};
-    if (!w.melee && d.stealth && game !== "aos") { hm -= 1; applied.push("Stealth -1 hit"); }
+    // 11th edition: cover and Stealth both give the "benefit of cover", which worsens the attacker's BS by 1 (not a save bonus; not cumulative)
+    let skillAdj = 0;
+    const coverBenefit = game !== "aos" && !w.melee && !w.ignoresCover && w.skill != null && (d.stealth || mods.cover || (w.indirect && mods.indirect));
+    if (coverBenefit) { skillAdj += 1; applied.push(d.stealth && !mods.cover ? "Stealth: benefit of cover, BS worsened by 1" : "benefit of cover: BS worsened by 1"); }
+    if (game !== "aos" && !w.melee && mods.plunging && w.skill != null) { skillAdj -= 1; applied.push("Plunging Fire: BS improved by 1"); }
+    if (game === "aos" && mods.cover) applied.push("cover not modelled for Age of Sigmar");
     if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push("target -1 to be hit"); }
     if (w.melee && d.hitMelee) { hm += d.hitMelee; applied.push("target -1 to be hit in melee"); }
     if (d.wound) { wm += d.wound; applied.push("target -1 to be wounded"); }
     if (d.woundIfStronger && game !== "aos" && w.strength > t.toughness) { wm += d.woundIfStronger; applied.push("target -1 to be wounded (S>T)"); }
     if (w.heavy && mods.stationary) { hm += 1; applied.push("Heavy +1 hit (stayed still)"); }
     if (w.lance && mods.charged) { wm += 1; applied.push("Lance +1 wound (charged)"); }
-    if (w.indirect && mods.indirect) { hm -= 1; applied.push("Indirect -1 hit"); }
+    let indirectMin = null;
+    if (game !== "aos" && w.indirect && mods.indirect) { indirectMin = mods.spotted ? 4 : 7; applied.push(mods.spotted ? "Indirect Fire (stationary, target spotted): unmodified 1-3 miss, no hit re-rolls" : "Indirect Fire: only unmodified 6s hit, no hit re-rolls"); }
+    if (w.psychic && game !== "aos" && (hm < 0 || skillAdj > 0)) { hm = Math.max(hm, 0); skillAdj = Math.min(skillAdj, 0); applied.push("Psychic: negative hit/BS modifiers ignored"); }
     let pW, cW, pH, cH, woundOn = null, critW = 6;
     if (game === "aos") {
       [pH, cH] = roll(w.hit, hm, mods.rerollHits, 6);
       [pW, cW] = roll(w.wound, wm, mods.rerollWounds, 6); woundOn = w.wound;
     } else {
       let wt = woundTarget40k(w.strength, t.toughness); woundOn = wt;
-      for (const a of w.anti) if (t.keywords.some(k => k.includes(a.kw))) critW = Math.min(critW, a.on);
+      for (const a of w.anti) if (kwMatch(t, a)) critW = Math.min(critW, a.on);
       [pW, cW] = roll(wt, wm, w.twin ? "all" : mods.rerollWounds, critW);
-      if (w.skill != null) [pH, cH] = roll(w.skill, hm, mods.rerollHits, mods.critHitOn || 6);
+      if (w.skill != null) {
+        const bs = Math.min(6, Math.max(2, w.skill + skillAdj));
+        if (indirectMin === 7) { pH = 0; cH = 1 / 6; }
+        else if (indirectMin) { const m = Math.max(-1, Math.min(1, hm)), co = mods.critHitOn || 6; cH = (7 - co) / 6; pH = 0; for (let f = indirectMin; f < co; f++) if (f + m >= bs) pH += 1 / 6; }
+        else [pH, cH] = roll(bs, hm, mods.rerollHits, mods.critHitOn || 6);
+      }
     }
-    let coverSave = t.save;
-    if (mods.cover && !w.melee && !w.ignoresCover && !(game !== "aos" && t.save <= 3 && w.ap === 0)) { coverSave = Math.max(2, t.save - 1); applied.push("target in cover +1 save"); }
+    const coverSave = t.save;
     if (Math.abs(hm) > 1 || Math.abs(wm) > 1) applied.push("modifiers capped at ±1");
     const pSaveFail = game === "aos" ? saveFail(coverSave, w.rend, null) : saveFail(coverSave, w.ap, t.invuln);
     // per wound roll: [fail], normal wound -> saveable, crit wound -> mortal (if dev) or saveable
@@ -175,7 +198,7 @@
     // attacks distribution
     let atk = [1];
     const one = dicePmf(w.attacks);
-    const blastBonus = w.blast ? Math.floor((t.models || 1) / 5) : 0;
+    const blastBonus = (w.blast || w.cleave) ? Math.floor((t.models || 1) / 5) * ((w.blast || 0) + (w.cleave || 0)) : 0;
     const shotsEach = blastBonus ? conv(one, (() => { const a = new Array(blastBonus + 1).fill(0); a[blastBonus] = 1; return a; })()) : one;
     for (let i = 0; i < (firers || 1); i++) atk = conv(atk, shotsEach);
     // combine: for each number of attacks, convolve per-attack outcome

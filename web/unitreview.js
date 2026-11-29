@@ -116,7 +116,7 @@ function urDamage(u, counts, tgt, melee, minRange = 0) {
   for (const w of u.weapons || []) {
     if (urIsMelee(w) !== melee) continue;
     if (!melee && minRange && urRange(w) < minRange) continue;
-    if (!melee && /pistol/i.test(w.abilities || "") && (u.weapons || []).some(x => !urIsMelee(x) && !/pistol/i.test(x.abilities || ""))) continue;
+    if (!melee && /pistol|close-quarters/i.test(w.abilities || "") && (u.weapons || []).some(x => !urIsMelee(x) && !/pistol|close-quarters/i.test(x.abilities || ""))) continue;
     const c = counts.get(w.name) || 0; if (!c) continue;
     const pw = C.parseWeapon(w, GAME); if (GAME !== "aos" && isNaN(pw.strength)) continue;
     const base = String(w.name).split(/\s+[–-]\s+/)[0];
@@ -288,6 +288,8 @@ ${frameworkText()}
 
 ${missionBlock(s)}
 
+${coreRules()}
+
 ${GROUND_RULES}
 
 Rules for your answer:
@@ -404,4 +406,111 @@ async function urRenderComposition() {
   el.innerHTML = `<h3 style="margin-top:14px">List composition <span class="gtag t-maths">Maths</span></h3>
     <p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and whether each list has a unit that can deal with the other's biggest threats in one activation, without buffs or cover. Pip's forecast starts from the tournament data above and adjusts for this. <a href="#units">Unit-by-unit review →</a></p>
     <div class="grid2">${col(X.sa, s.fa, s.fb)}${col(X.sb, s.fb, s.fa)}</div>`;
+}
+
+// ---------- exact engagement maths for prompts and the page ----------
+function urVolley(u, counts, melee, minRange = 0) { // best profile of each weapon group, as one volley
+  const groups = new Map();
+  for (const w of u.weapons || []) {
+    if (urIsMelee(w) !== melee) continue;
+    if (!melee && minRange && urRange(w) < minRange) continue;
+    if (!melee && /pistol|close-quarters/i.test(w.abilities || "") && (u.weapons || []).some(x => !urIsMelee(x) && !/pistol|close-quarters/i.test(x.abilities || ""))) continue;
+    const c = counts.get(w.name) || 0; if (!c) continue;
+    const pw = C.parseWeapon(w, GAME); if (GAME !== "aos" && isNaN(pw.strength)) continue;
+    const base = String(w.name).split(/\s+[–-]\s+/)[0];
+    (groups.get(base) || groups.set(base, []).get(base)).push({weapon: pw, firers: c, name: w.name});
+  }
+  return [...groups.values()];
+}
+function urAttack(u, n, entry, tgt, melee, mods = {}) {
+  const counts = urLoadout(u, n, entry), groups = urVolley(u, counts, melee);
+  if (!groups.length) return null;
+  const target = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []}); target.wounds = urWounds(tgt.unit);
+  // pick each group's best profile against this target, then resolve the whole volley exactly
+  const vol = groups.map(opts => opts.reduce((best, v) => { let e = 0; try { e = C.resolve([v], target, GAME, mods, {}).expectedDamage; } catch (er) {} return !best || e > best.e ? {...v, e} : best; }, null)).filter(v => v && v.e > 0);
+  if (!vol.length) return null;
+  let r; try { r = C.resolve(vol.map(v => ({weapon: v.weapon, firers: v.firers})), target, GAME, mods, {}); } catch (er) { return null; }
+  const total = target.wounds * tgt.models;
+  return {exp: r.expectedDamage, share: Math.min(1, r.expectedDamage / total), pDestroy: r.pDestroy, total, weapons: vol.map(v => `${v.firers}x ${v.name}`), applied: [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))]};
+}
+function urKeyMaths(X) {
+  if (!X) return null;
+  const out = {};
+  for (const [me, them] of [["a", "b"], ["b", "a"]]) {
+    const R = X[me], O = X[them], mm = me === "a" ? MATCH.a : MATCH.b, om = them === "a" ? MATCH.a : MATCH.b, ors = them === "a" ? RS.a : RS.b;
+    const seen = new Set();
+    const targets = O.rows.filter(r => !seen.has(r.name) && seen.add(r.name)).sort((x, y) => y.pts - x.pts).slice(0, 6).map(r => ({label: `${r.name} (${r.n})`, unit: r.e.unit, models: r.n, pts: r.pts,
+      leaders: leadersOf(om, r.e).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}));
+    out[me] = targets.map(t => {
+      const tries = [];
+      const done = new Set();
+      for (const r of R.rows) { if (done.has(r.name + r.n)) continue; done.add(r.name + r.n);
+        for (const melee of [false, true]) { const a = urAttack(r.e.unit, r.n, r.e, t, melee); if (a) tries.push({by: r.name, n: r.n, pts: r.pts, mode: melee ? "melee" : "shooting", ...a}); } }
+      tries.sort((x, y) => y.share - x.share);
+      return {target: t.label, tpts: t.pts, best: tries.slice(0, 3)};
+    });
+  }
+  return out;
+}
+function urRosterFacts(R) {
+  const pts = R.rows.reduce((t, r) => t + (r.pts || 0), 0);
+  const oc = R.rows.map(r => ({name: r.name, n: r.n, oc: r.me.oc})).sort((a, b) => b.oc - a.oc);
+  return {pts, oc, models: R.rows.reduce((t, r) => t + r.n, 0), units: R.rows.length};
+}
+function urMathsText(X, K) {
+  if (!X || !K) return "";
+  const s = state(), side = me => {
+    const R = X[me], F = urRosterFacts(R), f = me === "a" ? s.fa : s.fb;
+    return `${f}: ${F.units} units, ${F.models} models, about ${F.pts} pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): ${F.oc.map(o => `${o.name} (${o.n}) ${o.oc}`).join(", ")}.
+${f}'s best single-activation attacks into the opponent's most expensive units (exact dice maths, default or listed wargear, no detachment rules, stratagems or cover unless listed):
+${K[me].map(t => `  - into ${t.target}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
+  };
+  return `KEY ENGAGEMENT MATHS (computed exactly by the page from the official profiles; use these numbers and tag them [Maths]; if you need a number that isn't here, show the arithmetic and tag it [Maths] only if it follows these rules exactly, otherwise [Judgement]):
+${side("a")}
+${side("b")}`;
+}
+
+// ---------- page-drawn panels: engagement cards and Objective Control ----------
+function urPanelsHtml(X, K) {
+  if (!X || !K) return "";
+  const s = state(), pc = v => v < 0.005 ? "<1%" : Math.round(v * 100) + "%";
+  const eng = me => K[me].map(t => {
+    const b = t.best[0];
+    return `<div class="card engc"><small class="src">${esc(me === "a" ? s.fa : s.fb)} into</small><h4>${esc(t.target)}</h4>
+      ${b ? `<div class="engbig"><b>${pc(b.share)}</b><small>of it destroyed by ${esc(b.by)} (${b.mode})</small></div>
+      <div class="urbar wide"><span style="width:${Math.max(2, Math.round(b.share * 100))}%"></span></div>
+      <p class="src">${b.exp.toFixed(1)} of ${b.total} wounds expected · ${pc(b.pDestroy)} chance to destroy it in one activation</p>
+      ${t.best.slice(1).map(o => `<p class="src">Also: ${esc(o.by)} ${o.mode} ${pc(o.share)} (${pc(o.pDestroy)} to destroy)</p>`).join("")}
+      ${b.applied.length ? `<p class="src">Applied: ${esc(b.applied.join(", "))}</p>` : ""}` : `<p class="miss">No unit in this list damages it meaningfully in one activation.</p>`}</div>`;
+  }).join("");
+  const F = {a: urRosterFacts(X.a), b: urRosterFacts(X.b)};
+  const mx = Math.max(...[...F.a.oc, ...F.b.oc].map(o => o.oc), 1);
+  const ocb = (me, col) => F[me].oc.filter(o => o.oc > 0).slice(0, 10).map(o => `<div class="ocrow"><span>${esc(o.name)} (${o.n})</span><span class="ocbar"><span style="width:${Math.round(o.oc / mx * 100)}%;background:var(--${col})"></span></span><b>${o.oc}</b></div>`).join("");
+  return `<section class="mathpanel"><h2>Key engagements <span class="gtag t-maths">Maths</span></h2>
+    <p class="src">Calculated by the page with exact dice maths from the official profiles: each side's best single activation into the other's most expensive units, at the listed or default wargear, without detachment rules, stratagems or cover. Pip's analysis should match these numbers.</p>
+    <div class="enggrid">${eng("a")}${eng("b")}</div>
+    <h2>Objective Control <span class="gtag t-maths">Maths</span></h2>
+    <p class="src">Models × OC per unit at full strength, before casualties, battle-shock or attached leaders. ${esc(s.fa)}: ${F.a.oc.reduce((t, o) => t + o.oc, 0)} total; ${esc(s.fb)}: ${F.b.oc.reduce((t, o) => t + o.oc, 0)} total.</p>
+    <div class="grid2"><div>${ocb("a", "a")}</div><div>${ocb("b", "b")}</div></div></section>`;
+}
+function renderBattleCards(root) {
+  root.querySelectorAll("pre > code.language-battlecard").forEach(code => {
+    let j; try { j = JSON.parse(code.textContent); } catch (e) { return; }
+    const li = a => (Array.isArray(a) ? a : []).map(x => `<li>${esc(x)}</li>`).join("");
+    const card = document.createElement("div"); card.className = "card bcard " + (j.army === "B" ? "b" : "a");
+    card.innerHTML = `<small class="src">Battle card</small><h3>${esc(j.title || "")}</h3>
+      <p><b>Win condition:</b> ${esc(j.win_condition || "")}</p>
+      <b>Three highest-priority decisions</b><ol>${li(j.decisions)}</ol>
+      <b>Checklist</b> <span class="src" data-cnt></span><div class="bcheck">${(j.checklist || []).map((c, i) => `<label><input type="checkbox"> ${esc(c)}</label>`).join("")}</div>
+      <b>Rules to remember</b><ul>${li(j.reminders)}</ul>
+      <p><b>Main failure:</b> ${esc(j.failure || "")}</p><p><b>Endgame:</b> ${esc(j.endgame || "")}</p>
+      <button type="button" class="lnk" data-copycard>Copy battle card</button> <span class="src" data-cs></span>`;
+    const upd = () => { const b = card.querySelectorAll(".bcheck input"); card.querySelector("[data-cnt]").textContent = `${[...b].filter(x => x.checked).length}/${b.length}`; };
+    card.querySelectorAll(".bcheck input").forEach(x => x.addEventListener("change", upd)); upd();
+    card.querySelector("[data-copycard]").addEventListener("click", () => {
+      const t = `${j.title}\nWin condition: ${j.win_condition}\nDecisions:\n${(j.decisions || []).map((d, i) => `${i + 1}. ${d}`).join("\n")}\nChecklist:\n${(j.checklist || []).map(c => "[ ] " + c).join("\n")}\nRules to remember:\n${(j.reminders || []).map(r => "- " + r).join("\n")}\nMain failure: ${j.failure}\nEndgame: ${j.endgame}`;
+      navigator.clipboard.writeText(t).then(() => card.querySelector("[data-cs]").textContent = "Copied.").catch(() => card.querySelector("[data-cs]").textContent = "Couldn't copy; select the text instead.");
+    });
+    code.parentElement.replaceWith(card);
+  });
 }

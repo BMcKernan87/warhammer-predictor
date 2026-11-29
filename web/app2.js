@@ -33,6 +33,8 @@ ${missionBlock(s)}
 
 ${UR.both ? urCompositionText(UR.both) : ""}
 
+${coreRules()}
+
 THE ANALYSIS TO CONVERT:
 ${analysis}
 
@@ -58,7 +60,7 @@ RULES
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
-- The page applies Stealth, "-1 to be hit/wounded" abilities (including attached leaders'), Heavy (stationary), Lance (charged) and cover automatically from these flags; do not also put them in "hit"/"wound".
+- The page applies the 11th edition rules automatically: Stealth and "cover" give the benefit of cover (attacker's BS worsened by 1 for ranged attacks), "-1 to be hit/wounded" abilities (including attached leaders'), Heavy +1 to hit ("stationary"), Lance +1 to wound ("charged"). Do not also put them in "hit"/"wound".
 - "score_after" must follow the mission rules given; if none are given, say so in "reasoning" with [Unverified].
 - ${GROUND_RULES.replace(/\n/g, " ")} Put the tags inside "reasoning", "purpose", "risk" and game plan strings.
 - Plain language. No markdown inside strings.`.replace("GAMEPLANS", GP_SCHEMA);
@@ -156,7 +158,7 @@ function renderMath(item, el) {
       <label>Reroll hits${sel("rh", b.mods.rerollHits || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
       <label>Reroll wounds${sel("rw", b.mods.rerollWounds || "none", [["none", "none"], ["ones", "1s"], ["all", "all fails"]])}</label>
       ${g40 ? `<label>Half range (Melta, Rapid Fire)${sel("half", b.mods.halfRange, [[false, "no"], [true, "yes"]])}</label>` : ""}
-      <label>Target in cover${sel("cover", b.mods.cover, [[false, "no"], [true, "yes"]])}</label>
+      <label>Target has cover (BS −1)${sel("cover", b.mods.cover, [[false, "no"], [true, "yes"]])}</label>
       ${g40 ? `<label>Attacker stayed still (Heavy)${sel("stat", b.mods.stationary, [[false, "no"], [true, "yes"]])}</label><label>Attacker charged (Lance)${sel("chg", b.mods.charged, [[false, "no"], [true, "yes"]])}</label>` : ""}
       ${b.volley.map(v => `<label>${esc(v.raw.name)} models<input type="number" min="0" max="40" value="${v.firers}" data-w="m:${esc(v.raw.name)}"></label>`).join("")}
       <label>Target models<input type="number" min="1" max="40" value="${b.tModels}" data-w="tm"></label>
@@ -256,7 +258,9 @@ async function buildPlan(s, analysis) {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
     PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
-    if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    const wfc = worldForecast(s.fa, s.fb);
+    if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
+    else if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
     if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source = "Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
@@ -303,7 +307,7 @@ function renderForecastLine() {
   const s = PLAN.setup, f = PLAN.forecast, d = PLAN.forecast_data, adj = (f && Array.isArray(f.adjustments)) ? f.adjustments : [];
   el.hidden = false;
   el.innerHTML = `<div class="card"><h3>Win forecast</h3><div class="grid2">
-    <div><small class="src">Tournament data (army and ${GAME === "aos" ? "battle formation" : "detachment"} only)</small><p><b>${d ? forecastText(d, s) : "no data for this matchup"}</b> <span class="gtag t-data">Data</span></p></div>
+    <div><small class="src">${d && d.source === "worldwide data model" ? "Worldwide tournament results (army matchup only)" : `Tournament data (army and ${GAME === "aos" ? "battle formation" : "detachment"} only)`}</small><p><b>${d ? forecastText(d, s) : "no data for this matchup"}</b> <span class="gtag t-data">Data</span></p></div>
     <div><small class="src">Pip, adjusted for these two lists</small><p><b>${f && f.source === "Pip, list-adjusted" ? forecastText(f, s) : "—"}</b> <span class="gtag t-judgement">Judgement</span></p></div></div>
     ${adj.length ? `<ul class="plan">${adj.map(a => `<li><b>${(+a.points_for_a > 0 ? "+" : "") + (+a.points_for_a || 0)} for ${esc(s.fa)}</b>: ${esc(a.why || "")}</li>`).join("")}</ul>` : ""}
     <p class="src">Both are locked with the forecast; the Ledger tracks which one predicts winners better.</p></div>`;

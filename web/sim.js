@@ -86,7 +86,7 @@ function resolveAttack(S, mv) {
   const md = mv.modifiers || {};
   const mods = {hit: +md.hit || 0, wound: +md.wound || 0, rerollHits: ["ones", "all"].includes(md.reroll_hits) ? md.reroll_hits : null,
                 rerollWounds: ["ones", "all"].includes(md.reroll_wounds) ? md.reroll_wounds : null, halfRange: !!md.half_range,
-                cover: !!md.cover && mv.type === "shoot", stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect,
+                cover: !!md.cover && mv.type === "shoot", stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect, spotted: !!md.spotted, plunging: !!md.plunging && mv.type === "shoot",
                 charged: mv.type === "fight" && (S.turnCharges[att.id] === true || !!md.charged)};
   const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl};
   const target = C.parseTarget(td2, GAME, {models: before.models, leaders: leaderSheets(S, tgt)});
@@ -185,7 +185,9 @@ ${missionBlock(SIM.setup)}
 
 ${SIM.comp || ""}
 
-ATTACK MODIFIERS the page applies automatically from the datasheets: Stealth, "-1 to be hit/wounded" abilities (including attached leaders' and enhancements'), Heavy (set "stationary" true when the unit did not move), Lance (after a successful charge), cover (set "cover" true only when the target is in or behind terrain), Indirect (set "indirect" true when firing without line of sight). Do not add these again in "hit"/"wound".
+${coreRules()}
+
+ATTACK MODIFIERS the page applies automatically from the datasheets (11th edition rules): Stealth and cover both give the target the "benefit of cover", which worsens the attacker's BS by 1 against ranged attacks (set "cover" true only when every target model is Infantry/Beasts/Swarm in a terrain area, or the target is not fully visible because of terrain); "-1 to be hit/wounded" abilities (including attached leaders' and enhancements'); Heavy +1 to hit (set "stationary" true when no model moved more than 3"); Lance +1 to wound after a charge; Indirect Fire (set "indirect" true when firing without line of sight: only unmodified 6s hit, or 4+ if "spotted" is also true because the unit stayed still and a friendly unit sees the target; the target always has cover); "plunging" true gives +1 BS when the firer is on terrain 3"+ high and the target is within 12". Do not add any of these again in "hit"/"wound".
 Attached leaders are listed with "attached leader of": attacks at them hit the bodyguard first unless every weapon has Precision.`;
 }
 function historyText() {
@@ -194,7 +196,7 @@ function historyText() {
 }
 const MOVE_SCHEMA = `{"unit":"A3","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|End","type":"move|advance|fall_back|remain|deep_strike|reserve_arrival|shoot|charge|fight|ability|stratagem|action",
  "to":"<zone or objective id, for movement>","target":"<enemy unit id, for shoot/charge/fight>","fallback_target":"<second choice id or null>",
- "weapons":[{"name":"<exact weapon name>","models":<models using it>}],"modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"indirect":false},
+ "weapons":[{"name":"<exact weapon name>","models":<models using it>}],"modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"indirect":false,"spotted":false,"plunging":false},
  "distance":<charge distance in inches after moving, for charges>,"engaged":<true if fighting without charging this turn>,
  "detail":"<for ability/stratagem/action: what and its effect>","thinking":"...","coach":"...",
  "alternatives":[{"option":"...","why_not":"..."}]}`;

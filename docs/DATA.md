@@ -283,3 +283,27 @@ Pip now gives two win forecasts: the unchanged data forecast (army and detachmen
 ## Fallback when Claude is unavailable (2026-11-29)
 
 `web/llm.js`. Every AI step (analysis, plan, game plans, unit review, scouting reports, simulator turns, transcript extraction, grading) goes through `askFor()`. It uses Claude through the artifact's connection. If Claude is unavailable or rate-limited, it shows the exact prompt with a copy button and a box to paste an answer from another assistant such as ChatGPT. It does the same when the viewer picks "Another assistant" at the top of the page. After a rate limit it stays in paste mode for 10 minutes. Pasted answers are labelled as not written by Claude. The page can't call other AI services directly: the artifact sandbox blocks outside requests, and an API key in a shared page would be exposed.
+
+## 11th edition rules in the dice maths and prompts (2026-11-29)
+
+These were checked against Wahapedia's 11th edition core rules page, the BoLS core-rules article and the 11th edition field manual, and found to differ from what the page assumed:
+- **Cover** worsens the attacker's BS by 1. It does not improve the save. Stealth gives the same benefit of cover and does not stack with it. Ignores Cover cancels it. Plunging Fire improves BS by 1.
+- **Indirect Fire** hits only on unmodified 6s (4+ if the unit stayed still and a friendly unit can see the target), with no hit re-rolls, and the target always has cover.
+- **Conditional weapon keywords** ("LETHAL HITS: MONSTER/VEHICLE", "SUSTAINED HITS 1: non-MONSTER/VEHICLE", "ANTI-non-MONSTER/VEHICLE") apply only against matching targets. Also handled: Cleave X (+X attacks per 5 target models), Blast X, and Psychic attacks, which ignore negative hit and BS modifiers.
+- The wound table is unchanged. The ±1 cap on hit and wound modifiers is assumed, because the sources we read don't state it.
+`calc.js` follows these rules (tests: `scratchpad calctest.js`, plus hand checks). Prompts now carry `CORE_RULES_40K` (in `ground.js`), full datasheet ability text, default wargear, wargear options, transport capacity, points, Leader and Support status, and the page's exact engagement maths (`urKeyMaths`).
+
+## Worldwide results (Listhammer, 2026-11-29)
+
+40K: 28 faction pages, "Since Dataslate (Sep 30)", GTs + RTTs (3+ rounds, 8+ players): 1,587 events, about 46,000 games, with win rates against every other faction. AoS: 26 pages since the Sep 23 battlescroll, 350 events. Collected from the allowed /factions pages only (Listhammer's robots.txt blocks /events, /players, /list and /api). Raw file in `data/private/listhammer/`.
+
+**Check** (`tools/world_check.py`): predictions for German Herald games from 2026-10-01 (1,282 games; the worldwide data contains no Herald events):
+
+| model | Brier | accuracy |
+|---|---|---|
+| base rate | 0.525 | 51.9% |
+| German army model (walk-forward) | 0.520 | 53.9% |
+| worldwide faction win rates | 0.519 | 53.1% |
+| worldwide head-to-head, shrunk to faction (k=30) | **0.511** | **57.7%** |
+
+The worldwide head-to-head beats the base rate (Brier −0.014, 95% CI −0.020 to −0.008) and the German model (−0.009, CI −0.017 to −0.002). It is now the page's 40K data forecast. AoS stays "even game", because it hasn't been tested yet.

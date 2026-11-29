@@ -25,7 +25,7 @@ from whpredict.metrics import brier_per_game, accuracy_per_game, logloss_per_gam
 root, wpath = sys.argv[1], sys.argv[2]
 W = json.loads(Path(wpath).read_text(encoding="utf-8"))["factions"]
 norm = lambda s: "".join(c for c in s.lower().replace("’", "'") if c.isalnum())
-WN = {norm(k): v for k, v in W.items()}
+WN = {norm(k): {**v, "name": k} for k, v in W.items()}
 ALIAS = {"ultramarines": "spacemarines", "imperialfists": "spacemarines", "ironhands": "spacemarines", "ravenguard": "spacemarines",
          "salamanders": "spacemarines", "whitescars": "spacemarines", "blacktemplars": "blacktemplars", "spacemarinesastartes": "spacemarines"}
 def wf(f):

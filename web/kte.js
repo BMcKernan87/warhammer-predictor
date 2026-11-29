@@ -70,6 +70,8 @@ ${stats}
 WORLDWIDE RESULTS AND REAL WINNING LISTS (Listhammer, last 4 weeks; the archetypes and core_units must come from these real lists and combinations):
 ${metaBrief(f, await loadMeta(), {lists: 3, full: true})}
 
+${coreRules()}
+
 EVALUATION METHOD:
 ${frameworkText()}
 

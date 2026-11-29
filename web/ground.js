@@ -38,6 +38,15 @@ function deckBlock(s) {
   const pa = primaryFor(s.ma, s.mb), pb = primaryFor(s.mb, s.ma);
   const side = (lbl, fd, ofd, p) => p ? `${lbl}: Force Disposition ${fdOf(fd)} into ${fdOf(ofd)}, so its PRIMARY MISSION is ${p}:\n${primaryText(p)}`
     : `${lbl}: primary mission unknown (Force Disposition ${fd ? `"${fd}" not recognised` : "not given"}; both players' dispositions decide it).`;
+  let likely = "";
+  if (!pa || !pb) {
+    const top = f => { const x = metaFor(f, META_SYNC[GAME]); return x && x.dispositions && x.dispositions.length ? x.dispositions.slice(0, 2) : []; };
+    const ta = fdOf(s.ma) ? [{name: fdOf(s.ma), pct: 1}] : top(s.fa), tb = fdOf(s.mb) ? [{name: fdOf(s.mb), pct: 1}] : top(s.fb);
+    if (ta.length && tb.length) {
+      const fa = ta[0].name, fb = tb[0].name, la = primaryFor(fa, fb), lb = primaryFor(fb, fa);
+      likely = `\nFORCE DISPOSITIONS NOT ALL GIVEN. Most common choices in worldwide results [Data]: ${s.fa} ${ta.map(x => `${x.name} ${pct(x.pct)}`).join(", ")}; ${s.fb} ${tb.map(x => `${x.name} ${pct(x.pct)}`).join(", ")}. If both take their most common disposition (${fa} into ${fb}), Army A plays ${la} and Army B plays ${lb}:\n${la}:\n${primaryText(la)}\n${lb}:\n${primaryText(lb)}\nPresent mission analysis for that likely pairing, say plainly that it is assumed, and note how a different disposition would change the plan. Full pairing table (row = your disposition, column = opponent's): ${d.force_dispositions.map(r => `${r}: ${d.force_dispositions.map(c => `vs ${c} = ${d.matrix[r][c]}`).join(", ")}`).join(" | ")}`;
+    }
+  }
   return `MISSION RULES (${d.name}; ${d.source}) — tag scoring claims [Mission]:
 ${d.structure.map(x => "- " + x).join("\n")}
 - Caps: ${d.caps}
@@ -46,7 +55,7 @@ ${side("Army B", s.mb, s.ma, pb)}
 Secondary missions (each player plays Tactical or Fixed; which cards are drawn is not known in advance, so reason about which ones each list can score well or deny):
 ${Object.entries(d.secondaries).map(([k, v]) => `  - ${k}: ${v}`).join("\n")}
 ${s.lay ? `Deployment/terrain given: ${s.lay}.` : "Deployment card not given."}
-Known gaps in this summary: ${d.uncertain.join(" ")}`;
+Known gaps in this summary: ${d.uncertain.join(" ")}${likely}`;
 }
 const mrId = (g, name) => g + "-" + slug(name || "core");
 function missionBlock(s) {
@@ -159,3 +168,48 @@ async function metaEvidence(s) { // one line for the Matchup tab
   if (!a && !b) return "";
   return `<p class="src" style="margin-top:8px"><b>Worldwide (Listhammer, ${esc(m.range || "last 4 weeks")}):</b> ${a ? `${esc(s.fa)} ${pct(a.stats.wr)} over ${a.stats.games} games` : ""}${a && b ? "; " : ""}${b ? `${esc(s.fb)} ${pct(b.stats.wr)} over ${b.stats.games}` : ""}${h ? `; head to head ${esc(s.fa)} ${h.wr != null ? pct(h.wr) : "n/a"} in ${h.games} games${h.games < 10 ? " (too few to trust)" : ""}` : ""}. <span class="gtag t-data">Data</span></p>`;
 }
+
+// ---------- 11th edition core rules (our own summary; tag [Rule]) ----------
+const CORE_RULES_40K = `CORE RULES, WARHAMMER 40,000 11TH EDITION (summarised from Wahapedia's core rules page, checked 2026-11-29; tag [Rule]):
+- Attack sequence: hit roll D6 vs BS/WS (unmodified 1 fails, unmodified 6 is a critical hit and always hits). Wound roll: S >= 2xT 2+, S > T 3+, S = T 4+, S < T 5+, S <= half T 6+ (unmodified 1 fails, unmodified 6 is a critical wound). Save: D6 modified by AP must reach Sv; an invulnerable save is rolled unmodified against InSv. Each failed save inflicts the weapon's D; excess damage is lost. Mortal wounds each remove 1 wound; normal damage is resolved before mortal wounds. BS/WS can't be better than 2+ or worse than 6+; D can't go below 1.
+- Allocation (new): the defender splits the unit into allocation groups (one per CHARACTER, one per set of identical other models); non-character groups go first, so an attached character is hit last.
+- Benefit of cover: worsens the attacker's BS by 1 for ranged attacks. A unit has it if every model is INFANTRY/BEASTS/SWARM within a terrain area, or it is not fully visible because of terrain or an obscuring area. Stealth (every model) gives the benefit of cover. Ignores Cover cancels it. Indirect Fire targets always have cover. Plunging Fire: +1 BS for a firer on terrain 3"+ high (or TOWERING) against a target within 12".
+- Hidden: INFANTRY/BEASTS/SWARM in a dense terrain area that made no ranged attack this or last turn can only be seen within 15" (12" if gone to ground).
+- Indirect Fire: can target unseen units; no hit re-rolls; unmodified 1-5 miss (1-3 if the unit stayed still and a friendly unit can see the target).
+- Weapon abilities: Lethal Hits (critical hit may auto-wound); Sustained Hits X (critical hit scores X extra hits); Devastating Wounds (critical wound becomes mortal wounds equal to D, max one model per critical wound); Anti-X Y+ (unmodified wound roll of Y+ is critical against keyword X); Twin-linked (re-roll wounds); Torrent (auto-hit); Blast (+1 attack per 5 target models); Melta X (+X damage within half range); Rapid Fire X (+X attacks within half range); Heavy (+1 to hit if unengaged, not set up this turn and no model moved more than 3"); Lance (+1 to wound after a charge move); Precision (may allocate to a visible CHARACTER in the unit); Hazardous (after attacking, a hazard roll per weapon: 1-2 = 1 mortal wound, 3 for MONSTER/VEHICLE); Pistol/Close-Quarters (can shoot while engaged); Assault (can shoot after advancing); Extra Attacks (used in addition to another melee weapon).
+- Unit abilities: Feel No Pain X+ (roll per wound lost); Lone Operative (unless attached, can't be seen beyond 12"); Deep Strike (arrive from reserves more than 8" from enemies, even in their deployment zone); Infiltrators (deploy more than 8" from the enemy zone and units); Scouts X" (pre-battle move up to X", ending more than 8" from enemies); Deadly Demise X (on death roll a 6: X mortal wounds to each unit within 6"); Damaged X (at X or fewer wounds, -1 to hit); Firing Deck X (up to X embarked models lend one ranged weapon each to the transport's shooting; those units can't shoot); Super-heavy Walker (moves through models and terrain up to 4" high).
+- Leader and Support: before the battle a LEADER and a SUPPORT unit can each attach to a bodyguard unit (normally one of each per bodyguard). Only datasheets that list the bodyguard can lead it.
+- Objectives: add up OC of models within 3" (5" vertical) of a marker; higher total controls it; a tie leaves it uncontrolled unless it was secured, and a secured objective stays yours until the opponent's level of control is higher at the end of a phase.
+- Battle-shock: in the Command phase, units that are battle-shocked or below half strength test 2D6 against Ld. Battle-shocked units have OC '-', can't be targeted by stratagems and can't start actions.
+- Transports: capacity is on the datasheet. Embark by ending a move within 3". Disembark within 3" (rapid/tactical) or 6" (combat disembark: unit is battle-shocked and can't charge). If the transport dies, passengers emergency-disembark within 6" with a hazard roll per model, are battle-shocked and can't charge.
+- Strategic reserves: up to 50% of the points limit; arrive from battle round 2 within 6" of an edge and more than 8" from enemies; not in the enemy deployment zone before round 3; units still in reserve at the end of round 3 are destroyed (some exceptions).
+- Charges: a unit within 12" of an enemy that didn't advance or fall back rolls 2D6 and then picks targets within that distance. Engagement range is 2" horizontally and 5" vertically. Units that charged have Fights First; the active player activates first among equal priorities; all pile-ins happen before fighting and all consolidations after. Heroic Intervention (1CP) at the end of the opponent's Charge phase for a unit within 12".
+- Snap Shooting (used for reactions like overwatch): one visible enemy within 24"; hits only on unmodified 6s, which are not critical; no hit re-rolls.
+- Not confirmed in our sources: the maximum size of hit and wound roll modifiers (the page's maths assumes ±1, as in 10th edition) and generic damage-reduction rules (apply only what a datasheet says).`;
+const coreRules = () => GAME === "aos" ? "" : CORE_RULES_40K;
+
+// ---------- worldwide edition data (Listhammer, GTs + RTTs since the last balance update) ----------
+const WORLD = {}, WORLD_SYNC = {};
+async function loadWorld(g = GAME) {
+  if (!(g in WORLD)) WORLD[g] = fetch(`meta_world_${g}.json`).then(r => r.ok ? r.json() : null).then(j => (WORLD_SYNC[g] = j)).catch(() => null);
+  return WORLD[g];
+}
+const SM_CHAPTERS = ["Ultramarines", "Imperial Fists", "Iron Hands", "Raven Guard", "Salamanders", "White Scars", "Crimson Fists", "Black Templars"];
+function worldFor(f, g = GAME) {
+  const W = WORLD_SYNC[g]; if (!W || !f) return null;
+  const k = x => String(x).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z']/g, "");
+  const hit = Object.keys(W.factions).find(x => k(x) === k(f)) || (SM_CHAPTERS.includes(f) && f !== "Black Templars" ? "Space Marines" : null);
+  return hit && W.factions[hit] ? {name: hit, ...W.factions[hit]} : null;
+}
+// Validated on German Herald games it never saw (see "How accurate"): worldwide head-to-head, shrunk toward the faction-level estimate.
+function worldForecast(fa, fb, draw = 0.03, g = GAME) {
+  const a = worldFor(fa, g), b = worldFor(fb, g); if (!a || !b || !a.wr || !b.wr) return null;
+  const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x));
+  const pf = sg(lg(a.wr) - lg(b.wr));
+  const h = a.name === b.name ? null : a.matchups.find(m => m.vs === b.name);
+  const k = 30, pm = h && h.wr != null && h.games ? (h.wr * h.games + pf * k) / (h.games + k) : pf;
+  const p = a.name === b.name ? 0.5 : pm;
+  return {A: p * (1 - draw), B: (1 - p) * (1 - draw), draw, pf, h, a, b};
+}
+// Results of tools/world_check.py (walk-forward on German Herald games from 2026-10-01; worldwide data shares no games with them).
+const WORLD_CHECK = {"40k": {n: 1282, acc: 0.5773, acc_army: 0.5388, acc_base: 0.5188, brier: 0.5106, brier_army: 0.5201, brier_base: 0.5248, checked: "2026-11-29"}};
