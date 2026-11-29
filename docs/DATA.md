@@ -216,3 +216,14 @@ page shows AoS matchups as even on army alone and says so.
 AoS game plans (`data/playbooks_aos.json`) come from published faction guides and one
 annotated tournament report; current-season annotated AoS battle reports in text are
 scarce, so transcripts of video reports are the best source to add through the Games tab.
+
+## Move-by-move game simulator (2026-11-28)
+
+`web/sim.js`: Claude deploys both armies, then plays all ten player turns and writes a
+post-game review (12 calls). Each activation carries the player's reasoning, a coach's
+note and the alternatives considered. The page resolves every charge (2D6 vs the stated
+distance) and every shooting and fight activation with the exact dice kernel against
+each unit's current models and wounds, using either the most likely (median) outcome
+or a random roll. The next turn's prompt carries the updated board and a log of what
+happened, so the play reacts to results. Scoring is Claude's reading of the mission
+from the board state and is not verified. Positions are zones, not geometry.

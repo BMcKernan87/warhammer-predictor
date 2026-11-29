@@ -128,6 +128,22 @@ ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var
 .fca select{width:auto;max-width:220px;padding:5px 8px;font-size:.85rem}
 .fc td select{padding:3px 5px;font-size:.82rem;width:auto}
 td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
+blockquote.voice{margin:8px 0;padding:8px 12px;border-left:3px solid var(--line);background:var(--bg);border-radius:0 4px 4px 0;font-style:italic;max-width:70ch}
+.coachnote{margin:6px 0;font-size:.92rem;max-width:70ch}
+.res{margin:10px 0 0;padding:8px 10px;background:var(--brass-soft);border-radius:4px;font-size:.92rem}
+.res.kill{outline:2px solid var(--b)}
+.vpbar{display:flex;justify-content:space-between;align-items:center;font-family:var(--f-mono);font-size:1rem;margin:4px 0 8px;gap:8px}
+.vpbar b.a{color:var(--a)} .vpbar b.b{color:var(--b)} .vpbar span{font-size:.7rem;color:var(--muted)}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ul.bl{list-style:none;margin:0;padding:0;display:grid;gap:5px;min-width:0}
+ul.bl li{font-size:.8rem;display:grid;gap:1px;min-width:0}
+ul.bl li.dead{opacity:.45;text-decoration:line-through}
+.bn{font-weight:600;overflow-wrap:anywhere}
+.hb{height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+.hb i{display:block;height:100%}
+ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
+.st-dots .dot.kill{box-shadow:0 0 0 2px var(--b) inset}
+#simbox:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 @media (max-width:860px){.st-body{grid-template-columns:1fr}}
 @media (max-width:760px){.duel{grid-template-columns:1fr}.vs{justify-self:center}.grid2{grid-template-columns:1fr}h1{font-size:1.7rem}}
 @media (prefers-reduced-motion:reduce){.bar div{transition:none}}
@@ -206,6 +222,30 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
     <h3 style="margin-top:16px">Graded predictions</h3>
     <p class="note" style="margin-top:0">Where a prediction is decided by an attack, the page computes its probability exactly from the official profiles and uses that instead of Claude's estimate.</p>
     <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
+  </section>
+
+  <section class="stepper simsec" aria-label="Game simulation">
+    <div class="st-top"><h2>Play the game out, move by move</h2></div>
+    <p class="note" style="margin-top:4px">Claude plays both armies turn by turn the way top players reason on Art of War battle reports: each activation with the player's thinking, a coach's note and the alternatives. The page rolls every charge and resolves every attack exactly from the official profiles against the units' current wounds, and the next turn reacts to what happened. About twelve steps of a minute or so each.</p>
+    <div class="tools" style="margin-top:10px">
+      <label for="sim-mode">Dice<select id="sim-mode"><option value="likely">Most likely result</option><option value="roll">Roll the dice</option></select></label>
+      <label for="sim-depth">Reasoning<select id="sim-depth"><option value="complex">Deepest (slower)</option><option value="default">Standard (faster)</option></select></label>
+      <button class="go sm" id="sim-go" type="button">Simulate the game</button>
+      <button class="lnk" id="sim-stop" type="button" hidden>Stop</button>
+      <button class="go sm" id="sim-save" type="button" hidden>Save simulation</button>
+      <select id="sim-open" hidden aria-label="Open a saved simulation" style="width:auto"></select>
+    </div>
+    <p class="note" id="sim-status" aria-live="polite" style="margin:0"></p>
+    <div id="simbox" hidden tabindex="0" aria-label="Simulated game. Use left and right arrow keys.">
+      <div class="st-top" style="margin-top:12px"><div class="st-rounds" id="sim-rounds" role="group" aria-label="Jump to round" style="margin:0"></div>
+        <div class="st-nav"><button type="button" id="sim-prev" aria-label="Previous move">&larr;</button><span id="sim-count" aria-live="polite"></span><button type="button" id="sim-next" aria-label="Next move">&rarr;</button></div></div>
+      <div class="st-dots" id="sim-dots"></div>
+      <p class="legend"><span class="key a"></span>Army A <span class="key b"></span>Army B <span class="key p"></span>Plans, scoring, review · ringed = unit destroyed · ← → keys step</p>
+      <div class="st-body">
+        <div style="min-width:0"><article id="sim-card" class="mv"></article><div class="math" id="sim-math" hidden style="margin-top:12px"><h3>Dice maths for this activation</h3><div></div></div></div>
+        <div style="min-width:0"><h3>Board after this step</h3><div id="sim-board"></div></div>
+      </div>
+    </div>
   </section>
 
   <h2 style="margin-top:22px">The evidence behind it</h2>
@@ -296,6 +336,7 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
 <script src="calc.js"></script>
 <script src="app2.js"></script>
+<script src="sim.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -615,7 +656,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2();
+  route(); initApp2(); initSim();
   await setGame("40k");
 }
 window.addEventListener("hashchange", route);
