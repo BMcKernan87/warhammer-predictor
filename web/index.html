@@ -220,7 +220,7 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
     </div>
   </div>
   <h2 style="margin-top:22px">How each army is expected to play</h2>
-  <p class="note" style="margin-top:-4px">From sourced expert commentary in Art of War battle reports (40K only so far). Opinion from a few games, not tested predictions.</p>
+  <p class="note" style="margin-top:-4px" id="pbnote">From sourced expert commentary. Opinion from a few games, not tested predictions.</p>
   <div class="grid2" style="margin-top:10px">
     <div class="card" id="plan-a"></div>
     <div class="card" id="plan-b"></div>
@@ -238,7 +238,7 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
 </section>
 
 <section id="v-detachments" hidden>
-  <h2>Detachments</h2>
+  <h2 class="detlbl2">Detachments</h2>
   <p class="note" style="margin-top:-4px">Lists as recorded on Tabletop Herald, which joins multiple detachments together and shortens long names. Only lists with 15+ games are shown.</p>
   <div class="tools"><label for="dfac">Faction<select id="dfac"></select></label></div>
   <div class="card scroll"><table><thead><tr><th>Faction / detachments</th><th class="num">Games</th><th class="num">Win rate</th></tr></thead><tbody id="dtable"></tbody></table></div>
@@ -274,14 +274,14 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
   <div class="stat" id="mstats"></div>
   <div class="grid2">
     <div class="card"><h3>Accuracy by model</h3><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
-    <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note">Higher-confidence calls are right more often, and the percentages are well calibrated.</p></div>
+    <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note" id="bnote"></p></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>What limits accuracy</h3>
     <ul class="plan">
-      <li>Who is playing matters more than what they play. Army and detachment alone pick about 54% of winners; this page leaves players out by design.</li>
+      <li>Who is playing matters more than what they play. Army and <span class="detword">detachment</span> alone pick <span id="armyacc">—</span> of winners, against <span id="baseacc">—</span> for always picking the more common result and <span id="eloacc">—</span> for player ratings alone. This page leaves players out by design.</li>
       <li>Most matchups look close to even on army alone: only about one game in ten gets a 60%+ call.</li>
       <li>Mission cards, terrain and first turn are not recorded in the tournament data yet, so they inform the guidance but not the percentages.</li>
-      <li>Data covers German Tabletop Herald events from September to November 2026 only.</li>
+      <li>Data covers <span class="datascope"></span> only.</li>
       <li>The step-through plan's dice maths is exact for the profiles and modifiers shown, but covers one attack sequence, not positioning, line of sight or who strikes first. Devastating Wounds and Anti-X are modelled; rules that change saves or hit rolls outside the what-if controls are not.</li>
       <li>Faction rates mix all detachments, missions and players; small samples have wide ranges.</li>
     </ul>
@@ -289,7 +289,7 @@ td.ev2{font-size:.8rem;color:var(--muted);max-width:40ch}
   </div>
 </section>
 </main>
-<p class="foot">Rules data powered by Wahapedia (data export, updated <span id="wupd"></span>). Tournament statistics: German Tabletop Herald 40K events, Sep–Nov 2026. Not affiliated with Games Workshop.</p>
+<p class="foot">Rules data powered by Wahapedia (data export, updated <span id="wupd"></span>). Tournament statistics: <span class="datascope"></span>. Not affiliated with Games Workshop.</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
@@ -303,7 +303,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const norm = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 const CHAPTERS = ["Black Templars","Blood Angels","Dark Angels","Deathwatch","Imperial Fists","Iron Hands","Raven Guard","Salamanders","Space Wolves","Ultramarines","White Scars"];
 const MISSIONS = {"40k": ["Take and Hold","Priority Assets","Purge the Foe","Reconnaissance","Disruption"], "aos": []};
-let D, IDX, GAME = "40k";
+let D, DATA, IDX, GAME = "40k";
 const RULES = {};
 
 async function rulesFor(army) {
@@ -401,9 +401,13 @@ function renderDets() {
     : `<tr><td colspan="3" class="empty">No detachment for this faction has 15+ games yet.</td></tr>`;
 }
 function renderMethod() {
-  const w = D.walk, names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"Army model (used on this page)"};
+  const w = D.walk;
+  ["#armyacc", "#baseacc", "#eloacc"].forEach((id, i) => $(id).textContent = w ? pct(w.models[["army_only", "base_rate", "elo_only"][i]].accuracy) : "—");
+  if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; return; }
+  const names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"Army model (used on this page)"};
   $("#mstats").innerHTML = `<div>${w.n}<small>Games predicted</small></div><div>${pct(w.models.army_only.accuracy)}<small>Army model accuracy</small></div><div>${D.meta.games}<small>Games in data</small></div>`;
   $("#mtable").innerHTML = Object.entries(w.models).map(([k, v]) => `<tr><td>${names[k] || k}</td><td class="num">${pct(v.accuracy)}</td><td class="num">${v.brier.toFixed(3)}</td></tr>`).join("");
+  $("#bnote").textContent = armyHasSkill() ? "Higher-confidence calls are right more often, and the percentages are well calibrated." : "The army model is almost never confident here, and its confident calls are not reliably right: army choice alone does not predict winners in this game's data.";
   $("#btable").innerHTML = w.bands.map(b => `<tr><td>${b.band.replace("-", "–").replace(/0\.(\d\d)/g, (m, d) => +d + "%").replace("1.00", "100%")}</td><td class="num">${b.n}</td><td class="num">${pct(b.accuracy)}</td></tr>`).join("");
 }
 function route() {
@@ -412,6 +416,7 @@ function route() {
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
+function armyHasSkill() { const m = D.walk && D.walk.models; return !!m && m.army_only.accuracy > m.base_rate.accuracy + 0.005; }
 function band(conf) {
   for (const b of D.walk.bands) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
 }
@@ -427,12 +432,12 @@ function predict(x) {
 }
 function state() { return {fa: $("#fa").value, fb: $("#fb").value, da: $("#da").value, db: $("#db").value, ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
 function entryFor(fac) {
-  const pb = D.playbooks; let e = pb.factions[fac], via = null;
+  const pb = D.playbooks || {factions: {}, aliases: {}, general: []}; let e = pb.factions[fac], via = null;
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
   return {e, via};
 }
 function renderPlan(el, fac, label) {
-  const {e: entry, via} = GAME === "40k" ? entryFor(fac) : {};
+  const {e: entry, via} = entryFor(fac);
   if (!entry) { el.innerHTML = `<h3>${label}: ${esc(fac)}</h3><p class="empty">No sourced expert game plan for this army yet. Send a battle-report transcript to add one.</p>`; return; }
   const list = a => a && a.length ? `<ul class="plan">${a.map(s => `<li>${esc(s)}</li>`).join("")}</ul>` : "";
   el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>${via ? `<p class="src">Using guidance from a ${esc(via)} game (closest related army in our sources).</p>` : ""}
@@ -450,12 +455,12 @@ async function refreshMatches() {
 }
 function render() {
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
-  if (GAME === "aos" || !fa || !fb) {
+  if (!fa || !fb || !D.model) {
     $("#bar").hidden = true;
-    $("#call").innerHTML = GAME === "aos" ? "No tournament results for Age of Sigmar yet, so there's no data-based forecast. The analysis gives Claude's reasoned prediction, clearly marked as unvalidated." : "No tournament data for one of these armies, so there's no data-based forecast.";
+    $("#call").innerHTML = "No tournament data for one of these armies, so there's no data-based forecast.";
     $("#vnote").textContent = "";
     $("#whybox").innerHTML = `<p class="empty">No tournament data for this matchup.</p>`;
-    $("#evidence").innerHTML = `<p class="empty">${GAME === "aos" ? "Tournament statistics cover 40K only so far." : "One or both armies have no recorded tournament games."}</p>`;
+    $("#evidence").innerHTML = `<p class="empty">One or both armies have no recorded tournament games.</p>`;
   } else {
     $("#bar").hidden = false;
     const r = predict(features(s)), [ea, ed, eb] = [r.p.A, r.p.draw, r.p.B], bar = $("#bar").children;
@@ -463,8 +468,9 @@ function render() {
     bar[1].style.flexBasis = (ed * 100) + "%"; bar[1].textContent = "";
     bar[2].style.flexBasis = (eb * 100) + "%"; bar[2].textContent = pct(eb);
     const conf = Math.max(r.pdec, 1 - r.pdec), bd = band(conf), favA = ea >= eb;
-    $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
-    $("#vnote").textContent = "Data forecast from army and detachment only, assuming evenly matched players. On its own it picks about 54% of winners.";
+    $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : !armyHasSkill() ? `<b>Even game</b> on army alone. The model leans ${esc(favA ? s.fa : s.fb)} ${pct(favA ? ea : eb)} to ${pct(favA ? eb : ea)}, but in testing it couldn't pick ${GAME === "aos" ? "Age of Sigmar" : ""} winners better than chance.` : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
+    $("#vnote").textContent = armyHasSkill() ? `Data forecast from army and ${GAME === "aos" ? "battle formation" : "detachment"} only, assuming evenly matched players. On its own it picks ${pct(D.walk.models.army_only.accuracy)} of winners.`
+      : `Treat this as an even game: in testing, Age of Sigmar army and battle formation alone picked ${pct(D.walk.models.army_only.accuracy)} of winners, no better than always picking the more common result (${pct(D.walk.models.base_rate.accuracy)}). Faction balance is tight; who plays matters far more.`;
     const LBL = {faction_diff: "Faction strength", detachment_diff: "Detachment choice"};
     $("#whybox").innerHTML = `<p class="note" style="margin-top:0">Starting from an even game, each factor shifts ${esc(s.fa)}'s chance of winning a decisive game by:</p><div class="scroll"><table><thead><tr><th>Factor</th><th class="num">Effect on A</th></tr></thead><tbody>` +
       r.contrib.map(c => { const p = c.d * 100, cls = Math.abs(p) < .05 ? "zero" : p > 0 ? "pos" : "neg"; return `<tr><td>${LBL[c.f]}</td><td class="num ${cls}">${p >= 0 ? "+" : ""}${p.toFixed(1)} pts</td></tr>`; }).join("") + `</tbody></table></div>`;
@@ -479,13 +485,13 @@ async function coachPrompt(s) {
   const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
   const uniq = m => [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
   const ua = uniq(MATCH.a), ub = uniq(MATCH.b);
-  const fa = D.factions[s.fa], fb = D.factions[s.fb], has = GAME === "40k" && fa && fb;
+  const fa = D.factions[s.fa], fb = D.factions[s.fb], has = !!(fa && fb && D.model);
   let forecast;
   if (has) {
     const r = predict(features(s));
-    forecast = `DATA FORECAST (40K tournament model, faction + detachment, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~54% of winners, so this is a weak prior.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
+    forecast = `DATA FORECAST (${GAME === "aos" ? "AoS" : "40K"} tournament model, faction + ${GAME === "aos" ? "battle formation" : "detachment"}, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~${pct(D.walk.models.army_only.accuracy)} of winners in walk-forward testing${armyHasSkill() ? ", so this is a weak prior" : " (no better than chance), so treat the data forecast as an even game and do not claim a data-backed edge"}.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
   } else forecast = "NO DATA FORECAST: there are no tournament results for this matchup. You must give your own predicted winner and probability, and label it 'unvalidated judgement'. Keep it modest: between 40% and 65% unless the lists are wildly mismatched.";
-  const pbs = GAME === "40k" ? [s.fa, s.fb].map(f => { const x = entryFor(f); return x.e ? `${f}${x.via ? ` (guidance from a related ${x.via} game)` : ""}: ${JSON.stringify(x.e)}` : `${f}: none.`; }).join("\n") + "\nGeneral principles: " + D.playbooks.general.map(g => g.point).join(" ") : "None for Age of Sigmar yet.";
+  const pbs = D.playbooks ? [s.fa, s.fb].map(f => { const x = entryFor(f); return x.e ? `${f}${x.via ? ` (guidance from a related ${x.via} game)` : ""}: ${JSON.stringify(x.e)}` : `${f}: none.`; }).join("\n") + "\nGeneral principles: " + D.playbooks.general.map(g => g.point).join(" ") : "None for these armies yet.";
   const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
   return `You are an expert competitive ${gameName} player and coach. Analyse this matchup the way top players on the Art of War battle reports do: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
 
@@ -577,6 +583,14 @@ async function applyExample() {
 }
 async function setGame(g) {
   GAME = g; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
+  D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
+  const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
+  $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
+  document.querySelectorAll(".detlbl2").forEach(x => x.textContent = g === "aos" ? "Battle formations" : "Detachments");
+  document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
+  $("#pbnote").textContent = g === "aos" ? "From published faction guides and one annotated tournament report (sources named on each card). Opinion, not tested predictions." : "From sourced expert commentary in Art of War battle reports. Opinion from a few games, not tested predictions.";
+  document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, ${g === "aos" ? "Jul" : "Sep"}–Nov 2026` : "no tournament results yet");
+  renderFactions(); renderDets(); renderMethod();
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachment");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
@@ -589,9 +603,10 @@ async function setGame(g) {
 let mt;
 const relist = () => { clearTimeout(mt); mt = setTimeout(refreshMatches, 250); };
 async function boot() {
-  [D, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("rules/index.json").then(r => r.json())]);
-  const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort(), opt = f => `<option>${esc(f)}</option>`;
-  $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(opt).join("");
+  let d40, daos;
+  [d40, daos, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("data_aos.json").then(r => r.json()).catch(() => null), fetch("rules/index.json").then(r => r.json())]);
+  DATA = {"40k": d40, "aos": daos}; D = d40;
+
   $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
   ["#da", "#db", "#ft"].forEach(id => $(id).addEventListener("change", render));
@@ -600,7 +615,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  renderFactions(); renderDets(); renderMethod(); route(); initApp2();
+  route(); initApp2();
   await setGame("40k");
 }
 window.addEventListener("hashchange", route);

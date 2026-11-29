@@ -1,0 +1,45 @@
+{
+ "_about": "Age of Sigmar game plans paraphrased from published guides and one annotated tournament report. These are expert opinion, not annotated battle reports of the current season and not statistically validated. Each entry names its source.",
+ "_sources": {
+  "AOS-G01": "Woehammer, General's Handbook 2026-27 living review (27 Jun 2026) — https://woehammer.com/2026/06/27/age-of-sigmar-generals-handbook-2026-27-living-review/",
+  "AOS-G02": "Frontline Gaming, General's Handbook 2026-27 tactics preview (19 Jun 2026) — https://frontlinegaming.org/2026/06/19/age-of-sigmar-generals-handbook-2026-27-tactics-preview/",
+  "AOS-F01": "Bell of Lost Souls, How to Play Stormcast Eternals (18 Jun 2026) — https://www.belloflostsouls.net/2026/06/age-of-sigmar-how-to-play-stormcast-eternals.html",
+  "AOS-F02": "Bell of Lost Souls, How to Play Cities of Sigmar (2 Apr 2026) — https://www.belloflostsouls.net/2026/04/age-of-sigmar-how-to-play-cities-of-sigmar.html",
+  "AOS-F03": "Bell of Lost Souls, How to Play Fyreslayers (15 Jan 2026) — https://www.belloflostsouls.net/2026/01/age-of-sigmar-how-to-play-fyreslayers.html",
+  "AOS-F04": "Bell of Lost Souls, How to Play Kruleboyz (4 Dec 2025, previous season) — https://www.belloflostsouls.net/2025/12/age-of-sigmar-how-to-play-kruleboyz.html",
+  "AOS-R01": "Goonhammer, Cronch's Road Through 2025 Part 4 (Ironjawz tournament report, 2025-26 season) — https://www.goonhammer.com/cronchs-road-through-2025-part-4-a-thorough-eeling"
+ },
+ "general": [
+  {"point": "This season (Aqshy) adds rage dice and fury: dice spent to boost damage or survive now limit what is left later, so plan the turns you want to spike.", "source": "AOS-G02"},
+  {"point": "Battle tactics are more deliberate than before; pick the cards your army can actually complete (some need shooting, magic or speed) and build around them.", "source": "AOS-G01, AOS-G02"},
+  {"point": "Many layouts reward controlling the centre; durable melee infantry that can hold it is expected to do well, while armies built only on precision strikes may struggle to win the midboard.", "source": "AOS-G01"},
+  {"point": "Area terrain and Places of Power no longer give automatic cover, opening firing lanes for shooting and magic armies; heroes near Places of Power act as anchors rather than passive holders.", "source": "AOS-G02"},
+  {"point": "Several battleplans change the board (ash clouds limiting visibility and movement, narrow deployment with tunnels); read the battleplan before deciding who wants to go first.", "source": "AOS-G02"}
+ ],
+ "factions": {
+  "Stormcast Eternals": {"role": "Elite all-rounders that can fill almost any role, with strong defensive lines and focused strike units.",
+   "game_plan": ["Anchor objectives with tough battleline such as Vindictors.", "Send fast strike units (Stormdrake Guard, Reclusians) at flanks and back lines.", "Use teleport redeployment to reach scoring and threat positions the opponent did not plan for.", "Lean on spells and prayers for buffs and debuffs, and answer aggression with aggression."],
+   "strengths": ["Very wide roster covering every role", "Some of the best shooting in the game (Vanguard-Raptors)", "Balance of speed, damage, magic and durability"],
+   "weaknesses": ["Low model counts in elite units", "Premium units are expensive for their size", "Unit interactions take practice to use well"],
+   "sources": ["AOS-F01"]},
+  "Cities of Sigmar": {"role": "A flexible human, aelf and duardin army that needs one clear plan to work.",
+   "game_plan": ["Choose a single goal (gunline, cavalry charge or caster hunting) and build around it.", "Keep heroes beside units to issue orders in the phase that matters.", "Hold a fortified line with Fusiliers and Steelhelms around a Fusil-Major on Ogor Warhulk.", "Charge with Freeguild Cavaliers and keep them moving; they fade once bogged down.", "Send Callis & Toll or other hunters after enemy wizards and priests."],
+   "strengths": ["Huge range of options", "Strong order-based buffs", "Highly customisable lists"],
+   "weaknesses": ["Easy to build an unfocused army", "Cavalry loses value once stuck in combat", "Artillery wants to stay still for full damage"],
+   "sources": ["AOS-F02"]},
+  "Fyreslayers": {"role": "Aggressive duardin berserkers whose heroes provide most of the power.",
+   "game_plan": ["Use the movement rune early to reach enemy objective holders.", "Charge fast and stay locked in combat.", "Keep heroes close enough to lead fights without exposing them.", "Spend prayers and the per-turn rune to swing key fights, and aim to wipe whole units."],
+   "strengths": ["Hero force multipliers", "Tougher than their armour suggests", "Reliable turn-by-turn buffs"],
+   "weaknesses": ["Slow on foot", "Little shooting, so they can be outmanoeuvred", "Heroes must survive near the fighting"],
+   "sources": ["AOS-F03"]},
+  "Kruleboyz": {"role": "Sneaky raiders that win by ambush, poison and manoeuvre rather than raw strength.",
+   "game_plan": ["Stay out of reach early and use terrain to pick off exposed targets.", "Space out Dirty Tricks, since each extra one in a turn is harder to pull off.", "Chip key threats with Boltboyz before committing to melee.", "Hold Gutrippaz as the sturdy core and commit monsters in one sweeping charge once the line is weakened."],
+   "strengths": ["Cheap core infantry", "Poison weapons spike damage", "Strong positional tricks"],
+   "weaknesses": ["Less durable than other Orruks", "Depends on hero support", "Collapses if caught in the open"],
+   "sources": ["AOS-F04"]},
+  "Ironjawz": {"role": "Hard-hitting melee Orruks that need to strike first and arrive together.",
+   "lessons": ["They absorb hits poorly, so damage output drops quickly once units lose models.", "Fights-first effects are especially damaging because the plan depends on striking first.", "Brutes and buffed Ardboyz hit hard when they reach the right target at the right moment; timing beats piecemeal charges.", "Place faction terrain where its caster can actually use it."],
+   "sources": ["AOS-R01"]}
+ },
+ "aliases": {}
+}

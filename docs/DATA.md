@@ -185,3 +185,34 @@ from the Space Marines file by chapter keyword. Powered by Wahapedia.
 - Archive P07 recomputed with the full profile (FNP 5+, Necrodermis): a full Deathwing
   Knights squad kills a full-health C'tan in one fight about 1 time in 860 million.
   The stated 80% should have been >99.9%. `web/archive_seed.json` is the seeded ledger.
+
+## Age of Sigmar results (2026-11-28)
+
+Collected 26 AoS 4th-edition events from Tabletop Herald (Jul–Nov 2026, current
+General's Handbook season): 1,406 games. Same rendered-page method as 40K, run in a
+same-origin iframe; handles are stored only as salted SHA-256 prefixes. Some rounds
+had no published pairings (Sauerland Vol. 3 rounds 2–3, Dresden round 4, three
+round-1 pages) and are missing. Herald's "Orruk Warclans" is split into Ironjawz /
+Kruleboyz by battle formation; "Disciplines of Tzeentch" becomes Disciples of Tzeentch.
+`tools/aos_split.py` converts the raw collection; `tools/build_web_data.py` builds the
+page data and runs the walk-forward test.
+
+Walk-forward over 1,135 scored games (`reports/walkforward_aos_2026-11-28.json`):
+
+| model | winner accuracy | Brier |
+|---|---|---|
+| base rate | 51.5% | 0.525 |
+| faction only | 47.6% | 0.525 |
+| army (faction + formation) | 49.4% | 0.527 |
+| player ratings only | 55.7% | 0.512 |
+| full | 56.1% | 0.513 |
+
+**Verdict:** in AoS, army choice alone does not predict winners in this data (no
+better than chance); player skill does. Faction rates are tight: only Sons of
+Behemat (37%, CI 27–49%), Blades of Khorne (41%) and Gloomspite Gitz (41%) sit clearly
+below 50%, and Kharadron (70%, n=30), Idoneth (62%) and Kruleboyz (60%) above. The
+page shows AoS matchups as even on army alone and says so.
+
+AoS game plans (`data/playbooks_aos.json`) come from published faction guides and one
+annotated tournament report; current-season annotated AoS battle reports in text are
+scarce, so transcripts of video reports are the best source to add through the Games tab.
