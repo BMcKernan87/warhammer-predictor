@@ -47,7 +47,20 @@
     return (rules.detachments || []).map(d => d.name);
   }
 
+  // German app exports (Tabletop Herald, German app language) use translated labels; map them to the English ones.
+  function deGerman(t) {
+    return String(t || "")
+      .replace(/Angeschlossene Einheiten/g, "Attached Units").replace(/Angeschlossene Einheit\s+(\d+)/g, "Attached unit $1")
+      .replace(/Angeschlossen als:\s*Anführer[^\n]*/g, "Attached as: Leader").replace(/Angeschlossen als:\s*Leibwächter[^\n]*/g, "Attached as: Bodyguard")
+      .replace(/Angeschlossen als:\s*Unterstützung[^\n]*/g, "Attached as: Support")
+      .replace(/Verbesserung(en)?:/g, "Enhancement:").replace(/^(\s*[•◦]?\s*)Kriegsherr\s*$/gm, "$1Warlord").replace(/^(\s*[•◦]?\s*)Verstärkt\s*$/gm, "$1Reinforced")
+      .replace(/Kontingentspunkte/g, "Detachment Points").replace(/(\d)\s*Punkte\b/g, "$1 Points").replace(/\((\d+)\.(\d{3}) Points\)/g, "($1$2 Points)")
+      .replace(/^(Charaktermodelle|Charaktere)$/gm, "Characters").replace(/^Linientruppen$/gm, "Battleline").replace(/^Andere Datenblätter$/gm, "Other Datasheets")
+      .replace(/^Angeschlossene Transportfahrzeuge$|^Transportfahrzeuge$|^Dedizierte Transportfahrzeuge$/gm, "Dedicated Transports").replace(/^Verbündete Einheiten$/gm, "Allied Units")
+      .replace(/ und (?=[A-Z][^\n]*\(\d+ Detachment Points\))/g, " and ");
+  }
   function parse(rules, text, game = "40k", opts = {}) {
+    text = deGerman(text);
     const res = {found: [], missed: [], dets: [], disposition: null, faction: null};
     if (!rules || !String(text || "").trim()) return res;
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
