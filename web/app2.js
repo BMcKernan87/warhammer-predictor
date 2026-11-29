@@ -31,11 +31,13 @@ ${rosterSummary(MATCH.b)}
 
 ${missionBlock(s)}
 
+${UR.both ? urCompositionText(UR.both) : ""}
+
 THE ANALYSIS TO CONVERT:
 ${analysis}
 
 Reply with only one JSON object of this shape:
-{"forecast":{"winner":"A"|"B","p_a":0.55,"p_b":0.42,"p_draw":0.03},
+{"forecast":{"winner":"A"|"B","p_a":0.55,"p_b":0.42,"p_draw":0.03,"adjustments":[{"points_for_a":5,"why":"<reason with tag>"}]},
  "moves":[{"round":0,"side":"A","phase":"Deployment","unit":"<unit name>","action":"<what to do, one line>","target":"<enemy unit or empty>","objective":"<objective/board area or empty>",
    "purpose":"<why this move wins the game, one sentence>","reasoning":"<2-4 sentences of the analytical case, citing stats or mission rules>",
    "alternatives":[{"option":"<other move>","why_not":"<why it is worse here>"}],
@@ -52,6 +54,7 @@ RULES
    "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"charged":false},
    "outcome":"destroy|damage_at_least|models_at_least","threshold":null,"repeats":1,"negate":false}
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
+- "forecast" is Pip's LIST-ADJUSTED forecast from the analysis's Verdict (not the data forecast), with its adjustments.
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
@@ -253,10 +256,13 @@ async function buildPlan(s, analysis) {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
     PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
-    if (GAME === "40k" && D.factions[s.fa] && D.factions[s.fb]) { const r = predict(features(s)); PLAN.forecast = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source = "Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
+    if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
     WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
+    renderForecastLine();
     $("#lock").hidden = false; $("#lock").disabled = false; $("#lock").textContent = "Lock forecast for grading";
   } catch (e) {
     box.textContent = e && e.code === "rate_limited" ? "Too many requests just now; the written analysis above is complete. Press Analyse again in a minute for the step-by-step plan."
@@ -281,7 +287,7 @@ async function lockForecast() {
   const s = PLAN.setup;
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: "coach",
     setup: {fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
-    forecast: PLAN.forecast, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
+    forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
   const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;
   try {
@@ -289,6 +295,18 @@ async function lockForecast() {
     btn.textContent = `Locked · ${hash.slice(0, 12)}`;
     $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played.`;
   } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
+}
+
+function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}` : "—"; }
+function renderForecastLine() {
+  const el = $("#fcline"); if (!el || !PLAN) return;
+  const s = PLAN.setup, f = PLAN.forecast, d = PLAN.forecast_data, adj = (f && Array.isArray(f.adjustments)) ? f.adjustments : [];
+  el.hidden = false;
+  el.innerHTML = `<div class="card"><h3>Win forecast</h3><div class="grid2">
+    <div><small class="src">Tournament data (army and ${GAME === "aos" ? "battle formation" : "detachment"} only)</small><p><b>${d ? forecastText(d, s) : "no data for this matchup"}</b> <span class="gtag t-data">Data</span></p></div>
+    <div><small class="src">Pip, adjusted for these two lists</small><p><b>${f && f.source === "Pip, list-adjusted" ? forecastText(f, s) : "—"}</b> <span class="gtag t-judgement">Judgement</span></p></div></div>
+    ${adj.length ? `<ul class="plan">${adj.map(a => `<li><b>${(+a.points_for_a > 0 ? "+" : "") + (+a.points_for_a || 0)} for ${esc(s.fa)}</b>: ${esc(a.why || "")}</li>`).join("")}</ul>` : ""}
+    <p class="src">Both are locked with the forecast; the Ledger tracks which one predicts winners better.</p></div>`;
 }
 
 // ---------------- Games: transcript extractor ----------------
@@ -380,11 +398,12 @@ function renderLedger() {
   $("#lsplit").innerHTML = split("Calculated from dice maths", st.calc) + split("Claude's judgement", st.judg) + split("All", st.rows);
   $("#lcal").innerHTML = st.bins.map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td><td class="num">${b.n}</td><td class="num">${b.pred != null ? pct(b.pred) : "—"}</td><td class="num">${b.obs != null ? pct(b.obs) : "—"}</td></tr>`).join("");
   $("#lsmall").hidden = n >= 30;
+  renderWinnerCompare();
   const gopts = `<option value="">Choose a game record…</option>` + GAMES.map(g => `<option value="${esc(g.id)}">${esc(g.title || g.id)}</option>`).join("");
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
     const s = f.setup || {}, fc = f.forecast || {};
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
-      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · forecast ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}</p></div>
+      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${((f.moves || []).length || (f.predictions || []).some(p => p.calc)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}
       <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts}</select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
@@ -399,6 +418,28 @@ function renderLedger() {
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
   if (typeof renderSimChecks === "function") renderSimChecks();
+}
+function winnerOutcomes() { // actual result of each locked forecast whose winner prediction has been graded
+  const out = [];
+  for (const f of FORECASTS) {
+    const fc = f.forecast || {}; if (fc.p_a == null || !fc.winner) continue;
+    const wp = (f.predictions || []).find(p => p.type === "winner") || (f.predictions || []).find(p => /\bwin(s|ner)?\b/i.test(p.statement || ""));
+    const g = wp && gradeOf(f.id, wp.id); if (!g || !["hit", "miss"].includes(g.outcome)) continue;
+    const aWon = (fc.winner === "A") === (g.outcome === "hit") ? 1 : 0;
+    out.push({f, aWon, pip: fc.source === "Pip, list-adjusted" ? fc.p_a : null, data: f.forecast_data ? f.forecast_data.p_a : (fc.source === "data model" ? fc.p_a : null)});
+  }
+  return out;
+}
+function renderWinnerCompare() {
+  const el = $("#lwin"); if (!el) return;
+  const rows = winnerOutcomes(), both = rows.filter(r => r.pip != null && r.data != null);
+  const br = (a, k) => a.length ? (a.reduce((t, r) => t + (r[k] - r.aWon) ** 2, 0) / a.length) : null;
+  const right = (a, k) => a.filter(r => (r[k] >= 0.5) === !!r.aWon).length;
+  el.innerHTML = both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked winner</th><th class="num">Brier</th></tr></thead><tbody>
+    <tr><td>Tournament data only</td><td class="num">${both.length}</td><td class="num">${right(both, "data")} / ${both.length}</td><td class="num">${br(both, "data").toFixed(3)}</td></tr>
+    <tr><td>Pip, adjusted for the lists</td><td class="num">${both.length}</td><td class="num">${right(both, "pip")} / ${both.length}</td><td class="num">${br(both, "pip").toFixed(3)}</td></tr></tbody></table>
+    <p class="src">Lower Brier is better. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
+    : `<p class="empty">No graded games with both forecasts yet. Each new locked forecast stores both; once its winner prediction is graded it shows up here.</p>`;
 }
 async function saveGrade(fid, items) {
   const db = await DBP; if (!db) return;

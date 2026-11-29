@@ -183,6 +183,8 @@ ${rosterSummary(MATCH.b)}
 
 ${missionBlock(SIM.setup)}
 
+${SIM.comp || ""}
+
 ATTACK MODIFIERS the page applies automatically from the datasheets: Stealth, "-1 to be hit/wounded" abilities (including attached leaders' and enhancements'), Heavy (set "stationary" true when the unit did not move), Lance (after a successful charge), cover (set "cover" true only when the target is in or behind terrain), Indirect (set "indirect" true when firing without line of sight). Do not add these again in "hit"/"wound".
 Attached leaders are listed with "attached leader of": attacks at them hit the bodyguard first unless every weapon has Precision.`;
 }
@@ -285,8 +287,9 @@ async function runSim() {
   await refreshMatches();
   if (!MATCH.a.found.length || !MATCH.b.found.length) { st.textContent = "Paste both army lists first: the simulator needs units matched to datasheets."; return; }
   const s = state(), R = buildRoster();
+  let comp = ""; try { comp = urCompositionText(await urBoth()); } catch (e) {}
   SIM = {setup: s, game: GAME, mode: $("#sim-mode").value, tier: $("#sim-depth").value, units: R.units, order: R.order, vp: {A: 0, B: 0}, turns: [], items: [],
-         analysis: (PLAN && PLAN.analysis) || ($("#coach").hidden ? "" : $("#coach").innerText), objectives: [], plans: {}, created: new Date().toISOString()};
+         analysis: (PLAN && PLAN.analysis) || ($("#coach").hidden ? "" : $("#coach").innerText), objectives: [], plans: {}, comp, created: new Date().toISOString()};
   SIMSTEP = 0; SIMSTOP = new AbortController();
   $("#sim-go").disabled = true; $("#sim-stop").hidden = false; $("#sim-save").hidden = true; $("#simbox").hidden = false;
   const total = 12; let call = 0;

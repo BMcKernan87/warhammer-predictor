@@ -247,7 +247,10 @@ async function urReview(side) {
     const lvl = r === "transport" ? (nT >= 2 ? "Good" : nT ? "Adequate" : "None") : (xs[1] >= 75 || xs[0] >= 92) ? "Good" : xs[0] >= 60 ? "Adequate" : xs[0] >= 40 ? "Thin" : "None";
     return {role: r, lvl, best: [...new Set(rows.filter(x => x.pcts[r] >= 60).sort((a, b) => b.pcts[r] - a.pcts[r]).map(x => x.name))].slice(0, 3)};
   });
-  return {side, f, rows, coverage, tdesc, poolN: pool.length, key: side + "|" + f + "|" + m.found.map(x => x.unit.name + x.models).join(",") + "|" + tkey};
+  // what a typical faction unit scores in its best role, with neutral synergy: the yardstick for "average pick"
+  const bestOf = m => Math.max(...urRoleKeys().map(r => urPct(pool, r, m.raw[r])));
+  const base = Math.round(pool.reduce((t, p) => t + 0.75 * bestOf(p.m) + 0.25 * 50, 0) / Math.max(1, pool.length));
+  return {side, f, rows, coverage, tdesc, base, poolN: pool.length, key: side + "|" + f + "|" + m.found.map(x => x.unit.name + x.models).join(",") + "|" + tkey};
 }
 
 // ---------- Pip's judgement ----------
@@ -354,4 +357,51 @@ function initUnitReview() {
   $("#ur-side").addEventListener("change", urRender);
   $("#ur-go").addEventListener("click", urAsk);
   $("#ur-measure").addEventListener("click", urRender);
+}
+
+// ---------- list composition: how both lists compare, for the matchup forecast ----------
+function urRoleOf(R, r) { const pu = UR.pip[R.key] && UR.pip[R.key].units.find(x => x.i === r.i); return UR.roleSel[R.key + "|" + r.i] || (pu && UR_ROLES[pu.role] ? pu.role : r.ranked[0]); }
+function urListStats(R) {
+  const tot = R.rows.reduce((t, r) => t + r.pts, 0) || 1;
+  const eff = R.rows.reduce((t, r) => t + r.pts * r.score(urRoleOf(R, r)), 0) / tot;
+  const weak = R.rows.filter(r => r.score(urRoleOf(R, r)) < Math.min(40, R.base - 25)).map(r => ({name: r.name, pts: r.pts, role: urRoleOf(R, r), sc: r.score(urRoleOf(R, r))}));
+  const weakPts = weak.reduce((t, w) => t + w.pts, 0);
+  // answers to each enemy unit: the best single unit against it, and how many units can hurt it badly
+  const answers = (R.rows[0] ? R.rows[0].me.perT : []).map((t, k) => {
+    const opts = R.rows.map(r => ({name: r.name, v: Math.max(r.me.perT[k].melee, r.me.perT[k].ranged)})).sort((a, b) => b.v - a.v);
+    const best = opts[0] || {name: "", v: 0}, n = opts.filter(o => o.v >= 0.25).length;
+    return {target: t.t, best: best.name, v: best.v, n, lvl: best.v >= 0.5 ? "Answered" : best.v >= 0.25 ? "Partial" : "No answer"};
+  });
+  return {tot, eff: Math.round(eff), base: R.base, reviewed: !!UR.pip[R.key], weak, weakPts, answers, gaps: R.coverage.filter(c => c.role !== "transport" && (c.lvl === "None" || c.lvl === "Thin")).map(c => UR_ROLES[c.role].label)};
+}
+async function urBoth() {
+  if (!MATCH.a || !MATCH.b || !MATCH.a.found.length || !MATCH.b.found.length || !RS.a || !RS.b) return null;
+  const [a, b] = [await urReview("a"), await urReview("b")];
+  if (a.error || b.error) return null;
+  UR.both = {a, b, sa: urListStats(a), sb: urListStats(b)};
+  return UR.both;
+}
+function urCompositionText(X) {
+  if (!X) return "LIST COMPOSITION REVIEW: not available (both lists must be pasted and matched).";
+  const s = state(), side = (R, S, f) => `${f}: points-weighted unit effectiveness ${S.eff}% against a faction average of ${S.base}% for a typical unit in its best role (${S.reviewed ? "roles as Pip assigned them for this list" : "each unit scored in its best role; Pip has not yet reviewed which job each unit does here"}). Weak picks (well below average): ${S.weak.map(w => `${w.name} ${w.sc}% as ${w.role}, ${w.pts} pts`).join("; ") || "none"}${S.weak.length ? ` = ${S.weakPts} of ${S.tot} pts` : ""}. Thin or missing roles: ${S.gaps.join(", ") || "none"}.
+  Answers to the opponent's biggest units (best single unit, share of the target destroyed in one activation, no buffs; how many units destroy 25%+): ${S.answers.map(a => `${a.target}: ${a.best} ${pct(a.v)} (${a.n} unit${a.n === 1 ? "" : "s"} destroy 25%+) ${a.lvl}`).join("; ")}.`;
+  return `LIST COMPOSITION REVIEW (measured by the page with exact dice maths; tag [Maths]):
+${side(X.a, X.sa, s.fa)}
+${side(X.b, X.sb, s.fb)}
+Unit-by-unit role scores:
+A: ${X.a.rows.map(r => `${r.name} ${r.score(urRoleOf(X.a, r))}% ${urRoleOf(X.a, r)}`).join(", ")}
+B: ${X.b.rows.map(r => `${r.name} ${r.score(urRoleOf(X.b, r))}% ${urRoleOf(X.b, r)}`).join(", ")}`;
+}
+async function urRenderComposition() {
+  const el = $("#listcomp"); if (!el) return;
+  let X; try { X = await urBoth(); } catch (e) { X = null; }
+  if (!X) { el.innerHTML = ""; return; }
+  const s = state(), lv = l => `<span class="anslvl ${l === "Answered" ? "ok" : l === "Partial" ? "mid" : "no"}">${l}</span>`;
+  const col = (S, f, other) => `<div class="card"><h3>${esc(f)}</h3>
+    <div class="stat"><div>${S.eff}%<small>Unit effectiveness (faction avg ${S.base}%)</small></div><div>${S.weak.length}<small>Weak picks (${S.weakPts} pts)</small></div><div>${S.answers.filter(a => a.lvl === "No answer").length}<small>Enemy units with no answer</small></div></div>
+    ${S.gaps.length ? `<p class="src">Thin or missing roles: ${esc(S.gaps.join(", "))}</p>` : ""}
+    <div class="scroll"><table><thead><tr><th>${esc(other)} unit</th><th>Best answer</th><th class="num">Destroys</th><th></th></tr></thead><tbody>${S.answers.map(a => `<tr><td>${esc(a.target)}</td><td>${esc(a.best)}${a.n > 1 ? ` <span class="src">+${a.n - 1} more</span>` : ""}</td><td class="num">${pct(a.v)}</td><td>${lv(a.lvl)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  el.innerHTML = `<h3 style="margin-top:14px">List composition <span class="gtag t-maths">Maths</span></h3>
+    <p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and whether each list has a unit that can deal with the other's biggest threats in one activation, without buffs or cover. Pip's forecast starts from the tournament data above and adjusts for this. <a href="#units">Unit-by-unit review →</a></p>
+    <div class="grid2">${col(X.sa, s.fa, s.fb)}${col(X.sb, s.fb, s.fa)}</div>`;
 }

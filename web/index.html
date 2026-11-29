@@ -137,6 +137,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .detopts{display:grid;gap:2px;padding:4px 10px 10px;max-height:240px;overflow:auto;border-top:1px solid var(--line)}
 .dopt{display:flex;gap:6px;align-items:baseline;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
 .dopt input{width:auto;margin:0}
+.anslvl{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase}.anslvl.ok{color:#2f6f4f}.anslvl.mid{color:#8a5a12}.anslvl.no{color:var(--b);font-weight:700}
 .listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .gtag{display:inline-block;font-family:var(--f-mono);font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;padding:0 5px;border-radius:3px;margin:0 2px;vertical-align:1px;border:1px solid currentColor;line-height:1.5;font-style:normal;font-weight:600}
 .gtag.t-rule{color:#2f6f4f} .gtag.t-maths{color:#2a5d8f} .gtag.t-data{color:#7a4fa0} .gtag.t-list{color:#8a5a12} .gtag.t-mission{color:#1f7a7a}
@@ -242,12 +243,14 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <p class="call" id="call"></p>
     <p class="note" style="margin-top:6px" id="vnote"></p>
   </div>
+  <div id="listcomp"></div>
 
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
     <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game the way expert battle-report commentary does. Takes one to two minutes.</span>
   </div>
   <div class="coach" id="coach" hidden aria-live="polite"></div>
+  <div id="fcline" hidden></div>
   <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
 
   <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
@@ -377,6 +380,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <p class="warn" id="lsmall">Fewer than 30 graded predictions so far, so these numbers can swing a lot with each new game.</p>
   <div class="grid2" style="margin-top:12px">
     <div class="card"><h3>Calculated vs judgement</h3><table><thead><tr><th>Probability from</th><th class="num">Graded</th><th class="num">Right</th><th class="num">Brier</th></tr></thead><tbody id="lsplit"></tbody></table></div>
+    <div class="card"><h3>Win forecasts: data vs list-adjusted</h3><div id="lwin"></div></div>
     <div class="card"><h3>Calibration</h3><table><thead><tr><th>Stated chance</th><th class="num">Graded</th><th class="num">Avg stated</th><th class="num">Came true</th></tr></thead><tbody id="lcal"></tbody></table><p class="note">Well calibrated means "Came true" is close to "Avg stated" in every row.</p></div>
   </div>
   <div class="card" style="margin-top:14px"><h3>Simulation checks</h3><p class="note">Recorded real games played again in the simulator with the same lists, then compared with what happened: did it pick the winner, how far off were the points, and did it destroy the units that really died?</p><div id="lsim"></div></div>
@@ -670,6 +674,8 @@ WORLDWIDE RESULTS (tag [Data]/[List]):
 ${metaBrief(s.fa, META_SYNC[GAME], {lists: 1})}
 ${metaBrief(s.fb, META_SYNC[GAME], {lists: 1})}
 
+${UR.both ? urCompositionText(UR.both) : ""}
+
 ${GROUND_RULES}
 
 EVALUATION METHOD (apply each point to these lists):
@@ -698,7 +704,7 @@ async function askPlans() {
   const s = state();
   if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
   await refreshMatches();
-  btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta();
+  btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta(); try { await urBoth(); } catch (e) {}
   try {
     const j = await sample.json(gamePlanPrompt(s), {modelTier: "default"});
     GP = {key: matchKey(s), A: j.A, B: j.B}; st.textContent = "";
@@ -728,6 +734,7 @@ async function refreshMatches() {
 function render() {
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
+  clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
   if (!fa || !fb || !D.model) {
     $("#bar").hidden = true;
     $("#call").innerHTML = "No tournament data for one of these armies, so there's no data-based forecast.";
@@ -757,6 +764,7 @@ function render() {
 
 async function coachPrompt(s) {
   const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
+  let comp = ""; try { comp = urCompositionText(await urBoth()); } catch (e) { comp = urCompositionText(null); }
   const uniq = m => [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
   const ua = uniq(MATCH.a), ub = uniq(MATCH.b);
   const fa = D.factions[s.fa], fb = D.factions[s.fb], has = !!(fa && fb && D.model);
@@ -806,6 +814,8 @@ ${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautio
 
 ${forecast}
 
+${comp}
+
 EVALUATION METHOD (distilled from expert reference games; apply it to THESE lists, generate your own conclusions, never copy a reference game's plan or mention real people):
 ${frameworkText()}
 
@@ -819,21 +829,21 @@ RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
 - Rules not given above (core rules, mission rules): rely on general knowledge only when confident, and tag it [Unverified].
 - ${GROUND_RULES}
-- ${has ? "WIN PROBABILITY: use the data forecast as the stated forecast. You may argue the lists make the true edge larger or smaller, and why." : "WIN PROBABILITY: give your own, labelled 'unvalidated judgement'."}
+- WIN PROBABILITY: give two numbers. (1) ${has ? "The data forecast above, unchanged [Data]." : "No data forecast exists, so treat the starting point as 50/50."} (2) Pip's list-adjusted forecast: start from (1) and move it for what these specific lists bring, using the LIST COMPOSITION REVIEW (unit effectiveness, weak picks, unanswered threats, missing roles), the mission and the matchup. List each adjustment with its size in percentage points and its reason, tagged [Maths], [List], [Mission] or [Judgement]. Keep the total move within 15 points unless one list has no answer to several of the other's key units; this adjustment is unvalidated until the Ledger shows it beats the data forecast.
 - You may compute simple expected values from the official profiles (hits, wounds, saves, damage) and should show the arithmetic briefly when a key decision depends on it. Do not invent profiles or modifiers.
 - Cite expert game plans by source game (e.g. TC-001) when you use them; mark your own reasoning as analysis.
 - Plain, direct language. Name units from the lists. No filler.
 
 Write in Markdown with exactly these sections:
 ## Verdict
-Forecast, the decisive strategic factor in one sentence, and 2-3 sentences on whether the lists strengthen or weaken the edge.
+The data forecast, Pip's list-adjusted forecast with the adjustments listed (e.g. "+6: Necrons have no answer to the Boyz brick [Maths]"), and the decisive strategic factor in one sentence.
 ## Army identities
 For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
 ## Who controls the pace
 ## Mission economics
 What each mission rewards, the scoring race, when to switch from scoring pressure to protecting resources, and who wants first turn and why.
 ## Unit jobs
-One table per army: Unit | Role (Hammer, Anvil, Initiator, Force multiplier, Points factory, Screen) | Job in this matchup | Preserve it when | Cost of losing it.
+One table per army: Unit | Role (hammer, ranged threat, anvil, screen, skirmisher, objective holder, support, transport, harasser) | Effectiveness from the review | Job in this matchup | Preserve it when | Cost of losing it. Point out units that are miscast or weak here.
 ## Key engagements
 2-3 decisive engagements with expected-damage arithmetic from the official profiles. For each: attacker's goal, order of activations, defender's best and alternative response, abort condition.
 ## Deployment
@@ -842,7 +852,7 @@ Rounds 1 to 5: each side's best moves, the key trade, what to deny, and the sign
 ## Battle cards
 For each army: win condition, three highest-priority decisions, critical reminders, main failure condition, endgame.
 ## Graded predictions
-Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. The winner prediction must use the stated forecast.
+Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. The winner prediction must use Pip's list-adjusted forecast.
 ## What would change the forecast`;
 }
 async function runCoach() {

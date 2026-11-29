@@ -269,3 +269,9 @@ also feed the analysis, game plans and simulator.
 - **Synergy** (0–100, starts at 50): attached leaders, enhancements, keyword-specific buffs from other units in the list; minus for a leader left unattached or with nothing to lead.
 - **Effectiveness** = 75% role score + 25% synergy, for the role the unit plays in this list. Pip (Claude) picks that role from the list and opponent, writes the verdict with source tags, and names a better option where there is one; the page lists faction units that score higher for the same job at up to 125% of the points.
 - Limits: no detachment rules or stratagems, no terrain, loadouts from the list's wargear lines or the datasheet default. It is a score, not a win probability.
+
+## List composition in the forecast (2026-11-29)
+
+The Matchup tab now shows a list-composition comparison under the data forecast: points-weighted unit effectiveness against the faction's typical unit, weak picks, thin roles, and for each of the opponent's eight most expensive units the best single answer (share of it destroyed in one activation, no buffs or cover). This review goes into Pip's analysis, game plans, step-by-step plan and simulator.
+
+Pip now gives two win forecasts: the unchanged data forecast (army and detachment only) and a list-adjusted forecast with each adjustment listed in percentage points and tagged with its source, normally within 15 points. Both are locked with the forecast, and the Ledger compares their winner picks and Brier scores once games are graded. The list-adjusted number is unvalidated until that comparison has enough games.
