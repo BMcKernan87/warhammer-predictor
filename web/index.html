@@ -147,6 +147,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .urbar.wide{width:100%;margin:4px 0}.mathpanel{margin-top:18px}
 .ocrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) 3em;gap:8px;align-items:center;font-size:.85rem;margin:3px 0}.ocrow span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ocbar{height:9px;background:var(--line);border-radius:4px;overflow:hidden}.ocbar>span{display:block;height:100%}.ocrow b{text-align:right;font-family:var(--f-mono)}
 .bcard{border-left:4px solid var(--a)}.bcard.b{border-left-color:var(--b)}.bcheck{display:grid;gap:4px;margin:6px 0}.bcheck label{display:flex;gap:6px;font-weight:400;text-transform:none;letter-spacing:0;font-size:.9rem}
+.listadj{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.listadj p{margin:2px 0}.adjt td{padding:3px 6px;vertical-align:top}.adjt{margin:4px 0}
 .listbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .gtag{display:inline-block;font-family:var(--f-mono);font-size:.62rem;letter-spacing:.04em;text-transform:uppercase;padding:0 5px;border-radius:3px;margin:0 2px;vertical-align:1px;border:1px solid currentColor;line-height:1.5;font-style:normal;font-weight:600}
 .gtag.t-rule{color:#2f6f4f} .gtag.t-maths{color:#2a5d8f} .gtag.t-data{color:#7a4fa0} .gtag.t-list{color:#8a5a12} .gtag.t-mission{color:#1f7a7a}
@@ -252,6 +253,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
     <p class="call" id="call"></p>
     <p class="note" style="margin-top:6px" id="vnote"></p>
+    <div id="listadj"></div>
   </div>
   <div id="listcomp"></div>
 
@@ -945,7 +947,7 @@ async function setGame(g) {
   await applyExample(); await refreshMatches(); render();
 }
 let mt;
-const relist = () => { clearTimeout(mt); mt = setTimeout(refreshMatches, 250); };
+const relist = () => { clearTimeout(mt); mt = setTimeout(async () => { await refreshMatches(); render(); }, 300); };
 async function boot() {
   let d40, daos;
   [d40, daos, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("data_aos.json").then(r => r.json()).catch(() => null), fetch("rules/index.json").then(r => r.json())]);

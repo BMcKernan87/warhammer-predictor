@@ -396,7 +396,8 @@ B: ${X.b.rows.map(r => `${r.name} ${r.score(urRoleOf(X.b, r))}% ${urRoleOf(X.b, 
 }
 async function urRenderComposition() {
   const el = $("#listcomp"); if (!el) return;
-  let X; try { X = await urBoth(); } catch (e) { X = null; }
+  let X; try { X = await urBoth(); if (X) UR.keys = urKeyMaths(X); } catch (e) { X = null; }
+  urRenderListAdj();
   if (!X) { el.innerHTML = ""; return; }
   const s = state(), lv = l => `<span class="anslvl ${l === "Answered" ? "ok" : l === "Partial" ? "mid" : "no"}">${l}</span>`;
   const col = (S, f, other) => `<div class="card"><h3>${esc(f)}</h3>
@@ -513,4 +514,40 @@ function renderBattleCards(root) {
     });
     code.parentElement.replaceWith(card);
   });
+}
+
+// ---------- list-adjusted estimate (page-computed, NOT yet validated against games) ----------
+// Starts from the tested army-matchup forecast and shifts it (on the log-odds scale) for what these two lists measure.
+// Weights are deliberately modest judgement calls; the Ledger records this number so it can be tested.
+const UR_ADJ_W = {eff: 0.012, answers: 0.6, oc: 0.15, cap: 0.45};
+function urListAdjust(X, K, pA) {
+  if (!X || !K || pA == null) return null;
+  const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x));
+  const S = {a: urListStats(X.a), b: urListStats(X.b)}, F = {a: urRosterFacts(X.a), b: urRosterFacts(X.b)};
+  const ans = me => { const T = K[me]; const tot = T.reduce((t, x) => t + (x.tpts || 0), 0) || 1; return T.filter(x => !x.best[0] || x.best[0].share < 0.25).reduce((t, x) => t + (x.tpts || 0), 0) / tot; };
+  const effA = S.a.eff - S.a.base, effB = S.b.eff - S.b.base;
+  const ocA = F.a.oc.reduce((t, o) => t + o.oc, 0), ocB = F.b.oc.reduce((t, o) => t + o.oc, 0);
+  const s = state();
+  const f = [
+    {label: "Unit effectiveness vs each faction's typical unit", detail: `${s.fa} ${effA >= 0 ? "+" : ""}${effA}, ${s.fb} ${effB >= 0 ? "+" : ""}${effB} points`, x: UR_ADJ_W.eff * (effA - effB)},
+    {label: "Enemy points with no good answer (<25% in one activation)", detail: `${s.fa} can't answer ${Math.round(ans("a") * 100)}% of ${s.fb}'s top units by points; ${s.fb} can't answer ${Math.round(ans("b") * 100)}%`, x: UR_ADJ_W.answers * (ans("b") - ans("a"))},
+    {label: "Objective Control at full strength", detail: `${ocA} vs ${ocB}`, x: UR_ADJ_W.oc * Math.log(Math.max(1, ocA) / Math.max(1, ocB))},
+  ];
+  const raw = f.reduce((t, x) => t + x.x, 0), tot = Math.max(-UR_ADJ_W.cap, Math.min(UR_ADJ_W.cap, raw));
+  const p = sg(lg(Math.min(0.99, Math.max(0.01, pA))) + tot);
+  f.forEach(x => x.pts = (sg(lg(pA) + x.x) - pA) * 100);
+  return {p, base: pA, factors: f, capped: raw !== tot};
+}
+async function urRenderListAdj() {
+  const el = $("#listadj"); if (!el) return;
+  const s = state(), wfc = worldForecast(s.fa, s.fb);
+  let base = null; if (wfc && WORLD_CHECK[GAME]) base = wfc.A / (wfc.A + wfc.B); else if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); base = r.p.A / (r.p.A + r.p.B); }
+  const X = UR.both; if (!X || base == null) { el.innerHTML = X ? "" : `<p class="src">Paste both lists to see how they change the odds.</p>`; UR.listAdj = null; return; }
+  const K = UR.keys || (UR.keys = urKeyMaths(X)), r = urListAdjust(X, K, base); UR.listAdj = r;
+  if (!r) { el.innerHTML = ""; return; }
+  const sgn = v => (v >= 0 ? "+" : "") + v.toFixed(1);
+  el.innerHTML = `<div class="listadj"><div><small class="src">With these two lists (page estimate, not yet tested)</small>
+      <p><b>${esc(s.fa)} ${pct(r.p)}</b> · ${esc(s.fb)} ${pct(1 - r.p)} <span class="src">of decisive games (army matchup alone: ${pct(r.base)})</span></p></div>
+    <table class="adjt"><tbody>${r.factors.map(x => `<tr><td>${esc(x.label)}<div class="src">${esc(x.detail)}</div></td><td class="num ${Math.abs(x.pts) < 0.05 ? "zero" : x.pts > 0 ? "pos" : "neg"}">${sgn(x.pts)} pts</td></tr>`).join("")}</tbody></table>
+    <p class="src">Calculated from the List composition panel below. The weights are judgement, not fitted to results: no game records with full lists exist yet to test them. The number is saved with locked forecasts so the Ledger can show whether it beats the army-matchup forecast.${r.capped ? " The total shift is capped at about ±11 points." : ""} <span class="gtag t-judgement">Judgement</span></p></div>`;
 }

@@ -315,3 +315,11 @@ Collected 113 more Tabletop Herald 40K singles events (8+ players, 1 Jul–29 No
 Walk-forward over 4,652 games: base rate 50.4%, German army model 53.0% (now beats the base rate, Brier −0.003, CI −0.005 to −0.001), player ratings 58.1%, full model 59.6%. Player skill is still the strongest signal; the page doesn't use player ratings.
 
 **Worldwide check rerun** on 2,323 German games from 1 Oct: worldwide head-to-head 57.4% (Brier 0.512), German army model 52.9% (0.522), base 50.0% (0.525). Against the German model: Brier −0.010, CI −0.015 to −0.006. Report: `reports/world_check_2026-11-29.json`.
+
+## Lists and the odds (2026-11-29)
+
+**Bug:** editing a list re-read the units but didn't re-run the forecast, composition or list panels. They now refresh 0.3 s after typing stops.
+
+**Detachments, tested and not used** (`tools/det_check.py`, `reports/det_check_2026-11-29.json`): shifting the worldwide matchup forecast by worldwide detachment-combination win rates (the top 10 combos per faction, shrunk by the games each combo has) made predictions on 2,207 German games slightly worse at every weighting tried (k = 30, 100, 300; Brier +0.0005 to +0.0034, CIs include 0). The tested forecast therefore ignores detachments.
+
+**Page list estimate (untested):** under the tested forecast, the page shows a list-adjusted number that updates live. It starts from the army-matchup forecast and shifts it on the log-odds scale, capped at ±0.45 (about ±11 points): 0.012 per point of unit-effectiveness difference versus each faction's typical unit, 0.6 × the difference in the share of the opponent's top-6 points with no answer (no unit destroys 25%+ in one activation), and 0.15 × log(OC ratio). These weights are judgement, because no game records with full lists exist to fit them. The estimate is saved with locked forecasts (`forecast_list`) and scored in the Ledger. Next step to test it: collect the published army lists for Herald events and fit the weights on those games.

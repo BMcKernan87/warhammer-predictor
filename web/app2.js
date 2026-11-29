@@ -263,6 +263,7 @@ async function buildPlan(s, analysis) {
     else if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
     if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source = "Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
+    if (UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
     WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
@@ -291,7 +292,7 @@ async function lockForecast() {
   const s = PLAN.setup;
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: "coach",
     setup: {fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
-    forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
+    forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
   const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;
   try {
@@ -430,7 +431,7 @@ function winnerOutcomes() { // actual result of each locked forecast whose winne
     const wp = (f.predictions || []).find(p => p.type === "winner") || (f.predictions || []).find(p => /\bwin(s|ner)?\b/i.test(p.statement || ""));
     const g = wp && gradeOf(f.id, wp.id); if (!g || !["hit", "miss"].includes(g.outcome)) continue;
     const aWon = (fc.winner === "A") === (g.outcome === "hit") ? 1 : 0;
-    out.push({f, aWon, pip: fc.source === "Pip, list-adjusted" ? fc.p_a : null, data: f.forecast_data ? f.forecast_data.p_a : (fc.source === "data model" ? fc.p_a : null)});
+    out.push({f, aWon, pip: fc.source === "Pip, list-adjusted" ? fc.p_a : null, data: f.forecast_data ? f.forecast_data.p_a : (fc.source === "data model" ? fc.p_a : null), list: f.forecast_list ? f.forecast_list.p_a : null});
   }
   return out;
 }
@@ -441,7 +442,8 @@ function renderWinnerCompare() {
   const right = (a, k) => a.filter(r => (r[k] >= 0.5) === !!r.aWon).length;
   el.innerHTML = both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked winner</th><th class="num">Brier</th></tr></thead><tbody>
     <tr><td>Tournament data only</td><td class="num">${both.length}</td><td class="num">${right(both, "data")} / ${both.length}</td><td class="num">${br(both, "data").toFixed(3)}</td></tr>
-    <tr><td>Pip, adjusted for the lists</td><td class="num">${both.length}</td><td class="num">${right(both, "pip")} / ${both.length}</td><td class="num">${br(both, "pip").toFixed(3)}</td></tr></tbody></table>
+    <tr><td>Pip, adjusted for the lists</td><td class="num">${both.length}</td><td class="num">${right(both, "pip")} / ${both.length}</td><td class="num">${br(both, "pip").toFixed(3)}</td></tr>
+    ${both.filter(r => r.list != null).length ? (() => { const L = both.filter(r => r.list != null); return `<tr><td>Page list estimate</td><td class="num">${L.length}</td><td class="num">${right(L, "list")} / ${L.length}</td><td class="num">${br(L, "list").toFixed(3)}</td></tr>`; })() : ""}</tbody></table>
     <p class="src">Lower Brier is better. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
     : `<p class="empty">No graded games with both forecasts yet. Each new locked forecast stores both; once its winner prediction is graded it shows up here.</p>`;
 }
