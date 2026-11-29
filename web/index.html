@@ -178,7 +178,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
-  <a href="#enemy" data-view="enemy">Know thy enemy</a>
+  <a href="#scouting" data-view="scouting">Scouting reports</a>
   <a href="#games" data-view="games">Games</a>
   <a href="#ledger" data-view="ledger">Ledger</a>
   <a href="#method" data-view="method">How accurate</a>
@@ -303,13 +303,13 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="card scroll"><table><thead><tr><th>Faction / detachments</th><th class="num">Games</th><th class="num">Win rate</th></tr></thead><tbody id="dtable"></tbody></table></div>
 </section>
 
-<section id="v-enemy" hidden>
-  <h2>Know thy enemy</h2>
+<section id="v-scouting" hidden>
+  <h2>Scouting reports</h2>
   <p class="note" style="margin-top:-4px">A breakdown of each army the way an expert would brief a team: its army rule and the numbers it changes, the builds you'll see, the units and detachment tools that matter, how it plays the early game, and how to beat it. Death Guard is the hand-made reference; Pip writes the rest from the official rules and our tournament results, and saves them here for everyone.</p>
   <div class="tools">
     <label for="kte-f">Army<select id="kte-f"></select></label>
     <button type="button" class="go sm" id="kte-gen">Generate this breakdown</button>
-    <button type="button" class="lnk" id="kte-all">Write up every army</button>
+    <button type="button" class="lnk" id="kte-all">Scout every army</button>
     <button type="button" class="lnk" id="kte-stop" hidden>Stop</button>
     <span class="src" id="kte-n"></span>
   </div>
@@ -505,7 +505,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "enemy", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -577,7 +577,7 @@ function renderPlan(el, fac, label, side) {
     ${Array.isArray(g.unit_jobs) && g.unit_jobs.length ? `<b>Unit jobs</b><ul class="plan">${g.unit_jobs.map(u => `<li><b>${esc(u.unit)}</b>: ${esc(u.job)}</li>`).join("")}</ul>` : ""}
     ${list(g.strengths) ? `<b>Edges in this matchup</b>${list(g.strengths)}` : ""}${list(g.watch_out) ? `<b>Watch out for</b>${list(g.watch_out)}` : ""}
     ${g.key_question ? `<p style="margin:6px 0 0"><b>The decision that decides it:</b> ${esc(g.key_question)}</p>` : ""}
-    <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#enemy" data-kte="${esc(fac)}">Know thy enemy: ${esc(fac)} →</a></p>`;
+    <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#scouting" data-kte="${esc(fac)}">Scouting report: ${esc(fac)} →</a></p>`;
 }
 function frameworkText() {
   const f = D.framework; if (!f) return "";
@@ -604,7 +604,7 @@ ${frameworkText()}
 REFERENCE EXAMPLES (how the method played out in other games with other lists; for calibration only, not to copy):
 ${referenceExamples()}
 
-FACTION BREAKDOWNS (Pip's know-thy-enemy notes):
+FACTION BREAKDOWNS (Pip's scouting reports):
 ${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
 
 OFFICIAL RULES
@@ -714,7 +714,7 @@ ${frameworkText()}
 REFERENCE EXAMPLES (how the method played out in other games with other lists; calibration only):
 ${referenceExamples()}
 
-FACTION BREAKDOWNS (Pip's know-thy-enemy notes; use where they fit these lists):
+FACTION BREAKDOWNS (Pip's scouting reports; use where they fit these lists):
 ${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
 
 RULES FOR YOUR ANSWER (accuracy matters more than length)
