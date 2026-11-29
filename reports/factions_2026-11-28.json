@@ -1,0 +1,9084 @@
+{
+ "raw": {
+  "Necrons": {
+   "games": 155,
+   "win_rate": 0.432258064516129,
+   "ci95": [
+    0.35683815598894386,
+    0.5109546640279785
+   ]
+  },
+  "Tyranids": {
+   "games": 194,
+   "win_rate": 0.5051546391752577,
+   "ci95": [
+    0.4353847370841401,
+    0.5747243602947733
+   ]
+  },
+  "Drukhari": {
+   "games": 53,
+   "win_rate": 0.5754716981132075,
+   "ci95": [
+    0.44177420503571924,
+    0.6989677867449484
+   ]
+  },
+  "Unknown": {
+   "games": 22,
+   "win_rate": 0.25,
+   "ci95": [
+    0.11612427372257678,
+    0.4582054891404039
+   ]
+  },
+  "Death Guard": {
+   "games": 180,
+   "win_rate": 0.5,
+   "ci95": [
+    0.42772232395985227,
+    0.5722776760401478
+   ]
+  },
+  "Adeptus Mechanicus": {
+   "games": 80,
+   "win_rate": 0.46875,
+   "ci95": [
+    0.36335378771365845,
+    0.5770099458028775
+   ]
+  },
+  "Chaos Knights": {
+   "games": 67,
+   "win_rate": 0.4253731343283582,
+   "ci95": [
+    0.31421853413555084,
+    0.544621469478145
+   ]
+  },
+  "Ultramarines": {
+   "games": 146,
+   "win_rate": 0.4897260273972603,
+   "ci95": [
+    0.40994695116903523,
+    0.5700319065046683
+   ]
+  },
+  "Genestealer Cults": {
+   "games": 24,
+   "win_rate": 0.3125,
+   "ci95": [
+    0.16426336992211885,
+    0.512479346013747
+   ]
+  },
+  "T'au Empire": {
+   "games": 139,
+   "win_rate": 0.5575539568345323,
+   "ci95": [
+    0.47453927973140253,
+    0.6374729071945349
+   ]
+  },
+  "Chaos Space Marines": {
+   "games": 174,
+   "win_rate": 0.4367816091954023,
+   "ci95": [
+    0.365237361088113,
+    0.511057049218587
+   ]
+  },
+  "World Eaters": {
+   "games": 174,
+   "win_rate": 0.5287356321839081,
+   "ci95": [
+    0.4547469324646389,
+    0.6014828810323157
+   ]
+  },
+  "Chaos Daemons": {
+   "games": 39,
+   "win_rate": 0.47435897435897434,
+   "ci95": [
+    0.3271129062090812,
+    0.626203496539649
+   ]
+  },
+  "Astra Militarum": {
+   "games": 47,
+   "win_rate": 0.425531914893617,
+   "ci95": [
+    0.2951341600182584,
+    0.5671833122878847
+   ]
+  },
+  "Orks": {
+   "games": 231,
+   "win_rate": 0.551948051948052,
+   "ci95": [
+    0.48748897433518257,
+    0.6147075700589965
+   ]
+  },
+  "Dark Angels": {
+   "games": 192,
+   "win_rate": 0.5390625,
+   "ci95": [
+    0.4684777845751272,
+    0.608114726923962
+   ]
+  },
+  "Black Templars": {
+   "games": 61,
+   "win_rate": 0.4672131147540984,
+   "ci95": [
+    0.34769958646841925,
+    0.5906116211513804
+   ]
+  },
+  "Adeptus Custodes": {
+   "games": 329,
+   "win_rate": 0.5653495440729484,
+   "ci95": [
+    0.5113342787112597,
+    0.6178563032352279
+   ]
+  },
+  "Iron Hands": {
+   "games": 73,
+   "win_rate": 0.684931506849315,
+   "ci95": [
+    0.5714069101601096,
+    0.7799652632459619
+   ]
+  },
+  "Adepta Sororitas": {
+   "games": 68,
+   "win_rate": 0.5,
+   "ci95": [
+    0.3843786388809909,
+    0.6156213611190091
+   ]
+  },
+  "Leagues of Votann": {
+   "games": 98,
+   "win_rate": 0.6020408163265306,
+   "ci95": [
+    0.50304770600903,
+    0.6933356972367949
+   ]
+  },
+  "Thousand Sons": {
+   "games": 39,
+   "win_rate": 0.358974358974359,
+   "ci95": [
+    0.22741884696491105,
+    0.515821368153105
+   ]
+  },
+  "Space Marines": {
+   "games": 16,
+   "win_rate": 0.75,
+   "ci95": [
+    0.5050123107060135,
+    0.8981809801576265
+   ]
+  },
+  "Salamanders": {
+   "games": 44,
+   "win_rate": 0.375,
+   "ci95": [
+    0.2474848800196208,
+    0.5225896994258826
+   ]
+  },
+  "Emperor's Children": {
+   "games": 122,
+   "win_rate": 0.4016393442622951,
+   "ci95": [
+    0.3189362104743908,
+    0.49034784185806524
+   ]
+  },
+  "White Scars": {
+   "games": 16,
+   "win_rate": 0.53125,
+   "ci95": [
+    0.30553873633397777,
+    0.7448604250239773
+   ]
+  },
+  "Blood Angels": {
+   "games": 53,
+   "win_rate": 0.49056603773584906,
+   "ci95": [
+    0.36124029356039444,
+    0.6211669574670219
+   ]
+  },
+  "Imperial Knights": {
+   "games": 71,
+   "win_rate": 0.4154929577464789,
+   "ci95": [
+    0.30809580417838933,
+    0.5315655606240736
+   ]
+  },
+  "Aeldari": {
+   "games": 77,
+   "win_rate": 0.38311688311688313,
+   "ci95": [
+    0.28255016839097513,
+    0.49479218999876495
+   ]
+  },
+  "Imperial Fists": {
+   "games": 25,
+   "win_rate": 0.54,
+   "ci95": [
+    0.35269852900229826,
+    0.7166457514814476
+   ]
+  },
+  "Space Wolves": {
+   "games": 103,
+   "win_rate": 0.5436893203883495,
+   "ci95": [
+    0.44765761687698924,
+    0.6365792346864467
+   ]
+  },
+  "Grey Knights": {
+   "games": 67,
+   "win_rate": 0.417910447761194,
+   "ci95": [
+    0.30742116374992556,
+    0.5373028402251399
+   ]
+  },
+  "Raven Guard": {
+   "games": 5,
+   "win_rate": 0.9,
+   "ci95": [
+    0.4629364425892607,
+    0.9894703616090744
+   ]
+  },
+  "Imperial Agents": {
+   "games": 5,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.43449149475208104
+   ]
+  },
+  "Deathwatch": {
+   "games": 3,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.01765226206463416,
+    0.6900184582347109
+   ]
+  }
+ },
+ "adjusted": {
+  "skill_coefficient": 3.513367767847257,
+  "factions": {
+   "Adepta Sororitas": {
+    "games": 66,
+    "log_odds": 0.06590204064617619,
+    "vs_average_army": 0.516469549879998
+   },
+   "Adeptus Custodes": {
+    "games": 317,
+    "log_odds": 0.24621318667235045,
+    "vs_average_army": 0.5612442186683761
+   },
+   "Adeptus Mechanicus": {
+    "games": 77,
+    "log_odds": -0.14190371291839624,
+    "vs_average_army": 0.4645834827092604
+   },
+   "Aeldari": {
+    "games": 76,
+    "log_odds": -0.4633799738777842,
+    "vs_average_army": 0.38618430703756174
+   },
+   "Astra Militarum": {
+    "games": 47,
+    "log_odds": -0.36855431141540074,
+    "vs_average_army": 0.4088903970313853
+   },
+   "Black Templars": {
+    "games": 60,
+    "log_odds": -0.091588343311544,
+    "vs_average_army": 0.4771189066303221
+   },
+   "Blood Angels": {
+    "games": 53,
+    "log_odds": -0.07868800382362075,
+    "vs_average_army": 0.4803381431909025
+   },
+   "Chaos Daemons": {
+    "games": 38,
+    "log_odds": -0.09467412736117203,
+    "vs_average_army": 0.4763491311246554
+   },
+   "Chaos Knights": {
+    "games": 66,
+    "log_odds": -0.27958266692321887,
+    "vs_average_army": 0.43055609379274085
+   },
+   "Chaos Space Marines": {
+    "games": 168,
+    "log_odds": -0.23360282361593834,
+    "vs_average_army": 0.44186343135410144
+   },
+   "Dark Angels": {
+    "games": 189,
+    "log_odds": 0.09213235301176226,
+    "vs_average_army": 0.523016809288806
+   },
+   "Death Guard": {
+    "games": 178,
+    "log_odds": -0.003911033108201012,
+    "vs_average_army": 0.4990222429692784
+   },
+   "Drukhari": {
+    "games": 52,
+    "log_odds": 0.14695140058324827,
+    "vs_average_army": 0.5366718806537351
+   },
+   "Emperor's Children": {
+    "games": 118,
+    "log_odds": -0.3612987686874596,
+    "vs_average_army": 0.4106452070635152
+   },
+   "Genestealer Cults": {
+    "games": 23,
+    "log_odds": -0.7362881653736667,
+    "vs_average_army": 0.32381635246766166
+   },
+   "Grey Knights": {
+    "games": 67,
+    "log_odds": -0.27267471970185997,
+    "vs_average_army": 0.4322505734545001
+   },
+   "Imperial Fists": {
+    "games": 24,
+    "log_odds": 0.1937896446664061,
+    "vs_average_army": 0.5482963605086696
+   },
+   "Imperial Knights": {
+    "games": 70,
+    "log_odds": -0.3274657204313923,
+    "vs_average_army": 0.4188573798785899
+   },
+   "Iron Hands": {
+    "games": 71,
+    "log_odds": 0.7862237764886072,
+    "vs_average_army": 0.6870199276109339
+   },
+   "Leagues of Votann": {
+    "games": 96,
+    "log_odds": 0.4108837157592419,
+    "vs_average_army": 0.6012997583679792
+   },
+   "Necrons": {
+    "games": 149,
+    "log_odds": -0.2895202085849509,
+    "vs_average_army": 0.4281213320060693
+   },
+   "Orks": {
+    "games": 226,
+    "log_odds": 0.23085952975867427,
+    "vs_average_army": 0.5574599096393722
+   },
+   "Salamanders": {
+    "games": 43,
+    "log_odds": -0.5342023717455543,
+    "vs_average_army": 0.36953728601953517
+   },
+   "Space Wolves": {
+    "games": 99,
+    "log_odds": 0.20344636192362206,
+    "vs_average_army": 0.5506868816804953
+   },
+   "T'au Empire": {
+    "games": 136,
+    "log_odds": 0.2190046501167013,
+    "vs_average_army": 0.5545333710617666
+   },
+   "Thousand Sons": {
+    "games": 39,
+    "log_odds": -0.570351725577532,
+    "vs_average_army": 0.36115566997144705
+   },
+   "Tyranids": {
+    "games": 184,
+    "log_odds": -0.0029669634315042104,
+    "vs_average_army": 0.4992582596862442
+   },
+   "Ultramarines": {
+    "games": 141,
+    "log_odds": -0.03535899330678543,
+    "vs_average_army": 0.49116117255564196
+   },
+   "World Eaters": {
+    "games": 170,
+    "log_odds": 0.11938586246084831,
+    "vs_average_army": 0.5298110659692894
+   }
+  },
+  "note": "Effects are regularised toward zero; small samples move little."
+ },
+ "pilot_rating_gap": {
+  "Drukhari": 12.91657451908078,
+  "Death Guard": -0.8174553236408618,
+  "Space Wolves": -0.3324727724686313,
+  "White Scars": 2.338027567293821,
+  "Leagues of Votann": 1.2039664976714912,
+  "Chaos Space Marines": -1.6628462659663739,
+  "Adeptus Custodes": 2.741801944588252,
+  "T'au Empire": -0.6776163293070028,
+  "World Eaters": -1.4303491410548483,
+  "Orks": -2.379450861446363,
+  "Adeptus Mechanicus": -1.7857378367067895,
+  "Genestealer Cults": -2.92891019840557,
+  "Blood Angels": 0.29963201250310667,
+  "Necrons": -0.7904831935495461,
+  "Dark Angels": 5.712963162130159,
+  "Chaos Daemons": -4.48250941057043,
+  "Aeldari": -1.2571344052909081,
+  "Tyranids": 1.4464979231314097,
+  "Ultramarines": -2.0690379150662497,
+  "Grey Knights": -4.44182034323465,
+  "Raven Guard": 2.4,
+  "Imperial Knights": -0.3388682296765349,
+  "Black Templars": -1.3935385191852383,
+  "Adepta Sororitas": -3.202684976607349,
+  "Space Marines": -6.01989745676407,
+  "Thousand Sons": 1.3859052553043802,
+  "Emperor's Children": -3.9071699876062684,
+  "Salamanders": 1.3497780691862895,
+  "Unknown": 0.974288828298096,
+  "Imperial Agents": -4.8851011219669545,
+  "Chaos Knights": -1.1784758787691907,
+  "Astra Militarum": 3.362416271408484,
+  "Deathwatch": 0.0,
+  "Iron Hands": 1.9351285409668404,
+  "Imperial Fists": -0.3178318354034127
+ },
+ "detachments": {
+  "Necrons / Cursed LegionHand of the Dynasty": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Tyranids / Subterranean Assault": {
+   "games": 66,
+   "win_rate": 0.5909090909090909,
+   "ci95": [
+    0.4704897153828895,
+    0.7013276542077269
+   ]
+  },
+  "Drukhari / Skysplinter AssaultExhibition of Slaughter": {
+   "games": 14,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.21380509930400526,
+    0.6740973309713064
+   ]
+  },
+  "Death Guard / Shamblerot VectoriumContagion Engines": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Adeptus Mechanicus / Cohort CyberneticaEradication Cohort": {
+   "games": 16,
+   "win_rate": 0.3125,
+   "ci95": [
+    0.14164435051961052,
+    0.5559606813326594
+   ]
+  },
+  "Ultramarines / Termi... | Ironc... | Assau...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Genestealer Cults / Final DayXenocreed Congregation": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Adeptus Mechanicus / Luminen Auto-ChoirEradication Cohort": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "T'au Empire / KauyonAdvanced Acquisition Cadre": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Space Marines / Pactbound Zealots": {
+   "games": 23,
+   "win_rate": 0.3695652173913043,
+   "ci95": [
+    0.20467442153175214,
+    0.5717919590118816
+   ]
+  },
+  "Chaos Space Marines / Warpstrike Champions": {
+   "games": 10,
+   "win_rate": 0.9,
+   "ci95": [
+    0.5958436145024278,
+    0.9821242504842788
+   ]
+  },
+  "Chaos Daemons / Blood LegionWarptide": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Tyranids / Invasion Fleet": {
+   "games": 61,
+   "win_rate": 0.47540983606557374,
+   "ci95": [
+    0.3553028228679598,
+    0.5984305828468899
+   ]
+  },
+  "Astra Militarum / Grizzled Company": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Dark Angels / Assau... | Inner... | Termi...": {
+   "games": 10,
+   "win_rate": 0.1,
+   "ci95": [
+    0.01787574951572113,
+    0.4041563854975721
+   ]
+  },
+  "Dark Angels / Death... | Termi... | Inner...": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Black Templars / Vow-Sworn CrusadersAssault Brethren": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Drukhari / Reaper\u2019s Wager": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Orks / Brute... | Bully... | Da...": {
+   "games": 8,
+   "win_rate": 0.875,
+   "ci95": [
+    0.5291051942301386,
+    0.9775830911367038
+   ]
+  },
+  "Adeptus Custodes / Emperor's Chosen": {
+   "games": 17,
+   "win_rate": 0.5882352941176471,
+   "ci95": [
+    0.36005074385515545,
+    0.7838921396086862
+   ]
+  },
+  "Iron Hands / Medusa's WrathTactical Brethren": {
+   "games": 20,
+   "win_rate": 0.65,
+   "ci95": [
+    0.43285051021946463,
+    0.8188104521320554
+   ]
+  },
+  "Death Guard / Champions of ContagionFlyblown Host": {
+   "games": 7,
+   "win_rate": 0.5714285714285714,
+   "ci95": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "Adepta Sororitas / Army of Faith": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Astra Militarum / Abhuman AuxiliariesCombined Arms": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "World Eaters / Berzerker Warband": {
+   "games": 31,
+   "win_rate": 0.5645161290322581,
+   "ci95": [
+    0.3926106022513784,
+    0.7221946879763954
+   ]
+  },
+  "Orks / Brute Bosses": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Custodes / Auric Champions": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Chaos Space Marines / Renegade Raiders": {
+   "games": 31,
+   "win_rate": 0.45161290322580644,
+   "ci95": [
+    0.29161482836586106,
+    0.6222812039633085
+   ]
+  },
+  "Adeptus Custodes / Solar Watch": {
+   "games": 13,
+   "win_rate": 0.6153846153846154,
+   "ci95": [
+    0.35522480972268555,
+    0.8229055341876319
+   ]
+  },
+  "Black Templars / Assault Brethren": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Orks / Bully... | Runt... | Wreck...": {
+   "games": 19,
+   "win_rate": 0.6842105263157895,
+   "ci95": [
+    0.4601001017506463,
+    0.846358289955714
+   ]
+  },
+  "Leagues of Votann / Mercenary OathbandHearthguard Covenant": {
+   "games": 17,
+   "win_rate": 0.7647058823529411,
+   "ci95": [
+    0.5273775411082839,
+    0.9044511092832406
+   ]
+  },
+  "Death Guard / Virulent Vectorium": {
+   "games": 43,
+   "win_rate": 0.37209302325581395,
+   "ci95": [
+    0.2437613889377433,
+    0.5214046173472684
+   ]
+  },
+  "World Eaters / Braze... | Vesse... | Butch...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Ultramarines / Gladius Task Force": {
+   "games": 8,
+   "win_rate": 0.25,
+   "ci95": [
+    0.07147768885802763,
+    0.5907301208974108
+   ]
+  },
+  "Tyranids / Crusher StampedeTalons of the Norn Queen": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Thousand Sons / Ritua... | Sekhe... | Serva...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Necrons / Hypercrypt LegionSkyshroud Spearhead": {
+   "games": 6,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.3903430336530645
+   ]
+  },
+  "Salamanders / Forgefather'S Seekers": {
+   "games": 15,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.15176100694691236,
+    0.5828687484878701
+   ]
+  },
+  "Necrons / Cursed LegionSkyshroud Spearhead": {
+   "games": 38,
+   "win_rate": 0.39473684210526316,
+   "ci95": [
+    0.25597859263618905,
+    0.5528241300130403
+   ]
+  },
+  "Adeptus Mechanicus / Cohort CyberneticaLords of the Forge": {
+   "games": 17,
+   "win_rate": 0.35294117647058826,
+   "ci95": [
+    0.17309486143904904,
+    0.5870003327878818
+   ]
+  },
+  "T'au Empire / KauyonExperimental Prototype Cadre": {
+   "games": 42,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.4334610406374316,
+    0.7192386906110414
+   ]
+  },
+  "Emperor's Children / Coterie of the Conceited": {
+   "games": 31,
+   "win_rate": 0.3870967741935484,
+   "ci95": [
+    0.23732875351271562,
+    0.5617619885886803
+   ]
+  },
+  "T'au Empire / Retaliation Cadre": {
+   "games": 41,
+   "win_rate": 0.5609756097560976,
+   "ci95": [
+    0.41040265151757305,
+    0.7011009522789017
+   ]
+  },
+  "T'au Empire / Mont'Ka": {
+   "games": 18,
+   "win_rate": 0.6111111111111112,
+   "ci95": [
+    0.3861866858065617,
+    0.7969500807306884
+   ]
+  },
+  "Adeptus Custodes / Emper... | Might... | Lions...": {
+   "games": 10,
+   "win_rate": 0.4,
+   "ci95": [
+    0.16817758120350967,
+    0.6873304525498135
+   ]
+  },
+  "White Scars / Assault Brethren": {
+   "games": 11,
+   "win_rate": 0.6818181818181818,
+   "ci95": [
+    0.3931614007993084,
+    0.8763513202011227
+   ]
+  },
+  "Chaos Space Marines / Soulforged WarpackCabal of Chaos": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Chaos Space Marines / Warpstrike ChampionsMurdertalon Raiders": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Dark Angels / Darkf... | Storm... | Irons...": {
+   "games": 22,
+   "win_rate": 0.75,
+   "ci95": [
+    0.5417945108595961,
+    0.8838757262774233
+   ]
+  },
+  "Dark Angels / Wrath of the RockTacticus Firestorm Force": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "World Eaters / Berzerker WarbandVessels of Wrath": {
+   "games": 76,
+   "win_rate": 0.5394736842105263,
+   "ci95": [
+    0.4282242601460334,
+    0.6469245344673011
+   ]
+  },
+  "Salamanders / Forgefather'S SeekersAssault Brethren": {
+   "games": 11,
+   "win_rate": 0.36363636363636365,
+   "ci95": [
+    0.15166223614131383,
+    0.6462032231083628
+   ]
+  },
+  "Orks / Wreckas": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Astra Militarum / Steel HammerDesignation Force": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Adeptus Custodes / Emper... | Lions... | Might...": {
+   "games": 33,
+   "win_rate": 0.6212121212121212,
+   "ci95": [
+    0.45142304549432233,
+    0.7657227896485596
+   ]
+  },
+  "Genestealer Cults / Final Day": {
+   "games": 5,
+   "win_rate": 0.3,
+   "ci95": [
+    0.07258233012539306,
+    0.7012142677754393
+   ]
+  },
+  "Salamanders / Forgefather'S SeekersIronstorm Spearhead": {
+   "games": 18,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.2240448034684673,
+    0.6386026216285953
+   ]
+  },
+  "Ultramarines / Devas... | Ironc... | Irons...": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Blood Angels / Angel... | Ironc... | Encar...": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Dark Angels / Assau... | Storm... | Darkf...": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Dark Angels / Wrath of the RockAssault Brethren": {
+   "games": 24,
+   "win_rate": 0.5,
+   "ci95": [
+    0.31427131627763083,
+    0.6857286837223692
+   ]
+  },
+  "Necrons / Starshatter Arsenal": {
+   "games": 23,
+   "win_rate": 0.391304347826087,
+   "ci95": [
+    0.22157377982382145,
+    0.5921482039625402
+   ]
+  },
+  "Adeptus Mechanicus / Eradication CohortCohort Cybernetica": {
+   "games": 24,
+   "win_rate": 0.5416666666666666,
+   "ci95": [
+    0.35074553553106635,
+    0.7210894164831857
+   ]
+  },
+  "Adepta Sororitas / Bringers of Flame": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Blood Angels / Angelic Inheritors": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Imperial Knights / Gate Warden LanceDominus Foebreakers": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Adeptus Custodes / Emper... | Grav-... | Might...": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Adeptus Custodes / Lions... | Might... | Solar...": {
+   "games": 25,
+   "win_rate": 0.56,
+   "ci95": [
+    0.37067017019564436,
+    0.7333462505299744
+   ]
+  },
+  "Thousand Sons / Rubricae Phalanx": {
+   "games": 18,
+   "win_rate": 0.3888888888888889,
+   "ci95": [
+    0.20304991926931162,
+    0.6138133141934384
+   ]
+  },
+  "Necrons / Awakened Dynasty": {
+   "games": 19,
+   "win_rate": 0.5526315789473685,
+   "ci95": [
+    0.3396754802574278,
+    0.7478840602301038
+   ]
+  },
+  "Ultramarines / Assau... | Death... | Termi...": {
+   "games": 19,
+   "win_rate": 0.6052631578947368,
+   "ci95": [
+    0.38632343354603194,
+    0.7887956474290312
+   ]
+  },
+  "Aeldari / Spirit ConclaveArmoured Warhost": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Imperial Fists / Ceramite SentinalsTerminator Storm Force": {
+   "games": 12,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.3195073356553728,
+    0.8067425380947535
+   ]
+  },
+  "Emperor's Children / Peerless BladesmenSpectacle of Slaughter": {
+   "games": 21,
+   "win_rate": 0.5,
+   "ci95": [
+    0.303376105683845,
+    0.696623894316155
+   ]
+  },
+  "Aeldari / Aspect Host": {
+   "games": 21,
+   "win_rate": 0.23809523809523808,
+   "ci95": [
+    0.10627856389112261,
+    0.45091581972345923
+   ]
+  },
+  "Dark Angels / Assau... | Inner... | Irons...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Wolves / Storm... | Saga... | Assau...": {
+   "games": 3,
+   "win_rate": 0.5,
+   "ci95": [
+    0.12533145299844767,
+    0.8746685470015523
+   ]
+  },
+  "Orks / Green... | Shoot... | Takti...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Adepta Sororitas / Bringers of FlameChorus of Condemnation": {
+   "games": 18,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.4374906934425036,
+    0.8372144563633714
+   ]
+  },
+  "Necrons / Obeisance PhalanxThe Phaeron's Armoury": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Genestealer Cults / Biosanctic BroodsurgeXeocult Masses": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Chaos Knights / Traitoris LanceHunting Warpack": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Death Guard / Shamblerot VectoriumParagons of Putrescence": {
+   "games": 45,
+   "win_rate": 0.6333333333333333,
+   "ci95": [
+    0.48729076066171845,
+    0.7584014361541105
+   ]
+  },
+  "Chaos Knights / Traitoris LanceIconoclast Fiefdom": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "World Eaters / Berzerker WarbandBrazen Engines": {
+   "games": 24,
+   "win_rate": 0.4791666666666667,
+   "ci95": [
+    0.2964516075087738,
+    0.6676309164841003
+   ]
+  },
+  "Grey Knights / Warpbane Task Force": {
+   "games": 45,
+   "win_rate": 0.4222222222222222,
+   "ci95": [
+    0.2896848798168781,
+    0.566994672040555
+   ]
+  },
+  "Raven Guard / Shadowmark Talon": {
+   "games": 5,
+   "win_rate": 0.9,
+   "ci95": [
+    0.4629364425892607,
+    0.9894703616090744
+   ]
+  },
+  "Orks / Da Big Hunt": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Leagues of Votann / Brandfast OathbandFarseekers": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Imperial Knights / Freeblade Company": {
+   "games": 24,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.24467347246538232,
+    0.6116566235061137
+   ]
+  },
+  "Dark Angels / Gladius Task Force": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Adeptus Custodes / Lions of the Emperor": {
+   "games": 40,
+   "win_rate": 0.6875,
+   "ci95": [
+    0.532883871337421,
+    0.8092569264436819
+   ]
+  },
+  "Space Wolves / Saga of the Great Wolf": {
+   "games": 11,
+   "win_rate": 0.6363636363636364,
+   "ci95": [
+    0.35379677689163724,
+    0.8483377638586862
+   ]
+  },
+  "World Eaters / Khorne DeamonkinButchers of Khorne": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Leagues of Votann / D\u00ealve Assault ShiftHearthguard Covenant": {
+   "games": 11,
+   "win_rate": 0.6363636363636364,
+   "ci95": [
+    0.35379677689163724,
+    0.8483377638586862
+   ]
+  },
+  "Leagues of Votann / Hearthguard CovenantMercenary Oathband": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "T'au Empire / Experimental Prototype CadreKauyon": {
+   "games": 10,
+   "win_rate": 0.5,
+   "ci95": [
+    0.23658959361548731,
+    0.7634104063845126
+   ]
+  },
+  "Drukhari / Kabalite Cartel": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Adepta Sororitas / Bringers of FlameSacred Champions": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Adeptus Mechanicus / Lords of the ForgeSkitarii Hunter Cohort": {
+   "games": 5,
+   "win_rate": 0.1,
+   "ci95": [
+    0.010529638390925522,
+    0.5370635574107392
+   ]
+  },
+  "Death Guard / Champions of Contagion": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Chaos Daemons / Plague LegionWarptide": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Aeldari / Seer Council": {
+   "games": 17,
+   "win_rate": 0.6176470588235294,
+   "ci95": [
+    0.38620022964957956,
+    0.8057236149688759
+   ]
+  },
+  "World Eaters / Butch... | Vesse... | Braze...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Tyranids / Vanguard OnslaughtAmbush Predators": {
+   "games": 13,
+   "win_rate": 0.4230769230769231,
+   "ci95": [
+    0.2040146427612619,
+    0.67723179463186
+   ]
+  },
+  "Chaos Space Marines / Creations of Bile": {
+   "games": 10,
+   "win_rate": 0.2,
+   "ci95": [
+    0.056680947980693314,
+    0.5098431532792765
+   ]
+  },
+  "Ultramarines / Assau... | Irons... | Termi...": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Imperial Knights / Valourstrike LanceDominus Foebreakers": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Emperor's Children / Court of the PhoenicianSpectacle of Slaughter": {
+   "games": 4,
+   "win_rate": 0.125,
+   "ci95": [
+    0.013190765305374275,
+    0.6042342499976252
+   ]
+  },
+  "Adeptus Custodes / Might... | Lions... | Solar...": {
+   "games": 9,
+   "win_rate": 0.3888888888888889,
+   "ci95": [
+    0.15342790027002917,
+    0.6908282671857396
+   ]
+  },
+  "Imperial Fists / Phobo... | Assau... | Irons...": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Dark Angels / Irons... | Devas... | Termi...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Emperor's Children / Carnival of Excess": {
+   "games": 15,
+   "win_rate": 0.6,
+   "ci95": [
+    0.357464427565077,
+    0.8017577191740534
+   ]
+  },
+  "Blood Angels / Assault Brethren": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Orks / Blitz... | Bully... | Dread...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Emperor's Children / Mercurial Host": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Dark Angels / Wrath of the RockInner Circle Task Force": {
+   "games": 12,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.13811783989736134,
+    0.609382412602386
+   ]
+  },
+  "Blood Angels / Assau... | Ironc... | Tacti...": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Adeptus Custodes / Might... | Solar... | Auric...": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Orks / Bully... | Wreck... | Runt...": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Ultramarines / Assault Brethren": {
+   "games": 8,
+   "win_rate": 0.75,
+   "ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "Ultramarines / Death... | Assau... | Termi...": {
+   "games": 4,
+   "win_rate": 0.875,
+   "ci95": [
+    0.39576575000237485,
+    0.9868092346946258
+   ]
+  },
+  "Chaos Space Marines / Veterans of the Long WarDevotees of Destruction": {
+   "games": 12,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.19325746190524656,
+    0.6804926643446272
+   ]
+  },
+  "Orks / Bully... | Da... | Wreck...": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Chaos Space Marines / Warpstrike ChampionsCabal of Chaos": {
+   "games": 10,
+   "win_rate": 0.2,
+   "ci95": [
+    0.056680947980693314,
+    0.5098431532792765
+   ]
+  },
+  "Space Wolves / Saga... | Assau... | Termi...": {
+   "games": 6,
+   "win_rate": 0.25,
+   "ci95": [
+    0.05998829831488156,
+    0.6351832185116508
+   ]
+  },
+  "Imperial Fists / Ceramite SentinalsAssault Brethren": {
+   "games": 6,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.24107397407494036,
+    0.8605355203162155
+   ]
+  },
+  "Iron Hands / Medusa's WrathDevastor Brethren": {
+   "games": 14,
+   "win_rate": 0.7857142857142857,
+   "ci95": [
+    0.5241027622679172,
+    0.9242875166308363
+   ]
+  },
+  "Thousand Sons / Grand Coven": {
+   "games": 15,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.15176100694691236,
+    0.5828687484878701
+   ]
+  },
+  "Dark Angels / Assau... | Termi... | Storm...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Adeptus Custodes / Solar... | Lions... | Might...": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Emperor's Children / Court of the PhoenicianFrenzied Host": {
+   "games": 20,
+   "win_rate": 0.3,
+   "ci95": [
+    0.14547527396899385,
+    0.5189767762289793
+   ]
+  },
+  "Necrons / Obeisance PhalanxHand of the Dynasty": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Tyranids / Vanguard Onslaught": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Orks / Blitz Brigade": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Astra Militarum / Designation ForceHammer of the Emperor": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Ultramarines / Termi... | Assau... | Death...": {
+   "games": 11,
+   "win_rate": 0.36363636363636365,
+   "ci95": [
+    0.15166223614131383,
+    0.6462032231083628
+   ]
+  },
+  "Blood Angels / Assau... | Tacti... | Termi...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Adeptus Custodes / Lions... | Might... | Emper...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Adeptus Mechanicus / Data-Psalm ConclaveCohort Acquisitus": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Grey Knights / Argent AssaultBanishers": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Adepta Sororitas / Hallowed Martyrs": {
+   "games": 21,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.24469699486521043,
+    0.6345378370296754
+   ]
+  },
+  "Dark Angels / Darkf... | Irons... | Storm...": {
+   "games": 14,
+   "win_rate": 0.8214285714285714,
+   "ci95": [
+    0.5615014639764021,
+    0.9429375997846955
+   ]
+  },
+  "Space Wolves / Saga of the Great WolfTerminator Storm Force": {
+   "games": 14,
+   "win_rate": 0.7857142857142857,
+   "ci95": [
+    0.5241027622679172,
+    0.9242875166308363
+   ]
+  },
+  "Death Guard / Paragons of Putrescence": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Iron Hands / Medusa's WrathAssault Brethren": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "T'au Empire / Kroot Hunting Pack": {
+   "games": 10,
+   "win_rate": 0.6,
+   "ci95": [
+    0.3126695474501864,
+    0.8318224187964902
+   ]
+  },
+  "Tyranids / Assimilation SwarmTalons of the Norn Queen": {
+   "games": 15,
+   "win_rate": 0.4666666666666667,
+   "ci95": [
+    0.24809225259746442,
+    0.6988336984894921
+   ]
+  },
+  "Death Guard / Paragons of PutrescenceShamblerot Vectorium": {
+   "games": 12,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.19325746190524656,
+    0.6804926643446272
+   ]
+  },
+  "Dark Angels / Wrath of the RockStormlance Task Force": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Imperial Knights / Questoris Companions": {
+   "games": 17,
+   "win_rate": 0.35294117647058826,
+   "ci95": [
+    0.17309486143904904,
+    0.5870003327878818
+   ]
+  },
+  "Ultramarines / Termi... | Assau... | Irons...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Chaos Daemons / Blood LegionCavalcade of Chaos": {
+   "games": 6,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.13946447968378445,
+    0.7589260259250596
+   ]
+  },
+  "Iron Hands / Medusa's WrathTacticus Attack Force": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Chaos Knights / Infernal Lance": {
+   "games": 20,
+   "win_rate": 0.4,
+   "ci95": [
+    0.21880396741419272,
+    0.613422057684794
+   ]
+  },
+  "Necrons / Hand of the DynastyObeisance Phalanx": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "World Eaters / Possessed SlaughterbandVessels of Wrath": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Drukhari / Exhibition of SlaughterSkysplinter Assault": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Dark Angels / Darkf... | Assau... | Storm...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Chaos Knights / Houndpack LanceHunting Warpack": {
+   "games": 14,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.21380509930400526,
+    0.6740973309713064
+   ]
+  },
+  "Chaos Space Marines / Veterans of the Long WarCabal of Chaos": {
+   "games": 30,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.2597520069969653,
+    0.5925008415681143
+   ]
+  },
+  "Adeptus Custodes / Auric... | Might... | Solar...": {
+   "games": 11,
+   "win_rate": 0.7272727272727273,
+   "ci95": [
+    0.4343497069897537,
+    0.9025411942607853
+   ]
+  },
+  "Space Marines / Assau... | Death... | Irons...": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Aeldari / Corsair Coterie": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Adeptus Custodes / Null... | Honou... | Emper...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Custodes / Solar... | Auric... | Might...": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Tyranids / Talon... | Ambus... | Warri...": {
+   "games": 5,
+   "win_rate": 0.5,
+   "ci95": [
+    0.1704201558225681,
+    0.8295798441774319
+   ]
+  },
+  "Death Guard / Death Lord's ChosenParagons of Putrescence": {
+   "games": 13,
+   "win_rate": 0.6153846153846154,
+   "ci95": [
+    0.35522480972268555,
+    0.8229055341876319
+   ]
+  },
+  "Orks / Dread Mob": {
+   "games": 13,
+   "win_rate": 0.19230769230769232,
+   "ci95": [
+    0.06160489644821737,
+    0.46338085312426985
+   ]
+  },
+  "Aeldari / Guardian BattlehostArmoured Warhost": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Chaos Daemons / Warptide": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Aeldari / Windrider Host": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Necrons / Canoptek CourtHand of the Dynasty": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Orks / War Horde": {
+   "games": 16,
+   "win_rate": 0.65625,
+   "ci95": [
+    0.41483054364760974,
+    0.8371652631421652
+   ]
+  },
+  "Chaos Knights / Houndpack Lance": {
+   "games": 12,
+   "win_rate": 0.625,
+   "ci95": [
+    0.354364771265013,
+    0.8350100393601764
+   ]
+  },
+  "Dark Angels / Wrath of the RockIronstorm Spearhead": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Blood Angels / Tacticus Attack Force": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Blood Angels / Wrath... | Assau... | Ironc...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Custodes / Solar... | Might... | Auric...": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Dark Angels / Assau... | Darkf... | Storm...": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Ultramarines / Termi... | Death... | Assau...": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Black Templars / Irons... | Gravi... | Tacti...": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Orks / Flyboyz": {
+   "games": 12,
+   "win_rate": 0.75,
+   "ci95": [
+    0.46768966087934005,
+    0.9110599603710386
+   ]
+  },
+  "Adeptus Custodes / Honou... | Might... | Solar...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Orks / Bully Boyz": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Adeptus Custodes / Emiss... | Lions... | Might...": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Space Wolves / Assau... | Saga... | Storm...": {
+   "games": 9,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ]
+  },
+  "Dark Angels / Wrath of the Rock": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Dark Angels / Irons... | Darkf... | Assau...": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Genestealer Cults / Final DayXeocult Masses": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Blood Angels / Assau... | Irons... | Storm...": {
+   "games": 9,
+   "win_rate": 0.7777777777777778,
+   "ci95": [
+    0.4525833436728054,
+    0.9367762376877727
+   ]
+  },
+  "Chaos Daemons / Blood Legion": {
+   "games": 7,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.35892909014821267,
+    0.9177828342909844
+   ]
+  },
+  "Aeldari / Seer CouncilArmoured Warhost": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Iron Hands / Devastor BrethrenMedusa's Wrath": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Leagues of Votann / Needga\u00e2rd OathbandHearthguard Covenant": {
+   "games": 37,
+   "win_rate": 0.4864864864864865,
+   "ci95": [
+    0.33446153327211037,
+    0.6410536277401908
+   ]
+  },
+  "Space Wolves / Saga of the Great WolfAssault Brethren": {
+   "games": 12,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.19325746190524656,
+    0.6804926643446272
+   ]
+  },
+  "Ultramarines / Assau... | Termi... | Irons...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Leagues of Votann / Needga\u00e2rd Oathband": {
+   "games": 11,
+   "win_rate": 0.7272727272727273,
+   "ci95": [
+    0.4343497069897537,
+    0.9025411942607853
+   ]
+  },
+  "Space Wolves / Saga of the Great WolfSaga of the Beastslayer": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Astra Militarum / Designation Force": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Adeptus Custodes / Dread Host": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Ultramarines / Assau... | Death... | Phobo...": {
+   "games": 6,
+   "win_rate": 0.9166666666666666,
+   "ci95": [
+    0.5168095004663799,
+    0.9912379714893994
+   ]
+  },
+  "Black Templars / Termi... | Assau... | Irons...": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Orks / Dread... | Shoot... | Wreck...": {
+   "games": 18,
+   "win_rate": 0.6111111111111112,
+   "ci95": [
+    0.3861866858065617,
+    0.7969500807306884
+   ]
+  },
+  "Adeptus Custodes / Lions... | Solar... | Might...": {
+   "games": 8,
+   "win_rate": 0.8125,
+   "ci95": [
+    0.4667831132607825,
+    0.9554571245449195
+   ]
+  },
+  "Death Guard / Champions of ContagionParagons of Putrescence": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Adeptus Custodes / Solar... | Might... | Lions...": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Adeptus Custodes / Solar... | Lions... | Auric...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Grey Knights / Argent AssaultBrotherhood Strike": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Space Wolves / Gladius Task Force": {
+   "games": 6,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.3903430336530645
+   ]
+  },
+  "Adeptus Custodes / Might... | Solar... | Lions...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Space Wolves / Saga... | Assau... | Storm...": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "World Eaters / Vessels of WrathPossessed Slaughterband": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Chaos Space Marines / Cabal of ChaosVeterans of the Long War": {
+   "games": 6,
+   "win_rate": 0.25,
+   "ci95": [
+    0.05998829831488156,
+    0.6351832185116508
+   ]
+  },
+  "Dark Angels / Inner Circle Task Force": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Blood Angels / Assau... | Encar... | Termi...": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Orks / Dread... | Flybo... | Kult...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Emperor's Children / Peerless Bladesmen": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Adeptus Custodes / Lions... | Dread... | Auric...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Emperor's Children / Court of the PhoenicianSlaanesh's Chosen": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Death Guard / Shamblerot Vectorium": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "T'au Empire / Auxiliary CadreKauyon": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Orks / Brute... | Da... | Dread...": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Iron Hands / Medusa's Wrath": {
+   "games": 12,
+   "win_rate": 0.75,
+   "ci95": [
+    0.46768966087934005,
+    0.9110599603710386
+   ]
+  },
+  "Aeldari / WarhostArmoured Warhost": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Necrons / Cursed Legion": {
+   "games": 11,
+   "win_rate": 0.7272727272727273,
+   "ci95": [
+    0.4343497069897537,
+    0.9025411942607853
+   ]
+  },
+  "Drukhari / Spectacle of Spite": {
+   "games": 6,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3648167814883493,
+    0.9400117016851185
+   ]
+  },
+  "Necrons / Phanteon of WoeHand of the Dynasty": {
+   "games": 6,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.3903430336530645
+   ]
+  },
+  "Emperor's Children / Frenzied HostPeerless Bladesmen": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Death Guard / Paragons of PutrescenceChampions of Contagion": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Tyranids / Synaptic NexusTalons of the Norn Queen": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Adeptus Custodes / Might... | Dread... | Lions...": {
+   "games": 6,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.24107397407494036,
+    0.8605355203162155
+   ]
+  },
+  "Space Wolves / Saga of the Beastslayer": {
+   "games": 7,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.35892909014821267,
+    0.9177828342909844
+   ]
+  },
+  "Adeptus Custodes / Might... | Auric... | Solar...": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Adeptus Custodes / Guardians of the Throne": {
+   "games": 6,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.13946447968378445,
+    0.7589260259250596
+   ]
+  },
+  "Drukhari / Kabalite CartelTools of Torment": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Necrons / Cryptek ConclaveSkyshroud Spearhead": {
+   "games": 9,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.5066959607619627,
+    0.9605355368707312
+   ]
+  },
+  "World Eaters / Vessels of WrathBerzerker Warband": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Chaos Space Marines / Soulforged WarpackDevotees of Destruction": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Orks / Blitz... | Brute... | Green...": {
+   "games": 4,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.48990002040399916
+   ]
+  },
+  "Dark Angels / Darkflight Pursuit": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Orks / Blitz... | Dread... | Wreck...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Iron Hands / Ironstorm Spearhead": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Drukhari / Skysplinter Assault": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Imperial Agents / Imperialis FleetVeiled Blade Elimination Force": {
+   "games": 5,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.43449149475208104
+   ]
+  },
+  "Adeptus Mechanicus / Rad-Zone CorpsCohort Cybernetica": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Chaos Daemons / Shadow LegionLords of the Warp": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Adeptus Custodes / Null Maiden Vigil": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Orks / Brute... | Runt... | Green...": {
+   "games": 5,
+   "win_rate": 0.7,
+   "ci95": [
+    0.2987857322245605,
+    0.9274176698746069
+   ]
+  },
+  "Death Guard / Tallyband SummonersParagons of Putrescence": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Black Templars / Assault BrethrenVow-Sworn Crusaders": {
+   "games": 11,
+   "win_rate": 0.36363636363636365,
+   "ci95": [
+    0.15166223614131383,
+    0.6462032231083628
+   ]
+  },
+  "Orks / Brute... | Bully... | Green...": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Orks / Bully... | Da... | Green...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Grey Knights / BanishersArgent Assault": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Tyranids / Ambush Predators": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Ultramarines / Assau... | Ironc... | Termi...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Ultramarines / Blade of Ultramar": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Deathwatch / Tacticus Firestorm Force": {
+   "games": 3,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.01765226206463416,
+    0.6900184582347109
+   ]
+  },
+  "Orks / Green... | Blitz... | Brute...": {
+   "games": 3,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.01765226206463416,
+    0.6900184582347109
+   ]
+  },
+  "Orks / Dread... | Blitz... | Bully...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "World Eaters / Brazen EnginesPossessed Slaughterband": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Ultramarines / Assau... | Ironc... | Tacti...": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Necrons / Cryptek ConclaveHand of the Dynasty": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Adeptus Custodes / Auric... | Lions... | Emiss...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Orks / Bully... | Flybo... | Da...": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Orks / Blitz... | Bully... | Brute...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adepta Sororitas / Penitent HostSacred Champions": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Aeldari / Serpent\u2019s BroodArmoured Warhost": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Drukhari / Kabalite CartelExhibition of Slaughter": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Chaos Space Marines / Fellhammer Siege-HostsCabal of Chaos": {
+   "games": 3,
+   "win_rate": 0.5,
+   "ci95": [
+    0.12533145299844767,
+    0.8746685470015523
+   ]
+  },
+  "Tyranids / Vanguard OnslaughtTalons of the Norn Queen": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Knights / Houndpack LanceIconoclast Fiefdom": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Orks / Shoota Boyz": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Leagues of Votann / Hearthguard CovenantNeedga\u00e2rd Oathband": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Ultramarines / Irons... | Tacti... | Assau...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Chaos Space Marines / Fellhammer Siege-HostsDevotees of Destruction": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Dark Angels / Termi... | Assau... | Death...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "World Eaters / Khorne DeamonkinVessels of Wrath": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Ultramarines / Termi... | Tacti... | Assau...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Dark Angels / Assau... | Irons... | Termi...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Astra Militarum / Bridgehead StrikeMechanised Assault": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adeptus Custodes / Honou... | Lions... | Solar...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Custodes / Dread... | Might... | Auric...": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Orks / Blitz... | Brute... | Wreck...": {
+   "games": 3,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.30998154176528897,
+    0.9823477379353658
+   ]
+  },
+  "Ultramarines / Phobo... | Assau... | Irons...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Drukhari / Exhibition of Slaughter": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Astra Militarum / Combined ArmsBridgehead Strike": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Custodes / Might... | Lions... | Emper...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Necrons / Skyshroud Spearhead": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Chaos Space Marines / Devotees of DestructionWarpstrike Champions": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Orks / Green... | Shoot... | Blitz...": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Chaos Daemons / Daemonic Incursion": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Chaos Knights / Traitoris LanceBastions of Tyranny": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Genestealer Cults / Xeocult Masses": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Imperial Fists / Assau... | Ironc... | Termi...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Marines / Deathwatch Support": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Death Guard / Mortarion's HammerContagion Engines": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Orks / Bully... | Dread... | Runt...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "T'au Empire / Kauyon": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Fists / Ceramite SentinalsDevastor Brethren": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Mechanicus / Cohort Cybernetica": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Orks / Green... | Runt... | Takti...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adeptus Custodes / Dread... | Lions... | Might...": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Dark Angels / Assau... | Darkf... | Inner...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adeptus Custodes / Emper... | Lions... | Grav-...": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "World Eaters / Khorne Deamonkin": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Orks / Kult... | Bully... | Runt...": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Thousand Sons / Warpforged CabalRitual of Regeneration": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Wolves / Assau... | Death... | Termi...": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Ultramarines / Assau... | Termi... | Death...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adepta Sororitas / Bringers of FlameSanctified Orators": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Wolves / Phobo... | Assau... | Saga...": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "T'au Empire / Kroot Hunting PackExperimental Prototype Cadre": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Orks / Green... | Da... | Brute...": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Custodes / Emper... | Honou... | Lions...": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  }
+ },
+ "matchups": {
+  "Necrons vs Tyranids": {
+   "games": 12,
+   "win_rate": 0.4583333333333333,
+   "ci95": [
+    0.22286416994293728,
+    0.7140108931819995
+   ]
+  },
+  "Tyranids vs Necrons": {
+   "games": 12,
+   "win_rate": 0.5416666666666666,
+   "ci95": [
+    0.28598910681800044,
+    0.7771358300570625
+   ]
+  },
+  "Drukhari vs Unknown": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Unknown vs Drukhari": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Death Guard vs Adeptus Mechanicus": {
+   "games": 6,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.24107397407494036,
+    0.8605355203162155
+   ]
+  },
+  "Adeptus Mechanicus vs Death Guard": {
+   "games": 6,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.13946447968378445,
+    0.7589260259250596
+   ]
+  },
+  "Chaos Knights vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Ultramarines vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Ultramarines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Genestealer Cults vs Unknown": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Unknown vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs T'au Empire": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "T'au Empire vs Adeptus Mechanicus": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Chaos Space Marines vs World Eaters": {
+   "games": 18,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.2240448034684673,
+    0.6386026216285953
+   ]
+  },
+  "World Eaters vs Chaos Space Marines": {
+   "games": 18,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.36139737837140484,
+    0.7759551965315328
+   ]
+  },
+  "Chaos Space Marines vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.75,
+   "ci95": [
+    0.19786250921045673,
+    0.9733234672343529
+   ]
+  },
+  "Chaos Daemons vs Chaos Space Marines": {
+   "games": 2,
+   "win_rate": 0.25,
+   "ci95": [
+    0.026676532765647132,
+    0.8021374907895433
+   ]
+  },
+  "Unknown vs Tyranids": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Tyranids vs Unknown": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Astra Militarum vs Orks": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Orks vs Astra Militarum": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Unknown vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Astra Militarum vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Unknown": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Dark Angels vs Adeptus Mechanicus": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Adeptus Mechanicus vs Dark Angels": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Ultramarines vs Drukhari": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Drukhari vs Ultramarines": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Chaos Knights vs Tyranids": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Tyranids vs Chaos Knights": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Genestealer Cults vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Dark Angels vs Genestealer Cults": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Necrons vs T'au Empire": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "T'au Empire vs Necrons": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Death Guard vs Orks": {
+   "games": 13,
+   "win_rate": 0.3076923076923077,
+   "ci95": [
+    0.12680497161618087,
+    0.5763111218666236
+   ]
+  },
+  "Orks vs Death Guard": {
+   "games": 13,
+   "win_rate": 0.6923076923076923,
+   "ci95": [
+    0.4236888781333764,
+    0.8731950283838191
+   ]
+  },
+  "Chaos Space Marines vs Unknown": {
+   "games": 4,
+   "win_rate": 0.875,
+   "ci95": [
+    0.39576575000237485,
+    0.9868092346946258
+   ]
+  },
+  "Unknown vs Chaos Space Marines": {
+   "games": 4,
+   "win_rate": 0.125,
+   "ci95": [
+    0.013190765305374275,
+    0.6042342499976252
+   ]
+  },
+  "Chaos Daemons vs Tyranids": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Tyranids vs Chaos Daemons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Black Templars vs Drukhari": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Drukhari vs Black Templars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Adeptus Custodes": {
+   "games": 29,
+   "win_rate": 0.6551724137931034,
+   "ci95": [
+    0.47344776507155983,
+    0.8005949125080951
+   ]
+  },
+  "Adeptus Custodes vs Orks": {
+   "games": 29,
+   "win_rate": 0.3448275862068966,
+   "ci95": [
+    0.19940508749190483,
+    0.5265522349284402
+   ]
+  },
+  "Iron Hands vs Death Guard": {
+   "games": 7,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.0822171657090155,
+    0.6410709098517873
+   ]
+  },
+  "Death Guard vs Iron Hands": {
+   "games": 7,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.35892909014821267,
+    0.9177828342909844
+   ]
+  },
+  "Unknown vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adepta Sororitas vs Unknown": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Astra Militarum vs World Eaters": {
+   "games": 4,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.48990002040399916
+   ]
+  },
+  "World Eaters vs Astra Militarum": {
+   "games": 4,
+   "win_rate": 1.0,
+   "ci95": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Adeptus Custodes": {
+   "games": 18,
+   "win_rate": 0.3611111111111111,
+   "ci95": [
+    0.18262315844872845,
+    0.588455883379709
+   ]
+  },
+  "Adeptus Custodes vs Chaos Space Marines": {
+   "games": 18,
+   "win_rate": 0.6388888888888888,
+   "ci95": [
+    0.411544116620291,
+    0.8173768415512715
+   ]
+  },
+  "Black Templars vs Orks": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Orks vs Black Templars": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Chaos Space Marines vs Orks": {
+   "games": 10,
+   "win_rate": 0.6,
+   "ci95": [
+    0.3126695474501864,
+    0.8318224187964902
+   ]
+  },
+  "Orks vs Chaos Space Marines": {
+   "games": 10,
+   "win_rate": 0.4,
+   "ci95": [
+    0.16817758120350967,
+    0.6873304525498135
+   ]
+  },
+  "World Eaters vs Black Templars": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Black Templars vs World Eaters": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Unknown vs Death Guard": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Death Guard vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adepta Sororitas vs Iron Hands": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Iron Hands vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Drukhari vs Orks": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Orks vs Drukhari": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Astra Militarum vs Adeptus Custodes": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Adeptus Custodes vs Astra Militarum": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Chaos Space Marines vs Death Guard": {
+   "games": 11,
+   "win_rate": 0.45454545454545453,
+   "ci95": [
+    0.21270957543988045,
+    0.7199122443100118
+   ]
+  },
+  "Death Guard vs Chaos Space Marines": {
+   "games": 11,
+   "win_rate": 0.5454545454545454,
+   "ci95": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "World Eaters vs Adeptus Custodes": {
+   "games": 18,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.3371606942825164,
+    0.7544076889861088
+   ]
+  },
+  "Adeptus Custodes vs World Eaters": {
+   "games": 18,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.24559231101389126,
+    0.6628393057174837
+   ]
+  },
+  "Adeptus Custodes vs Iron Hands": {
+   "games": 19,
+   "win_rate": 0.3684210526315789,
+   "ci95": [
+    0.19149272376273843,
+    0.5896084250184328
+   ]
+  },
+  "Iron Hands vs Adeptus Custodes": {
+   "games": 19,
+   "win_rate": 0.631578947368421,
+   "ci95": [
+    0.4103915749815672,
+    0.8085072762372616
+   ]
+  },
+  "Unknown vs Orks": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Drukhari vs Adepta Sororitas": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adepta Sororitas vs Drukhari": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Tyranids vs Leagues of Votann": {
+   "games": 14,
+   "win_rate": 0.39285714285714285,
+   "ci95": [
+    0.18813368914509412,
+    0.6437199562678733
+   ]
+  },
+  "Leagues of Votann vs Tyranids": {
+   "games": 14,
+   "win_rate": 0.6071428571428571,
+   "ci95": [
+    0.35628004373212674,
+    0.8118663108549058
+   ]
+  },
+  "Death Guard vs World Eaters": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "World Eaters vs Death Guard": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Death Guard vs Ultramarines": {
+   "games": 15,
+   "win_rate": 0.7333333333333333,
+   "ci95": [
+    0.4804911034231324,
+    0.8910272389681718
+   ]
+  },
+  "Ultramarines vs Death Guard": {
+   "games": 15,
+   "win_rate": 0.26666666666666666,
+   "ci95": [
+    0.1089727610318281,
+    0.5195088965768675
+   ]
+  },
+  "Ultramarines vs Tyranids": {
+   "games": 11,
+   "win_rate": 0.45454545454545453,
+   "ci95": [
+    0.21270957543988045,
+    0.7199122443100118
+   ]
+  },
+  "Tyranids vs Ultramarines": {
+   "games": 11,
+   "win_rate": 0.5454545454545454,
+   "ci95": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "Tyranids vs Orks": {
+   "games": 15,
+   "win_rate": 0.4666666666666667,
+   "ci95": [
+    0.24809225259746442,
+    0.6988336984894921
+   ]
+  },
+  "Orks vs Tyranids": {
+   "games": 15,
+   "win_rate": 0.5333333333333333,
+   "ci95": [
+    0.3011663015105079,
+    0.7519077474025355
+   ]
+  },
+  "Thousand Sons vs Black Templars": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Black Templars vs Thousand Sons": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Chaos Space Marines": {
+   "games": 5,
+   "win_rate": 1.0,
+   "ci95": [
+    0.5655085052479191,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Adeptus Mechanicus": {
+   "games": 5,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.43449149475208104
+   ]
+  },
+  "Space Marines vs Necrons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Necrons vs Space Marines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Salamanders vs Necrons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Necrons vs Salamanders": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Emperor's Children": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "Emperor's Children vs Orks": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Orks vs Space Marines": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Space Marines vs Orks": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Tyranids vs Death Guard": {
+   "games": 16,
+   "win_rate": 0.53125,
+   "ci95": [
+    0.30553873633397777,
+    0.7448604250239773
+   ]
+  },
+  "Death Guard vs Tyranids": {
+   "games": 16,
+   "win_rate": 0.46875,
+   "ci95": [
+    0.2551395749760227,
+    0.6944612636660223
+   ]
+  },
+  "Ultramarines vs Salamanders": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Salamanders vs Ultramarines": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Black Templars vs T'au Empire": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "T'au Empire vs Black Templars": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "World Eaters vs Necrons": {
+   "games": 11,
+   "win_rate": 0.8181818181818182,
+   "ci95": [
+    0.5230138624217553,
+    0.9486333993289995
+   ]
+  },
+  "Necrons vs World Eaters": {
+   "games": 11,
+   "win_rate": 0.18181818181818182,
+   "ci95": [
+    0.05136660067100063,
+    0.4769861375782448
+   ]
+  },
+  "Adeptus Mechanicus vs Emperor's Children": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Emperor's Children vs Adeptus Mechanicus": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Thousand Sons vs Tyranids": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Tyranids vs Thousand Sons": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "T'au Empire vs Orks": {
+   "games": 12,
+   "win_rate": 0.4583333333333333,
+   "ci95": [
+    0.22286416994293728,
+    0.7140108931819995
+   ]
+  },
+  "Orks vs T'au Empire": {
+   "games": 12,
+   "win_rate": 0.5416666666666666,
+   "ci95": [
+    0.28598910681800044,
+    0.7771358300570625
+   ]
+  },
+  "Leagues of Votann vs Necrons": {
+   "games": 6,
+   "win_rate": 1.0,
+   "ci95": [
+    0.6096569663469354,
+    0.9999999999999999
+   ]
+  },
+  "Necrons vs Leagues of Votann": {
+   "games": 6,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.3903430336530645
+   ]
+  },
+  "Chaos Space Marines vs Ultramarines": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Ultramarines vs Chaos Space Marines": {
+   "games": 8,
+   "win_rate": 0.5,
+   "ci95": [
+    0.21521252682444186,
+    0.7847874731755582
+   ]
+  },
+  "Adeptus Mechanicus vs Tyranids": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Tyranids vs Adeptus Mechanicus": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Tyranids vs Space Marines": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Space Marines vs Tyranids": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Salamanders vs T'au Empire": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "T'au Empire vs Salamanders": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Death Guard vs T'au Empire": {
+   "games": 7,
+   "win_rate": 0.14285714285714285,
+   "ci95": [
+    0.02567895594897479,
+    0.51313450331903
+   ]
+  },
+  "T'au Empire vs Death Guard": {
+   "games": 7,
+   "win_rate": 0.8571428571428571,
+   "ci95": [
+    0.48686549668097007,
+    0.9743210440510253
+   ]
+  },
+  "Leagues of Votann vs Orks": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Orks vs Leagues of Votann": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Thousand Sons vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Mechanicus vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Necrons vs Emperor's Children": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Emperor's Children vs Necrons": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Adeptus Custodes vs Leagues of Votann": {
+   "games": 10,
+   "win_rate": 0.6,
+   "ci95": [
+    0.3126695474501864,
+    0.8318224187964902
+   ]
+  },
+  "Leagues of Votann vs Adeptus Custodes": {
+   "games": 10,
+   "win_rate": 0.4,
+   "ci95": [
+    0.16817758120350967,
+    0.6873304525498135
+   ]
+  },
+  "White Scars vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs White Scars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Tyranids vs Chaos Space Marines": {
+   "games": 13,
+   "win_rate": 0.5384615384615384,
+   "ci95": [
+    0.2914343243183205,
+    0.7679424569851186
+   ]
+  },
+  "Chaos Space Marines vs Tyranids": {
+   "games": 13,
+   "win_rate": 0.46153846153846156,
+   "ci95": [
+    0.2320575430148814,
+    0.7085656756816796
+   ]
+  },
+  "Tyranids vs Dark Angels": {
+   "games": 11,
+   "win_rate": 0.45454545454545453,
+   "ci95": [
+    0.21270957543988045,
+    0.7199122443100118
+   ]
+  },
+  "Dark Angels vs Tyranids": {
+   "games": 11,
+   "win_rate": 0.5454545454545454,
+   "ci95": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "Dark Angels vs Orks": {
+   "games": 17,
+   "win_rate": 0.5882352941176471,
+   "ci95": [
+    0.36005074385515545,
+    0.7838921396086862
+   ]
+  },
+  "Orks vs Dark Angels": {
+   "games": 17,
+   "win_rate": 0.4117647058823529,
+   "ci95": [
+    0.21610786039131383,
+    0.6399492561448447
+   ]
+  },
+  "Chaos Space Marines vs Salamanders": {
+   "games": 7,
+   "win_rate": 0.5714285714285714,
+   "ci95": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "Salamanders vs Chaos Space Marines": {
+   "games": 7,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.15821692226262685,
+    0.7495457695909742
+   ]
+  },
+  "Orks vs World Eaters": {
+   "games": 15,
+   "win_rate": 0.5333333333333333,
+   "ci95": [
+    0.3011663015105079,
+    0.7519077474025355
+   ]
+  },
+  "World Eaters vs Orks": {
+   "games": 15,
+   "win_rate": 0.4666666666666667,
+   "ci95": [
+    0.24809225259746442,
+    0.6988336984894921
+   ]
+  },
+  "Adeptus Custodes vs Genestealer Cults": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Genestealer Cults vs Adeptus Custodes": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Salamanders vs Black Templars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Black Templars vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "World Eaters vs Ultramarines": {
+   "games": 15,
+   "win_rate": 0.43333333333333335,
+   "ci95": [
+    0.22275882299593855,
+    0.6710930791779746
+   ]
+  },
+  "Ultramarines vs World Eaters": {
+   "games": 15,
+   "win_rate": 0.5666666666666667,
+   "ci95": [
+    0.32890692082202544,
+    0.7772411770040615
+   ]
+  },
+  "Emperor's Children vs Blood Angels": {
+   "games": 7,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.0822171657090155,
+    0.6410709098517873
+   ]
+  },
+  "Blood Angels vs Emperor's Children": {
+   "games": 7,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.35892909014821267,
+    0.9177828342909844
+   ]
+  },
+  "Blood Angels vs Adeptus Custodes": {
+   "games": 11,
+   "win_rate": 0.45454545454545453,
+   "ci95": [
+    0.21270957543988045,
+    0.7199122443100118
+   ]
+  },
+  "Adeptus Custodes vs Blood Angels": {
+   "games": 11,
+   "win_rate": 0.5454545454545454,
+   "ci95": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "Astra Militarum vs Chaos Space Marines": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Chaos Space Marines vs Astra Militarum": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Chaos Space Marines vs Dark Angels": {
+   "games": 14,
+   "win_rate": 0.35714285714285715,
+   "ci95": [
+    0.16344490737202735,
+    0.6123599531785959
+   ]
+  },
+  "Dark Angels vs Chaos Space Marines": {
+   "games": 14,
+   "win_rate": 0.6428571428571429,
+   "ci95": [
+    0.3876400468214042,
+    0.8365550926279727
+   ]
+  },
+  "Black Templars vs Leagues of Votann": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Leagues of Votann vs Black Templars": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "White Scars vs Tyranids": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Tyranids vs White Scars": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Genestealer Cults vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Salamanders vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Salamanders vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Dark Angels vs Salamanders": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Emperor's Children vs Tyranids": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Tyranids vs Emperor's Children": {
+   "games": 9,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ]
+  },
+  "World Eaters vs Dark Angels": {
+   "games": 14,
+   "win_rate": 0.32142857142857145,
+   "ci95": [
+    0.13978342567973406,
+    0.5799726500085451
+   ]
+  },
+  "Dark Angels vs World Eaters": {
+   "games": 14,
+   "win_rate": 0.6785714285714286,
+   "ci95": [
+    0.42002734999145497,
+    0.860216574320266
+   ]
+  },
+  "World Eaters vs Tyranids": {
+   "games": 8,
+   "win_rate": 0.375,
+   "ci95": [
+    0.13684175946152105,
+    0.6942621454161981
+   ]
+  },
+  "Tyranids vs World Eaters": {
+   "games": 8,
+   "win_rate": 0.625,
+   "ci95": [
+    0.30573785458380187,
+    0.863158240538479
+   ]
+  },
+  "White Scars vs Black Templars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Black Templars vs White Scars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Orks vs Ultramarines": {
+   "games": 8,
+   "win_rate": 0.5625,
+   "ci95": [
+    0.25894364751766047,
+    0.8255044000434799
+   ]
+  },
+  "Ultramarines vs Orks": {
+   "games": 8,
+   "win_rate": 0.4375,
+   "ci95": [
+    0.17449559995652003,
+    0.7410563524823395
+   ]
+  },
+  "Adeptus Custodes vs Dark Angels": {
+   "games": 24,
+   "win_rate": 0.6041666666666666,
+   "ci95": [
+    0.40757255692013183,
+    0.7720148231154982
+   ]
+  },
+  "Dark Angels vs Adeptus Custodes": {
+   "games": 24,
+   "win_rate": 0.3958333333333333,
+   "ci95": [
+    0.22798517688450176,
+    0.5924274430798682
+   ]
+  },
+  "Tyranids vs Salamanders": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Salamanders vs Tyranids": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "World Eaters vs Blood Angels": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Blood Angels vs World Eaters": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "White Scars vs Adeptus Custodes": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adeptus Custodes vs White Scars": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Genestealer Cults vs Tyranids": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Tyranids vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Blood Angels vs Chaos Space Marines": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Blood Angels": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Emperor's Children vs Salamanders": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Salamanders vs Emperor's Children": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "White Scars vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Dark Angels vs White Scars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Genestealer Cults vs Ultramarines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Ultramarines vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Black Templars vs Tyranids": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Tyranids vs Black Templars": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Emperor's Children vs Chaos Space Marines": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Chaos Space Marines vs Emperor's Children": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Necrons vs Adeptus Mechanicus": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Adeptus Mechanicus vs Necrons": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Adepta Sororitas vs Adeptus Mechanicus": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Adepta Sororitas": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Blood Angels vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Knights vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Custodes vs Necrons": {
+   "games": 18,
+   "win_rate": 0.7222222222222222,
+   "ci95": [
+    0.49126922453805477,
+    0.8750043085364452
+   ]
+  },
+  "Necrons vs Adeptus Custodes": {
+   "games": 18,
+   "win_rate": 0.2777777777777778,
+   "ci95": [
+    0.12499569146355474,
+    0.5087307754619452
+   ]
+  },
+  "Adeptus Custodes vs Thousand Sons": {
+   "games": 7,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.35892909014821267,
+    0.9177828342909844
+   ]
+  },
+  "Thousand Sons vs Adeptus Custodes": {
+   "games": 7,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.0822171657090155,
+    0.6410709098517873
+   ]
+  },
+  "Ultramarines vs Aeldari": {
+   "games": 5,
+   "win_rate": 0.7,
+   "ci95": [
+    0.2987857322245605,
+    0.9274176698746069
+   ]
+  },
+  "Aeldari vs Ultramarines": {
+   "games": 5,
+   "win_rate": 0.3,
+   "ci95": [
+    0.07258233012539306,
+    0.7012142677754393
+   ]
+  },
+  "Imperial Fists vs Adeptus Custodes": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Adeptus Custodes vs Imperial Fists": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Dark Angels vs Emperor's Children": {
+   "games": 11,
+   "win_rate": 0.45454545454545453,
+   "ci95": [
+    0.21270957543988045,
+    0.7199122443100118
+   ]
+  },
+  "Emperor's Children vs Dark Angels": {
+   "games": 11,
+   "win_rate": 0.5454545454545454,
+   "ci95": [
+    0.28008775568998817,
+    0.7872904245601196
+   ]
+  },
+  "Aeldari vs T'au Empire": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "T'au Empire vs Aeldari": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Dark Angels vs Space Wolves": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Space Wolves vs Dark Angels": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Necrons vs Orks": {
+   "games": 9,
+   "win_rate": 0.5555555555555556,
+   "ci95": [
+    0.2666473457440297,
+    0.811224570528086
+   ]
+  },
+  "Orks vs Necrons": {
+   "games": 9,
+   "win_rate": 0.4444444444444444,
+   "ci95": [
+    0.188775429471914,
+    0.7333526542559703
+   ]
+  },
+  "Adepta Sororitas vs Adeptus Custodes": {
+   "games": 8,
+   "win_rate": 0.75,
+   "ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "Adeptus Custodes vs Adepta Sororitas": {
+   "games": 8,
+   "win_rate": 0.25,
+   "ci95": [
+    0.07147768885802763,
+    0.5907301208974108
+   ]
+  },
+  "Genestealer Cults vs Chaos Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Knights vs Genestealer Cults": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Death Guard vs Chaos Knights": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Death Guard": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Genestealer Cults vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adepta Sororitas vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Ultramarines vs T'au Empire": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "T'au Empire vs Ultramarines": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Imperial Knights vs Adepta Sororitas": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Adepta Sororitas vs Imperial Knights": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Thousand Sons vs Death Guard": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Death Guard vs Thousand Sons": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Adeptus Custodes": {
+   "games": 8,
+   "win_rate": 0.25,
+   "ci95": [
+    0.07147768885802763,
+    0.5907301208974108
+   ]
+  },
+  "Adeptus Custodes vs Adeptus Mechanicus": {
+   "games": 8,
+   "win_rate": 0.75,
+   "ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "Aeldari vs Adeptus Custodes": {
+   "games": 14,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.11721187910109099,
+    0.5464954117248438
+   ]
+  },
+  "Adeptus Custodes vs Aeldari": {
+   "games": 14,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.4535045882751561,
+    0.882788120898909
+   ]
+  },
+  "Blood Angels vs Necrons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Necrons vs Blood Angels": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Adeptus Mechanicus vs Aeldari": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Aeldari vs Adeptus Mechanicus": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Wolves vs Necrons": {
+   "games": 3,
+   "win_rate": 0.5,
+   "ci95": [
+    0.12533145299844767,
+    0.8746685470015523
+   ]
+  },
+  "Necrons vs Space Wolves": {
+   "games": 3,
+   "win_rate": 0.5,
+   "ci95": [
+    0.12533145299844767,
+    0.8746685470015523
+   ]
+  },
+  "Adepta Sororitas vs Tyranids": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Tyranids vs Adepta Sororitas": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Imperial Fists vs Orks": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Orks vs Imperial Fists": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Ultramarines vs Adeptus Custodes": {
+   "games": 12,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.3195073356553728,
+    0.8067425380947535
+   ]
+  },
+  "Adeptus Custodes vs Ultramarines": {
+   "games": 12,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.19325746190524656,
+    0.6804926643446272
+   ]
+  },
+  "Imperial Knights vs Death Guard": {
+   "games": 7,
+   "win_rate": 0.5714285714285714,
+   "ci95": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "Death Guard vs Imperial Knights": {
+   "games": 7,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.15821692226262685,
+    0.7495457695909742
+   ]
+  },
+  "T'au Empire vs Adeptus Custodes": {
+   "games": 16,
+   "win_rate": 0.4375,
+   "ci95": [
+    0.2309836333518552,
+    0.6682180439322347
+   ]
+  },
+  "Adeptus Custodes vs T'au Empire": {
+   "games": 16,
+   "win_rate": 0.5625,
+   "ci95": [
+    0.33178195606776517,
+    0.7690163666481448
+   ]
+  },
+  "Ultramarines vs Emperor's Children": {
+   "games": 9,
+   "win_rate": 0.7222222222222222,
+   "ci95": [
+    0.40190414061658836,
+    0.9095835244718742
+   ]
+  },
+  "Emperor's Children vs Ultramarines": {
+   "games": 9,
+   "win_rate": 0.2777777777777778,
+   "ci95": [
+    0.09041647552812582,
+    0.5980958593834117
+   ]
+  },
+  "Necrons vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.875,
+   "ci95": [
+    0.39576575000237485,
+    0.9868092346946258
+   ]
+  },
+  "Adepta Sororitas vs Necrons": {
+   "games": 4,
+   "win_rate": 0.125,
+   "ci95": [
+    0.013190765305374275,
+    0.6042342499976252
+   ]
+  },
+  "Thousand Sons vs Necrons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Necrons vs Thousand Sons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Necrons vs Aeldari": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Aeldari vs Necrons": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Chaos Knights vs Necrons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Necrons vs Chaos Knights": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Blood Angels vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Blood Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Grey Knights vs Raven Guard": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Raven Guard vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Genestealer Cults vs Orks": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Chaos Space Marines": {
+   "games": 8,
+   "win_rate": 0.4375,
+   "ci95": [
+    0.17449559995652003,
+    0.7410563524823395
+   ]
+  },
+  "Chaos Space Marines vs Leagues of Votann": {
+   "games": 8,
+   "win_rate": 0.5625,
+   "ci95": [
+    0.25894364751766047,
+    0.8255044000434799
+   ]
+  },
+  "Imperial Knights vs Tyranids": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Tyranids vs Imperial Knights": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Wolves vs White Scars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "White Scars vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "World Eaters vs Leagues of Votann": {
+   "games": 8,
+   "win_rate": 0.25,
+   "ci95": [
+    0.07147768885802763,
+    0.5907301208974108
+   ]
+  },
+  "Leagues of Votann vs World Eaters": {
+   "games": 8,
+   "win_rate": 0.75,
+   "ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "Drukhari vs Death Guard": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Death Guard vs Drukhari": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Grey Knights vs Adepta Sororitas": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adepta Sororitas vs Grey Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Daemons vs Necrons": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Necrons vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Aeldari vs World Eaters": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "World Eaters vs Aeldari": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Custodes vs Grey Knights": {
+   "games": 8,
+   "win_rate": 0.75,
+   "ci95": [
+    0.40926987910258916,
+    0.9285223111419724
+   ]
+  },
+  "Grey Knights vs Adeptus Custodes": {
+   "games": 8,
+   "win_rate": 0.25,
+   "ci95": [
+    0.07147768885802763,
+    0.5907301208974108
+   ]
+  },
+  "Space Wolves vs Orks": {
+   "games": 14,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.11721187910109099,
+    0.5464954117248438
+   ]
+  },
+  "Orks vs Space Wolves": {
+   "games": 14,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.4535045882751561,
+    0.882788120898909
+   ]
+  },
+  "T'au Empire vs Chaos Space Marines": {
+   "games": 8,
+   "win_rate": 0.5625,
+   "ci95": [
+    0.25894364751766047,
+    0.8255044000434799
+   ]
+  },
+  "Chaos Space Marines vs T'au Empire": {
+   "games": 8,
+   "win_rate": 0.4375,
+   "ci95": [
+    0.17449559995652003,
+    0.7410563524823395
+   ]
+  },
+  "Chaos Daemons vs Adeptus Custodes": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Adeptus Custodes vs Chaos Daemons": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "World Eaters vs Raven Guard": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Raven Guard vs World Eaters": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Drukhari vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Blood Angels vs Drukhari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Leagues of Votann vs T'au Empire": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "T'au Empire vs Leagues of Votann": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Imperial Knights vs World Eaters": {
+   "games": 4,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.48990002040399916
+   ]
+  },
+  "World Eaters vs Imperial Knights": {
+   "games": 4,
+   "win_rate": 1.0,
+   "ci95": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "Genestealer Cults vs Aeldari": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Aeldari vs Genestealer Cults": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Grey Knights vs Black Templars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Black Templars vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Death Guard vs Necrons": {
+   "games": 9,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ]
+  },
+  "Necrons vs Death Guard": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Dark Angels vs Adepta Sororitas": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adepta Sororitas vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Mechanicus vs White Scars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "White Scars vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Dark Angels vs Imperial Knights": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Imperial Knights vs Dark Angels": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Aeldari vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Dark Angels vs Necrons": {
+   "games": 14,
+   "win_rate": 0.2857142857142857,
+   "ci95": [
+    0.11721187910109099,
+    0.5464954117248438
+   ]
+  },
+  "Necrons vs Dark Angels": {
+   "games": 14,
+   "win_rate": 0.7142857142857143,
+   "ci95": [
+    0.4535045882751561,
+    0.882788120898909
+   ]
+  },
+  "Chaos Daemons vs Black Templars": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Black Templars vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "World Eaters vs Adepta Sororitas": {
+   "games": 5,
+   "win_rate": 0.7,
+   "ci95": [
+    0.2987857322245605,
+    0.9274176698746069
+   ]
+  },
+  "Adepta Sororitas vs World Eaters": {
+   "games": 5,
+   "win_rate": 0.3,
+   "ci95": [
+    0.07258233012539306,
+    0.7012142677754393
+   ]
+  },
+  "Drukhari vs Chaos Space Marines": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Chaos Space Marines vs Drukhari": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Tyranids vs Grey Knights": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Grey Knights vs Tyranids": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Chaos Space Marines vs Raven Guard": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Raven Guard vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Genestealer Cults vs World Eaters": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "World Eaters vs Genestealer Cults": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "T'au Empire vs Tyranids": {
+   "games": 7,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.15821692226262685,
+    0.7495457695909742
+   ]
+  },
+  "Tyranids vs T'au Empire": {
+   "games": 7,
+   "win_rate": 0.5714285714285714,
+   "ci95": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "Space Wolves vs Blood Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Blood Angels vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Grey Knights vs Ultramarines": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Ultramarines vs Grey Knights": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Adeptus Custodes vs Raven Guard": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Raven Guard vs Adeptus Custodes": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Drukhari vs Tyranids": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Tyranids vs Drukhari": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Space Wolves vs Chaos Space Marines": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Chaos Space Marines vs Space Wolves": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Chaos Daemons vs World Eaters": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "World Eaters vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Grey Knights": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Grey Knights vs Leagues of Votann": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Necrons vs Chaos Space Marines": {
+   "games": 10,
+   "win_rate": 0.6,
+   "ci95": [
+    0.3126695474501864,
+    0.8318224187964902
+   ]
+  },
+  "Chaos Space Marines vs Necrons": {
+   "games": 10,
+   "win_rate": 0.4,
+   "ci95": [
+    0.16817758120350967,
+    0.6873304525498135
+   ]
+  },
+  "Dark Angels vs Grey Knights": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Grey Knights vs Dark Angels": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Aeldari vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adepta Sororitas vs Aeldari": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Genestealer Cults vs Blood Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Blood Angels vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Adeptus Mechanicus": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Leagues of Votann": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Dark Angels vs Death Guard": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Death Guard vs Dark Angels": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Imperial Knights vs Ultramarines": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Ultramarines vs Imperial Knights": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Space Wolves vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Adepta Sororitas vs Space Wolves": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Blood Angels vs T'au Empire": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "T'au Empire vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Daemons vs Grey Knights": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Grey Knights vs Chaos Daemons": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Death Guard vs Leagues of Votann": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Leagues of Votann vs Death Guard": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "T'au Empire vs White Scars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "White Scars vs T'au Empire": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Grey Knights vs Necrons": {
+   "games": 7,
+   "win_rate": 0.42857142857142855,
+   "ci95": [
+    0.15821692226262685,
+    0.7495457695909742
+   ]
+  },
+  "Necrons vs Grey Knights": {
+   "games": 7,
+   "win_rate": 0.5714285714285714,
+   "ci95": [
+    0.2504542304090258,
+    0.8417830777373732
+   ]
+  },
+  "Genestealer Cults vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Emperor's Children vs Adeptus Custodes": {
+   "games": 13,
+   "win_rate": 0.2692307692307692,
+   "ci95": [
+    0.103583427150273,
+    0.5401558850290924
+   ]
+  },
+  "Adeptus Custodes vs Emperor's Children": {
+   "games": 13,
+   "win_rate": 0.7307692307692307,
+   "ci95": [
+    0.4598441149709075,
+    0.896416572849727
+   ]
+  },
+  "Imperial Fists vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Dark Angels vs Imperial Fists": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Imperial Knights vs Adeptus Custodes": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Adeptus Custodes vs Imperial Knights": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Leagues of Votann vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Blood Angels vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Wolves vs Imperial Fists": {
+   "games": 2,
+   "win_rate": 0.25,
+   "ci95": [
+    0.026676532765647132,
+    0.8021374907895433
+   ]
+  },
+  "Imperial Fists vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.75,
+   "ci95": [
+    0.19786250921045673,
+    0.9733234672343529
+   ]
+  },
+  "Emperor's Children vs Iron Hands": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Iron Hands vs Emperor's Children": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Thousand Sons vs T'au Empire": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "T'au Empire vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Ultramarines vs Adeptus Mechanicus": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Mechanicus vs Ultramarines": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Orks vs Salamanders": {
+   "games": 4,
+   "win_rate": 0.375,
+   "ci95": [
+    0.0918970474761509,
+    0.7805779576248489
+   ]
+  },
+  "Salamanders vs Orks": {
+   "games": 4,
+   "win_rate": 0.625,
+   "ci95": [
+    0.21942204237515112,
+    0.9081029525238491
+   ]
+  },
+  "Death Guard vs Astra Militarum": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Astra Militarum vs Death Guard": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Ultramarines vs Blood Angels": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Blood Angels vs Ultramarines": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "World Eaters vs Drukhari": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Drukhari vs World Eaters": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Adepta Sororitas vs T'au Empire": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "T'au Empire vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Space Wolves vs Tyranids": {
+   "games": 10,
+   "win_rate": 0.85,
+   "ci95": [
+    0.5411480024644724,
+    0.9645738793988958
+   ]
+  },
+  "Tyranids vs Space Wolves": {
+   "games": 10,
+   "win_rate": 0.15,
+   "ci95": [
+    0.03542612060110406,
+    0.4588519975355274
+   ]
+  },
+  "Adeptus Custodes vs Tyranids": {
+   "games": 11,
+   "win_rate": 0.5909090909090909,
+   "ci95": [
+    0.3161322163574048,
+    0.8186241441428108
+   ]
+  },
+  "Tyranids vs Adeptus Custodes": {
+   "games": 11,
+   "win_rate": 0.4090909090909091,
+   "ci95": [
+    0.18137585585718935,
+    0.6838677836425953
+   ]
+  },
+  "Chaos Daemons vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Iron Hands vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Iron Hands vs Chaos Knights": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Dark Angels vs Chaos Knights": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Chaos Knights vs Dark Angels": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Space Marines vs Death Guard": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Death Guard vs Space Marines": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Adeptus Custodes vs Chaos Knights": {
+   "games": 9,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ]
+  },
+  "Chaos Knights vs Adeptus Custodes": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Dark Angels vs Ultramarines": {
+   "games": 10,
+   "win_rate": 0.25,
+   "ci95": [
+    0.08094623301060189,
+    0.5578238513727063
+   ]
+  },
+  "Ultramarines vs Dark Angels": {
+   "games": 10,
+   "win_rate": 0.75,
+   "ci95": [
+    0.4421761486272936,
+    0.919053766989398
+   ]
+  },
+  "Death Guard vs Adeptus Custodes": {
+   "games": 17,
+   "win_rate": 0.29411764705882354,
+   "ci95": [
+    0.13279793865556402,
+    0.5313353332621391
+   ]
+  },
+  "Adeptus Custodes vs Death Guard": {
+   "games": 17,
+   "win_rate": 0.7058823529411765,
+   "ci95": [
+    0.468664666737861,
+    0.8672020613444361
+   ]
+  },
+  "Imperial Fists vs Death Guard": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Death Guard vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Marines vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adepta Sororitas vs Space Marines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Ultramarines vs Iron Hands": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Iron Hands vs Ultramarines": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Iron Hands vs Grey Knights": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Grey Knights vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Adepta Sororitas vs Chaos Space Marines": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Chaos Space Marines vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "World Eaters vs Salamanders": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Salamanders vs World Eaters": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Astra Militarum vs Emperor's Children": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Wolves vs Ultramarines": {
+   "games": 6,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.29998832134152864,
+    0.9032306674407831
+   ]
+  },
+  "Ultramarines vs Space Wolves": {
+   "games": 6,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.09676933255921683,
+    0.7000116786584712
+   ]
+  },
+  "Imperial Fists vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Orks vs Chaos Knights": {
+   "games": 10,
+   "win_rate": 0.6,
+   "ci95": [
+    0.3126695474501864,
+    0.8318224187964902
+   ]
+  },
+  "Chaos Knights vs Orks": {
+   "games": 10,
+   "win_rate": 0.4,
+   "ci95": [
+    0.16817758120350967,
+    0.6873304525498135
+   ]
+  },
+  "Chaos Knights vs Emperor's Children": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Emperor's Children vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Chaos Daemons": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Chaos Daemons vs Emperor's Children": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Emperor's Children vs T'au Empire": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "T'au Empire vs Emperor's Children": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Thousand Sons vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Salamanders vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Space Marines vs Imperial Knights": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Imperial Knights vs Chaos Space Marines": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Iron Hands vs T'au Empire": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "T'au Empire vs Iron Hands": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Orks": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Orks vs Aeldari": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Emperor's Children vs Death Guard": {
+   "games": 9,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.12058159868274293,
+    0.6458026525009102
+   ]
+  },
+  "Death Guard vs Emperor's Children": {
+   "games": 9,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.35419734749908977,
+    0.879418401317257
+   ]
+  },
+  "Ultramarines vs Leagues of Votann": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Leagues of Votann vs Ultramarines": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Space Marines vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Dark Angels vs Space Marines": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Grey Knights vs World Eaters": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "World Eaters vs Grey Knights": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Space Wolves vs Grey Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Grey Knights vs Space Wolves": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Dark Angels vs T'au Empire": {
+   "games": 12,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.3195073356553728,
+    0.8067425380947535
+   ]
+  },
+  "T'au Empire vs Dark Angels": {
+   "games": 12,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.19325746190524656,
+    0.6804926643446272
+   ]
+  },
+  "Blood Angels vs Death Guard": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Death Guard vs Blood Angels": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Necrons vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Iron Hands vs Necrons": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Iron Hands vs World Eaters": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "World Eaters vs Iron Hands": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Grey Knights vs T'au Empire": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "T'au Empire vs Grey Knights": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Adeptus Mechanicus vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Iron Hands vs Adeptus Mechanicus": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Aeldari vs Tyranids": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Tyranids vs Aeldari": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Necrons vs Astra Militarum": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Astra Militarum vs Necrons": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Orks vs Adepta Sororitas": {
+   "games": 6,
+   "win_rate": 0.8333333333333334,
+   "ci95": [
+    0.43649056343635395,
+    0.9699474141282697
+   ]
+  },
+  "Adepta Sororitas vs Orks": {
+   "games": 6,
+   "win_rate": 0.16666666666666666,
+   "ci95": [
+    0.03005258587173032,
+    0.563509436563646
+   ]
+  },
+  "Imperial Fists vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Wolves vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Chaos Daemons vs Space Wolves": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Imperial Knights vs T'au Empire": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "T'au Empire vs Imperial Knights": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Salamanders vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Knights vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Aeldari vs Death Guard": {
+   "games": 4,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.48990002040399916
+   ]
+  },
+  "Death Guard vs Aeldari": {
+   "games": 4,
+   "win_rate": 1.0,
+   "ci95": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "Emperor's Children vs World Eaters": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "World Eaters vs Emperor's Children": {
+   "games": 6,
+   "win_rate": 0.5,
+   "ci95": [
+    0.18761280689940868,
+    0.8123871931005913
+   ]
+  },
+  "Grey Knights vs Drukhari": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Drukhari vs Grey Knights": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Imperial Fists vs Space Marines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Marines vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "T'au Empire vs World Eaters": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "World Eaters vs T'au Empire": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Salamanders vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Leagues of Votann vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Iron Hands vs Chaos Space Marines": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Blood Angels vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Dark Angels vs Aeldari": {
+   "games": 4,
+   "win_rate": 1.0,
+   "ci95": [
+    0.5100999795960008,
+    1.0
+   ]
+  },
+  "Aeldari vs Dark Angels": {
+   "games": 4,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.48990002040399916
+   ]
+  },
+  "World Eaters vs Adeptus Mechanicus": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Mechanicus vs World Eaters": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Space Wolves vs Imperial Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Knights vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "T'au Empire vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Astra Militarum vs T'au Empire": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Wolves vs Emperor's Children": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Adepta Sororitas vs Death Guard": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Death Guard vs Adepta Sororitas": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Ultramarines vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Ultramarines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Leagues of Votann vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Iron Hands vs Leagues of Votann": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Imperial Fists vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Leagues of Votann vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Space Wolves vs Thousand Sons": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Thousand Sons vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Space Wolves vs Aeldari": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Aeldari vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Drukhari vs Salamanders": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Salamanders vs Drukhari": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Chaos Space Marines vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Knights vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Space Marines vs Adeptus Custodes": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Custodes vs Space Marines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Iron Hands": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Iron Hands vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adepta Sororitas vs Ultramarines": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Ultramarines vs Adepta Sororitas": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Fists vs T'au Empire": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "T'au Empire vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Drukhari": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Drukhari vs Emperor's Children": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Chaos Daemons vs T'au Empire": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "T'au Empire vs Chaos Daemons": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Custodes vs Salamanders": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Salamanders vs Adeptus Custodes": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Imperial Fists vs Tyranids": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Tyranids vs Imperial Fists": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Iron Hands vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Blood Angels vs Iron Hands": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Mechanicus vs Chaos Knights": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Chaos Knights vs Adeptus Mechanicus": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Necrons vs Ultramarines": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Ultramarines vs Necrons": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Iron Hands vs Tyranids": {
+   "games": 2,
+   "win_rate": 0.25,
+   "ci95": [
+    0.026676532765647132,
+    0.8021374907895433
+   ]
+  },
+  "Tyranids vs Iron Hands": {
+   "games": 2,
+   "win_rate": 0.75,
+   "ci95": [
+    0.19786250921045673,
+    0.9733234672343529
+   ]
+  },
+  "Adeptus Mechanicus vs Orks": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Orks vs Adeptus Mechanicus": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Aeldari vs Chaos Space Marines": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Aeldari": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Salamanders vs Death Guard": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Death Guard vs Salamanders": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Chaos Knights vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Daemons vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Grey Knights vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Aeldari": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Aeldari vs Chaos Knights": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Black Templars vs Imperial Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Knights vs Black Templars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Space Wolves vs Adeptus Mechanicus": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Space Wolves": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Imperial Knights vs Aeldari": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Aeldari vs Imperial Knights": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Adeptus Custodes vs Space Wolves": {
+   "games": 12,
+   "win_rate": 0.4583333333333333,
+   "ci95": [
+    0.22286416994293728,
+    0.7140108931819995
+   ]
+  },
+  "Space Wolves vs Adeptus Custodes": {
+   "games": 12,
+   "win_rate": 0.5416666666666666,
+   "ci95": [
+    0.28598910681800044,
+    0.7771358300570625
+   ]
+  },
+  "Chaos Daemons vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adepta Sororitas vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Space Wolves": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Space Wolves vs Leagues of Votann": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Blood Angels vs Orks": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Emperor's Children": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Emperor's Children vs Leagues of Votann": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Astra Militarum vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Thousand Sons vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Space Wolves vs T'au Empire": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "T'au Empire vs Space Wolves": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Grey Knights vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Space Marines vs Grey Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Black Templars vs Space Wolves": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Space Wolves vs Black Templars": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Blood Angels vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Dark Angels vs Blood Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Orks vs Thousand Sons": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Thousand Sons vs Orks": {
+   "games": 4,
+   "win_rate": 0.5,
+   "ci95": [
+    0.15003570882017148,
+    0.8499642911798285
+   ]
+  },
+  "Space Wolves vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Space Wolves": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Emperor's Children": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Emperor's Children vs Aeldari": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Adeptus Custodes vs Drukhari": {
+   "games": 7,
+   "win_rate": 0.6428571428571429,
+   "ci95": [
+    0.30255528686915967,
+    0.8819193294236385
+   ]
+  },
+  "Drukhari vs Adeptus Custodes": {
+   "games": 7,
+   "win_rate": 0.35714285714285715,
+   "ci95": [
+    0.11808067057636157,
+    0.6974447131308403
+   ]
+  },
+  "Chaos Knights vs World Eaters": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "World Eaters vs Chaos Knights": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "White Scars vs World Eaters": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "World Eaters vs White Scars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Death Guard vs Space Wolves": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Space Wolves vs Death Guard": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Blood Angels vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Dark Angels vs Astra Militarum": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Astra Militarum vs Dark Angels": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Adeptus Custodes vs Black Templars": {
+   "games": 6,
+   "win_rate": 0.5833333333333334,
+   "ci95": [
+    0.24107397407494036,
+    0.8605355203162155
+   ]
+  },
+  "Black Templars vs Adeptus Custodes": {
+   "games": 6,
+   "win_rate": 0.4166666666666667,
+   "ci95": [
+    0.13946447968378445,
+    0.7589260259250596
+   ]
+  },
+  "Leagues of Votann vs Dark Angels": {
+   "games": 5,
+   "win_rate": 0.2,
+   "ci95": [
+    0.03622316096978745,
+    0.6244717358814613
+   ]
+  },
+  "Dark Angels vs Leagues of Votann": {
+   "games": 5,
+   "win_rate": 0.8,
+   "ci95": [
+    0.3755282641185388,
+    0.9637768390302125
+   ]
+  },
+  "Astra Militarum vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Mechanicus vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Iron Hands vs Orks": {
+   "games": 6,
+   "win_rate": 0.9166666666666666,
+   "ci95": [
+    0.5168095004663799,
+    0.9912379714893994
+   ]
+  },
+  "Orks vs Iron Hands": {
+   "games": 6,
+   "win_rate": 0.08333333333333333,
+   "ci95": [
+    0.008762028510600428,
+    0.48319049953362
+   ]
+  },
+  "Leagues of Votann vs Imperial Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Knights vs Leagues of Votann": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Aeldari vs Black Templars": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Black Templars vs Aeldari": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Blood Angels vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Astra Militarum vs Blood Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Drukhari vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Knights vs Drukhari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "T'au Empire vs Drukhari": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Drukhari vs T'au Empire": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Grey Knights vs Death Guard": {
+   "games": 4,
+   "win_rate": 0.75,
+   "ci95": [
+    0.3006360524426366,
+    0.9544139373553637
+   ]
+  },
+  "Death Guard vs Grey Knights": {
+   "games": 4,
+   "win_rate": 0.25,
+   "ci95": [
+    0.045586062644636216,
+    0.6993639475573634
+   ]
+  },
+  "Tyranids vs Blood Angels": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Blood Angels vs Tyranids": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Dark Angels vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Thousand Sons vs Dark Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Black Templars vs Death Guard": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Death Guard vs Black Templars": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Drukhari vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Drukhari": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Salamanders vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Space Wolves vs Salamanders": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Adepta Sororitas vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Leagues of Votann vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Knights vs Orks": {
+   "games": 5,
+   "win_rate": 0.4,
+   "ci95": [
+    0.1176182311592533,
+    0.769280067791163
+   ]
+  },
+  "Orks vs Imperial Knights": {
+   "games": 5,
+   "win_rate": 0.6,
+   "ci95": [
+    0.23071993220883708,
+    0.8823817688407467
+   ]
+  },
+  "Dark Angels vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Daemons vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Black Templars vs Necrons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Necrons vs Black Templars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Dark Angels vs Iron Hands": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Iron Hands vs Dark Angels": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Black Templars vs Dark Angels": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Dark Angels vs Black Templars": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Space Wolves vs World Eaters": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "World Eaters vs Space Wolves": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Grey Knights vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Thousand Sons vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Grey Knights vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Genestealer Cults vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "T'au Empire vs Chaos Knights": {
+   "games": 5,
+   "win_rate": 0.5,
+   "ci95": [
+    0.1704201558225681,
+    0.8295798441774319
+   ]
+  },
+  "Chaos Knights vs T'au Empire": {
+   "games": 5,
+   "win_rate": 0.5,
+   "ci95": [
+    0.1704201558225681,
+    0.8295798441774319
+   ]
+  },
+  "Astra Militarum vs Chaos Daemons": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Chaos Daemons vs Astra Militarum": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Grey Knights vs Orks": {
+   "games": 2,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.6576280471103807
+   ]
+  },
+  "Orks vs Grey Knights": {
+   "games": 2,
+   "win_rate": 1.0,
+   "ci95": [
+    0.34237195288961925,
+    1.0
+   ]
+  },
+  "Iron Hands vs Black Templars": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Black Templars vs Iron Hands": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Knights vs Necrons": {
+   "games": 5,
+   "win_rate": 0.9,
+   "ci95": [
+    0.4629364425892607,
+    0.9894703616090744
+   ]
+  },
+  "Necrons vs Imperial Knights": {
+   "games": 5,
+   "win_rate": 0.1,
+   "ci95": [
+    0.010529638390925522,
+    0.5370635574107392
+   ]
+  },
+  "Grey Knights vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Mechanicus vs Grey Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Salamanders vs Blood Angels": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Blood Angels vs Salamanders": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Emperor's Children vs Thousand Sons": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Thousand Sons vs Emperor's Children": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Grey Knights vs Astra Militarum": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Astra Militarum vs Grey Knights": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Astra Militarum vs Aeldari": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Aeldari vs Astra Militarum": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "White Scars vs Drukhari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Drukhari vs White Scars": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Knights vs Adeptus Mechanicus": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Adeptus Mechanicus vs Imperial Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Aeldari vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Thousand Sons vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Astra Militarum vs Chaos Knights": {
+   "games": 3,
+   "win_rate": 0.3333333333333333,
+   "ci95": [
+    0.0614903152761605,
+    0.7923450448735121
+   ]
+  },
+  "Chaos Knights vs Astra Militarum": {
+   "games": 3,
+   "win_rate": 0.6666666666666666,
+   "ci95": [
+    0.2076549551264879,
+    0.9385096847238394
+   ]
+  },
+  "Ultramarines vs Astra Militarum": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Astra Militarum vs Ultramarines": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Agents vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adeptus Mechanicus vs Imperial Agents": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Knights vs Emperor's Children": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Emperor's Children vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Orks vs Imperial Agents": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Agents vs Orks": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Marines vs T'au Empire": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "T'au Empire vs Space Marines": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Chaos Daemons vs Orks": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Orks vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Agents vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Knights vs Imperial Agents": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Mechanicus vs Space Marines": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Space Marines vs Adeptus Mechanicus": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "T'au Empire vs Imperial Agents": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Agents vs T'au Empire": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Space Marines vs Imperial Agents": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Agents vs Chaos Space Marines": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Daemons vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Knights vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Black Templars vs Emperor's Children": {
+   "games": 3,
+   "win_rate": 1.0,
+   "ci95": [
+    0.43849391955098227,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Black Templars": {
+   "games": 3,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.5615060804490177
+   ]
+  },
+  "Adeptus Custodes vs Deathwatch": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Deathwatch vs Adeptus Custodes": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Adepta Sororitas vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Thousand Sons vs Adepta Sororitas": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Knights vs Drukhari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Drukhari vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Astra Militarum vs Imperial Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Imperial Knights vs Astra Militarum": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Deathwatch vs World Eaters": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "World Eaters vs Deathwatch": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Thousand Sons vs Ultramarines": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Ultramarines vs Thousand Sons": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Deathwatch vs Orks": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Orks vs Deathwatch": {
+   "games": 1,
+   "win_rate": 0.5,
+   "ci95": [
+    0.054619065145883494,
+    0.9453809348541165
+   ]
+  },
+  "Grey Knights vs Emperor's Children": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Emperor's Children vs Grey Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Thousand Sons vs Imperial Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Knights vs Thousand Sons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Adeptus Custodes vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Adeptus Custodes": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Unknown vs Space Wolves": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Space Wolves vs Unknown": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Salamanders vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Salamanders": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Unknown": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Unknown vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Salamanders vs Aeldari": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Aeldari vs Salamanders": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Daemons vs Blood Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Blood Angels vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Black Templars vs Chaos Knights": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Chaos Knights vs Black Templars": {
+   "games": 2,
+   "win_rate": 0.5,
+   "ci95": [
+    0.09452865480086614,
+    0.9054713451991339
+   ]
+  },
+  "Black Templars vs Blood Angels": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Blood Angels vs Black Templars": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Leagues of Votann vs Chaos Knights": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Chaos Knights vs Leagues of Votann": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Chaos Daemons vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Fists vs Chaos Daemons": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Genestealer Cults vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Imperial Fists vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Black Templars vs Imperial Fists": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Imperial Fists vs Black Templars": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Genestealer Cults vs Emperor's Children": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Emperor's Children vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Genestealer Cults vs Death Guard": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Death Guard vs Genestealer Cults": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  },
+  "Iron Hands vs Space Wolves": {
+   "games": 1,
+   "win_rate": 0.0,
+   "ci95": [
+    0.0,
+    0.7934567085261071
+   ]
+  },
+  "Space Wolves vs Iron Hands": {
+   "games": 1,
+   "win_rate": 1.0,
+   "ci95": [
+    0.20654329147389294,
+    1.0
+   ]
+  }
+ }
+}

@@ -90,6 +90,39 @@ def cmd_import_herald(a) -> int:
     return 0
 
 
+def cmd_report(a) -> int:
+    from .importers.tabletop_herald import load_all
+    from .report import build
+    games = []
+    for root in a.games_root:
+        games += load_all(root)[0]
+    pred = TrainedPredictor.load(a.model)
+    packet = MatchPacket.model_validate_json(Path(a.packet).read_text())
+    text = build(pred, packet, games, a.playbooks, a.walk_report)
+    if a.out:
+        Path(a.out).write_text(text, encoding="utf-8")
+    print(text)
+    return 0
+
+
+def cmd_factions(a) -> int:
+    from . import factions as F
+    from .importers.tabletop_herald import load_all
+    games = []
+    for root in a.games_root:
+        games += load_all(root)[0]
+    raw, adj = F.raw_rates(games), F.adjusted_strength(games)["factions"]
+    rows = sorted(raw.items(), key=lambda kv: -(adj.get(kv[0], {}).get("vs_average_army", kv[1]["win_rate"])))
+    print(f"{'faction':24s} {'games':>5s} {'raw':>6s} {'95% CI':>11s} {'skill-adj':>9s}")
+    for f, r in rows:
+        if r["games"] < a.min_games:
+            continue
+        ad = adj.get(f, {}).get("vs_average_army")
+        print(f"{f:24s} {r['games']:5d} {r['win_rate']:6.1%} {r['ci95'][0]:5.0%}-{r['ci95'][1]:4.0%} "
+              + (f"{ad:9.1%}" if ad is not None else f"{'—':>9s}"))
+    return 0
+
+
 def cmd_synthetic(a) -> int:
     from .synthetic import generate
     write_games(generate(a.n, seed=a.seed), a.out)
@@ -130,6 +163,17 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("import-herald", help="convert collected Tabletop Herald events to a games CSV")
     s.add_argument("--root", required=True); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_import_herald)
+
+    s = sub.add_parser("report", help="deep matchup report: prediction, reasoning, faction evidence, game plans")
+    s.add_argument("--model", required=True); s.add_argument("--packet", required=True)
+    s.add_argument("--games-root", nargs="+", required=True)
+    s.add_argument("--playbooks", default="data/playbooks.json")
+    s.add_argument("--walk-report", default="reports/walkforward_2026-11-28.json")
+    s.add_argument("--out"); s.set_defaults(fn=cmd_report)
+
+    s = sub.add_parser("factions", help="faction win rates, raw and adjusted for player skill")
+    s.add_argument("--games-root", nargs="+", required=True)
+    s.add_argument("--min-games", type=int, default=20); s.set_defaults(fn=cmd_factions)
 
     s = sub.add_parser("synthetic", help="write SYNTHETIC test games")
     s.add_argument("--out", required=True); s.add_argument("--n", type=int, default=600)

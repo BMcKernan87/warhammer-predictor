@@ -1,0 +1,106 @@
+{
+  "_about": "Game plans paraphrased from Art of War 11th-edition battle reports (machine transcripts). This is expert opinion from a few games, not statistically validated. Each entry names its source game. Unit and rule names may be misheard in the transcripts.",
+  "_sources": {
+    "TC-001": "Custodes (Folger) vs T'au (Richard), Priority Assets vs Take and Hold, Crucible of Battle A — https://www.youtube.com/watch?v=XSZqoscbYSY",
+    "OC-002": "Custodes (Folger) vs Orks (Michael), Take and Hold mirror, Tipping Point — https://www.youtube.com/watch?v=w92mZKpJgok",
+    "DN-003": "Dark Angels (John) vs Necrons (Richard), Purge the Foe vs Take and Hold, Hammer and Anvil — https://www.youtube.com/watch?v=SYF9NatC-T0",
+    "SC-004": "White Scars (John) vs Chaos Space Marines (Nick), Reconnaissance vs Priority Assets, Crucible of Battle A — https://www.youtube.com/watch?v=ajo-I8cWMNc"
+  },
+  "general": [
+    {"point": "Primary is the backbone: players count toward the 45 primary cap and plan each round around exactly what they need to reach it.", "source": "TC-001, OC-002"},
+    {"point": "Going first was described as clearly better in 11th edition: early scout pressure, first claim on the midfield, and the chance to lock up midfield secondaries early.", "source": "TC-001"},
+    {"point": "Take and Hold rewards sitting on objectives and can be played passively; Purge the Foe demands activity and killing, but allows more fluid plays.", "source": "DN-003"},
+    {"point": "Players disliked Reconnaissance into Take and Hold from both sides; one expert prefers Recon only in team events.", "source": "DN-003"},
+    {"point": "Even when a push goes wrong, dying where the battle is being fought keeps the army's resources concentrated; cheap units should keep scoring primary throughout.", "source": "TC-001"},
+    {"point": "On 11th-edition boards, bulky vehicles (two or more Land Raiders) struggle to hide and to get firing lanes; one is manageable.", "source": "SC-004"}
+  ],
+  "factions": {
+    "Adeptus Custodes": {
+      "role": "Elite, durable, few models; every decision matters.",
+      "game_plan": [
+        "Open with durable, fast early pieces (Galatus Dreadnoughts) running out on the flanks, with Telemon anchoring the middle to take over the late game through durability.",
+        "Trajan and Allarus Terminators can start on the table and go up and down: stay on the board if rushed, otherwise use the built-in rapid ingress and come back down where needed later.",
+        "Use Witchseekers with Scout to reach safety or, going first, to push forward for action secondaries and counter-push cheap screens.",
+        "Take over one side of the board; when the opponent shifts to the other side, lift up and redeploy.",
+        "Keep cheap Sisters units on objectives to score primary all game rather than trading them early."
+      ],
+      "strengths": ["Dreadnought core (one Telemon, two Galatus, about 750 points) was called a very solid baseline", "Grav-tanks hit and wound reliably with re-rolls", "Trajan's unit can get -1 damage"],
+      "weaknesses": ["Too elite to fall back and still act; can get stuck by large cheap screens (Gretchin, Guardsmen, Cultists)", "Infantry seen as weaker than the Dreadnoughts"],
+      "sources": ["TC-001", "OC-002"]
+    },
+    "T'au Empire": {
+      "role": "Shooting army leaning on reserves; slower, delayed scoring suits Kauyon.",
+      "game_plan": [
+        "Kroot units scout out cheaply to the centre to do actions; keep a redundant unit for backup.",
+        "Broadsides and Riptides take long firing angles and put early pressure on a flank; Stealth Suits respond to wherever the opponent pushes.",
+        "Hold heavy hitters (Crisis Sunforge units with Farsight and a Coldstar with the Kauyon enhancement) in reserve and use ingress to counter-attack on your own side.",
+        "Against durable armies, reserves matter because you can only engage part of the enemy army at once."
+      ],
+      "strengths": ["Flexible detachments: Mont'ka can switch between Priority Assets and Take and Hold; Retaliation Cadre can take Recon instead of Purge"],
+      "weaknesses": ["Relies on reserves arriving to trade into durable targets"],
+      "sources": ["TC-001"]
+    },
+    "Orks": {
+      "role": "Mass of fast vehicles and bodies; a 'big pile of fast stat checks'.",
+      "game_plan": [
+        "Mix Kill Rigs, Killa Kans and Dakka Rigs into one large fast push; deploy a little defensively, then move up together.",
+        "Use Gretchin (in a Gunwagon or on foot) to reach the middle objective safely and as cheap OC.",
+        "Lead the push on the side most likely to break into the opponent's expansion with the more offensive pieces.",
+        "Keep characters out of reach of fast flanking units early."
+      ],
+      "strengths": ["Cheap trash screens are a real problem for elite armies like Custodes"],
+      "weaknesses": ["Gunwagons are not reliable at killing targets on their own", "Core units were weakened by recent changes; the player was still re-working the army core"],
+      "sources": ["OC-002"]
+    },
+    "Dark Angels": {
+      "role": "Fast speeders and bikes with Deathwing Knights as anchors; can play fast or slow.",
+      "game_plan": [
+        "On deep deployments (Hammer and Anvil), play slower: lock your expansion with Azrael and Assault Intercessors and shoot from the middle.",
+        "Point Deathwing Knights at the middle as insurance: if the opponent rushes in, tie them up in combat after shooting so they can't fall back and shoot again.",
+        "Stage bikes and speeders conservatively turn one, then go where needed; they are fast enough.",
+        "On short deployments (Dawn of War, Search and Destroy) going first, 'stand on the gas' and attack immediately."
+      ],
+      "strengths": ["High speed lets the army choose its fights", "Purge the Foe suits speeders: you don't have to hold many objectives, just kill"],
+      "weaknesses": ["Early all-in tabling plans are harder into Marines and Custodes than before", "Up-and-down tricks from an earlier detachment are gone"],
+      "sources": ["DN-003"]
+    },
+    "Necrons": {
+      "role": "Very 'tall' build tested: most points in characters (Silent King, three C'tan) plus a few cheap units.",
+      "game_plan": [
+        "Park durable C'tan on the central objectives; let the opponent try to match your primary on the edges while you deny their midfield secondaries.",
+        "Use cheap units (Ophydian Destroyers on the home objective, Scarabs as screens, Flayed Ones to come up later) to cover scoring.",
+        "The Deceiver's redeploy lets you punish an aggressive opponent deployment, for example shooting off a forward Speeder.",
+        "Use the Deceiver's attacks to threaten key characters without a Feel No Pain, such as Marneus Calgar."
+      ],
+      "strengths": ["Huge durability concentrated in a few models", "Redeploy flexibility"],
+      "weaknesses": ["Few units: struggles to cover every objective; the player was testing whether one fewer C'tan and an extra cheap unit is better"],
+      "sources": ["DN-003"]
+    },
+    "Chaos Space Marines": {
+      "role": "Transport-heavy assault build (Land Raiders, Rhino, Defiler) in this test.",
+      "game_plan": [
+        "Deliver strong melee squads (Huron with Legionaries and Masters of Execution) in transports.",
+        "Use Cypher and cultists to do Priority Assets actions; cheap Traitor Guardsmen (OC 2) hold the expansion."
+      ],
+      "strengths": ["Powerful offensive melee units at moderate cost"],
+      "weaknesses": ["Two Land Raiders were too bulky to hide and got shot", "Weak answer to rapid-ingressing threats on a thinly held flank"],
+      "lessons": [
+        "Keep an aggressive screen (cultists) forward and a second unit locked on the expansion objective.",
+        "Spend re-roll stratagems where they matter (e.g. charging into -1 to hit Bladeguard), not on easy shots."
+      ],
+      "sources": ["SC-004"]
+    },
+    "Space Marines": {
+      "role": "White Scars: fast, mixed combat and shooting.",
+      "game_plan": [
+        "Infiltrate Scouts forward to do jobs; use cheap fast pieces (Stormspeeder Hailstrike strips cover) early.",
+        "Commit just enough of the army to hurt the opponent badly while baiting their units out in front of your guns for the next turn.",
+        "Shiban Khan with Outriders is extremely fast and can threaten an expansion from well back; overrun fights let them hit units disembarking from transports."
+      ],
+      "strengths": ["Speed and threat range", "Rapid-ingress Dreadnoughts punish thin flanks"],
+      "weaknesses": [],
+      "sources": ["SC-004"]
+    }
+  },
+  "aliases": {"White Scars": "Space Marines", "Ultramarines": "Space Marines", "Iron Hands": "Space Marines", "Imperial Fists": "Space Marines", "Salamanders": "Space Marines", "Raven Guard": "Space Marines"}
+}

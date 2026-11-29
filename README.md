@@ -69,3 +69,19 @@ manifest lists the transcription caveats and the design lessons taken from
 them.
 
 See `docs/ARCHITECTURE.md` and `docs/DATA.md`.
+
+## Deep matchup reports
+
+```bash
+whpredict factions --games-root data/private/tabletop_herald data/holdout/tabletop_herald
+whpredict report --model model.pkl --packet game.packet.json \
+    --games-root data/private/tabletop_herald data/holdout/tabletop_herald --out report.md
+```
+
+A report gives the win/draw probabilities, how often predictions at that
+confidence have been right in walk-forward testing, a factor-by-factor
+breakdown of what moves the prediction (player skill, faction, detachment,
+experience), faction and detachment win rates with confidence intervals
+(raw and adjusted for player skill), the head-to-head record, and each army's
+expected game plan from sourced expert commentary in `data/playbooks.json`.
+Armies without a sourced game plan say so rather than guessing.
