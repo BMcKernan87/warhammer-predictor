@@ -397,3 +397,11 @@ folded; Fyreslayers -> Khazalite Holds) and writes `web/unitfreq_aos.json`: 761 
 army takes, how often each unit is reinforced, battle formations, and which units sit in each hero's regiment.
 Regiments of Renown and manifestations aren't counted. The page uses it like the 40K file: suggestions favour units
 real lists take, and a "What real lists do" block shows formations, regiment companions and reinforcement rates.
+
+## Tabletop Titans transcripts and weekly refresh (2026-11-29)
+
+22 Tabletop Titans 40K 11th-edition battle reports (13 Jun - 28 Nov 2026; three short-form) were read from YouTube's
+transcript panel in the built-in browser (auto-generated captions; the timedtext API returns nothing without a session
+token) and saved to `data/private/transcripts_tabletop_titans/` with a `catalogue.json`. The descriptions carry no army
+lists. Tabletop Titans has no AoS game under the current General's Handbook (their last AoS game is from 2024).
+`docs/REFRESH.md` is the weekly refresh runbook; a weekly scheduled task follows it.

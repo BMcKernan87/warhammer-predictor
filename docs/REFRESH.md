@@ -1,0 +1,71 @@
+# Weekly data refresh
+
+The Coach page's data comes from four public sources. This runbook brings them up to date once a week. Every
+collection step runs in the **built-in browser on the owner's computer** (the Claude desktop app), on rendered public
+pages only, so a refresh needs that computer online with the app open.
+
+House rules that apply to every step:
+
+- No player data on the page or in git. Handles are hashed or dropped in the browser before anything leaves it.
+- Raw collections go to `data/private/` (git-ignored). Only aggregates are committed.
+- No BCP scraping. Listhammer: only the `/factions` pages (its robots.txt blocks `/events`, `/players`, `/list`, `/api`).
+- Moving data out of the browser means one browser download into the owner's Downloads folder. **Ask the owner
+  before every download.** The built-in browser saves it under a random `<guid>.tmp` name of the right size; stage that
+  file (device tools), copy it into `data/private/` under a dated name, and tell the owner which `.tmp` files they can delete.
+- If nobody answers, leave the collected data in the browser's localStorage, finish what you can and report what's waiting.
+
+## 0. Working copy of the page
+
+The rules data (Wahapedia export) is not in git. Read the published Coach artifact's files into a scratch folder `app/`
+(Artifact read with `paths`, including `rules/index.json`, `rules/40k/*.json`, `rules/aos/*.json`), and copy `web/*` over
+them so `app/` matches `main`. The list tools read `app/rules` and `app/listparse.js`.
+
+## 1. New Tabletop Herald events (results)
+
+1. Open `https://www.tabletop-herald.com/en/warhammer-40k/de/tournaments` and the AoS equivalent; list singles events
+   (8+ players) finished since the newest event already under `data/private/tabletop_herald/` (40K) or
+   `data/private/aos_tabletop_herald/` (AoS), going by each folder's `meta.json` date.
+2. For each event run `rankings()` on `/rankings`, then `pairings()` on each `/pairings/<round>` (`tools/herald_collect.js`;
+   AoS uses the hashed variant in the scratch collector notes, see `tools/aos_split.py`).
+3. Download the collected JSON (ask first), then:
+   - 40K: `python tools/herald_from_browser.py <file> data/private/tabletop_herald`
+   - AoS: `python tools/aos_split.py <file> app/rules/aos data/private/aos_tabletop_herald`
+
+## 2. Army lists
+
+- **AoS:** run `aosLists(id)` for every new event (from any tabletop-herald.com page), then `aosEncode` and download
+  (ask first). Merge the new events into the newest `data/private/aos_lists_*.json`, then
+  `python tools/unitfreq_aos.py data/private/aos_lists_<date>.json app/rules/aos web/unitfreq_aos.json`.
+- **40K:** collect the new events' public lists into `data/private/herald_lists_<date>.json` (event -> list texts), then
+  `node tools/unitfreq.js data/private/herald_lists_<date>.json` (run from the folder holding `app/`, see the script) and
+  copy the result to `web/unitfreq_40k.json`.
+
+## 3. Worldwide results (Listhammer)
+
+Re-read the 28 40K and 26 AoS `/factions` pages for the current balance window and save them as
+`data/private/listhammer/listhammer_world_<date>.json` (download, ask first). Rerun `python tools/world_check.py` and
+note the result in `docs/DATA.md` only if it changes the verdict.
+
+## 4. Rebuild the page data
+
+```
+python tools/build_web_data.py data/private/tabletop_herald web/data.json data/playbooks.json
+python tools/build_web_data.py data/private/aos_tabletop_herald web/data_aos.json data/playbooks_aos.json
+python tools/skill_check.py        # player-skill shift; update SKILL in web/ground.js only if the check still passes
+```
+
+## 5. Battle-report transcripts
+
+Check `https://www.youtube.com/@TabletopTitans/videos` for new 40K (11th edition) or AoS (current General's Handbook)
+battle reports. On each watch page, open the description, press "Show transcript" and read the segments (the
+`__grab` snippet in the 2026-11-29 session; captions via the timedtext API come back empty). Save them under
+`data/private/transcripts_tabletop_titans/` (download, ask first) and add them to `catalogue.json`. They feed the blind
+tests in `reports/`; transcripts are never committed or published.
+
+## 6. Check, publish, commit
+
+1. `pytest -q` and `for t in tests/js/*.test.js; do node "$t"; done` must pass.
+2. Load the page in the local harness and check a 40K and an AoS example render with no errors.
+3. Publish the changed files to the Coach artifact (same URL), then commit with a dated message and push to `main`.
+4. Add a short dated section to `docs/DATA.md`: what was added (events, games, lists, transcripts) and any check results.
+5. Tell the owner in a few lines what changed, what is waiting for approval, and which `.tmp` files in Downloads can go.
