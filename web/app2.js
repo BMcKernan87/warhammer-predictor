@@ -17,6 +17,8 @@ function catalogue(m, side) {
 function planPrompt(s, analysis) {
   return `You turn a Warhammer matchup analysis into a structured, step-by-step plan that a page will display one move at a time and check with exact dice maths.
 
+${benchmarkNotice(s)}
+
 MATCH: Army A = ${s.fa} (${detName(s.da) || "detachment not given"}), mission ${s.ma || "not given"}. Army B = ${s.fb} (${detName(s.db) || "detachment not given"}), mission ${s.mb || "not given"}. First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Game: ${GAME === "aos" ? "Age of Sigmar" : "40K"}.
 
 UNITS AND WEAPON NAMES (exact names from the official datasheets; use them verbatim in calc specs):
@@ -56,7 +58,7 @@ RULES
    "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"charged":false},
    "outcome":"destroy|damage_at_least|models_at_least","threshold":null,"repeats":1,"negate":false}
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
-- "forecast" is Pip's LIST-ADJUSTED forecast from the analysis's Verdict (not the data forecast), with its adjustments.
+- "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
@@ -260,10 +262,11 @@ async function buildPlan(s, analysis) {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
     PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
-    const wfc = worldForecast(s.fa, s.fb);
+    const priorModel=D.factions[s.fa]&&D.factions[s.fb]&&D.model?predict(features(s)):null;
+    const wfc=s.benchmark?null:worldForecast(s.fa,s.fb,priorModel?priorModel.p.draw:0.03);
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
-    else if (D.factions[s.fa] && D.factions[s.fb] && D.model) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
-    if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source = "Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
+    else if (!s.benchmark && priorModel) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
+    if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source=s.benchmark?"Pip, rules-only judgement":"Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
@@ -292,8 +295,8 @@ async function lockForecast() {
     return {id: it.id, statement: it.statement, success: it.success || "", failure: it.failure || "", deadline: it.deadline || "", type: it.type || "",
             probability: r.p ?? null, prob_source: r.src, judgement: it.probability ?? null, calc: it.calc || null}; });
   const s = PLAN.setup;
-  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: "coach",
-    setup: {fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
+  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
+    setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
     forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
   const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;
@@ -311,9 +314,9 @@ function renderForecastLine() {
   el.hidden = false;
   el.innerHTML = `<div class="card"><h3>Win forecast</h3><div class="grid2">
     <div><small class="src">${d && d.source === "worldwide data model" ? "Worldwide tournament results (army matchup only)" : `Tournament data (army and ${GAME === "aos" ? "battle formation" : "detachment"} only)`}</small><p><b>${d ? forecastText(d, s) : "no data for this matchup"}</b> <span class="gtag t-data">Data</span></p></div>
-    <div><small class="src">Pip, adjusted for these two lists</small><p><b>${f && f.source === "Pip, list-adjusted" ? forecastText(f, s) : "—"}</b> <span class="gtag t-judgement">Judgement</span></p></div></div>
+    <div><small class="src">${s.benchmark?"Pip, rules-only judgement":"Pip, experimental adjustment for these two lists"}</small><p><b>${f && (f.source === "Pip, list-adjusted" || f.source === "Pip, rules-only judgement") ? forecastText(f, s) : "—"}</b> <span class="gtag t-judgement">Judgement</span></p></div></div>
     ${adj.length ? `<ul class="plan">${adj.map(a => `<li><b>${(+a.points_for_a > 0 ? "+" : "") + (+a.points_for_a || 0)} for ${esc(s.fa)}</b>: ${esc(a.why || "")}</li>`).join("")}</ul>` : ""}
-    <p class="src">Both are locked with the forecast; the Ledger tracks which one predicts winners better.</p></div>`;
+    <p class="src">The tested data forecast stays separate. Pip's tactical judgement is not a calibrated improvement; compare them only on matching held-out games.</p></div>`;
 }
 
 // ---------------- Games: transcript extractor ----------------

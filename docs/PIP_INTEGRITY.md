@@ -1,0 +1,7 @@
+# Pip integrity and evaluation
+
+The rules-only benchmark toggle excludes reference games, scouting reports, live tournament summaries, common tournament loadouts, previously assigned AI roles and shared mission overrides. It uses the current compiled rules and built-in mission summaries. It is a different input configuration from normal coaching, not an exact reproduction of historical conditions or proof of a blind model session. Copy the prompt to a new session with no transcripts; lock the judgement before viewing the result. Grade coaching quality separately from winner probabilities and from legality of the game state.
+
+The calculator now allocates wounds using a deterministic lower-W-first model order and handles partial wounds across successive activations. It does not solve defender allocation choices, mixed saves/toughness or every datasheet ability. A mixed-defense or ambiguous-composition attack is not resolved as exact in the walkthrough or the attack inspector; the unit review can still present explicitly conditional first-profile estimates. No geometry enforcement, action legality, transport sequencing or verified mission scoring is implied by the zone walkthrough.
+
+Normal coaching retains reference examples; rules-only mode suppresses them. The headline data forecast is not adjusted by Pip's opinion. The separate forecast and ledger comparison are experimental. No new prediction accuracy is claimed by this patch.

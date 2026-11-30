@@ -220,6 +220,7 @@ function urSynergy(m, e, rules) {
   return {score: Math.max(0, Math.min(100, s)), notes};
 }
 function urInLists(f, name) {
+  if(benchmarkMode())return null;
   const x = metaFor(f, META_SYNC[GAME]); if (!x) return null;
   const n = x.lists.filter(L => norm(L.text).includes(norm(name))).length;
   return {n, of: x.lists.length};
@@ -238,7 +239,7 @@ async function urReview(side) {
     targets = other.found.filter(o => !(o.unit.keywords || []).some(k => /^(faction terrain|fortification)$/i.test(k)) && !seen.has(o.unit.name) && seen.add(o.unit.name))
       .map(o => ({label: `${o.unit.name} (${o.models || urDefaultModels(o.unit)})`, unit: o.unit, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(other, o).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}))
       .sort((a, b) => urPoints(b.unit, b.models) - urPoints(a.unit, a.models)).slice(0, 8);
-    tkey = "vs:" + targets.map(t => t.label).join(","); tdesc = `the opponent's list (${targets.map(t => t.label).join(", ")})`;
+    tkey = "vs:" + JSON.stringify(targets.map(t=>[t.label,t.leaders])); tdesc = `the opponent's list (${targets.map(t => t.label).join(", ")})`;
   } else { targets = await urTargets(); tkey = "ref"; tdesc = `reference units (${targets.map(t => t.label).join(", ")})`; }
   const pool = await urPool(f, rules, targets, tkey);
   const rows = [];
@@ -266,7 +267,7 @@ async function urReview(side) {
   // what a typical faction unit scores in its best role, with neutral synergy: the yardstick for "average pick"
   const bestOf = m => Math.max(...urRoleKeys().map(r => urPct(pool, r, m.raw[r])));
   const base = Math.round(pool.reduce((t, p) => t + 0.75 * bestOf(p.m) + 0.25 * 50, 0) / Math.max(1, pool.length));
-  return {side, f, rows, coverage, tdesc, base, pool, targets, poolN: pool.length, key: side + "|" + f + "|" + m.found.map(x => x.unit.name + x.models).join(",") + "|" + tkey};
+  return {side, f, rows, coverage, tdesc, base, pool, targets, poolN: pool.length, key: side + "|" + f + "|" + !!s.benchmark + "|" + JSON.stringify(m.found.map(x=>[x.unit.name,x.models,x.group,x.role,x.enh,x.wargear])) + "|" + tkey};
 }
 
 
@@ -336,7 +337,7 @@ function urAttachSuggest(R) {
   const score = (B, L) => { const fake = {found: m.found.map(x => x === L ? {...x, group: -7, role: "leader"} : x === B ? {...x, group: -7, role: "bodyguard"} : x.group === -7 ? {...x, group: null} : x)};
     const bb = fake.found[m.found.indexOf(B)]; return tg.reduce((t, x) => { const a = urBest(ml => urGroupAttack(fake, bb, x, ml)); return t + (a ? a.share : 0); }, 0) / tg.length; };
   for (const L of m.found.filter(x => (x.unit.leads || []).length && x.role !== "bodyguard")) {
-    const opts = m.found.filter(b => b !== L && b.role !== "leader" && canLead(L, b));
+    const opts = m.found.filter(b=>canAttach(m,L,b));
     if (!opts.length) continue;
     const cur = L.group != null ? m.found.find(b => b.group === L.group && b.role === "bodyguard") : null;
     const scored = opts.map(b => {
@@ -539,7 +540,7 @@ function urBuffSources(side) {
 function urBeyondOne(R, tgt) {
   const side = R.side, rows = [], done = new Set();
   const mm = MATCH[side];
-  for (const r of R.rows) { if (done.has(r.name + r.n) || (r.e.role === "leader" && r.e.group != null)) continue; done.add(r.name + r.n);
+  for (const r of R.rows) { if (done.has(r.name + r.n) || (r.e.group != null && r.e.role !== "bodyguard")) continue; done.add(r.name + r.n);
     const grp = mm && r.e.role === "bodyguard" && leadersOf(mm, r.e).length;
     for (const melee of [false, true]) { const a = grp ? urGroupAttack(mm, r.e, tgt, melee) : urAttack(r.e.unit, r.n, r.e, tgt, melee); if (a) rows.push({r: grp ? {...r, name: [r.name, ...leadersOf(mm, r.e).map(l => l.unit.name)].join(" + ")} : r, melee, a}); } }
   rows.sort((x, y) => y.a.share - x.a.share);
@@ -733,9 +734,10 @@ ${lines}
 
 LIST ROLE COVERAGE: ${R.coverage.map(c => `${c.role} ${c.lvl}`).join(", ")}
 
-${kteBrief(R.f) || ""}
+${benchmarkNotice(s)}
+${promptScouting(s,[R.f])}
 WORLDWIDE RESULTS AND REAL WINNING LISTS FOR ${R.f}:
-${metaBrief(R.f, META_SYNC[GAME], {lists: 3})}
+${promptMeta(s,R.f,{lists:3})}
 
 EVALUATION METHOD (from real expert games):
 ${frameworkText()}
@@ -816,7 +818,7 @@ function initUnitReview() {
 }
 
 // ---------- list composition: how both lists compare, for the matchup forecast ----------
-function urRoleOf(R, r) { const pu = UR.pip[R.key] && UR.pip[R.key].units.find(x => x.i === r.i); return UR.roleSel[R.key + "|" + r.i] || (pu && UR_ROLES[pu.role] ? pu.role : r.ranked[0]); }
+function urRoleOf(R, r) { if(benchmarkMode())return r.ranked[0]; const pu = UR.pip[R.key] && UR.pip[R.key].units.find(x => x.i === r.i); return UR.roleSel[R.key + "|" + r.i] || (pu && UR_ROLES[pu.role] ? pu.role : r.ranked[0]); }
 function urListStats(R) {
   const tot = R.rows.reduce((t, r) => t + r.pts, 0) || 1;
   const eff = R.rows.reduce((t, r) => t + r.pts * r.score(urRoleOf(R, r)), 0) / tot;
@@ -828,12 +830,12 @@ function urListStats(R) {
     const best = opts[0] || {name: "", v: 0}, n = opts.filter(o => o.v >= 0.25).length;
     return {target: t.t, best: best.name, v: best.v, n, lvl: best.v >= 0.5 ? "Answered" : best.v >= 0.25 ? "Partial" : "No answer"};
   });
-  return {tot, eff: Math.round(eff), base: R.base, reviewed: !!UR.pip[R.key], weak, weakPts, answers, gaps: R.coverage.filter(c => c.role !== "transport" && (c.lvl === "None" || c.lvl === "Thin")).map(c => UR_ROLES[c.role].label)};
+  return {tot, eff: Math.round(eff), base: R.base, reviewed: !benchmarkMode() && !!UR.pip[R.key], weak, weakPts, answers, gaps: R.coverage.filter(c => c.role !== "transport" && (c.lvl === "None" || c.lvl === "Thin")).map(c => UR_ROLES[c.role].label)};
 }
 // real-list counts per game (40K: unitfreq_40k.json; AoS: unitfreq_aos.json), loaded once per game
 UR.freqs = {};
 async function urFreqLoad() { const g = GAME; if (UR.freqs[g] === undefined) UR.freqs[g] = fetch(`unitfreq_${g}.json`).then(r => r.json()).catch(() => null).then(j => (UR.freqs[g] = j)); UR.freq = UR.freqs[g]; return UR.freq; }
-function urFreqFor(f) { const F0 = UR.freqs[GAME], F = F0 && !F0.then ? F0 : null; if (!F) return null; const k = Object.keys(F.factions).find(x => norm(x) === norm(f)); return k ? F.factions[k] : null; }
+function urFreqFor(f) { if(benchmarkMode())return null; const F0 = UR.freqs[GAME], F = F0 && !F0.then ? F0 : null; if (!F) return null; const k = Object.keys(F.factions).find(x => norm(x) === norm(f)); return k ? F.factions[k] : null; }
 async function urBoth() {
   await urFreqLoad();
   if (!MATCH.a || !MATCH.b || !MATCH.a.found.length || !MATCH.b.found.length || !RS.a || !RS.b) return null;
@@ -848,7 +850,7 @@ function urCompositionText(X) {
   const s = state(), side = (R, S, f, G) => `${f}: points-weighted unit effectiveness ${S.eff}% against a faction average of ${S.base}% for a typical unit in its best role (${S.reviewed ? "roles as Pip assigned them for this list" : "each unit scored in its best role; Pip has not yet reviewed which job each unit does here"}). Weak picks (well below average): ${S.weak.map(w => `${w.name} ${w.sc}% as ${w.role}, ${w.pts} pts`).join("; ") || "none"}${S.weak.length ? ` = ${S.weakPts} of ${S.tot} pts` : ""}. Thin or missing roles: ${S.gaps.join(", ") || "none"}.
   Answers to the opponent's biggest units (best single unit, share of the target destroyed in one activation, no buffs; how many units destroy 25%+): ${S.answers.map(a => `${a.target}: ${a.best} ${pct(a.v)} (${a.n} unit${a.n === 1 ? "" : "s"} destroy 25%+) ${a.lvl}`).join("; ")}.
   Attached units: ${urAttachText(R.side)}.
-  Suggested units (maths only, default wargear, unvalidated): ${urSuggestText(G)}.`;
+  Suggested units (maths only, default wargear, unvalidated): ${s.benchmark?"Excluded; evaluate only the submitted roster.":urSuggestText(G)}.`;
   return `LIST COMPOSITION REVIEW (conditional dice estimates; not measured access, not calibrated win probabilities):
 ${side(X.a, X.sa, s.fa, X.ga)}
 ${side(X.b, X.sb, s.fb, X.gb)}
@@ -924,7 +926,7 @@ function urKeyMaths(X) {
     out[me] = targets.map(t => {
       const tries = [];
       const done = new Set();
-      for (const r of R.rows) { if (done.has(r.name + r.n) || (r.e.role === "leader" && r.e.group != null)) continue; done.add(r.name + r.n);
+      for (const r of R.rows) { if (done.has(r.name + r.n) || (r.e.group != null && r.e.role !== "bodyguard")) continue; done.add(r.name + r.n);
         const grp = r.e.role === "bodyguard" && leadersOf(mm, r.e).length, by = grp ? [r.name, ...leadersOf(mm, r.e).map(l => l.unit.name)].join(" + ") : r.name;
         for (const melee of [false, true]) { const a = grp ? urGroupAttack(mm, r.e, t, melee) : urAttack(r.e.unit, r.n, r.e, t, melee); if (a) tries.push({by, n: r.n, pts: r.pts, mode: melee ? "melee" : "shooting", ...a, att: r.e.unit}); } }
       tries.sort((x, y) => y.share - x.share);
@@ -940,7 +942,7 @@ function urRosterFacts(R) {
   const pts = R.rows.reduce((t, r) => t + (r.pts || 0), 0);
   const oc = R.rows.map(r => ({name: r.name, n: r.n, oc: r.me.oc})).sort((a, b) => b.oc - a.oc);
   // attached leaders and support units form one unit with their bodyguard
-  return {pts, oc, models: R.rows.reduce((t, r) => t + r.n, 0), units: R.rows.filter(r => !(r.e.group != null && r.e.role === "leader")).length};
+  return {pts, oc, models: R.rows.reduce((t, r) => t + r.n, 0), units: R.rows.filter(r => !(r.e.group != null && r.e.role !== "bodyguard")).length};
 }
 
 // best attack with the army's own always-on buffs (plus at most one stratagem), and the defender's best defensive stratagem

@@ -255,6 +255,8 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <label for="ft">First turn<select id="ft"><option value="">Not decided</option><option value="A">Army A</option><option value="B">Army B</option></select></label>
     <label for="lay">Battleplan / terrain<input id="lay" list="laylist" placeholder="e.g. Crucible of Battle, A"><datalist id="laylist"><option>Tipping Point</option><option>Sweeping Engagement</option><option>Search and Destroy</option><option>Hammer and Anvil</option><option>Dawn of War</option><option>Crucible of Battle</option></datalist></label>
   </div>
+  <label style="display:block;margin-top:10px"><input type="checkbox" id="benchmark-mode" style="width:auto"> Rules-only benchmark mode</label>
+  <p class="note" style="margin-top:4px">Excludes reference games, scouting reports, live tournament results, tournament-derived loadouts, cached AI unit roles and shared mission overrides from coaching prompts. Copy each prompt into a fresh assistant session without transcripts or web research. This isolates inputs; it does not prove a historical holdout or a fresh model session.</p>
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
     <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text takes priority, so scoring advice and simulated points are based on your actual cards</span></summary>
@@ -300,9 +302,9 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 
   <section class="stepper simsec" aria-label="Game simulation">
     <div class="st-top"><h2>Play the game out, move by move</h2></div>
-    <p class="note" style="margin-top:4px">Claude plays both armies turn by turn: each activation with a fictional expert player's thinking, a note from Pip and the alternatives. The page rolls every charge and resolves every attack exactly from the official profiles against the units' current wounds, and the next turn reacts to what happened. About twelve steps of a minute or so each.</p>
+    <p class="note" style="margin-top:4px">Illustrative coaching walkthrough: Pip proposes both sides' activations. Dice distributions are conditional on the inputs; movement, line of sight, charge distances, reserves and victory points are not legally verified. Unsupported attacks are flagged, not resolved.</p>
     <div class="tools" style="margin-top:10px">
-      <label for="sim-mode">Dice<select id="sim-mode"><option value="likely">Most likely result</option><option value="roll">Roll the dice</option></select></label>
+      <label for="sim-mode">Dice<select id="sim-mode"><option value="likely">Median result (illustrative)</option><option value="roll">Roll the dice</option></select></label>
       <label for="sim-depth">Reasoning<select id="sim-depth"><option value="complex">Deepest (slower)</option><option value="default">Standard (faster)</option></select></label>
       <button class="go sm" id="sim-go" type="button">Simulate the game</button>
       <button class="lnk" id="sim-stop" type="button" hidden>Stop</button>
@@ -539,9 +541,9 @@ function matchUnits(rules, text, allies = [], side = null) {
     const oldG = L.group; L.group = null; L.role = null;
     // a bodyguard left with no leaders goes back to being a plain unit
     if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
-    if (bk === "none" || !B) continue;
+    if (bk === "none" || !B || !canAttach(res,L,B)) continue;
     if (B.group == null) B.group = 1000 + res.found.indexOf(B);
-    L.group = B.group; L.role = "leader"; B.role = "bodyguard";
+    L.group=B.group; L.role=isSupport(L.unit)?"support":"leader"; B.role="bodyguard";
   }
   applyCommonLoadouts(res, side);
   res.issues = attachIssues(res);
@@ -549,7 +551,7 @@ function matchUnits(rules, text, allies = [], side = null) {
 }
 // when a list doesn't name wargear, assume the loadout most real tournament lists use for that unit and size
 function applyCommonLoadouts(res, side) {
-  if (GAME !== "40k" || !side || typeof urFreqFor !== "function") return;
+  if (GAME !== "40k" || !side || benchmarkMode() || typeof urFreqFor !== "function") return;
   const F = urFreqFor(state()["f" + side]); if (!F || !F.loadouts) return;
   for (const e of res.found) {
     if ((e.wargear || []).length || !(e.unit.options || []).length) continue;
@@ -561,7 +563,15 @@ function applyCommonLoadouts(res, side) {
   }
 }
 const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
-const canLead = (L, B) => (L.unit.leads || []).some(x => norm(x) === norm(B.unit.name) || norm(B.unit.name).includes(norm(x)) || norm(x).includes(norm(B.unit.name)));
+const canLead = (L,B) => ListParse.canLead(L.unit,B.unit);
+function canAttach(m,L,B) {
+  if(!L||!B||L===B||L.role==="bodyguard"||["leader","support"].includes(B.role)||!canLead(L,B))return false;
+  const existing=leadersOf(m,B).filter(e=>e!==L),sup=isSupport(L.unit);
+  const limit=sup?1:/up to two leader units/i.test(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")+(B.unit.composition||[]).join(" "))?2:1;
+  if(existing.filter(e=>isSupport(e.unit)===sup).length>=limit)return false;
+  const one=(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
+  return !(!sup&&one&&norm(L.unit.name).includes(norm(one[1]))&&existing.some(e=>!isSupport(e.unit)&&norm(e.unit.name).includes(norm(one[1]))));
+}
 // 11th edition: one Leader and one Support unit per bodyguard, unless its datasheet allows up to two Leaders
 function attachIssues(m) {
   const out = {};
@@ -642,7 +652,7 @@ function showMatches(el, m, side) {
   const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ");
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
-    const bgs = m.found.filter((b, j) => j !== i && b.role !== "leader" && canLead(e, b));
+    const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
     if (!bgs.length) return "";
     const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
     return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
@@ -738,7 +748,11 @@ function predict(x) {
   const contrib = m.features.map((f, j) => ({f, x: xs[j], d: sig(full) - sig(full - w[j] * xs[j])}));
   return {p, pdec: sig(full), contrib};
 }
-function state() { return {fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
+function benchmarkMode(){return !!$("#benchmark-mode")?.checked;}
+function benchmarkNotice(s){return s.benchmark?"PIP BENCHMARK MODE: pregame-only inputs. Do not search for or identify the actual game, use prior conversation knowledge, or reconstruct its outcome from reference material. Disclose any recognition or inability to remain blind. Current rules are supplied, not a historical snapshot. No tournament prior is supplied; any winner probability is unvalidated judgement. Assess coaching separately from winner prediction.":"";}
+function promptMeta(s,f,opts){return s.benchmark?"Excluded in rules-only benchmark mode.":metaBrief(f,META_SYNC[GAME],opts);}
+function promptScouting(s,fs){return s.benchmark?"Excluded in rules-only benchmark mode.":fs.map(kteBrief).filter(Boolean).join("\n");}
+function state() { return {benchmark:benchmarkMode(),fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value}; }
 function entryFor(fac) {
   const pb = D.playbooks || {factions: {}, aliases: {}, general: []}; let e = pb.factions[fac], via = null;
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
@@ -773,7 +787,7 @@ async function saveList(side) {
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
-function matchKey(s) { return [GAME, s.fa, s.fb, s.da, s.db, s.ma, s.mb, s.la.trim(), s.lb.trim()].join("|"); }
+function matchKey(s) { return [GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim()].join("|"); }
 function renderPlan(el, fac, label, side) {
   const s = state(), g = GP && GP.key === matchKey(s) ? GP[side] : null;
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -792,8 +806,16 @@ function renderPlan(el, fac, label, side) {
     <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#scouting" data-kte="${esc(fac)}">Scouting report: ${esc(fac)} →</a></p>`;
 }
 function frameworkText() {
-  const f = D.framework; if (!f) return "";
-  return f.principles.map(x => `- [${x.area}] ${x.principle}`).join("\n");
+  const f=D.framework;
+  const existing=f?f.principles.map(x=>"- ["+x.area+"] "+x.principle):[];
+  return existing.concat([
+    "- [Access] Before calling a threat answered, identify distinct available activations that can actually reach it through terrain, screens, reserve restrictions and reactive movement. Do not count one unit twice or assume all attackers can converge.",
+    "- [Reliability] Distinguish expected damage from kill probability, overkill, variance, damage allocation and the defender's legal best response. State uncertain loadouts, buffs and paths; give a conservative fallback when the first activation underperforms.",
+    "- [Protected scoring] Reserve specific cheap units for actions, screening and late-game objective control. Count their loss in future VP and lost access, not just points. Compare scoring after a conservative hold, a limited trade and a full commitment.",
+    "- [Commitment] Compare at least two lead units or activation orders; identify what each exposes to the opponent and what will remain in rounds 4–5. If leading, explicitly test whether doing less wins; define an abort threshold before committing.",
+    "- [Counterplay] Evaluate how the opponent can deny access, force inefficient activations, protect its own scoring and change the plan. Give both first-turn branches if unknown; a preference is not a roll-off result.",
+    "- [Evidence] Separate conditional recommendations from predictions of actual player choices; a correct recommendation can coexist with a wrong winner prediction. Do not grade a successful risky decision as sound solely because dice favoured it."
+  ]).join("\n");
 }
 function referenceExamples() {
   const pb = D.playbooks; if (!pb) return "none";
@@ -803,7 +825,8 @@ function referenceExamples() {
 const GP_SCHEMA = `{"A":{"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
-Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method. Generate from the units actually listed; do not copy any reference game's plan, and never mention or quote real people.
+Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
+${benchmarkNotice(s)} Generate from the units actually listed; do not copy any reference game's plan, and never mention or quote real people.
 
 GAME: ${GAME === "aos" ? "Warhammer Age of Sigmar 4th edition" : "Warhammer 40,000 11th edition"}.
 Army A: ${s.fa}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.da) || "not given"}, mission ${s.ma || "not given"}. List:
@@ -820,8 +843,8 @@ ${rosterSummary(MATCH.b)}
 ${missionBlock(s)}
 
 WORLDWIDE RESULTS (tag [Data]/[List]):
-${metaBrief(s.fa, META_SYNC[GAME], {lists: 1})}
-${metaBrief(s.fb, META_SYNC[GAME], {lists: 1})}
+${promptMeta(s,s.fa,{lists:1})}
+${promptMeta(s,s.fb,{lists:1})}
 
 ${UR.both ? urCompositionText(UR.both) : ""}
 
@@ -835,10 +858,10 @@ EVALUATION METHOD (apply each point to these lists):
 ${frameworkText()}
 
 REFERENCE EXAMPLES (how the method played out in other games with other lists; for calibration only, not to copy):
-${referenceExamples()}
+${s.benchmark ? "Excluded in rules-only benchmark mode." : referenceExamples()}
 
 FACTION BREAKDOWNS (Pip's scouting reports):
-${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
+${promptScouting(s,[s.fa,s.fb]) || "none yet"}
 
 OFFICIAL RULES
 == Army A ==
@@ -931,8 +954,9 @@ async function coachPrompt(s) {
   const ua = uniq(MATCH.a), ub = uniq(MATCH.b);
   const fa = D.factions[s.fa], fb = D.factions[s.fb], has = !!(fa && fb && D.model);
   let forecast;
-  const wfc = worldForecast(s.fa, s.fb), WC = WORLD_CHECK[GAME];
-  if (wfc && WC) {
+  const wfc=s.benchmark?null:worldForecast(s.fa,s.fb,has?predict(features(s)).p.draw:0.03),WC=WORLD_CHECK[GAME];
+  if(s.benchmark)forecast="NO TOURNAMENT PRIOR: rules-only benchmark. Give a clearly unvalidated judgement (not a data forecast).";
+  else if (wfc && WC) {
     const h = wfc.h;
     forecast = `DATA FORECAST (worldwide results since the last balance update, ${WORLD_SYNC[GAME].events} events, GTs and RTTs; tested on ${WC.n} German games it never saw: picked ${pct(WC.acc)} of winners vs ${pct(WC.acc_base)} for a coin-flip baseline): A ${pct(wfc.A)}, B ${pct(wfc.B)}, draw ${pct(wfc.draw)}. Built from ${s.fa} ${pct(wfc.a.wr)} over ${wfc.a.games} games and ${s.fb} ${pct(wfc.b.wr)} over ${wfc.b.games} games worldwide${h ? `, and the head-to-head: ${s.fa} won ${h.wr != null ? pct(h.wr) : "n/a"} of ${h.games} games against ${s.fb}${h.diff != null ? ` with an average VP margin of ${h.diff > 0 ? "+" : ""}${h.diff}` : ""}${h.first_wr != null ? `; going first, ${pct(h.first_wr)}` : ""}` : ""}. Assumes evenly matched players.`;
     if (wfc.sk) forecast += ` PLAYER SKILL (entered by the user: A ${wfc.sk.la}, B ${wfc.sk.lb}) is already applied to these numbers; on armies alone A was ${pct(wfc.p0 * (1 - wfc.draw))}. Adding skill picked ${pct(SKILL[GAME].check.acc)} of ${SKILL[GAME].check.n} unseen German games vs ${pct(SKILL[GAME].check.acc_world)} without it. Keep the skill effect; do not add it again.`;
@@ -943,6 +967,8 @@ async function coachPrompt(s) {
   const pbs = D.playbooks ? [s.fa, s.fb].map(f => { const x = entryFor(f); return x.e ? `${f}${x.via ? ` (guidance from a related ${x.via} game)` : ""}: ${JSON.stringify(x.e)}` : `${f}: none.`; }).join("\n") + "\nGeneral principles: " + D.playbooks.general.map(g => g.point).join(" ") : "None for these armies yet.";
   const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
   return `You are Pip, an expert competitive ${gameName} coach. ${PIP_PERSONA} Write the analysis in Pip's voice. Analyse this matchup the way the best expert battle-report commentary does: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
+
+${benchmarkNotice(s)}
 
 MATCH SETUP
 Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.da) || "not specified"}; mission: ${s.ma || "not given"}.
@@ -964,8 +990,8 @@ ${rosterSummary(MATCH.b)}
 ${missionBlock(s)}
 
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
-${metaBrief(s.fa, META_SYNC[GAME], {lists: 2})}
-${metaBrief(s.fb, META_SYNC[GAME], {lists: 2})}
+${promptMeta(s,s.fa,{lists:2})}
+${promptMeta(s,s.fb,{lists:2})}
 
 OFFICIAL RULES FROM WAHAPEDIA (current data export). These are authoritative: use these exact profiles and rules.
 == Army A army rules ==
@@ -991,10 +1017,10 @@ EVALUATION METHOD (distilled from expert reference games; apply it to THESE list
 ${frameworkText()}
 
 REFERENCE EXAMPLES (how the method played out in other games with other lists; calibration only):
-${referenceExamples()}
+${s.benchmark ? "Excluded in rules-only benchmark mode." : referenceExamples()}
 
 FACTION BREAKDOWNS (Pip's scouting reports; use where they fit these lists):
-${[s.fa, s.fb].map(kteBrief).filter(Boolean).join("\n") || "none yet"}
+${promptScouting(s,[s.fa,s.fb]) || "none yet"}
 
 RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
@@ -1006,15 +1032,15 @@ RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Protecting a lead: if one side is likely to build an early primary lead, say when it should stop trading and play to keep it, and which risky play would throw it away.
 - Leaders and Support units: only attach a character to a unit its datasheet lists. Respect the one-leader-plus-one-support limit.
 - ${GROUND_RULES}
-- WIN PROBABILITY: give two numbers. (1) ${has || (wfc && WC) ? "The data forecast above, unchanged [Data]." : "No data forecast exists, so treat the starting point as 50/50."} (2) Pip's list-adjusted forecast: start from (1) and move it for what these specific lists bring, using the LIST COMPOSITION REVIEW (unit effectiveness, weak picks, unanswered threats, missing roles), the mission and the matchup. List each adjustment with its size in percentage points and its reason, tagged [Maths], [List], [Mission] or [Judgement]. Important: on 3,476 real German games with both full lists known, list strength and the specific units chosen did NOT predict winners better than the army matchup [Data]. So keep the total move within 5 points, and only for something extreme (e.g. a list with no answer at all to several of the opponent's key units); say clearly that it is judgement. This adjustment is unvalidated until the Ledger shows it beats the data forecast.
-- Dice maths: use the KEY ENGAGEMENT MATHS numbers wherever they apply; don't redo them by hand. If a decision needs another calculation, show it briefly using the core rules above (cover worsens BS by 1; it does not improve saves). Do not invent profiles or modifiers.
+- WIN PROBABILITY: ${s.benchmark?"In rules-only benchmark mode there is no data forecast or data-backed list adjustment; report one unvalidated judgement, with A/B/draw summing to 100%, and identify uncertainties. Do not invent a tournament prior.":"Give two numbers. (1)"} ${s.benchmark?"":has||(wfc&&WC)?"The data forecast above, unchanged [Data].":"No data forecast exists, so treat the starting point as 50/50."} ${s.benchmark?"The following adjustment protocol applies only outside benchmark mode.":"(2) Pip's list-adjusted forecast:"} start from (1) and move it for what these specific lists bring, using the LIST COMPOSITION REVIEW (unit effectiveness, weak picks, unanswered threats, missing roles), the mission and the matchup. List each adjustment with its size in percentage points and its reason, tagged [Maths], [List], [Mission] or [Judgement]. Important: on 3,476 real German games with both full lists known, list strength and the specific units chosen did NOT predict winners better than the army matchup [Data]. So keep the total move within 5 points, and only for something extreme (e.g. a list with no answer at all to several of the opponent's key units); say clearly that it is judgement. This adjustment is unvalidated until the Ledger shows it beats the data forecast.
+- Dice maths: treat KEY ENGAGEMENT MATHS as conditional probabilities given an available legal attack, not evidence that the attack can happen. Respect flagged composition or defense assumptions. Do not turn conditional damage into win odds. Use supported numbers where applicable. If a decision needs another calculation, show it briefly using the core rules above (cover worsens BS by 1; it does not improve saves). Do not invent profiles or modifiers.
 - Depth: this is the main written report. Be thorough and concrete in every section: name units, give numbers, distances, and the order of activations. Tables are welcome. Don't pad with generic advice.
 - Cite expert game plans by source game (e.g. TC-001) when you use them; mark your own reasoning as analysis.
 - Plain, direct language. Name units from the lists. No filler.
 
 Write in Markdown with exactly these sections:
 ## Verdict
-The data forecast, Pip's list-adjusted forecast with the adjustments as a table (factor | points for Army A | tag), and the decisive strategic factor in one sentence. Then assumptions and limitations as a short list (detachments, wargear, attachments, mission pairing).
+${s.benchmark?"Unvalidated A/B/draw judgement, no data forecast and no list adjustment relative to tournament data.":"The unchanged data forecast and Pip's separate experimental list-adjusted forecast with an adjustment table (factor | points for Army A | tag)."} State the decisive strategic factor in one sentence. Then assumptions and limitations as a short list (detachments, wargear, attachments, mission pairing).
 ## Army identities
 For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
 ## Who controls the pace
@@ -1026,11 +1052,11 @@ One table per army: Unit | Role (hammer, ranged threat, anvil, screen, skirmishe
 3 decisive engagements, built on the KEY ENGAGEMENT MATHS (quote the expected damage and chance to destroy). For each: attacker's goal, order of activations, defender's best and alternative response, abort condition.
 ## Deployment
 ## Round by round
-Rounds 1 to 5: each side's best moves, the key trade, what to deny, and the signal to change plan.
+Rounds 1 to 5: each side's best moves, the key trade, access to targets, protected scoring units remaining, opponent's best denial, conservative alternative and abort signal. Do not invent card draws or exact geometry.
 ## Battle cards
 One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
 ## Graded predictions
-Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. Predictions about exactly when a specific unit dies are the least reliable kind (in graded tests, 5 of 15 came true against 7.5 expected), so prefer predictions about scoring, board control and which side commits first, and keep timing-specific ones nearer 40%. The winner prediction must use Pip's list-adjusted forecast.
+Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. Predictions about exactly when a specific unit dies are the least reliable kind (in graded tests, 5 of 15 came true against 7.5 expected), so prefer predictions about scoring, board control and which side commits first, and keep timing-specific ones nearer 40%. The winner prediction must use the experimental Pip forecast (or the unvalidated judgement in benchmark mode), never silently substitute it for the data baseline.
 ## What would change the forecast`;
 }
 async function runCoach() {
@@ -1117,6 +1143,7 @@ async function boot() {
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
+  $("#benchmark-mode").addEventListener("change",async()=>{GP=null;PLAN=null;UR.both=null;UR.keys=null;$("#coach").hidden=true;$("#lock").hidden=true;$("#fcline").hidden=true;renderStepper();await refreshMatches();render();});
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });

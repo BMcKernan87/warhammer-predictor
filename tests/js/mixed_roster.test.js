@@ -19,7 +19,7 @@ assert.equal(r.woundsLost.length,13);assert.ok(Math.abs(r.expectedDamage-5/6)<1e
 assert.equal(r.pAtLeastDamage(2),0);assert.ok(Math.abs(r.pAtLeastModels(1)-5/6)<1e-8);
 const tail=C.parseTarget(boyz,"40k",{models:1,startingModels:10});
 assert.deepEqual(tail.modelWounds,[3]);assert.equal(tail.compositionIssue,null);
-const r2=C.resolve([{weapon:gun,firers:1}],tail,"40k",{woundsRemaining:2});
+const r2=C.resolve([{weapon:gun,firers:1}],tail,"40k",{},{woundsRemaining:2});
 assert.ok(Math.abs(r2.expectedDamage-5/3)<1e-8);
 const context=vm.createContext({C,GAME:"40k",MATCH:{a:{found:[{unit:boyz,models:20}]},b:{found:[]}},console});
 vm.runInContext(fs.readFileSync(require.resolve("../../web/sim.js"),"utf8"),context);

@@ -61,6 +61,7 @@ async function askFor() {
   const fallback = e => e && (e.code === "rate_limited" || e.code === "not_granted" || e.code === "unavailable" || e.code === "quota_exceeded" || /limit/i.test(e.message || ""));
   const run = async (prompt, opts, wantJson) => {
     const text = typeof prompt === "string" ? prompt : prompt.map(m => m.content).join("\n\n");
+    if(text.includes("PIP BENCHMARK MODE:")) return llmModal(text,wantJson,"Rules-only benchmark: use a fresh assistant session and paste only this prompt, not the transcript, prior analysis or outcome.",opts&&opts.signal);
     if (useManual()) return llmModal(text, wantJson, why(), opts && opts.signal);
     try { const r = wantJson ? await real.json(prompt, opts) : await real(prompt, opts); LLM.last = "claude"; return r; }
     catch (e) {
