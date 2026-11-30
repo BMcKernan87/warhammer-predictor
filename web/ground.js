@@ -40,7 +40,7 @@ function deckBlock(s) {
   const side = (lbl, fd, ofd, p) => p ? `${lbl}: Force Disposition ${fdOf(fd)} into ${fdOf(ofd)}, so its PRIMARY MISSION is ${p}:\n${primaryText(p)}`
     : `${lbl}: primary mission unknown (Force Disposition ${fd ? `"${fd}" not recognised` : "not given"}; both players' dispositions decide it).`;
   let likely = "";
-  if (!pa || !pb) {
+  if ((!pa || !pb) && !s.benchmark) {
     const top = f => { const x = metaFor(f, META_SYNC[GAME]); return x && x.dispositions && x.dispositions.length ? x.dispositions.slice(0, 2) : []; };
     const ta = fdOf(s.ma) ? [{name: fdOf(s.ma), pct: 1}] : top(s.fa), tb = fdOf(s.mb) ? [{name: fdOf(s.mb), pct: 1}] : top(s.fb);
     if (ta.length && tb.length) {
@@ -92,7 +92,7 @@ function aosStatus(s, d) {
 const mrId = (g, name) => g + "-" + slug(name || "core");
 function missionBlock(s) {
   const core = MRULES[mrId(GAME, "core")], a = s.ma && MRULES[mrId(GAME, s.ma)], b = s.mb && MRULES[mrId(GAME, s.mb)];
-  const parts = [core && `== Core scoring / season rules ==\n${core.text.slice(0, 25000)}`, a && `== ${s.ma} (Army A) ==\n${a.text.slice(0, 20000)}`, b && s.mb !== s.ma && `== ${s.mb} (Army B) ==\n${b.text.slice(0, 20000)}`].filter(Boolean);
+  const parts = s.benchmark ? [] : [core && `== Core scoring / season rules ==\n${core.text.slice(0, 25000)}`, a && `== ${s.ma} (Army A) ==\n${a.text.slice(0, 20000)}`, b && s.mb !== s.ma && `== ${s.mb} (Army B) ==\n${b.text.slice(0, 20000)}`].filter(Boolean);
   const built = deckBlock(s);
   const user = parts.length ? `MISSION AND SCORING RULES ADDED BY THE USER (authoritative; where they differ from the summary below, follow these; tag scoring claims [Mission]):\n${parts.join("\n\n")}` : "";
   const board = typeof boardText === "function" ? boardText(s) : "";

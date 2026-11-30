@@ -14,18 +14,17 @@ function lineCount(line, u) {
   if (GAME === "aos") return +(u.stats?.UnitSize) || 1;
   return (u.points && u.points[0] && +u.points[0].models) || 1;
 }
-function woundsPer(u) {
-  if (GAME === "aos") return parseInt(u.stats?.Health) || 1;
-  return Math.max(...(u.models || [{W: 1}]).map(m => parseInt(m.W) || 1));
-}
 function buildRoster() {
-  const units = {}, order = [];
+  const units = {}, order = [], issues = [];
   for (const [side, m] of [["A", MATCH.a], ["B", MATCH.b]]) {
     let i = 0; const idOf = new Map();
     for (const f of m.found) {
-      i++; const id = side + i, n = f.models || lineCount(f.line, f.unit), W = woundsPer(f.unit);
-      idOf.set(f, id);
-      units[id] = {id, side, name: f.unit.name, fi: m.found.indexOf(f), models: n, W, wl: n * W, max: n * W, pos: "not deployed", status: "table", engaged: [], enh: f.enh || null, warlord: !!f.warlord};
+      i++; const id = side + i, n = f.models || lineCount(f.line, f.unit);
+      const allocation=C.modelAllocation(f.unit,GAME,n),caps=allocation.profiles.map(p=>parseInt(p.W)||1);
+      if(allocation.issue)issues.push(f.unit.name+": "+allocation.issue);
+      const total=caps.reduce((a,b)=>a+b,0);
+      idOf.set(f,id);
+      units[id]={id,side,name:f.unit.name,fi:m.found.indexOf(f),models:n,W:Math.max(...caps),caps,wl:total,max:total, pos: "not deployed", status: "table", engaged: [], enh: f.enh || null, warlord: !!f.warlord};
       order.push(id);
     }
     // attached leaders: point each leader at its bodyguard unit
@@ -34,12 +33,20 @@ function buildRoster() {
       if (bg) { units[idOf.get(f)].attachedTo = idOf.get(bg); (units[idOf.get(bg)].leaders ||= []).push(idOf.get(f)); }
     }
   }
-  return {units, order};
+  return {units, order, issues};
 }
 function entryOf(u) { const m = u.side === "A" ? MATCH.a : MATCH.b; return m.found[u.fi] || m.found.find(f => f.unit.name === u.name); }
 const alive = u => u && u.status !== "destroyed";
-function modelsAlive(u) { return u.wl <= 0 ? 0 : Math.ceil(u.wl / u.W); }
-function firstWounds(u) { const n = modelsAlive(u); return n ? u.wl - (n - 1) * u.W : 0; }
+// The fixed allocation order gives a unique casualty state for the remaining wounds.
+function remainingCaps(u){
+  const caps=u.caps||Array(u.models).fill(u.W);
+  if(u.wl<=0)return [];
+  let total=0,i=caps.length;
+  while(i>0&&total<u.wl)total+=caps[--i];
+  return caps.slice(i);
+}
+function modelsAlive(u){return remainingCaps(u).length;}
+function firstWounds(u){const caps=remainingCaps(u);return caps.length?u.wl-caps.slice(1).reduce((a,b)=>a+b,0):0;}
 function rosterText(S) {
   return S.order.map(id => { const u = S.units[id];
     const e = entryOf(u) || {}, gear = (e.wargear || []).slice(0, 6).join(", ");
@@ -89,16 +96,16 @@ function resolveAttack(S, mv) {
                 cover: !!md.cover && mv.type === "shoot", stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect, spotted: !!md.spotted, plunging: !!md.plunging && mv.type === "shoot",
                 charged: mv.type === "fight" && (S.turnCharges[att.id] === true || !!md.charged)};
   const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl};
-  const target = C.parseTarget(td2, GAME, {models: before.models, leaders: leaderSheets(S, tgt)});
-  target.wounds = tgt.W;
-  const r = C.resolve(volley, target, GAME, mods, {woundsRemaining: before.first});
+  const target=C.parseTarget(td2,GAME,{models:before.models,startingModels:tgt.models,leaders:leaderSheets(S,tgt)});
+  if(target.compositionIssue||target.mixedDefense)return {...res,note:"Attack not resolved: "+(target.compositionIssue||"mixed defensive profiles require allocation-group rules not yet implemented")};
+  const r=C.resolve(volley,target,GAME,mods,{woundsRemaining:before.first});
   const applied = [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))];
   const lost = Math.min(before.wl, pickFromPmf(r.woundsLost, S.mode));
   tgt.wl = before.wl - lost;
   const killed = before.models - modelsAlive(tgt);
   if (tgt.wl <= 0) { tgt.status = "destroyed"; tgt.engaged = []; S.order.forEach(id => { const u = S.units[id]; u.engaged = u.engaged.filter(x => x !== tgt.id); }); (tgt.leaders || []).forEach(l => { if (S.units[l]) S.units[l].attachedTo = null; }); }
   if (mv.type === "fight" && alive(tgt) && !att.engaged.includes(tgt.id)) { att.engaged.push(tgt.id); tgt.engaged.push(att.id); }
-  const spec = {attacker: {army: att.side, unit: att.name, weapons: wnames}, target: {army: tgt.side, unit: tgt.name, models: before.models, wounds_remaining: before.first},
+  const spec = {attacker: {army: att.side, unit: att.name, weapons: wnames}, target: {army:tgt.side,unit:tgt.name,models:before.models,starting_models:tgt.models,wounds_remaining:before.first},
                 modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange, cover: mods.cover, stationary: mods.stationary, charged: mods.charged, indirect: mods.indirect},
                 outcome: "damage_at_least", threshold: Math.max(1, lost), repeats: 1};
   return {...res, ok: true, target: tgt.id, applied, lost, killed, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: r.pDestroy,
@@ -108,7 +115,8 @@ function resolveCharge(S, mv) {
   const u = S.units[mv.unit], t = S.units[mv.target];
   if (!alive(u)) return {kind: "charge", ok: false, note: `${mv.unit} was destroyed.`};
   if (!alive(t)) { S.turnCharges[u.id] = false; return {kind: "charge", ok: false, note: `${t ? t.name : mv.target} was already destroyed, so there was nothing to charge.`}; }
-  const d = Math.max(2, Math.min(13, Math.round(+mv.distance || 7)));
+  const d=Number(mv.distance);
+  if(!Number.isInteger(d)||d<2||d>13)return {kind:"charge",ok:false,note:"Charge distance missing or invalid; cannot infer it from abstract zones."};
   const p = d > 12 ? 0 : p2d6AtLeast(d);
   const success = S.mode === "roll" ? Math.random() < p : p >= 0.5;
   S.turnCharges[u.id] = success;
@@ -167,7 +175,8 @@ ${armyRulesBrief(RS.b, detName(SIM.setup.db))}
 == Army B datasheets ==
 ${uniq(MATCH.b).map(unitBrief).join("\n\n")}
 
-${[SIM.setup.fa, SIM.setup.fb].map(kteBrief).filter(Boolean).join("\n")}
+${benchmarkNotice(SIM.setup)}
+${promptScouting(SIM.setup,[SIM.setup.fa,SIM.setup.fb])}
 
 ARMY LISTS AS WRITTEN
 -- Army A --
@@ -204,7 +213,7 @@ function deployPrompt() {
   return `You are simulating a competitive game move by move: deployment first. ${styleGuide()}
 
 ${setupText()}
-First turn: ${SIM.setup.ft ? "Army " + SIM.setup.ft + " (decided)" : "not decided: decide who goes first and why, as the players would (roll-off winner's choice)"}.
+First turn: Army ${SIM.first} (fixed before planning${SIM.setup.ft?" by user input":GAME==="40k"?" by a fair simulated roll-off; winner takes first turn":" as a hypothetical branch"}). Do not change it; explain each side's preferred tempo separately.
 
 ${rulesText()}
 
@@ -212,7 +221,7 @@ UNITS (use these ids):
 ${rosterText(SIM)}
 
 
-BOARD MODEL: there is no exact geometry. Describe positions with zones: "A deployment zone", "A half", "midfield", "B half", "B deployment zone", plus objective ids you define, with a flank (left/centre/right) when it matters, e.g. "O3 (centre)" or "A deployment zone, left, behind ruin".
+BOARD MODEL: no exact geometry; movement, line of sight, reserves, charge distance, objective control and scoring are not verified. This is a conditional coaching walkthrough, not a legal game simulation. Do not invent exact distances or claim legality from zones. Describe positions with zones: "A deployment zone", "A half", "midfield", "B half", "B deployment zone", plus objective ids you define, with a flank (left/centre/right) when it matters, e.g. "O3 (centre)" or "A deployment zone, left, behind ruin".
 
 Reply with only JSON:
 {"first_turn":"A"|"B","first_turn_reasoning":"...",
@@ -232,11 +241,11 @@ ${rulesText()}
 OBJECTIVES: ${SIM.objectives.map(o => `${o.id} ${o.name} (${o.where})`).join("; ")}
 GAME PLANS: A: ${SIM.plans.A || ""} | B: ${SIM.plans.B || ""}
 
-BOARD STATE NOW (after everything below was resolved with exact dice maths):
+ILLUSTRATIVE BOARD STATE NOW (supported attack distributions conditional on assumptions; movement and scoring unverified):
 ${rosterText(SIM)}
 SCORE SO FAR: Army A ${SIM.vp.A}, Army B ${SIM.vp.B}.
 
-GAME SO FAR (each attack/charge result was resolved by the simulator):
+GAME SO FAR (conditional attack/charge results; unverified movement and actions):
 ${historyText()}
 
 NOW: Battle round ${round}, ${SIDE(side)}'s turn.
@@ -288,12 +297,18 @@ async function runSim() {
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   await refreshMatches();
   if (!MATCH.a.found.length || !MATCH.b.found.length) { st.textContent = "Paste both army lists first: the simulator needs units matched to datasheets."; return; }
-  const s = state(), R = buildRoster();
+  const s=state();let R;
+  try{R=buildRoster();}catch(e){st.textContent="Cannot initialise roster: "+e.message;return;}
+  if(R.issues.length){st.textContent="Simulation needs unambiguous model composition: "+R.issues.join("; ");return;}
+  if(GAME==="40k"&&[MATCH.a,MATCH.b].some(m=>Object.values(m.issues||{}).flat().some(t=>!/not attached/.test(t))||m.found.some(e=>isSupport(e.unit)&&e.group==null))){
+    st.textContent="Resolve illegal attachments and unassigned Support units before simulating.";return;
+  }
   let comp = ""; try { comp = urCompositionText(await urBoth()); } catch (e) {}
   SIM = {setup: s, game: GAME, mode: $("#sim-mode").value, tier: $("#sim-depth").value, units: R.units, order: R.order, vp: {A: 0, B: 0}, turns: [], items: [],
          analysis: (PLAN && PLAN.analysis) || ($("#coach").hidden ? "" : $("#coach").innerText), objectives: [], plans: {}, comp, created: new Date().toISOString()};
   SIMSTEP = 0; SIMSTOP = new AbortController();
   $("#sim-go").disabled = true; $("#sim-stop").hidden = false; $("#sim-save").hidden = true; $("#simbox").hidden = false;
+  SIM.first = s.ft || (Math.random() < 0.5 ? "A" : "B");
   const total = 12; let call = 0;
   const ask = async (prompt, label) => {
     call++; st.textContent = `${label} (step ${call} of ${total}). Each step takes about a minute.`;
@@ -306,10 +321,10 @@ async function runSim() {
   };
   try {
     const dep = await ask(deployPrompt(), "Deploying both armies");
-    SIM.first = s.ft || (dep.first_turn === "B" ? "B" : "A");
+    // First turn is fixed independently of the model's preferences.
     SIM.objectives = Array.isArray(dep.objectives) ? dep.objectives : [];
     SIM.plans = dep.plans || {};
-    pushItem({kind: "plan", round: 0, side: SIM.first, title: `${SIDE(SIM.first)} goes first`, thinking: dep.first_turn_reasoning || "", plans: SIM.plans, objectives: SIM.objectives});
+    pushItem({kind: "plan", round: 0, side: SIM.first, title: `${SIDE(SIM.first)} goes first`, thinking: (s.ft?"First turn supplied by the user. ":GAME==="40k"?"First turn assigned by a fair simulated roll-off. ":"First turn is a hypothetical branch, not an adjudication of AoS deployment rules. ")+(dep.first_turn_reasoning||""), plans: SIM.plans, objectives: SIM.objectives});
     for (const d of dep.deployment || []) {
       const u = SIM.units[d.unit]; if (!u) continue;
       if (d.reserves || /reserve/i.test(d.to || "")) { u.status = "reserves"; u.pos = "reserves"; } else u.pos = d.to || "deployment zone";
@@ -389,7 +404,7 @@ function renderSim() {
       ${it.thinking ? `<blockquote class="voice">${esc(it.thinking)}</blockquote>` : ""}
       ${it.coach ? pipSay(esc(it.coach)) : ""}
       ${list(it.alternatives) ? `<details><summary>Alternatives considered</summary><ul class="plan">${it.alternatives.map(a => `<li><b>${esc(a.option)}</b>: ${esc(a.why_not)}</li>`).join("")}</ul></details>` : ""}
-      ${it.resultText ? `<p class="res ${it.result && it.result.destroyed ? "kill" : ""}"><b>Result:</b> ${esc(it.resultText)} <span class="src">${SIM.mode === "roll" ? "(rolled)" : "(most likely outcome)"}</span></p>` : ""}`;
+      ${it.resultText ? `<p class="res ${it.result && it.result.destroyed ? "kill" : ""}"><b>Result:</b> ${esc(it.resultText)} <span class="src">${SIM.mode === "roll" ? "(rolled)" : "(median outcome)"}</span></p>` : ""}`;
   } else if (it.kind === "score") {
     card.innerHTML = `<div class="mv-k">${head}</div><h3 class="mv-t">${esc(it.title)}</h3><p class="mv-score">${esc(SIM.setup.fa)} +${it.scored.A} · ${esc(SIM.setup.fb)} +${it.scored.B}</p><p>${esc(it.scored.why)}</p><p class="src">Scored by Claude from the board state and mission rules it was given; check mission specifics yourself.</p>`;
   } else if (it.kind === "plan") {
