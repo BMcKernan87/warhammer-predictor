@@ -137,6 +137,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .detopts{display:grid;gap:2px;padding:4px 10px 10px;max-height:240px;overflow:auto;border-top:1px solid var(--line)}
 .dopt{display:flex;gap:6px;align-items:baseline;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
 .dopt input{width:auto;margin:0}
+.wi-up{color:var(--good)} .wi-down{color:var(--b)} .wi-t td:first-child{max-width:28rem} #wi-text{min-height:12rem;font-family:var(--f-mono);font-size:.8rem;width:100%}
 .anslvl{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase}.anslvl.ok{color:#2f6f4f}.anslvl.mid{color:#8a5a12}.anslvl.no{color:var(--b);font-weight:700}
 .mcard table td{padding:3px 6px;vertical-align:top}.mcard h3{margin:2px 0 6px}details.mdet>summary{cursor:pointer;color:var(--muted);display:inline}
 .llm-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:grid;place-items:center;padding:16px}
@@ -274,6 +275,14 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div id="listadj"></div>
   </div>
   <div id="listcomp"></div>
+  <details class="card" id="whatif" style="margin-top:14px"><summary><h3 style="display:inline">What if… compare a change to a list</h3></summary>
+    <p class="src">Edit a copy of one list (swap a unit, change wargear or sizes, attach a different leader) and compare both versions against the same opponent, missions and layout. The page re-runs its own maths on each version; nothing is guessed.</p>
+    <div class="coach-bar"><label>List to change<select id="wi-side"><option value="a">Army A</option><option value="b">Army B</option></select></label>
+      <button type="button" class="lnk" id="wi-copy">Start from the current list</button></div>
+    <label>Changed list<textarea id="wi-text" spellcheck="false" placeholder="Press &quot;Start from the current list&quot;, then make your change here"></textarea></label>
+    <div class="coach-bar"><button type="button" class="go sm" id="wi-go">Compare</button><button type="button" class="go sm" id="wi-ask" hidden>Ask Pip about this change</button><span class="src" id="wi-st" aria-live="polite"></span></div>
+    <div id="wi-out"></div><div id="wi-pip" class="coach" hidden></div>
+  </details>
 
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
@@ -477,6 +486,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="board.js"></script>
 <script src="unitreview.js"></script>
 <script src="llm.js"></script>
+<script src="whatif.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -1162,7 +1172,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm();
+  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm(); if (typeof initWhatIf === "function") initWhatIf();
   $("#kte-legend").innerHTML = TAG_LEGEND();
   ["#coach", "#plan-a", "#plan-b", "#st-card", "#pred-body", "#sim-card", "#kte-body", "#mr-status", "#ur-body"].forEach(watchTags);
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();
