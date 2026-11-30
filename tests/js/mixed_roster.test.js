@@ -1,0 +1,33 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const C=require("../../web/calc.js"),LP=require("../../web/listparse.js");
+const boy={name:"Boy",W:"1",T:"5",Sv:"5+",OC:"2"},nob={...boy,name:"Nob",W:"3"};
+const boyz={name:"Boyz",models:[nob,boy],composition:["1-2 Nob models","9-18 Boy models"],weapons:[],abilities:[]};
+for(const [n,w] of [[10,12],[20,24]]){
+  const t=C.parseTarget(boyz,"40k",{models:n});
+  assert.equal(t.compositionIssue,null);assert.equal(C.totalWounds(t),w);
+  assert.equal(t.modelWounds.filter(w=>w===3).length,n/10);
+}
+const storm={...boyz,name:"Stormboyz",models:[{...boy,name:"Stormboy"},nob],composition:["1 Nob model","4 Stormboy models"]};
+const bust={...boyz,name:"Tankbustas",models:[{...boy,name:"Tankbusta",W:"2"},nob],composition:["1 Nob model","5 Tankbusta models"]};
+assert.equal(C.totalWounds(C.parseTarget(storm,"40k",{models:5})),7);
+assert.equal(C.totalWounds(C.parseTarget(bust,"40k",{models:6})),13);
+assert.ok(C.parseTarget(boyz,"40k",{models:9}).compositionIssue);
+const t=C.parseTarget(boyz,"40k",{models:10});
+const gun=C.parseWeapon({name:"test",type:"Ranged",A:"1",skill:"-",S:"12",AP:"-6",D:"3",abilities:"Torrent"},"40k");
+const r=C.resolve([{weapon:gun,firers:1}],t,"40k");
+assert.equal(r.woundsLost.length,13);assert.ok(Math.abs(r.expectedDamage-5/6)<1e-8);
+assert.equal(r.pAtLeastDamage(2),0);assert.ok(Math.abs(r.pAtLeastModels(1)-5/6)<1e-8);
+const tail=C.parseTarget(boyz,"40k",{models:1,startingModels:10});
+assert.deepEqual(tail.modelWounds,[3]);assert.equal(tail.compositionIssue,null);
+const r2=C.resolve([{weapon:gun,firers:1}],tail,"40k",{woundsRemaining:2});
+assert.ok(Math.abs(r2.expectedDamage-5/3)<1e-8);
+const context=vm.createContext({C,GAME:"40k",MATCH:{a:{found:[{unit:boyz,models:20}]},b:{found:[]}},console});
+vm.runInContext(fs.readFileSync(require.resolve("../../web/sim.js"),"utf8"),context);
+assert.equal(vm.runInContext("buildRoster().units.A1.wl",context),24);
+assert.equal(vm.runInContext("modelsAlive({...buildRoster().units.A1,wl:5})",context),2);
+assert.equal(vm.runInContext("firstWounds({...buildRoster().units.A1,wl:5})",context),2);
+assert.equal(LP.canLead({leads:["Meganobz"]},{name:"Nobz"}),false);
+assert.equal(LP.canLead({leads:["Meganobz"]},{name:"Meganobz"}),true);
+assert.equal(LP.canLead({leads:["Boyz"]},{name:"Stormboyz"}),false);
+assert.equal(LP.canLead({leads:["C’tan"]},{name:"C'tan"}),true);
+console.log("Mixed wound allocation, roster casualties and exact attachment names passed");

@@ -103,9 +103,11 @@ function calcBuild(spec, wi = {}) {
   const tModels = wi.tm ?? Math.max(1, +spec.target.models || (GAME === "aos" ? +(tu.stats?.UnitSize) || 1 : 1));
   const tm = spec.target.army === "A" ? MATCH.a : MATCH.b, tent = tm.found.find(f => f.unit === tu), trs = spec.target.army === "A" ? RS.a : RS.b;
   const leaders = tent ? leadersOf(tm, tent).map(e => { const en = enhAbility(trs, e); return {...e.unit, abilities: [...(e.unit.abilities || []), ...(en ? [en] : [])]}; }) : [];
-  const target = C.parseTarget(tu, GAME, {models: tModels, leaders});
+  const target = C.parseTarget(tu, GAME, {models:tModels, startingModels:spec.target.starting_models||tModels, leaders});
+  if(target.compositionIssue||target.mixedDefense)return {error:target.compositionIssue||"Mixed defensive profiles: exact allocation-group calculation is not implemented."};
   const wr = wi.wr ?? (spec.target.wounds_remaining ? +spec.target.wounds_remaining : null);
-  const r = C.resolve(volley, target, GAME, mods, {woundsRemaining: wr || undefined});
+  let r;
+  try {r=C.resolve(volley,target,GAME,mods,{woundsRemaining:wr||undefined});} catch(e){return {error:e.message};}
   const outcome = spec.outcome || "destroy", th = +spec.threshold || 1;
   let p1 = outcome === "damage_at_least" ? r.pAtLeastDamage(th) : outcome === "models_at_least" ? r.pAtLeastModels(th) : r.pDestroy;
   const reps = Math.max(1, +spec.repeats || 1);

@@ -140,9 +140,7 @@ function urDamage(u, counts, tgt, melee, minRange = 0) {
     const base = String(w.name).split(/\s+[–-]\s+|:\s+/)[0];
     (groups.get(base) || groups.set(base, []).get(base)).push({weapon: pw, firers: c});
   }
-  const target = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []});
-  target.wounds = urWounds(tgt.unit);
-  const total = target.wounds * tgt.models;
+  const target=urTargetOf(tgt),total=C.totalWounds(target);
   let dmg = 0;
   for (const opts of groups.values()) {
     let best = 0; for (const v of opts) { try { best = Math.max(best, C.resolve([v], target, GAME, {}, {}).expectedDamage); } catch (e) {} }
@@ -151,8 +149,7 @@ function urDamage(u, counts, tgt, melee, minRange = 0) {
   return Math.min(1, dmg / total);
 }
 function urDurability(u, n, leaders) {
-  const target = C.parseTarget(u, GAME, {models: n, leaders}); target.wounds = urWounds(u);
-  const total = target.wounds * n;
+  const target=C.parseTarget(u,GAME,{models:n,leaders}),total=C.totalWounds(target);
   return UR_INCOMING[GAME].map(x => { let e = 0; try { e = C.resolve([{weapon: C.parseWeapon(x.w, GAME), firers: 1}], target, GAME, {}, {}).expectedDamage; } catch (er) {} return e > 0 ? total / e : 50; });
 }
 
@@ -311,7 +308,7 @@ function urGroupResolve(mem, tgt, melee, buffs, extra) {
   for (const x of mem) { const a = urAttackCounts(x.unit, urLoadout(x.unit, x.models || urDefaultModels(x.unit), x), tgt, melee, mods, tweak); if (a) { vol.push(...a.vol); weapons.push(...a.weapons); } }
   if (!vol.length) return null;
   const target = urTargetOf(tgt); let r; try { r = C.resolve(vol, target, GAME, mods, {}); } catch (er) { return null; }
-  const total = urTotalWounds(tgt.unit, tgt.models) || target.wounds * tgt.models;
+  const total = C.totalWounds(target);
   return {exp: r.expectedDamage, share: Math.min(1, r.expectedDamage / total), pDestroy: r.pDestroy, total, mods, vol, weapons, applied: [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))], buffs: buffs.map(b => `${b.label} (${b.from})`)};
 }
 const urBest = (f) => { const a = f(false), b = f(true); return !a ? b : !b ? a : (b.share > a.share ? {...b, mode: "melee"} : {...a, mode: "shooting"}); };
@@ -346,7 +343,8 @@ function urAttachSuggest(R) {
       const taken = leadersOf(m, b).filter(x => x !== L && isSupport(x.unit) === isSupport(L.unit)).length;
       return {b, v: score(b, L), taken};
     }).sort((x, y) => y.v - x.v);
-    const best = scored[0], now = cur ? scored.find(x => x.b === cur) : null;
+    const best = scored.find(x => canAttach(m,L,x.b)), now = cur ? scored.find(x => x.b === cur) : null;
+    if (!best) continue;
     const FQ = urFreqFor(R.f), uses = FQ && FQ.leaderUses ? FQ.leaderUses[L.unit.name] || 0 : 0, real = b => uses >= 3 && FQ.pairs[L.unit.name] ? {n: FQ.pairs[L.unit.name][b] || 0, of: uses} : null;
     const pop = uses >= 3 && FQ.pairs[L.unit.name] ? Object.entries(FQ.pairs[L.unit.name]).filter(([b]) => opts.some(o => o.unit.name === b)).sort((a, b) => b[1] - a[1])[0] : null;
     if (!cur) out.push({leader: L.unit.name, to: best.b.unit.name, v: best.v, now: null, taken: best.taken, real: real(best.b.unit.name), pop: pop && pop[0] !== best.b.unit.name ? {to: pop[0], n: pop[1], of: uses} : null});
@@ -556,7 +554,7 @@ function urBeyondOne(R, tgt) {
   let pair = null;
   for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) {
     let res; try { res = C.resolve([...top[i].a.vol, ...top[j].a.vol], target, GAME, {}, {}); } catch (e) { continue; }
-    const sh = Math.min(1, res.expectedDamage / (target.wounds * tgt.models));
+    const sh = Math.min(1, res.expectedDamage / (C.totalWounds(target)));
     if (!pair || res.pDestroy > pair.p || (res.pDestroy === pair.p && sh > pair.share)) pair = {a: top[i], b: top[j], p: res.pDestroy, share: sh};
   }
   out.pair = pair && {by: [pair.a.r.name + (pair.a.melee ? " (melee)" : ""), pair.b.r.name + (pair.b.melee ? " (melee)" : "")], share: pair.share, p: pair.p};
@@ -851,7 +849,7 @@ function urCompositionText(X) {
   Answers to the opponent's biggest units (best single unit, share of the target destroyed in one activation, no buffs; how many units destroy 25%+): ${S.answers.map(a => `${a.target}: ${a.best} ${pct(a.v)} (${a.n} unit${a.n === 1 ? "" : "s"} destroy 25%+) ${a.lvl}`).join("; ")}.
   Attached units: ${urAttachText(R.side)}.
   Suggested units (maths only, default wargear, unvalidated): ${urSuggestText(G)}.`;
-  return `LIST COMPOSITION REVIEW (measured by the page with exact dice maths; tag [Maths]):
+  return `LIST COMPOSITION REVIEW (conditional dice estimates; not measured access, not calibrated win probabilities):
 ${side(X.a, X.sa, s.fa, X.ga)}
 ${side(X.b, X.sb, s.fb, X.gb)}
 Unit-by-unit role scores:
@@ -869,7 +867,7 @@ async function urRenderComposition() {
     ${S.gaps.length ? `<p class="src">Thin or missing roles: ${esc(S.gaps.join(", "))}</p>` : ""}
     <div class="scroll"><table><thead><tr><th>${esc(other)} unit</th><th>Best answer</th><th class="num">Destroys</th><th></th></tr></thead><tbody>${S.answers.map(a => `<tr><td>${esc(a.target)}</td><td>${esc(a.best)}${a.n > 1 ? ` <span class="src">+${a.n - 1} more</span>` : ""}</td><td class="num">${pct(a.v)}</td><td>${lv(a.lvl)}</td></tr>`).join("")}</tbody></table></div>${urSuggestHtml(G)}</div>`;
   el.innerHTML = `<h3 style="margin-top:14px">List composition <span class="gtag t-maths">Maths</span></h3>
-    <p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and whether each list has a unit that can deal with the other's biggest threats in one activation, without buffs or cover. Pip's forecast starts from the tournament data above and adjusts for this. <a href="#units">Unit-by-unit review →</a></p>
+    <p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and whether each list has a unit that can deal with the other's biggest threats in one activation, without buffs or cover. These numbers inform tactical coaching, not the tested data forecast; any separate Pip adjustment is experimental. <a href="#units">Unit-by-unit review →</a></p>
     <div class="grid2">${col(X.sa, s.fa, s.fb, X.ga)}${col(X.sb, s.fb, s.fa, X.gb)}</div>`;
 }
 
@@ -901,10 +899,7 @@ function urTotalWounds(u, n) {
   return tot + Math.max(0, left) * wOf(main);
 }
 function urTargetOf(tgt) {
-  const t = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []}); t.wounds = urWounds(tgt.unit);
-  // mixed units (1 Nob and 19 Boyz): per-model wounds from the unit's real total, not its toughest model
-  const tot = urTotalWounds(tgt.unit, tgt.models); if (tot && tgt.models > 1) t.wounds = Math.max(1, Math.round(tot / tgt.models));
-  return t;
+  return C.parseTarget(tgt.unit,GAME,{models:tgt.models,leaders:tgt.leaders||[]});
 }
 // tweak: optional function that edits each parsed weapon (e.g. give it Lethal Hits) before resolving
 function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
@@ -915,7 +910,7 @@ function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
   const vol = groups.map(opts => opts.reduce((best, v) => { let e = 0; try { e = C.resolve([v], target, GAME, mods, {}).expectedDamage; } catch (er) {} return !best || e > best.e ? {...v, e} : best; }, null)).filter(v => v && v.e > 0);
   if (!vol.length) return null;
   let r; try { r = C.resolve(vol.map(v => ({weapon: v.weapon, firers: v.firers})), target, GAME, mods, {}); } catch (er) { return null; }
-  const total = urTotalWounds(tgt.unit, tgt.models) || target.wounds * tgt.models;
+  const total = C.totalWounds(target);
   return {exp: r.expectedDamage, share: Math.min(1, r.expectedDamage / total), pDestroy: r.pDestroy, total, mods, vol: vol.map(v => ({weapon: v.weapon, firers: v.firers})), weapons: vol.map(v => `${v.firers}x ${v.name}`), applied: [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))]};
 }
 function urKeyMaths(X) {
@@ -935,7 +930,8 @@ function urKeyMaths(X) {
       tries.sort((x, y) => y.share - x.share);
       const b0 = tries[0];
       if (b0) { try { Object.assign(b0, urBoostAndDefend(me, them, b0, t)); } catch (er) {} }
-      return {target: t.label, tpts: t.pts, best: tries.slice(0, 3)};
+      const profile=urTargetOf(t);
+      return {target:t.label,tpts:t.pts,best:tries.slice(0,3),warning:profile.compositionIssue||(profile.mixedDefense?"Mixed defensive profiles: first-profile approximation":null)};
     });
   }
   return out;
@@ -949,7 +945,7 @@ function urRosterFacts(R) {
 
 // best attack with the army's own always-on buffs (plus at most one stratagem), and the defender's best defensive stratagem
 function urBoostAndDefend(me, them, b0, t) {
-  const melee = b0.mode === "melee", target = urTargetOf(t), total = target.wounds * t.models, out = {};
+  const melee = b0.mode === "melee", target = urTargetOf(t), total = C.totalWounds(target), out = {};
   const BS = urBuffSources(me), app = [...BS.general].filter(b => urApplies(b, t, melee, b0.att) === true);
   const rules = app.filter(b => !b.strat), strats = app.filter(b => b.strat);
   const res = (mods, tg) => { try { const r = C.resolve(b0.vol, tg, GAME, mods, {}); return {share: Math.min(1, r.expectedDamage / total), p: r.pDestroy}; } catch (e) { return null; } };
@@ -973,10 +969,10 @@ function urMathsText(X, K) {
   const s = state(), side = me => {
     const R = X[me], F = urRosterFacts(R), f = me === "a" ? s.fa : s.fb;
     return `${f}: ${F.units} units on the table (attached leaders counted with their unit), ${F.models} models, about ${F.pts} pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): ${F.oc.map(o => `${o.name} (${o.n}) ${o.oc}`).join(", ")}.
-${f}'s best single-activation attacks into the opponent's most expensive units (exact dice maths, default or listed wargear, no detachment rules, stratagems or cover unless listed):
-${K[me].map(t => `  - into ${t.target}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}${b.boosted ? `; with this army's own rules (${b.boosted.used.join("; ")}): ${Math.round(b.boosted.share * 100)}%, ${Math.round(b.boosted.p * 100)}% to destroy` : ""}${b.defended ? `; if the defender uses ${b.defended.name} (${b.defended.cp} CP, ${b.defended.labels.join(", ")}${b.defended.situational ? ", situational" : ""}): ${Math.round(b.defended.share * 100)}%` : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
+${f}'s best single-activation attacks into the opponent's most expensive units (conditional estimates, default or listed wargear, no detachment rules, stratagems or cover unless listed):
+${K[me].map(t => `  - into ${t.target}${t.warning?" [Unverified: "+t.warning+"]":""}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}${b.boosted ? `; with this army's own rules (${b.boosted.used.join("; ")}): ${Math.round(b.boosted.share * 100)}%, ${Math.round(b.boosted.p * 100)}% to destroy` : ""}${b.defended ? `; if the defender uses ${b.defended.name} (${b.defended.cp} CP, ${b.defended.labels.join(", ")}${b.defended.situational ? ", situational" : ""}): ${Math.round(b.defended.share * 100)}%` : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
   };
-  return `KEY ENGAGEMENT MATHS (computed exactly by the page from the official profiles; use these numbers and tag them [Maths]; if you need a number that isn't here, show the arithmetic and tag it [Maths] only if it follows these rules exactly, otherwise [Judgement]):
+  return `KEY ENGAGEMENT MATHS (conditional dice calculations: fixed lower-W-first allocation order; mixed defense or ambiguous composition uses a first-profile approximation, not validated exact odds; check these limitations before relying on results. Use [Maths] only for supported, stated assumptions; otherwise [Judgement]):
 ${side("a")}
 ${side("b")}`;
 }

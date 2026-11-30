@@ -78,6 +78,46 @@
     };
   }
 
+  // Fixed defender allocation order (lower-W models first). Does not optimise
+  // allocation groups or simulate different saves within an activation.
+  function modelAllocation(unit, game, n) {
+    n = Number(n);
+    if (!Number.isSafeInteger(n) || n < 1 || n > 100) throw new Error("Invalid model count");
+    if (game === "aos") return {profiles: Array.from({length:n}, () => ({W: parseInt(unit.stats?.Health) || 1})), issue:null};
+    const ms = unit.models || [];
+    const fallback = issue => ({profiles:Array.from({length:n}, () => ms[0] || {W:1}), issue});
+    if (!ms.length) return fallback("No model profile");
+    if (ms.length === 1) return fallback(null);
+    const key = s => String(s || "").toLowerCase().replace(/[’‘]/g,"'").replace(/\s*[–—-]\s*epic hero\s*$/i,"").replace(/\s+models?$/i,"").replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim().replace(/ies$/,"y").replace(/(?<!s)s$/,"");
+    const signature = p => [parseInt(p.W)||1,parseInt(p.T)||0,parseInt(p.Sv)||7,parseInt(p.inv_sv)||0,parseInt(p.OC)||0].join("/");
+    if (ms.every(p => signature(p) === signature(ms[0]))) return fallback(null);
+    const comp = (unit.composition || []).map(line => {
+      const m = String(line).trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?\s+(.+?)\s*$/);
+      if (!m) return null;
+      const matches = ms.filter(p => key(p.name) === key(m[3]));
+      return matches.length === 1 ? {lo:+m[1],hi:+(m[2]||m[1]),profile:matches[0]} : null;
+    });
+    if (!comp.length || comp.some(x => !x || x.hi < x.lo)) return fallback("Mixed composition could not be matched to named model profiles");
+    const solutions = new Map();
+    function visit(i,left,acc) {
+      if(solutions.size>1)return;
+      if(i===comp.length){
+        if(left===0){
+          const ordered=acc.slice().sort((a,b)=>(parseInt(a.W)||1)-(parseInt(b.W)||1));
+          solutions.set(ordered.map(signature).join("|"),ordered);
+        }
+        return;
+      }
+      const x=comp[i], rest=comp.slice(i+1);
+      const minRest=rest.reduce((s,c)=>s+c.lo,0),maxRest=rest.reduce((s,c)=>s+c.hi,0);
+      for(let k=Math.max(x.lo,left-maxRest);k<=Math.min(x.hi,left-minRest);k++)visit(i+1,left-k,acc.concat(Array(k).fill(x.profile)));
+    }
+    visit(0,n,[]);
+    if(solutions.size!==1)return fallback("Mixed composition is ambiguous or incompatible with the listed model count");
+    return {profiles:solutions.values().next().value,issue:null};
+  }
+  function totalWounds(t){return t.modelWounds?t.modelWounds.reduce((a,b)=>a+b,0):t.wounds*(t.models||1);}
+
   // Defensive profile from a Wahapedia unit (40K or AoS).
   function parseTarget(unit, game, opts = {}) {
     // Attached leaders: their abilities that affect "this model's unit" / "that unit" apply to the bodyguard too.
@@ -103,9 +143,15 @@
               models: opts.models || parseInt(s.UnitSize) || 1, fnp: s.Ward ? parseInt(s.Ward) : null, dr: 0, halve: false,
               keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
     }
-    const m = (unit.models || [])[0] || {};
-    return {name: unit.name, toughness: parseInt(m.T), save: parseInt(m.Sv) || 7, invuln: m.inv_sv ? parseInt(m.inv_sv) : null,
-            wounds: parseInt(m.W) || 1, models: opts.models || 1, fnp: fnpM ? +fnpM[1] : null, dr, halve,
+    const n=opts.models||1,starting=opts.startingModels||n;
+    const allocation=modelAllocation(unit,game,starting);
+    const profiles=starting>=n?allocation.profiles.slice(starting-n):allocation.profiles;
+    const m=profiles[0]||{};
+    const defense=p=>[parseInt(p.T)||0,parseInt(p.Sv)||7,parseInt(p.inv_sv)||0].join("/");
+    return {name:unit.name,toughness:parseInt(m.T),save:parseInt(m.Sv)||7,invuln:m.inv_sv?parseInt(m.inv_sv):null,
+            wounds:parseInt(m.W)||1,models:n,modelWounds:profiles.map(p=>parseInt(p.W)||1),
+            compositionIssue:allocation.issue||(starting<n?"Remaining models exceed starting models":null),mixedDefense:profiles.some(p=>defense(p)!==defense(m)),
+            fnp:fnpM?+fnpM[1]:null,dr,halve,
             keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
   }
 
@@ -246,7 +292,7 @@
   }
 
   // Apply damage to the target state matrix [dead][woundsLeftOnCurrent]
-  function applyWound(state, dmg, W, M, spill) {
+  function applyWound(state, dmg, caps, W, M, spill) {
     const out = state.map(r => r.map(() => 0));
     for (let l = 0; l <= W; l++) out[M][l] += state[M][l];
     for (let dead = 0; dead < M; dead++) for (let left = 1; left <= W; left++) {
@@ -256,10 +302,10 @@
         if (!spill) {
           const rem = left - d;
           if (rem > 0) out[dead][rem] += p * pd;
-          else if (dead + 1 === M) out[M][0] += p * pd; else out[dead + 1][W] += p * pd;
+          else if (dead + 1 === M) out[M][0] += p * pd; else out[dead + 1][caps[dead + 1]] += p * pd;
         } else { // mortal wounds spill over to the next model
           let dd = dead, l2 = left, r = d;
-          while (r > 0 && dd < M) { if (r >= l2) { r -= l2; dd++; l2 = W; } else { l2 -= r; r = 0; } }
+          while (r > 0 && dd < M) { if (r >= l2) { r -= l2; dd++; l2 = caps[dd] || 0; } else { l2 -= r; r = 0; } }
           if (dd >= M) out[M][0] += p * pd; else out[dd][l2] += p * pd;
         }
       });
@@ -273,9 +319,12 @@
    * opts: {woundsRemaining} on the first model, {models} alive.
    */
   function resolve(volley, target, game, mods = {}, opts = {}) {
-    const W = target.wounds, M = target.models || 1;
-    let state = Array.from({length: M + 1}, () => new Array(W + 1).fill(0));
-    state[0][Math.min(W, opts.woundsRemaining || W)] = 1;
+    const M=target.models||1,caps=target.modelWounds||Array(M).fill(target.wounds);
+    if(caps.length!==M||caps.some(w=>!Number.isSafeInteger(w)||w<1))throw new Error("Invalid model wound allocation");
+    const W=Math.max(...caps),prefix=[0];
+    for(const w of caps)prefix.push(prefix[prefix.length-1]+w);
+    let state=Array.from({length:M+1},()=>new Array(W+1).fill(0));
+    state[0][Math.min(caps[0],opts.woundsRemaining||caps[0])]=1;
     const steps = [];
     for (const {weapon: w0, firers, mods: em} of volley) {
       const w = {...w0};
@@ -294,30 +343,30 @@
       for (const [k, p] of dist) { const [n, mm] = k.split(",").map(Number); exp.wounds += (n + mm) * p; }
       exp.hits = probs.attacksMean * (probs.hit + probs.critHit * probs.sustained);
       for (const [k, p] of unsaved) { const [u, mm] = k.split(",").map(Number); exp.unsaved += u * p; exp.mortal += mm * p; }
-      // apply: order saveable wounds then mortal (spill-over) wounds
+      // 40K Devastating Wounds are limited to one model per critical wound; AoS mortal damage spills.
       const maxU = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[0])), maxM = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[1]));
       const byU = new Map();
       let cur = state;
       const statesU = [cur];
-      for (let i = 1; i <= maxU; i++) { cur = applyWound(cur, dmgN, W, M, false); statesU.push(cur); }
+      for (let i = 1; i <= maxU; i++) { cur = applyWound(cur, dmgN, caps, W, M, false); statesU.push(cur); }
       let next = state.map(r => r.map(() => 0));
       for (const [k, p] of unsaved) {
         if (p < 1e-15) continue;
         const [u, mm] = k.split(",").map(Number);
         let s = statesU[u];
-        for (let j = 0; j < mm; j++) s = applyWound(s, dmgM, W, M, true);
+        for (let j = 0; j < mm; j++) s = applyWound(s, dmgM, caps, W, M, game === "aos");
         for (let a = 0; a <= M; a++) for (let b = 0; b <= W; b++) next[a][b] += p * s[a][b];
       }
       state = next;
       steps.push({weapon: w.name, ...exp, avgDamagePerWound: mean(dmgN)});
       mods = mods0;
     }
-    const dead = new Array(M + 1).fill(0), lost = new Array(M * W + 1).fill(0);
-    const start = Math.min(W, opts.woundsRemaining || W), already = W - start;
+    const dead=new Array(M+1).fill(0),lost=new Array(prefix[M]+1).fill(0);
+    const start=Math.min(caps[0],opts.woundsRemaining||caps[0]),already=caps[0]-start;
     for (let d = 0; d <= M; d++) for (let l = 0; l <= W; l++) {
       const p = state[d][l]; if (!p) continue;
       dead[d] += p;
-      const L = d === M ? M * W - already : d * W + (W - l) - already;
+      const L=d===M?prefix[M]-already:prefix[d]+(caps[d]-l)-already;
       lost[Math.max(0, L)] += p;
     }
     return {modelsDestroyed: dead, woundsLost: lost, pDestroy: dead[M], expectedDamage: mean(lost),
@@ -329,6 +378,6 @@
   // P(at least one success in n independent attempts)
   const atLeastOnce = (p, n) => 1 - Math.pow(1 - p, n);
 
-  const api = {dicePmf, parseWeapon, parseTarget, resolve, atLeastOnce, woundTarget40k};
+  const api = {dicePmf, parseWeapon, parseTarget, resolve, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

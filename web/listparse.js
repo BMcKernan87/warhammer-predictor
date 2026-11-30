@@ -207,6 +207,11 @@
       ...solo.map(one)
     ].join("\n");
   }
-  const api = {parse, summary, norm};
+  // Datasheets_leader exports exact unit names, not keyword/substring matches.
+  function canLead(leader,bodyguard){
+    const name=norm(bodyguard?.name);
+    return !!name&&(leader?.leads||[]).some(x=>norm(x)===name);
+  }
+  const api = {parse, summary, norm, canLead};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ListParse = api;
 })(typeof window !== "undefined" ? window : globalThis);
