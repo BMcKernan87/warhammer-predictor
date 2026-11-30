@@ -598,7 +598,19 @@ function urSuggest(R, S, m) {
     for (const sw of swaps) for (const x of sw.ins) x.fit = {need: x.pts - sw.outPts, room};
     for (const g of [...roles, ...answers]) for (const x of g.ins) x.fit = {need: x.pts, room};
   }
-  return {swaps, roles, answers, attach, need, room, limit: chk ? chk.limit : null};
+  // AoS: what real lists put in each hero's regiment, and how often they reinforce the units in this list
+  let regs = [];
+  if (GAME === "aos" && FQ) {
+    const m = MATCH[R.side], mine = new Set(R.rows.map(r => r.name));
+    for (const h of [...new Set((m ? m.found : []).map(e => e.unit.name))].filter(n => (FQ.leaderUses || {})[n] >= 3)) {
+      const P = FQ.pairs[h] || {}, of = FQ.leaderUses[h];
+      regs.push({hero: h, of, with: Object.entries(P).slice(0, 4).map(([u, n]) => ({u, n, have: mine.has(u)}))});
+    }
+    regs = regs.slice(0, 4);
+    const rf = [...mine].filter(n => FQ.reinforced && FQ.reinforced[n] && FQ.reinforced[n][1] >= 5).map(n => ({u: n, r: FQ.reinforced[n][0], of: FQ.reinforced[n][1]}));
+    if (rf.length) regs.reinforced = rf;
+  }
+  return {swaps, roles, answers, attach, need, room, limit: chk ? chk.limit : null, regs, form: GAME === "aos" && FQ ? {top: Object.entries(FQ.formations || {}).slice(0, 3), of: FQ.lists} : null};
 }
 function urAttachText(side) {
   const m = MATCH[side]; if (!m || GAME !== "40k") return "n/a";
@@ -618,10 +630,13 @@ function urSuggestText(G) {
   const u = x => `${x.name} (${x.pts} pts${x.lists ? `, in ${x.lists.n} of ${x.lists.of} real tournament lists` : ""})`;
   const none = "no commonly played unit clearly better";
   const ms = G.need ? `mission ${G.need.name} rewards ${G.need.why.join(", ")}${G.need.top.length ? " (most: " + G.need.top.join(", ") + ")" : ""}; ` : "";
-  return ms + [...(G.attach || []).map(a => a.from ? `move ${a.leader} from ${a.from} to ${a.to} (${pct(a.v)} vs ${pct(a.now)} of the biggest enemy units together)` : `attach ${a.leader} to ${a.to} (${pct(a.v)} of the biggest enemy units together)`), ...G.swaps.map(s => `replace ${s.out} (${s.role}) with ${s.ins.map(u).join(" or ")}`), ...G.roles.map(r => `${UR_ROLES[r.role].label} (${r.lvl}): ${r.ins.map(u).join(", ") || none}`), ...G.answers.map(a => `vs ${a.target}: ${a.ins.map(x => u(x) + " destroys " + pct(x.v)).join(", ") || none}${a.beyond ? urBeyondText(a.beyond) : ""}`)].join("; ") || "none needed";
+  const rg = (G.regs || []).length ? "real-list regiments: " + G.regs.map(r => `${r.hero} (${r.of} lists) usually with ${r.with.map(w => `${w.u} ${w.n}`).join(", ")}`).join("; ") + "; " : "";
+  const rf = G.regs && G.regs.reinforced ? "reinforced in real lists: " + G.regs.reinforced.map(x => `${x.u} ${x.r} of ${x.of} times`).join(", ") + "; " : "";
+  const fm = G.form && G.form.top.length ? `battle formations in ${G.form.of} real lists: ${G.form.top.map(([f, n]) => `${f} ${n}`).join(", ")}; ` : "";
+  return ms + fm + rg + rf + [...(G.attach || []).map(a => a.from ? `move ${a.leader} from ${a.from} to ${a.to} (${pct(a.v)} vs ${pct(a.now)} of the biggest enemy units together)` : `attach ${a.leader} to ${a.to} (${pct(a.v)} of the biggest enemy units together)`), ...G.swaps.map(s => `replace ${s.out} (${s.role}) with ${s.ins.map(u).join(" or ")}`), ...G.roles.map(r => `${UR_ROLES[r.role].label} (${r.lvl}): ${r.ins.map(u).join(", ") || none}`), ...G.answers.map(a => `vs ${a.target}: ${a.ins.map(x => u(x) + " destroys " + pct(x.v)).join(", ") || none}${a.beyond ? urBeyondText(a.beyond) : ""}`)].join("; ") || "none needed";
 }
 function urSuggestHtml(G) {
-  if (!G || !(G.swaps.length + G.roles.length + G.answers.length + (G.attach || []).length)) return `<p class="src" style="margin-top:8px">Suggested units: none needed. No weak picks, thin roles or unanswered enemy units.</p>`;
+  if (!G || !(G.swaps.length + G.roles.length + G.answers.length + (G.attach || []).length + (G.regs || []).length)) return `<p class="src" style="margin-top:8px">Suggested units: none needed. No weak picks, thin roles or unanswered enemy units.</p>`;
   const u = x => `<li><b>${esc(x.name)}</b> <span class="src">${x.n > 1 ? x.n + " models, " : ""}${x.pts} pts${x.v != null ? ` · destroys ${pct(x.v)} in one activation` : x.score != null ? ` · ${x.score}th percentile` : ""}${x.lists ? ` · in ${Math.round(100 * x.lists.n / x.lists.of)}% of ${x.lists.of} real lists` : ""}${x.have ? " · already in your list" : ""}${x.fit ? (x.fit.need <= x.fit.room ? ` · fits your ${x.fit.room} spare pts` : ` · needs ${x.fit.need - Math.max(0, x.fit.room)} more pts than you have spare`) : ""}</span></li>`;
   const by = B => {
     if (!B) return "";
@@ -634,11 +649,12 @@ function urSuggestHtml(G) {
   const blk = (h, xs, B) => `<div style="margin-top:8px"><div class="src"><b>${h}</b></div>${xs.length ? `<ul class="plan" style="margin:4px 0 0">${xs.map(u).join("")}</ul>` : ""}${B ? by(B) : ""}${!xs.length && !B ? `<p class="src" style="margin:4px 0 0">No commonly played unit does clearly better on its own at default wargear.</p>` : ""}</div>`;
   return `<details class="sugg" open style="margin-top:10px"><summary><b>Suggested units</b> <span class="src">from the faction's datasheets at default size and wargear</span></summary>
     ${(G.attach || []).length ? `<div style="margin-top:8px"><div class="src"><b>Attachments</b></div><ul class="plan" style="margin:4px 0 0">${G.attach.map(a => `<li>${a.from ? `Move <b>${esc(a.leader)}</b> from ${esc(a.from)} to <b>${esc(a.to)}</b>` : `Attach <b>${esc(a.leader)}</b> to <b>${esc(a.to)}</b>`} <span class="src">destroys ${pct(a.v)} of the opponent's biggest units on average together${a.now != null ? ` (now ${pct(a.now)})` : ""}${a.real ? `; real lists: ${a.leader} leads it in ${a.real.n} of ${a.real.of}${a.cur ? `, ${a.from} in ${a.cur.n}` : ""}` : ""}${a.pop ? `; most real lists put it on ${esc(a.pop.to)} instead (${a.pop.n} of ${a.pop.of})` : ""}${a.taken ? "; that unit already has a leader of this type, so check it can take two" : ""}</span></li>`).join("")}</ul><p class="src">Set attachments with the "Leads" menus in the unit list above.</p></div>` : ""}
+    ${(G.regs || []).length || G.form ? `<div style="margin-top:8px"><div class="src"><b>What real lists do</b>${G.form ? ` <span class="src">(${G.form.of} tournament lists for this army)</span>` : ""}</div><ul class="plan" style="margin:4px 0 0">${G.form && G.form.top.length ? `<li>Battle formations: ${G.form.top.map(([f, n]) => `${esc(f)} <span class="src">${n}</span>`).join(", ")}</li>` : ""}${(G.regs || []).map(r => `<li><b>${esc(r.hero)}</b>'s regiment usually holds ${r.with.map(w => `${w.have ? "<b>" : ""}${esc(w.u)}${w.have ? "</b>" : ""} <span class="src">${w.n} of ${r.of}</span>`).join(", ")}</li>`).join("")}${G.regs && G.regs.reinforced ? `<li>Reinforced: ${G.regs.reinforced.map(x => `${esc(x.u)} <span class="src">${x.r} of ${x.of} times</span>`).join(", ")}</li>` : ""}</ul></div>` : ""}
     ${G.swaps.map(s => blk(`Instead of ${esc(s.out)} (${s.outPts} pts, ${esc(UR_ROLES[s.role].label.toLowerCase())})`, s.ins)).join("")}
     ${G.need ? `<p class="src" style="margin-top:8px"><b>Your mission:</b> ${esc(G.need.name)} rewards ${esc(G.need.why.join(", ") || "general play")}${G.need.top.length ? `, so ${esc(G.need.top.map(r => UR_ROLES[r].label.toLowerCase()).join(" and "))} ${G.need.top.length > 1 ? "matter" : "matters"} most` : ""}.</p>` : `<p class="src" style="margin-top:8px">Pick the missions above to weight these suggestions by what your mission scores.</p>`}
     ${G.roles.map(r => blk(`For the ${r.lvl.toLowerCase()} ${esc(UR_ROLES[r.role].label.toLowerCase())} role${r.mission ? " (your mission rewards it)" : ""}`, r.ins)).join("")}
     ${G.answers.map(a => blk(`To answer ${esc(a.target)} (best now: ${pct(a.now)})`, a.ins, a.beyond)).join("")}
-    <p class="src" style="margin-top:6px">Measured with the page's dice maths against the opponent's pasted units (or reference targets), without buffs, cover, detachment rules or stratagems. "Real lists" counts 11th-edition tournament lists for this army that include the unit${UR.freq ? " (Tabletop Herald events)" : ""}; units almost no one takes are left out when there are enough lists. Check points and legality before changing your list.</p></details>`;
+    <p class="src" style="margin-top:6px">Measured with the page's dice maths against the opponent's pasted units (or reference targets), without buffs, cover, detachment rules or stratagems. "Real lists" counts ${GAME === "aos" ? "2026-27 season" : "11th-edition"} tournament lists for this army that include the unit${UR.freqs[GAME] ? " (Tabletop Herald events)" : ""}; units almost no one takes are left out when there are enough lists. Check points and legality before changing your list.</p></details>`;
 }
 
 // ---------- Pip's judgement ----------
@@ -764,8 +780,10 @@ function urListStats(R) {
   });
   return {tot, eff: Math.round(eff), base: R.base, reviewed: !!UR.pip[R.key], weak, weakPts, answers, gaps: R.coverage.filter(c => c.role !== "transport" && (c.lvl === "None" || c.lvl === "Thin")).map(c => UR_ROLES[c.role].label)};
 }
-async function urFreqLoad() { if (GAME !== "40k") return null; if (UR.freq === undefined) UR.freq = fetch("unitfreq_40k.json").then(r => r.json()).catch(() => null).then(j => (UR.freq = j)); return UR.freq; }
-function urFreqFor(f) { const F = UR.freq && !UR.freq.then ? UR.freq : null; if (!F || GAME !== "40k") return null; const k = Object.keys(F.factions).find(x => norm(x) === norm(f)); return k ? F.factions[k] : null; }
+// real-list counts per game (40K: unitfreq_40k.json; AoS: unitfreq_aos.json), loaded once per game
+UR.freqs = {};
+async function urFreqLoad() { const g = GAME; if (UR.freqs[g] === undefined) UR.freqs[g] = fetch(`unitfreq_${g}.json`).then(r => r.json()).catch(() => null).then(j => (UR.freqs[g] = j)); UR.freq = UR.freqs[g]; return UR.freq; }
+function urFreqFor(f) { const F0 = UR.freqs[GAME], F = F0 && !F0.then ? F0 : null; if (!F) return null; const k = Object.keys(F.factions).find(x => norm(x) === norm(f)); return k ? F.factions[k] : null; }
 async function urBoth() {
   await urFreqLoad();
   if (!MATCH.a || !MATCH.b || !MATCH.a.found.length || !MATCH.b.found.length || !RS.a || !RS.b) return null;

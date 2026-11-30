@@ -386,3 +386,14 @@ and objective tokens are in inches with their type (Sun Seekers, Golden Lions, H
 symmetric under a half turn and the token counts match the battleplan text. Places of Power are not included.
 The page computes where each player can deploy (wholly within territory, more than 9" from enemy territory), the closest starting
 gap, objective distances, and per-unit turn-1 charge chances (2D6 >= gap - Move - 0.5) and reserve charges (2D6 >= 9).
+
+## AoS real lists (2026-11-29)
+
+779 army lists from the public list pages of the 26 Tabletop Herald AoS events already in the results data, read in the
+browser (`aosLists` in `tools/herald_collect.js`), compacted in the page (`aosEncode`: unit names, regiments, Reinforced;
+the handle and list name are not kept) and saved to `data/private/aos_lists_2026-11-29.json` (git-ignored).
+`tools/unitfreq_aos.py` matches names to the AoS warscrolls (Scourge of Aqshy variants, "10x", "(SoA)" and plural forms
+folded; Fyreslayers -> Khazalite Holds) and writes `web/unitfreq_aos.json`: 761 lists in 24 armies, with the units each
+army takes, how often each unit is reinforced, battle formations, and which units sit in each hero's regiment.
+Regiments of Renown and manifestations aren't counted. The page uses it like the 40K file: suggestions favour units
+real lists take, and a "What real lists do" block shows formations, regiment companions and reinforcement rates.
