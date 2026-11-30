@@ -276,7 +276,7 @@ function urLeaderBuffs(lu) {
 function urGroupMembers(m, e) { return [e, ...leadersOf(m, e)]; }
 // one combined volley from every member, with the leaders' unit-wide buffs applied (exact, resolved together)
 function urGroupAttack(m, e, tgt, melee, extra = {}) {
-  const mem = urGroupMembers(m, e), all = mem.slice(1).flatMap(l => urLeaderBuffs(l.unit)).filter(b => urApplies(b, tgt, melee) === true);
+  const mem = urGroupMembers(m, e), all = mem.slice(1).flatMap(l => urLeaderBuffs(l.unit)).filter(b => urApplies(b, tgt, melee, e.unit) === true);
   // always-on buffs, plus the best option from each pick-one group for this target
   let buffs = all.filter(b => !b.excl);
   for (const g of [...new Set(all.filter(b => b.excl).map(b => b.excl))]) {
@@ -417,12 +417,46 @@ function urCond(t) {
   if (/made a charge move|charged this turn|that charged|after it charges|if it charged/i.test(t)) c.charged = true;
   if (/remained stationary|did not move|has not moved/i.test(t)) c.stationary = true;
   if (/within (\d+|half)|below (its )?(starting|half)|objective|battle-shocked|wholly within|first time|if your army|onslaught|while this unit is (not )?in|is engaged|controlled by/i.test(t)) c.situational = true;
+  // who may use it: "TARGET: One friendly ADEPTUS ASTARTES VEHICLE unit (excluding WALKER units)", "each time a DREADNOUGHT model makes an attack"
+  const tg = t.match(/TARGET:\s*(?:one|that|up to \w+|each)?\s*(?:other\s+)?(?:friendly\s+)?([A-Za-z'’\- ]+?)\s+units?\b(?:[^(\n]*?\(excluding ([^)]+)\))?/i);
+  if (tg && !/^(?:one|that|your|this|the|selected|enemy)$/i.test(tg[1].trim())) c.akw = tg[1].trim().toUpperCase();
+  if (tg && tg[2]) c.anot = tg[2].toUpperCase().replace(/\bUNITS?\b/g, "").split(/\s*(?:\/|,|\bOR\b|\bAND\b)\s*/).map(x => x.trim().replace(/S$/, "")).filter(Boolean);
+  const em = t.match(/each time an? ([A-Z][A-Z'\- ]+[A-Z]) model (?:in this unit |from your army )?makes an? (?:\w+ )?attack/);
+  if (em) c.akw = em[1];
+  // "Attacks made by friendly Blood Claws/Thunderwolf Cavalry/Wulfen units have ..."
+  const an = t.match(/(?:attacks made by|each time (?:a model in )?an?|^|\.\s+)\s*friendly ([A-Za-z'’\- \/]+?) (?:units?|models?)\b/i);
+  if (an && /\//.test(an[1])) c.anames = an[1].split("/").map(x => x.trim().toUpperCase().replace(/S$/, "")).filter(Boolean);
+  else if (an) c.akw = c.akw || an[1].trim().toUpperCase();
+  // "[Lethal Hits: Character/Monster/Vehicle]" only counts against those targets; "non-Monster/Vehicle" excludes them
+  const kl = t.match(/\[(?:lethal hits|sustained hits \d|devastating wounds)\s*:\s*(non-)?([A-Za-z\/ ]+)\]/i);
+  if (kl && kl[1]) c.tnot = kl[2].toUpperCase().split("/").map(x => x.trim().replace(/S$/, ""));
+  else if (kl && !c.kw) c.kw = kl[2].toUpperCase().split("/").map(x => x.trim());
+  // which targets it can't be used against: "targets an enemy unit (excluding MONSTERS)"
+  const tx = t.match(/target(?:s|ing)? (?:an? |one )?(?:enemy )?units?\s*\(excluding ([^)]+)\)/i);
+  if (tx) c.tnot = tx[1].toUpperCase().replace(/\bUNITS?\b/g, "").split(/\s*(?:\/|,|\bOR\b|\bAND\b)\s*/).map(x => x.trim().replace(/S$/, "")).filter(Boolean);
   return c;
 }
+// does the attacking unit carry every keyword the buff asks for ("ADEPTUS ASTARTES VEHICLE") and none it excludes?
+function urAttackerOk(c, att) {
+  if (!att) return true;
+  const kws = [...(att.keywords || []), ...(att.faction_keywords || []), att.name || "", ...(att.faction ? [att.faction] : [])].map(k => String(k).toUpperCase().replace(/[’`]/g, "'")).sort((a, b) => b.length - a.length);
+  const has = k => kws.some(x => x === k || x.replace(/S$/, "") === k);
+  if (c.anot && c.anot.some(has)) return false;
+  if (c.anames && !c.anames.some(n => has(n) || String(att.name || "").toUpperCase().replace(/S$/, "") === n || String(att.name || "").toUpperCase().startsWith(n))) return false;
+  if (c.akw) {
+    let rest = " " + c.akw.replace(/[’]/g, "'") + " ";
+    for (const k of kws) if (k) rest = rest.split(" " + k + " ").join(" ").split(" " + k.replace(/S$/, "") + " ").join(" ");
+    rest = rest.replace(/\b(FRIENDLY|UNIT|UNITS|MODEL|MODELS|OTHER|YOUR|ARMY)\b/g, "").trim();
+    if (rest && /[A-Z]/.test(rest)) return false;
+  }
+  return true;
+}
 // does a buff apply to this attack? true, false, or "situational"
-function urApplies(b, tgt, melee) {
+function urApplies(b, tgt, melee, att) {
   const c = b.cond || {};
   if (c.kw && !c.kw.some(k => (tgt.unit.keywords || []).map(x => x.toUpperCase()).includes(k))) return false;
+  if (c.tnot && c.tnot.some(k => (tgt.unit.keywords || []).map(x => x.toUpperCase().replace(/S$/, "")).includes(k))) return false;
+  if (!urAttackerOk(c, att)) return false;
   if (c.charged && !melee) return false;
   if (c.stationary && melee) return false;
   if (/melee/i.test(b.scope || "") && !melee) return false;
@@ -513,7 +547,7 @@ function urBeyondOne(R, tgt) {
   const BS = urBuffSources(side), att = rows[0] && rows[0].r;
   const mine = att ? BS.own.filter(b => b.unit === att.name || (att.e.group != null && b.group === att.e.group)) : [];
   if (rows[0]) for (const b of [...BS.general, ...mine]) {
-    const ok = urApplies(b, tgt, rows[0].melee); if (!ok) continue;
+    const ok = urApplies(b, tgt, rows[0].melee, rows[0].r.e.unit); if (!ok) continue;
     const a = urAttackCounts(rows[0].r.e.unit, urLoadout(rows[0].r.e.unit, rows[0].r.n, rows[0].r.e), tgt, rows[0].melee, b.mods || {});
     if (a && a.share > rows[0].a.share + 0.04) buffs.push({label: b.label + (ok === "situational" ? " (situational)" : ""), from: b.from.slice(0, 2), share: a.share, by: rows[0].r.name});
   }
@@ -862,7 +896,7 @@ function urKeyMaths(X) {
       const done = new Set();
       for (const r of R.rows) { if (done.has(r.name + r.n) || (r.e.role === "leader" && r.e.group != null)) continue; done.add(r.name + r.n);
         const grp = r.e.role === "bodyguard" && leadersOf(mm, r.e).length, by = grp ? [r.name, ...leadersOf(mm, r.e).map(l => l.unit.name)].join(" + ") : r.name;
-        for (const melee of [false, true]) { const a = grp ? urGroupAttack(mm, r.e, t, melee) : urAttack(r.e.unit, r.n, r.e, t, melee); if (a) tries.push({by, n: r.n, pts: r.pts, mode: melee ? "melee" : "shooting", ...a}); } }
+        for (const melee of [false, true]) { const a = grp ? urGroupAttack(mm, r.e, t, melee) : urAttack(r.e.unit, r.n, r.e, t, melee); if (a) tries.push({by, n: r.n, pts: r.pts, mode: melee ? "melee" : "shooting", ...a, att: r.e.unit}); } }
       tries.sort((x, y) => y.share - x.share);
       const b0 = tries[0];
       if (b0) { try { Object.assign(b0, urBoostAndDefend(me, them, b0, t)); } catch (er) {} }
@@ -881,7 +915,7 @@ function urRosterFacts(R) {
 // best attack with the army's own always-on buffs (plus at most one stratagem), and the defender's best defensive stratagem
 function urBoostAndDefend(me, them, b0, t) {
   const melee = b0.mode === "melee", target = urTargetOf(t), total = target.wounds * t.models, out = {};
-  const BS = urBuffSources(me), app = [...BS.general].filter(b => urApplies(b, t, melee) === true);
+  const BS = urBuffSources(me), app = [...BS.general].filter(b => urApplies(b, t, melee, b0.att) === true);
   const rules = app.filter(b => !b.strat), strats = app.filter(b => b.strat);
   const res = (mods, tg) => { try { const r = C.resolve(b0.vol, tg, GAME, mods, {}); return {share: Math.min(1, r.expectedDamage / total), p: r.pDestroy}; } catch (e) { return null; } };
   // the volley's weapons were already chosen; re-resolve it with modifiers

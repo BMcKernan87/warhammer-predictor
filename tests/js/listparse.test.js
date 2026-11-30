@@ -15,4 +15,10 @@ assert.strictEqual(parse("Abaddon the Despoiler (General)")[0].warlord, true, "(
 assert.strictEqual(parse("5 Intercessor Squad\n• 5x Intercessor\n• 4x Bolt rifle")[0].models, 5, "no double count");
 // bullet-style unit lines under headings (AoS app style) are units, not wargear
 assert.deepStrictEqual(parse("Regiment 1\n• Captain (General)\n• 5 Intercessor Squad").map(e => e.unit.name), ["Captain", "Intercessor Squad"], "bullet units");
+// an enhancement before "leading" still creates the bodyguard (found in the Tabletop Titans validation, 2026-11-30)
+f = parse("Captain (Enhancement: Imperium's Sword) leading 5 Intercessor Squad");
+assert.deepStrictEqual(f.map(e => [e.unit.name, e.role, e.enh || null]), [["Captain", "leader", "Imperium's Sword"], ["Intercessor Squad", "bodyguard", null]], "enhancement then leading");
+// two characters leading one unit both join it
+f = parse("Captain and Abaddon the Despoiler leading 5 Chosen");
+assert.deepStrictEqual(f.map(e => [e.unit.name, e.role, e.group]), [["Captain", "leader", 1], ["Chosen", "bodyguard", 1], ["Abaddon The Despoiler", "leader", 1]], "two leaders");
 console.log("list reader: all checks passed");

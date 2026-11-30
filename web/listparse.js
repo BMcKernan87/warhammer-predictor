@@ -78,6 +78,7 @@
       if (!cur.models) cur.models = cur.count || defaultModels(cur.unit, game, cur.reinforced);
       delete cur.count; delete cur.lineCount; res.found.push(cur); cur = null;
     };
+    const extraLeaders = [];
     for (let raw of lines) {
       const line = raw.trim();
       if (!line) continue;
@@ -131,8 +132,17 @@
       if (!pm && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
-      let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
+      // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
       let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i); if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
+      let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
+      // two characters leading one unit ("Overlord and Orikan leading 20 Necron Warriors"): the second one joins the same unit
+      const fullU = leads ? matchName(idx, name.replace(/\s*\([^()]*\)\s*$/, "")) : null;
+      if (leads && /\s(?:and|&|\+)\s/.test(name) && !(fullU && norm(fullU.name) === norm(name.replace(/\s*\([^()]*\)\s*$/, "")))) {
+        const parts = name.split(/\s+(?:and|&|\+)\s+/);
+        if (parts.length === 2 && matchName(idx, parts[0].replace(/\s*\([^()]*\)\s*$/, "").trim()) && matchName(idx, parts[1].replace(/\s*\([^()]*\)\s*$/, "").trim())) {
+          name = parts[0].trim(); extraLeaders.push({name: parts[1].trim(), leads: leads.replace(/^\d{1,2}\s*x?\s+/i, "")});
+        }
+      }
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
       let isGeneral = false;
       for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
@@ -145,6 +155,12 @@
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
       cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally};
+      for (const x of extraLeaders.splice(0)) {
+        let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
+        const xu = matchName(idx, xn); if (!xu) continue;
+        finish(); seen.add(xu.name);
+        cur = {unit: xu, line, models: null, count: null, wargear: [], enh: xe, warlord: false, lineCount: false, role: null, group: null, leads: x.leads, pts: null, dup: false, ally: null, joinLead: true};
+      }
     }
     finish();
     // simple "X leading Y" syntax: put both in a new group
@@ -154,6 +170,7 @@
       const lu = matchName(idx, lname);
       // a model count after "leading" defines the bodyguard here; without one, it refers to a unit listed elsewhere
       let t = lu && !lcount ? res.found.find(o => o !== e && o.group == null && !o.leads && o.unit === lu) : null;
+      if (!t && lu && e.joinLead) { const g = res.found.find(o => o !== e && o.group != null && o.role === "bodyguard" && o.unit === lu); if (g) { e.group = g.group; e.role = "leader"; continue; } }
       if (!t && !lu) t = res.found.find(o => o !== e && o.group == null && !o.leads && norm(o.unit.name) === norm(lname));
       if (!t && lu) {
         t = {unit: lu, line: e.leads, models: lcount || defaultModels(lu, game, false), wargear: [], enh: null, warlord: false, role: null, group: null, leads: null, pts: null, dup: seen.has(lu.name), ally: null};
