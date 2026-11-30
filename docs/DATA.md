@@ -362,3 +362,11 @@ Three Art of War battle reports never used before (HO-005 Salamanders v CSM, HO-
 - List check: 11th edition battle sizes (Warhammer Community, Apr 2026): Strike Force 2,000 pts / 3 DP / 4 enhancements / 3 per unit (6 Battleline); Epic Heroes once; Support units must be attached. AoS: 2,000 pts, regiments of a Hero plus up to 3 (general 4). AoS reinforced units now cost double.
 - Bug fixed: units pasted without a model count were read as 1 model (points rows say "10 models"); this affected the blind-test prompts for HO-007.
 - Board (`web/board.js`): the six 11th edition deployment cards as coordinates (read from Wahapedia's card images), zone gaps, objective distances, turn-1 charge and shooting reach, Deep Strike charge odds.
+
+## Pip blind rerun after the upgrade (2026-11-29, late)
+
+Same three games and packets, prompts rebuilt with the upgraded page but the playbooks as they were before these games were added (data.json from f944eca), answered and graded by fresh instances with the same rubric. Files: `reports/pip_blind_grading_2026-11-29/*.v2.*`.
+- Predictions: 8 hits of 15 resolvable (7.4 expected; was 5 of 15 vs 7.5). Brier 0.232 (was 0.259; coin flip 0.25).
+- Decisive moments: 6 anticipated, 5 partly, 4 missed (was 4 / 7 / 3).
+- Rules or assumption errors found by reviewers: 3 (was 8). One came from the page (attached leaders counted as separate units), fixed.
+- Winners: 1 of 3 (now the Guard game; the data forecast still leaned the wrong way in the other two).

@@ -1,0 +1,36 @@
+{
+  "predictions": [
+    {"n":1,"text":"Salamanders win the game","prob":0.59,"outcome":"miss","evidence":"[02:24:20] CSM end on 84 and win; Michael says the game was lost at the round-3 flip point [02:35:01]."},
+    {"n":2,"text":"Salamanders score 9+ primary VP in battle round 1","prob":0.55,"outcome":"hit","evidence":"[00:13:13]-[00:24:01] Scout units and Incursors do the actions; Michael takes 'a clean 13 points primary turn one'."},
+    {"n":3,"text":"At least one Chaos Vindicator destroyed by end of battle round 2","prob":0.60,"outcome":"miss","evidence":"No Salamanders shots at a Vindicator in R1-R2. The first attempt is in R3 [01:45:24]-[01:46:08] and does zero damage. In R4 one Vindicator is brought down to 6 wounds [02:12:01] and later kills Vulkan [02:18:39]."},
+    {"n":4,"text":"Mutilators arrive and make a successful charge against a Salamanders VEHICLE by end of R3","prob":0.40,"outcome":"hit","evidence":"Mutilators came in by Rapid Ingress in the Salamanders R2 turn [01:06:44]. In the CSM R2 turn they charge and split attacks: two models into the Aggressors, one into the Invader ATV [01:30:20]-[01:30:45]. The ATV is treated as a VEHICLE in play ('it's got vehicle keyword', [01:47:53]). Weak hit: it rests on the noisy transcript and on the ATV's keyword."},
+    {"n":5,"text":"Abaddon is destroyed","prob":0.45,"outcome":"hit","evidence":"[02:10:24]-[02:11:12] In Salamanders R4 the Invader ATV multi-melta kills Abaddon, and Michael scores Assassinate [02:13:50]."},
+    {"n":6,"text":"CSM score the 4VP control line in every one of rounds 2-5","prob":0.60,"outcome":"unresolved","evidence":"The transcript never clearly states CSM's control-line VP for R2-R4. Their R2 primary talk [01:14:25] does not mention it, and R3 only mentions 'three additional primary' [02:04:57]. CSM end on 15 primary in R5 [02:24:20]. Cannot confirm or deny."}
+  ],
+  "claims": [
+    {"claim":"Salamanders go first and take an early Sabotage lead with many cheap action units","verdict":"supported","evidence":"[00:24:01] 13 primary in R1. CSM deliberately score no primary in R1 [00:29:46]. Sasha says post-game that CSM's low unit count ran them out of action units [02:29:19]-[02:35:30]."},
+    {"claim":"The game turns on whether Salamanders kill both Vindicators and the Defiler at range","verdict":"supported","evidence":"In R3 three units go after a Vindicator and do 0 damage [01:46:08]. Michael says 'I think this turn actually is going to decide the game' [01:47:06], and post-game calls it the flip point [02:33:55]."},
+    {"claim":"Kill sequence: Vulkan names the Vindicator with Forgefather before the Valiant and others fire","verdict":"supported","evidence":"Michael's post-game error was exactly the opposite: he pointed Vulkan's strength buff at the Mutilators rather than the Vindicator, so he wounded on 5s, not 3s [02:30:46]-[02:31:22]."},
+    {"claim":"Vindicators are CSM's only real ranged anti-armour; they should hide on turn 1 and shoot only to kill a Valiant","verdict":"contradicted","evidence":"In CSM R1 the Defiler and both Vindicators shoot freely and kill Impulsors [00:33:04]-[00:39:16]. Later the Defiler kills the Storm Speeders [01:57:18], [02:20:04]. The Defiler was a primary anti-vehicle threat."},
+    {"claim":"Abaddon's block is a slow, transportless walker; Salamanders choose when it fights","verdict":"contradicted","evidence":"Abaddon advances and makes 10-11\" charges in R2, killing units [01:27:10]-[01:30:05]. In R3 he multi-charges Vulkan and the Valiant [02:00:08]-[02:03:32]. He is only killed in R4."},
+    {"claim":"Mutilators should be punished the turn they land; two vehicle activations finish them","verdict":"supported","evidence":"Sasha drops them as a central screen [01:06:00]. In Salamanders R3 the Valiant and Storm Speeder remove them [01:42:04]-[01:43:48]."},
+    {"claim":"Once ahead, stop sending vehicles within reach of live melee and score with safe units","verdict":"supported","evidence":"Post-game, Michael says the correct line was to reset and pull the tanks back while ahead, not to push into the Vindicator [02:31:45]-[02:34:13]."},
+    {"claim":"R3 is CSM's commitment window; they must kill 2+ high-value Salamanders units there","verdict":"supported","evidence":"CSM R3: Abaddon's unit kills the Valiant, the Defiler kills a Storm Speeder, and Vulkan barely survives on FNP [01:57:18]-[02:04:16]. Michael then says it went from 'not so bad to bad' [02:14:04]."}
+  ],
+  "decisive_factors_actual": [
+    "Salamanders' R3 push: Valiant, Storm Speeder and ATV committed into a Vindicator, which took 0 damage, partly because Vulkan's strength buff was pointed at the Mutilators instead (Michael's self-identified flip point).",
+    "Michael pressed the advantage instead of slowing the game while ahead on primary; post-game, both players agree a reset/hold-the-middle line would likely have won.",
+    "CSM's Warpsmith-buffed Defiler plus the Vindicators supplied the ranged anti-vehicle damage: transports in R1, Speeders and the Valiant later, and Vulkan killed by a Vindicator in R4.",
+    "Abaddon's mid-game charges (R2-R3) killed Salamanders units and the Valiant before he died in R4.",
+    "Salamanders' big early primary lead from Scout/Sabotage units (13 in R1) against CSM's thin action economy, which CSM overturned late with Beacon/Secure/Forward Position."
+  ],
+  "anticipated": [
+    {"factor":"Failed Vindicator kill and the misallocated Vulkan buff","pip":"anticipated","note":"Decisive strategic factor plus Key engagement 1's kill order ('Vulkan names it with Forgefather'). It also had the failure condition on the Salamanders battle card."},
+    {"factor":"Over-pressing while ahead","pip":"partly","note":"'When to protect resources' and the R4 advice say to stop trading once 10+ ahead. But Pip set the trigger after R3 and still told Salamanders to run a Vindicator hunt in R2-R3."},
+    {"factor":"Defiler and Vindicators as the ranged vehicle killers","pip":"partly","note":"The Vindicators were flagged as the main anti-armour. The Defiler was cast as an 'anvil', its threat raised only as a −1 contingency in 'What would change the forecast'."},
+    {"factor":"Abaddon's charges killing key units","pip":"partly","note":"The maths gave Abaddon a 99-100% kill on any target and named R3 as his best charge turn. But Pip framed him as a slow block whose fights Salamanders control, and he charged in R2."},
+    {"factor":"Salamanders' early primary lead vs CSM's thin action economy","pip":"anticipated","note":"Sabotage factor (+1, 20 units vs 14), the R1 plan and prediction 2. Pip did not foresee CSM skipping R1 primary entirely, or their late catch-up."}
+  ],
+  "rules_errors": [],
+  "overall": "Pip correctly found the game's hinge: Salamanders had to delete the Vindicators, and Vulkan's strength buff had to go on that target. Its kill sequence would have stopped the exact mistake Michael named post-game. It badly underrated the Defiler and Abaddon's mobility, and its scripted R2 Vindicator hunt and slow-Abaddon picture did not match the game. Its forecast favoured the side that lost. A Salamanders player would have gained real value from the activation order and the 'stop trading when ahead' advice. A CSM player would have got little beyond the generic Mutilators and Abaddon timing."
+}

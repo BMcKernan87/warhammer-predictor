@@ -1,0 +1,39 @@
+{
+  "predictions": [
+    {"n": 1, "text": "Salamanders control the centre at end of their round-1 turn and score Vital Link 2+ VP", "prob": 0.65, "outcome": "unresolved", "evidence": "14:36 a Phobos Librarian goes to the middle to 'hit the button'; 57:51 two tokens on the centre after round 2 implies a round-1 action, but no round-1 Salamanders VP total is ever stated, so the 2+ VP score cannot be confirmed."},
+    {"n": 2, "text": "Grey Knights destroy at least one Salamanders unit in their round-1 turn", "prob": 0.75, "outcome": "hit", "evidence": "32:02-37:26 Dreadknight, Razorbacks and Interceptors kill all three Impulsors and the Phobos Librarian; 39:20 GK take 3 primary for killing a unit."},
+    {"n": 3, "text": "At least one GM Dreadknight destroyed by end of round 3", "prob": 0.55, "outcome": "hit", "evidence": "1:26:38-1:32:22 Thunderstrike and others shoot a Grandmaster Dreadknight in Salamanders' round-3 turn; 1:49:51 GK confirm Salamanders 'killed just the dreadknight last turn'."},
+    {"n": 4, "text": "Grey Knights use Gate of Infinity at least once by end of round 2", "prob": 0.60, "outcome": "hit", "evidence": "22:34-23:51 after Salamanders' round-1 turn GK pick up a Dreadknight, the 5-man and the 10-man Purifiers into reserve; more pickups at 58:39."},
+    {"n": 5, "text": "Salamanders score the 10 VP end-of-battle bonus for the GK home objective", "prob": 0.30, "outcome": "miss", "evidence": "2:28:42 Salamanders' final score is put at 77-80, from 3 for a unit in the GK deployment zone (Defend Stronghold); no 10 VP home bonus scored; 2:33:53 final 85-80."},
+    {"n": 6, "text": "Salamanders win", "prob": 0.50, "outcome": "miss", "evidence": "2:33:53 final score 85-80 to Grey Knights."}
+  ],
+  "claims": [
+    {"claim": "Rounds 1-2 belong to Salamanders; going first they can shoot the GK front line and take the centre before GK act", "verdict": "contradicted", "evidence": "Salamanders went first but screened with empty Impulsors (11:29-21:55); GK's turn 1 killed 3 Impulsors and a Librarian (32:02-37:26). Michael post-game (2:38:11-2:40:08) says he misplayed turn 1 and lost his mobility."},
+    {"claim": "Decisive factor: Salamanders holding the centre with Vulkan (OC 10) for 8 VP in the Command phase", "verdict": "supported", "evidence": "Vulkan reaches the centre in round 3 (1:19:11); Salamanders score 14 primary in round 4 (2:07:27) and 11 in round 5 (2:28:42), which keeps the game close. GK then made taking the centre from Vulkan their priority (2:14:34-2:16:35)."},
+    {"claim": "Destroyer's Wrath feeds on the 20-unit army: GK score a kill and out-kill VP every turn", "verdict": "supported", "evidence": "GK take kill and kill-more VP in round 2 (1:14:57, 11 primary), round 3 (1:53:02), round 4 (2:16:40) and round 5 (2:33:26, 15 primary)."},
+    {"claim": "Gate of Infinity and Deep Strike give GK control from round 2 onward", "verdict": "supported", "evidence": "GK pick up and redeploy three units every turn (23:18, 58:39, 1:33:42, 2:28:49), e.g. the 5-man Purifier 'teleport shunt' at 1:00:56, and the Dreadknight drop at 1:35:19."},
+    {"claim": "GK should commit the Crowe brick and a Dreadknight onto the centre in round 2", "verdict": "contradicted", "evidence": "GK held Crowe back until rounds 4-5 (1:33:18, 1:59:48), and Garrett credits 'holding Crow till the end game' as key to the win (2:44:17)."},
+    {"claim": "Eradicators are the key anti-Dreadknight unit (Melta 2 kill combo with Gladiator and Speeder)", "verdict": "contradicted", "evidence": "2:38:49 Michael calls the melta Eradicators 'literally useless' in this matchup; the Thunderstrike and Valiants did the anti-Dreadknight work (1:26:38, 2:36:51)."},
+    {"claim": "Crowe + Purifiers delete Vulkan's centre group", "verdict": "supported", "evidence": "2:12:37-2:16:35 the Crowe brick and a Dreadknight wipe the Eradicators and take the centre from Vulkan on OC; Vulkan survives at 1 wound after a round-5 charge into Crowe (2:27:55)."},
+    {"claim": "Dreadknights should stay out of melta range and shoot from the back", "verdict": "supported", "evidence": "3:58 GK pre-measure the Dreadknights outside 36\" for turn 1; 24:49 the Dreadknight drop is placed so the speeder can't reach it."}
+  ],
+  "decisive_factors_actual": [
+    "Salamanders' passive turn 1: they sent empty Impulsors forward as screens, and GK's Razorback, Interceptor and Dreadknight package killed all three Impulsors and a Librarian for free kill VP and early tempo (32:02-37:26; Michael post-game 2:38:11-2:40:08).",
+    "GK's kill and kill-more primary against an MSU army: GK scored kill VP every turn, and by the late game Salamanders 'ran out of units' (2:40:08, 2:33:26).",
+    "GK held the Crowe brick until the end game, then used it to take the centre from Vulkan and 'solo' the last turns (2:16:35, 2:44:17).",
+    "Melta Eradicators did little against an infantry-heavy GK list, which wasted a big share of Salamanders' points (2:38:49-2:39:06).",
+    "Poor late secondary draws for Salamanders: 'secondaries is where I'm getting cooked', with almost nothing scorable in round 5 (2:08:00, 2:21:15). The game was decided by 5 VP."
+  ],
+  "anticipated": [
+    {"factor": "Passive turn 1 and losing the Impulsors early", "pip": "missed", "note": "Pip expected Salamanders to dominate rounds 1-2 and to use the Impulsors as transports. It did list Razorback lascannons into Impulsors and Impulsors as Bring It Down fodder, but not that GK's turn 1 would decide tempo."},
+    {"factor": "GK kill and kill-more VP every turn against MSU", "pip": "anticipated", "note": "Verdict factor table (-1), 'Secondaries Salamanders concede', and the battle-card failure mode 'cheap units feed GK 3-7 kill VP a turn'."},
+    {"factor": "Crowe held for the end game", "pip": "partly", "note": "The 'patient option' keeps Crowe off the board in round 1, but the commitment window and the round-2 plan tell GK to drop Crowe in round 2."},
+    {"factor": "Melta Eradicators poor in this matchup", "pip": "missed", "note": "Unit jobs and Key engagement 2 call the Eradicators the anti-Dreadknight answer; Pip said the 'screen' label was a miscast, which is the opposite of what happened."},
+    {"factor": "Late secondary draws", "pip": "missed", "note": "The secondaries section lists cards each side scores well, but not the risk of Tactical draws stalling in rounds 4-5."}
+  ],
+  "rules_errors": [
+    "Pip gives the Incursor Haywire Mine as 2D3 mortal wounds; the players read it as D3 mortal wounds within 6\" (50:12). The transcript is noisy here, so treat this with moderate confidence.",
+    "Not a rules error but a wrong assumption: Pip assumed default Storm Bolter Impulsors with Orbital Comms Arrays; the player says they all carried the missile option and no 5++ (21:55)."
+  ],
+  "overall": "Pip got the mission economy right: Vulkan's centre primary kept Salamanders close, and Destroyer's Wrath kill and out-kill VP against a 20-unit army is how GK won. It also predicted correctly that GK would use Gate early and that a Dreadknight would die. But its central tempo call, that Salamanders own rounds 1-2 by going first, was wrong: the game was largely shaped by GK's turn-1 punish of the Impulsors, and Pip told GK to commit Crowe in round 2 when holding him late won the game. It also over-valued the melta Eradicators. A Salamanders player would have taken useful scoring guidance from it, but misleading tempo and unit-value advice; a GK player would have gained less than from their own experience."
+}

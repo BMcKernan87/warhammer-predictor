@@ -843,7 +843,8 @@ function urKeyMaths(X) {
 function urRosterFacts(R) {
   const pts = R.rows.reduce((t, r) => t + (r.pts || 0), 0);
   const oc = R.rows.map(r => ({name: r.name, n: r.n, oc: r.me.oc})).sort((a, b) => b.oc - a.oc);
-  return {pts, oc, models: R.rows.reduce((t, r) => t + r.n, 0), units: R.rows.length};
+  // attached leaders and support units form one unit with their bodyguard
+  return {pts, oc, models: R.rows.reduce((t, r) => t + r.n, 0), units: R.rows.filter(r => !(r.e.group != null && r.e.role === "leader")).length};
 }
 
 // best attack with the army's own always-on buffs (plus at most one stratagem), and the defender's best defensive stratagem
@@ -871,7 +872,7 @@ function urMathsText(X, K) {
   if (!X || !K) return "";
   const s = state(), side = me => {
     const R = X[me], F = urRosterFacts(R), f = me === "a" ? s.fa : s.fb;
-    return `${f}: ${F.units} units, ${F.models} models, about ${F.pts} pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): ${F.oc.map(o => `${o.name} (${o.n}) ${o.oc}`).join(", ")}.
+    return `${f}: ${F.units} units on the table (attached leaders counted with their unit), ${F.models} models, about ${F.pts} pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): ${F.oc.map(o => `${o.name} (${o.n}) ${o.oc}`).join(", ")}.
 ${f}'s best single-activation attacks into the opponent's most expensive units (exact dice maths, default or listed wargear, no detachment rules, stratagems or cover unless listed):
 ${K[me].map(t => `  - into ${t.target}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}${b.boosted ? `; with this army's own rules (${b.boosted.used.join("; ")}): ${Math.round(b.boosted.share * 100)}%, ${Math.round(b.boosted.p * 100)}% to destroy` : ""}${b.defended ? `; if the defender uses ${b.defended.name} (${b.defended.cp} CP, ${b.defended.labels.join(", ")}${b.defended.situational ? ", situational" : ""}): ${Math.round(b.defended.share * 100)}%` : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
   };
