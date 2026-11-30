@@ -4,7 +4,17 @@
  * odds (LIST_TEST), so this reports what a change does on the table, not a new win percentage.
  * Depends on index.html globals ($, esc, pct, state, MATCH, RS, matchUnits, alliesFor, rulesFor, GAME) and unitreview.js. */
 "use strict";
-const WI = {busy: false, last: null};
+const WI = {busy: false, last: null, impact: undefined};
+// skill-adjusted real-results effect of one copy of a unit (tools/unit_impact.py; 40K only)
+async function wiImpactLoad() { if (WI.impact === undefined) WI.impact = GAME === "40k" ? await fetch("unit_impact_40k.json").then(r => r.json()).catch(() => null) : null; return WI.impact; }
+function wiImpactOf(f, name) {
+  const I = WI.impact; if (!I || GAME !== "40k") return null;
+  const k = x => String(x).toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9']/g, "");
+  const fac = I.factions[Object.keys(I.factions).find(x => k(x) === k(f))] || null;
+  const pools = [fac, I.factions["Space Marines"]].filter(Boolean);
+  for (const P of pools) { const hit = Object.keys(P).find(x => k(x) === k(name)); if (hit) return {...P[hit], name: hit}; }
+  return null;
+}
 
 function wiActionCapable(e) {
   const k = (e.unit.keywords || []).map(x => String(x).toUpperCase());
@@ -62,6 +72,7 @@ async function wiCompare() {
     const after = await wiWithVariant(side, text, () => wiMeasure(side));
     if (after.error) { st.textContent = after.error; return; }
     const vm = await wiWithVariant(side, text, async () => MATCH[side]);
+    await wiImpactLoad();
     WI.last = {side, before, after, text, missed: vm.missed || []};
     out.innerHTML = wiHtml(WI.last); st.textContent = "";
     $("#wi-ask").hidden = false; $("#wi-pip").innerHTML = ""; $("#wi-pip").hidden = true;
@@ -109,10 +120,27 @@ function wiHtml(W) {
     ${a.issues.length ? `<p class="miss"><b>Check the changed list:</b> ${esc(a.issues.join("; "))}.</p>` : ""}
     <div class="scroll"><table class="wi-t"><thead><tr><th>Against ${esc(opp)}</th><th class="num">Now</th><th class="num">With the change</th><th class="num">Change</th></tr></thead><tbody>${tbl}</tbody></table></div>
     <p class="src">Mission: now ${mis(b.mission)}; with the change ${mis(a.mission)}.${b.gaps.join() !== a.gaps.join() ? ` Thin or missing roles: now ${esc(b.gaps.join(", ") || "none")}, with the change ${esc(a.gaps.join(", ") || "none")}.` : ""}</p>
+    ${wiImpactHtml(W, d)}
     <h4>Best answer to each of ${esc(opp)}'s biggest units <span class="gtag t-maths">Maths</span></h4>
     <div class="scroll"><table><thead><tr><th>Enemy unit</th><th>Now</th><th>With the change</th><th class="num">Change (points of %)</th></tr></thead><tbody>${offT}</tbody></table></div>
     <div class="grid2"><div><h4>What ${esc(opp)} can do to you now</h4><ul class="plan">${defL(b.defense)}</ul></div><div><h4>…and with the change</h4><ul class="plan">${defL(a.defense)}</ul></div></div>
     <p class="src">One activation, no cover, the army's always-on rules and at most one stratagem, against the opponent as entered. The win forecast doesn't change: on ${typeof LIST_TEST !== "undefined" ? LIST_TEST.games.toLocaleString() : "thousands of"} tournament games, what a list contains didn't predict the winner beyond the army matchup. These numbers show what the change does on the table: who you can kill, what can kill you, how much you can score with and how fast you get there.</p>`;
+}
+// added and removed units in real tournament results, after player skill and the army matchup
+function wiImpactRows(W, d) {
+  if (!WI.impact) return null;
+  const strip = x => x.replace(/\s*\(\d+\)$/, ""), f = W.before.f;
+  const rows = [...d.add.map(x => ({x, sign: 1})), ...d.rem.map(x => ({x, sign: -1}))].map(r => ({...r, i: wiImpactOf(f, strip(r.x))}));
+  const known = rows.filter(r => r.i);
+  const net = known.reduce((t, r) => t + r.sign * r.i.pts, 0), sd = Math.sqrt(known.reduce((t, r) => t + Math.pow((r.i.hi - r.i.lo) / 3.29, 2), 0));
+  return {rows, net: Math.round(net * 10) / 10, lo: Math.round((net - 1.645 * sd) * 10) / 10, hi: Math.round((net + 1.645 * sd) * 10) / 10, known: known.length};
+}
+function wiImpactHtml(W, d) {
+  const R = wiImpactRows(W, d); if (!R || !R.rows.length) return "";
+  const sgn = v => (v > 0 ? "+" : "") + v;
+  return `<h4>In real tournament results <span class="gtag t-data">Data</span></h4>
+    <ul class="plan">${R.rows.map(r => `<li>${r.sign > 0 ? "Adding" : "Removing"} ${esc(r.x)}: ${r.i ? `one copy is worth ${sgn(r.i.pts)} win points <span class="src">(90% range ${sgn(r.i.lo)} to ${sgn(r.i.hi)}; in ${r.i.lists} lists)</span>` : `<span class="src">too few lists to say</span>`}</li>`).join("")}</ul>
+    ${R.known ? `<p class="src">Net for the change: ${sgn(R.net)} win points (90% range ${sgn(R.lo)} to ${sgn(R.hi)}). From ${WI.impact.games.toLocaleString()} German tournament games with both lists, after player ratings and the army matchup. No single unit's effect is clearly different from zero, so read these as weak evidence: what the change does on the table (above and below) matters more.</p>` : ""}`;
 }
 function wiText(W) {
   const {before: b, after: a} = W, d = wiDiff(b, a), rows = wiRows(b, a);
@@ -122,7 +150,7 @@ ${rows.map(([l, x, y, , f]) => `- ${l}: ${x}${f === "%" ? "%" : ""} -> ${y}${f =
 Best answer to each enemy unit (now -> with change): ${a.offense.map(o => { const p = b.offense.find(x => x.target === o.target) || {share: 0, by: "none"}; return `${o.target}: ${p.by} ${pct(p.share)} -> ${o.by} ${pct(o.share)}`; }).join("; ")}.
 Enemy's best attack into your biggest units now: ${b.defense.map(x => `${x.unit}: ${x.by} ${pct(x.share)}`).join("; ")}.
 With the change: ${a.defense.map(x => `${x.unit}: ${x.by} ${pct(x.share)}`).join("; ")}.
-Mission: ${b.mission ? b.mission.name + " rewards " + b.mission.roles.map(r => r.role + " (" + r.lvl + " now)").join(", ") : "not set"}${a.mission ? "; with the change " + a.mission.roles.map(r => r.role + " " + r.lvl).join(", ") : ""}.
+${(() => { const R = wiImpactRows(W, d); return R && R.known ? `Real tournament results (skill- and matchup-adjusted, weak evidence): ${R.rows.filter(r => r.i).map(r => `${r.sign > 0 ? "+" : "-"}${r.x} ${r.i.pts} (${r.i.lo} to ${r.i.hi})`).join("; ")}; net ${R.net} win points (${R.lo} to ${R.hi}).\n` : ""; })()}Mission: ${b.mission ? b.mission.name + " rewards " + b.mission.roles.map(r => r.role + " (" + r.lvl + " now)").join(", ") : "not set"}${a.mission ? "; with the change " + a.mission.roles.map(r => r.role + " " + r.lvl).join(", ") : ""}.
 
 THE CHANGED LIST:
 ${W.text}`;

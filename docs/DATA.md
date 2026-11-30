@@ -405,3 +405,18 @@ transcript panel in the built-in browser (auto-generated captions; the timedtext
 token) and saved to `data/private/transcripts_tabletop_titans/` with a `catalogue.json`. The descriptions carry no army
 lists. Tabletop Titans has no AoS game under the current General's Handbook (their last AoS game is from 2024).
 `docs/REFRESH.md` is the weekly refresh runbook; a weekly scheduled task follows it.
+
+## What-if comparisons and units in real results (2026-11-30)
+
+`web/whatif.js` compares a list with an edited copy against the same opponent by re-running the page's own maths on both
+versions (activations, scoring units, OC, wounds, unit effectiveness, best answer to each enemy unit, what the enemy can
+remove, turn-1 reach on the chosen deployment, mission role coverage, points and attachment problems). It reports no new
+win percentage, because list contents didn't predict winners beyond the army matchup (see above).
+
+`tools/unit_impact.py` estimates each unit's effect in real games: penalised logistic regression on 3,282 German Herald
+11th-edition games with both lists, with the worldwide matchup forecast as offset, Elo difference from earlier games
+(slope 6.95 per 400 points, matching the skill check) and unit copies A minus B for 801 units seen in 15+ lists. The
+penalty was chosen by 5-fold cross-validated log loss (λ=100: 0.6505, against 0.6539 without units; random folds, so
+this may flatter the units a little). Effects are small: the largest are about ±3 win points per copy, and no unit's 90%
+range excludes zero. Output `web/unit_impact_40k.json` holds unit names and counts only. The what-if panel shows each
+added or removed unit's effect and the net, labelled as weak evidence.
