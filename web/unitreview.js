@@ -79,7 +79,7 @@ function urSupport(u) {
 // weapons the unit actually carries: from the list's wargear lines when given, otherwise the datasheet loadout
 function urWeaponFor(ws, name) { // exact base name first, then the closest containing match
   const nm = norm(name); if (!nm) return null;
-  const base = w => norm(String(w.name).split(/\s+[–-]\s+/)[0]);
+  const base = w => norm(String(w.name).split(/\s+[–-]\s+|:\s+/)[0]);
   const exact = ws.filter(w => base(w) === nm || norm(w.name) === nm);
   if (exact.length) return exact;
   const near = ws.filter(w => base(w) && (nm.includes(base(w)) || base(w).includes(nm))).sort((a, b) => Math.abs(base(a).length - nm.length) - Math.abs(base(b).length - nm.length));
@@ -119,7 +119,7 @@ function urDamage(u, counts, tgt, melee, minRange = 0) {
     if (!melee && /pistol|close-quarters/i.test(w.abilities || "") && (u.weapons || []).some(x => !urIsMelee(x) && !/pistol|close-quarters/i.test(x.abilities || ""))) continue;
     const c = counts.get(w.name) || 0; if (!c) continue;
     const pw = C.parseWeapon(w, GAME); if (GAME !== "aos" && isNaN(pw.strength)) continue;
-    const base = String(w.name).split(/\s+[–-]\s+/)[0];
+    const base = String(w.name).split(/\s+[–-]\s+|:\s+/)[0];
     (groups.get(base) || groups.set(base, []).get(base)).push({weapon: pw, firers: c});
   }
   const target = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []});
@@ -403,7 +403,12 @@ const UR_BUFFS = [
   {key: "dev", label: "Devastating Wounds", re: /\[?devastating wounds\]?/i, mods: {dev: true}},
   {key: "c5", label: "critical hits on 5+", re: /critical hit on (an unmodified )?(hit roll of )?5\+|unmodified hit roll of 5\+[^.]{0,30}critical/i, mods: {critHitOn: 5}},
   {key: "ic", label: "Ignores Cover", re: /\[?ignores cover\]?/i, mods: {ignoresCover: true}},
-  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic/i, mods: {extraDamage: 1}}];
+  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic/i, mods: {extraDamage: 1}},
+  // Age of Sigmar wording
+  {key: "rend", label: "+1 Rend", re: /add 1 to the rend characteristic/i, mods: {ap: 1}},
+  {key: "c2", label: "Crit (2 Hits)", re: /crit \(2 hits\)/i, mods: {sustained: 1}},
+  {key: "cm", label: "Crit (Mortal)", re: /crit \(mortal\)/i, mods: {dev: true}},
+  {key: "caw", label: "Crit (Auto-wound)", re: /crit \(auto-?wound\)/i, mods: {lethal: true}}];
 // what a rule needs before it applies: target keywords and charging/stationary are checked; anything else is "situational"
 function urCond(t) {
   t = String(t || ""); const c = {kw: null, charged: false, stationary: false, situational: false};
@@ -433,7 +438,12 @@ const UR_DEFS = [
   {label: "Feel No Pain", re: /feel no pain (\d)\+/i, d: m => ({fnp: +m[1]})},
   {label: "invulnerable save", re: /(\d)\+ invulnerable save/i, d: m => ({invuln: +m[1]})},
   {label: "benefit of cover", re: /benefit of cover/i, d: {cover: true}},
-  {label: "worse AP", re: /worsen the armou?r penetration characteristic[^.]{0,40}by 1/i, d: {ap: -1}}];
+  {label: "worse AP", re: /worsen the armou?r penetration characteristic[^.]{0,40}by 1/i, d: {ap: -1}},
+  {label: "+1 save", re: /add 1 to save rolls/i, d: {ap: -1}},
+  {label: "ward", re: /ward \((\d)\+\)/i, d: m => ({fnp: +m[1]})}];
+// AoS core abilities every army can use (Warhammer Age of Sigmar core rules, 4th edition)
+const AOS_CORE_DEF = [{name: "All-out Defence", cp: "1", text: "Add 1 to save rolls for the target."}];
+const AOS_CORE_ATK = [{name: "All-out Attack", cp: "1", text: "Add 1 to hit rolls for the target's attacks."}];
 function urDefend(target, d) {
   const t = {...target, def: {...(target.def || {})}};
   if (d.dr) t.dr = Math.max(t.dr || 0, d.dr);
@@ -445,9 +455,12 @@ function urDefend(target, d) {
 }
 // the defending army's stratagems usable in the attacker's turn, with the defensive effects they give
 function urDefStrats(side) {
-  const rs = RS[side], det = state()["d" + side]; if (!rs || GAME === "aos") return [];
+  const rs = RS[side], det = state()["d" + side]; if (!rs) return [];
   const out = [];
-  for (const n of String(det || "").split(" + ")) for (const x of (rs.stratagems || []).filter(z => z.detachment === n)) {
+  // Age of Sigmar: the core All-out Defence plus defensive battle traits and the chosen battle formation
+  const pool = GAME === "aos" ? [...AOS_CORE_DEF, ...(rs.faction_rules || []).filter(x => x.kind === "Battle Traits" || x.group === det).map(x => ({name: x.name, cp: "rule", text: x.text}))]
+    : String(det || "").split(" + ").flatMap(n => (rs.stratagems || []).filter(z => z.detachment === n));
+  for (const x of pool) {
     if (/^your turn/i.test(x.turn || "")) continue;
     const t = String(x.text || ""), d = {}, labels = [];
     for (const D of UR_DEFS) { const m = t.match(D.re); if (m) { Object.assign(d, typeof D.d === "function" ? D.d(m) : D.d); labels.push(D.label); } }
@@ -463,7 +476,7 @@ function urBuffSources(side) {
     for (const n of String(det || "").split(" + ")) { const d = (rs.detachments || []).find(x => x.name === n); if (!d) continue;
       d.abilities.forEach(a => scan(a.text, `${d.name} rule`));
       (rs.stratagems || []).filter(x => x.detachment === n && !/^opponent/i.test(x.turn || "")).forEach(x => scan(x.text, `${x.name} (${x.cp} CP)`, true)); }
-  } else if (rs) (rs.faction_rules || []).filter(x => x.kind === "Battle Traits" || x.group === det).forEach(x => scan(x.text, x.name));
+  } else if (rs) { (rs.faction_rules || []).filter(x => x.kind === "Battle Traits" || x.group === det).forEach(x => scan(x.text, x.name)); AOS_CORE_ATK.forEach(x => scan(x.text, `${x.name} (${x.cp} CP)`, true)); }
   // unit abilities: army-wide or "friendly unit" effects help anyone; otherwise only the unit itself (or the unit its leader joins)
   const own = [];
   for (const e of (m && m.found) || []) for (const a of e.unit.abilities || []) if (a && a.text && !/^(invulnerable save|deep strike|scouts|leader|feel no pain)/i.test(a.name || "")) {
@@ -799,7 +812,7 @@ function urVolley(u, counts, melee, minRange = 0) { // best profile of each weap
     if (!melee && /pistol|close-quarters/i.test(w.abilities || "") && (u.weapons || []).some(x => !urIsMelee(x) && !/pistol|close-quarters/i.test(x.abilities || ""))) continue;
     const c = counts.get(w.name) || 0; if (!c) continue;
     const pw = C.parseWeapon(w, GAME); if (GAME !== "aos" && isNaN(pw.strength)) continue;
-    const base = String(w.name).split(/\s+[–-]\s+/)[0];
+    const base = String(w.name).split(/\s+[–-]\s+|:\s+/)[0];
     (groups.get(base) || groups.set(base, []).get(base)).push({weapon: pw, firers: c, name: w.name});
   }
   return [...groups.values()];
