@@ -1,0 +1,25 @@
+{
+ "id": "HO-005",
+ "video": "KQRtvkRR10o",
+ "title": "Salamanders vs Chaos Space Marines",
+ "a": {
+  "faction": "Space Marines",
+  "chapter": "Salamanders",
+  "dets": [
+   "Forgefather's Seekers",
+   "Ironstorm Spearhead"
+  ],
+  "mission": "Priority Assets",
+  "list": "Salamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\nImpulsor\nImpulsor\nImpulsor\nGladiator Valiant\nGladiator Valiant\n3 Inceptor Squad\n• Assault bolters\n5 Incursor Squad\n5 Incursor Squad\n5 Infernus Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\nStorm Speeder Thunderstrike\nStorm Speeder Thunderstrike"
+ },
+ "b": {
+  "faction": "Chaos Space Marines",
+  "dets": [
+   "Pactbound Zealots"
+  ],
+  "mission": "Priority Assets",
+  "list": "Chaos Space Marines\nPactbound Zealots\nCHARACTERS\nAbaddon the Despoiler leading 5 Chosen\nWarpsmith\nOTHER DATASHEETS\nCultist Mob\nCultist Mob\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\nChaos Vindicator\nChaos Vindicator\nDefiler\n• Defiler autocannons\n3 Mutilators\n• Mark of Slaanesh\n5 Possessed\n5 Possessed\n5 Red Corsairs Raiders\n• Mark of Tzeentch"
+ },
+ "first": "A",
+ "layout": "Crucible of Battle, B"
+}

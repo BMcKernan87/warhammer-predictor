@@ -1,0 +1,30 @@
+{"game":"40k","faction":"Dark Angels","source":"reference",
+"source_note":"Summarised and paraphrased by Pip from a battle-report channel's faction breakdown video (SR-002, Nov 2026, https://www.youtube.com/watch?v=odYHUcYOHP8), checked against the official datasheets. Claims the datasheets could not confirm are marked as the commentator's view.",
+"generated":"2026-11-29",
+"headline":"A fast, efficient speeder gun line that shoots very hard, then slides back out of sight, with optional counter-charge from Deathwing Knights or the Lion.",
+"why_it_matters":"The main 11th-edition build pairs Darkflight Pursuit with Ironstorm Spearhead, plus a third detachment (Assault Brethren, Stormlance or Devastator Brethren). Individually the datasheets are good but not exceptional; stacked re-rolls, Ignores Cover and movement tricks make them very efficient.",
+"army_rule":{"name":"Combat Doctrines","what_it_does_to_you":"Each Command phase they pick a doctrine for the army. Expect Devastator (advance and still shoot) to project speeders across the table, and Tactical (fall back and still shoot or charge) once you tie them up.","breakpoints":["Speeders that can advance and shoot threaten most of your half of the table from their deployment zone.","Falling back and still acting means tagging their speeders in combat buys less than usual."]},
+"archetypes":[
+ {"name":"Ten-speeder gun line (Purge the Foe)","detachments":["Darkflight Pursuit","Ironstorm Spearhead","Stormlance Task Force or Devastator Brethren"],"style":"Mass Land Speeders, Storm Speeder Thunderstrikes and Land Speeder Vengeances re-rolling and ignoring cover.","core_units":["Land Speeder","Storm Speeder Thunderstrike","Land Speeder Vengeance","Incursor Squad"]},
+ {"name":"Balanced speeders plus counter-charge","detachments":["Darkflight Pursuit","Ironstorm Spearhead","Assault Brethren"],"style":"A speeder core with Deathwing Knights or the Lion threatening heroic interventions and counter-charges.","core_units":["Land Speeder","Storm Speeder Thunderstrike","Deathwing Knights","Lion El'jonson","Incursor Squad","Scout Squad"]}],
+"key_units":[
+ {"unit":"Storm Speeder Thunderstrike","role":"Primary anti-tank","why":"+1 to wound against Monsters and Vehicles, and after shooting gives other Space Marine shots +1 AP against the vehicle it hit. Kill these first."},
+ {"unit":"Land Speeder Vengeance","role":"Anti-elite gun","why":"D3+3 twin-linked plasma storm battery shots (S10 AP-3 D3 supercharged). The commentator said an enhancement re-rolls its shot count and hazardous tests."},
+ {"unit":"Land Speeder","role":"Skirmisher","why":"105 points with a multi-melta, missile and gatling cannon; after shooting it can move D6\" back behind terrain, so it trades without being traded back."},
+ {"unit":"Incursor Squad","role":"Re-roll enabler and scorer","why":"Adds re-roll-1s support for the shooting; the commentator stressed killing them early removes a layer of buffs."},
+ {"unit":"Deathwing Knights","role":"Counter-charge anvil","why":"Attacks against them have -1 Damage, which blunts the common two-damage weapons."},
+ {"unit":"Lion El'jonson","role":"Counter-charge and board control","why":"Attacks with higher Strength than his Toughness get -1 to wound, Feel No Pain 4+ against psychic and mortal wounds, Lone Operative near Dark Angels infantry, Deep Strike, Fights First."}],
+"detachment_tools":[
+ {"detachment":"Darkflight Pursuit","rule":"Ravenwing Fly units' ranged attacks gain Ignores Cover.","key_tools":[{"name":"Reactive move after being shot","use":"The commentator described a stratagem letting a speeder that survives your shooting move 3+D3\" away, so your second activation may not see it."}]},
+ {"detachment":"Ironstorm Spearhead","rule":"Vehicles (not Walkers) can re-roll one hit roll and one wound roll per unit's attacks.","key_tools":[]},
+ {"detachment":"Stormlance Task Force (option)","rule":"The commentator said it adds 2\" to mounted and speeder movement and a -1 to hit stratagem that stacks with cover.","key_tools":[]}],
+"early_game":"They stage speeders behind terrain, poke out to kill a skirmish unit, then slide back with the D6\" move. Every angle you could use to shoot back is one their whole army can also reach.",
+"weaknesses":["Pure speeder builds struggle when rushed down by melee armies: once tied up and charged they lose their front layer.","Speeders are not fast enough to swing from flank to flank once split; beaten flanks stay beaten.","Without infantry nearby, the Lion loses Lone Operative and can be shot.","Few tools for holding objectives once their skirmish units die."],
+"how_to_beat":[
+ {"step":"Play the flanks and fight their skirmish units away from the centre.","why":"Where they can converge five or more activations you lose; where only two speeders reach, you win the trade."},
+ {"step":"Kill Incursors and Thunderstrikes first.","why":"Each removes a layer of re-rolls, AP or anti-tank."},
+ {"step":"When you commit, commit fully: kill two or three units in one turn.","why":"Half-killing a speeder lets it reactive away and wastes your activation."},
+ {"step":"Use charges and the 2\" engagement range to block where their speeders would land to shoot back.","why":"Denying the return angles turns their mobility into nothing."},
+ {"step":"Expect them to want first turn; if you are melee-heavy, push early.","why":"The commentator said they gain a lot from staging first without spending doctrines."}],
+"tricks_to_respect":["D6\" move after shooting on Land Speeders","Ignores Cover on Ravenwing Fly units","Thunderstrike +1 AP mark on a vehicle for the rest of the army","The Lion redeploying via Deep Strike-style teleport (commentator)"],
+"if_you_play_it":["Hide, shoot, slide back: never leave a speeder where the enemy can trade without overextending.","Converge all activations on one area per turn.","Keep a counter-charge piece so melee armies can't simply rush you."]}

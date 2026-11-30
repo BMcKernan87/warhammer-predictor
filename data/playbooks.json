@@ -4,7 +4,10 @@
   "TC-001": "Custodes vs T'au, Priority Assets vs Take and Hold, Crucible of Battle A — https://www.youtube.com/watch?v=XSZqoscbYSY",
   "OC-002": "Custodes vs Orks, Take and Hold mirror, Tipping Point — https://www.youtube.com/watch?v=w92mZKpJgok",
   "DN-003": "Dark Angels vs Necrons, Purge the Foe vs Take and Hold, Hammer and Anvil — https://www.youtube.com/watch?v=SYF9NatC-T0",
-  "SC-004": "White Scars vs Chaos Space Marines, Reconnaissance vs Priority Assets, Crucible of Battle A — https://www.youtube.com/watch?v=ajo-I8cWMNc"
+  "SC-004": "White Scars vs Chaos Space Marines, Reconnaissance vs Priority Assets, Crucible of Battle A — https://www.youtube.com/watch?v=ajo-I8cWMNc",
+  "HO-005": "Salamanders vs Chaos Space Marines, Priority Assets mirror, Crucible of Battle B — https://www.youtube.com/watch?v=KQRtvkRR10o",
+  "HO-006": "Salamanders vs Grey Knights, Priority Assets vs Purge the Foe, Search and Destroy B — https://www.youtube.com/watch?v=C82uP7U2sZ8",
+  "HO-007": "Astra Militarum vs Chaos Space Marines, Priority Assets vs Reconnaissance, Tipping Point B — https://www.youtube.com/watch?v=M8fIV7ptsoo"
  },
  "general": [
   {
@@ -30,6 +33,22 @@
   {
    "point": "On 11th-edition boards, bulky vehicles (two or more Land Raiders) struggle to hide and to get firing lanes; one is manageable.",
    "source": "SC-004"
+  },
+  {
+   "point": "Protect a primary lead: after a big early lead, the expert said the winning line was to reset and keep scoring, not to gamble on a kill that loses the game if it fails.",
+   "source": "HO-005"
+  },
+  {
+   "point": "Identify which of your units have no good targets in this matchup (e.g. melta into infantry-heavy lists) and use them as trade pieces or bodies early.",
+   "source": "HO-006"
+  },
+  {
+   "point": "Against deep-strike armies, layered cheap screens make the opponent spend premium units on chaff; replacing screens each turn wins the tempo war.",
+   "source": "HO-007"
+  },
+  {
+   "point": "Elite lists with few units run out of action and scoring units once their screens die; count late-game scorers, not just damage.",
+   "source": "HO-005, HO-007"
   }
  ],
  "factions": {
@@ -133,7 +152,7 @@
    ]
   },
   "Chaos Space Marines": {
-   "role": "Transport-heavy assault build (Land Raiders, Rhino, Defiler) in this test.",
+   "role": "Transport-heavy assault build (Land Raiders, Rhino, Defiler) in this test. Also seen: Pactbound Zealots with Abaddon, Defiler and Vindicators (HO-005); Warpstrike Champions with Terminators and Obliterators (HO-007).",
    "game_plan": [
     "Deliver strong melee squads (Huron with Legionaries and Masters of Execution) in transports.",
     "Use Cypher and cultists to do Priority Assets actions; cheap Traitor Guardsmen (OC 2) hold the expansion."
@@ -147,9 +166,14 @@
    ],
    "lessons": [
     "Keep an aggressive screen (cultists) forward and a second unit locked on the expansion objective.",
-    "Spend re-roll stratagems where they matter (e.g. charging into -1 to hit Bladeguard), not on easy shots."
+    "Spend re-roll stratagems where they matter (e.g. charging into -1 to hit Bladeguard), not on easy shots.",
+    "Pactbound: the Vindicators and Defiler with the Warpsmith are durable centrepieces; keep utility units back for late actions (HO-005).",
+    "Warpstrike Champions: dropping 10 Terminators turn 1 into cheap screens lost them for little; use smaller trade pieces first (HO-007).",
+    "An 8-unit elite list fits Reconnaissance poorly; it could not hold objectives or score secondaries (HO-007)."
    ],
    "sources": [
+    "HO-005",
+    "HO-007",
     "SC-004"
    ]
   },
@@ -168,6 +192,73 @@
    "sources": [
     "SC-004"
    ]
+  },
+  "Salamanders": {
+   "role": "Mass small units (MSU) with Vulkan He'stan, Forgefather's Seekers plus Ironstorm Spearhead, Priority Assets.",
+   "game_plan": [
+    "Scout Impulsors with Eradicators or Aggressors forward for early trades and a fast primary lead.",
+    "Vulkan holds the centre (OC boost) while Infernus and Phobos units do actions.",
+    "Keep Gladiator Valiants and Thunderstrikes as the last wave of anti-tank."
+   ],
+   "strengths": [
+    "Very high unit count for actions and scoring",
+    "Fast early pressure from scouting transports"
+   ],
+   "weaknesses": [
+    "Melta-heavy guns had little to shoot at against infantry-heavy Grey Knights",
+    "Impulsor packages died cheaply to Razorback plus Interceptor combos"
+   ],
+   "lessons": [
+    "If ahead on primary after round 2, back off and keep scoring instead of forcing a risky kill.",
+    "Point Vulkan's strength buff at the target that matters most.",
+    "Put units that have no good targets into transports and trade them early."
+   ],
+   "sources": [
+    "HO-005",
+    "HO-006"
+   ]
+  },
+  "Grey Knights": {
+   "role": "Warpbane Task Force with Castellan Crowe, Purifiers and two Nemesis Dreadknights, Purge the Foe.",
+   "game_plan": [
+    "Deploy Dreadknights out of turn 1 range; hide Crowe and Purifiers.",
+    "Use Razorbacks and Interceptors to kill scouting transports and their passengers.",
+    "Hold two no-man's-land objectives for full re-rolls; bring Crowe out late to clear scorers."
+   ],
+   "strengths": [
+    "Full re-rolls when holding no-man's-land objectives",
+    "Teleporting and redeploying units make trades efficient"
+   ],
+   "weaknesses": [
+    "Small margin for error: Crowe committed too early gets traded"
+   ],
+   "lessons": [
+    "Time Crowe's commitment; holding him back until the late game won the scoring race."
+   ],
+   "sources": [
+    "HO-006"
+   ]
+  },
+  "Astra Militarum": {
+   "role": "Bridgehead Strike plus Combined Arms screen-heavy list with Scions, Kasrkin and a Leman Russ, Priority Assets.",
+   "game_plan": [
+    "Go first if possible and layer screens (Sentinel, Krieg, Engineers, Chimeras) against deep strike.",
+    "Keep Scions and the Leman Russ hidden until an elite unit commits, then remove it.",
+    "Hold the centre with high OC and re-rolls while doing actions."
+   ],
+   "strengths": [
+    "Huge unit count and OC",
+    "Replaceable screens"
+   ],
+   "weaknesses": [
+    "Individually fragile units"
+   ],
+   "lessons": [
+    "Each turn, send out just enough screens to absorb the opponent's elite drop, then counterattack."
+   ],
+   "sources": [
+    "HO-007"
+   ]
   }
  },
  "aliases": {
@@ -175,7 +266,6 @@
   "Ultramarines": "Space Marines",
   "Iron Hands": "Space Marines",
   "Imperial Fists": "Space Marines",
-  "Salamanders": "Space Marines",
   "Raven Guard": "Space Marines"
  }
 }

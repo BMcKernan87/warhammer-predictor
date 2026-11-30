@@ -1,0 +1,56 @@
+{
+  "predictions": [
+    {"n": 1, "text": "Salamanders win the game", "prob": 0.53, "outcome": "miss",
+     "evidence": "[02:33:53] Final score called as 85 to 80 for Grey Knights."},
+    {"n": 2, "text": "At least one Dreadknight destroyed by end of round 2", "prob": 0.55, "outcome": "miss",
+     "evidence": "Salamanders' round 2 shooting [00:50:21-00:57:28] hits Razorbacks and Strike Marines, not Dreadknights. Garrett picks up both Dreadknights after it [00:58:42-00:58:45]. The first Dreadknight dies in Salamanders' round 3 turn: Thunderstrike and others shoot a Grandmaster [01:26:38-01:32:22], and at [01:49:51] Garrett says 'you killed just the dreadnight last turn' (bottom of 3 confirmed at [01:40:30])."},
+    {"n": 3, "text": "Vulkan alive at end of round 3", "prob": 0.45, "outcome": "hit",
+     "evidence": "Vulkan reaches the centre in round 3 [01:19:17] and is still alive in round 4, when Crowe's unit takes the objective from him on OC [02:14:34-02:16:35]. In round 5 he charges Crowe and survives on 1 wound [02:25:40-02:27:55]."},
+    {"n": 4, "text": "GK score 'one or more destroyed' 3 VP in all five turns", "prob": 0.55, "outcome": "hit",
+     "evidence": "R1 three for killing a thing [00:39:20]; R2 three plus kill more [01:14:57]; R3 kill more scored [01:53:02]; R4 killed five units [02:16:40]; R5 'kill one, kill more, hold more' [02:33:26]."},
+    {"n": 5, "text": "Salamanders hold the centre at end of their turn in 4+ of 5 rounds", "prob": 0.50, "outcome": "unresolved",
+     "evidence": "R2 Michael says he got nothing for holding and only scored for hitting the button [00:58:17]. He holds the centre with Vulkan in R3-R4, scoring 5 and 14 primary [01:33:09, 02:07:27]. R1 scoring is never stated. In R5 the centre had been taken by Crowe [02:16:35], yet Michael still scores 8+3 [02:28:17]. Whether he reached 4 of 5 can't be determined."},
+    {"n": 6, "text": "Salamanders score 10 VP for GK home objective", "prob": 0.30, "outcome": "miss",
+     "evidence": "The Thunderstrike died in round 3 [01:51:48]. Michael's final tally of 77, or 80 with a deployment-zone tag for a 3-point secondary [02:28:17, 02:33:53], includes no 10 VP home-objective score."}
+  ],
+  "claims": [
+    {"claim": "Salamanders go first and should set the pace / stand on the gas", "verdict": "contradicted",
+     "evidence": "Michael went first but played cautiously with no doctrine [00:11:09, 00:17:01]. GK took the initiative by killing all three Impulsors and a Librarian in their turn 1 [00:31:07-00:39:47]. Post-game, Michael calls his turn 1 a mistake [02:38:11-02:40:08]."},
+    {"claim": "Melta redundancy into four big GK targets is a key Salamanders edge (+1)", "verdict": "contradicted",
+     "evidence": "Michael says the melta Eradicators were 'literally useless' in this matchup and the least useful unit [02:38:49-02:39:06]. Garrett kept the Dreadknights out of melta threat range [00:03:58, 00:23:18]."},
+    {"claim": "GK choose where fights happen via Gate of Infinity (3 pickups each turn, including turn 1)", "verdict": "supported",
+     "evidence": "Garrett picked up three units every turn [00:23:18, 00:58:39, 01:33:42] and repositioned with deep strike and rapid ingress to pick his kills [00:24:49, 00:58:39]."},
+    {"claim": "Crowe's 10 Purifiers commit to the centre in round 2 to kill Vulkan", "verdict": "contradicted",
+     "evidence": "Garrett deliberately held Crowe back; he arrived in round 3 by rapid ingress [01:59:48] and took the centre from Vulkan only in round 4 [02:16:35]. Post-game he said holding Crowe until the end game was the key lesson [02:44:17]. Vulkan survived."},
+    {"claim": "GK's best response is to keep Dreadknights out of reach in round 1", "verdict": "supported",
+     "evidence": "Garrett pre-measured the Dreadknights outside 36 inches so they were safe on turn 1 [00:03:58], and later deep struck one where the speeder couldn't reach it [00:23:18]."},
+    {"claim": "GK round 1: kill a cheap exposed unit with Interceptors/Razorback for the 3 VP", "verdict": "supported",
+     "evidence": "The Razorback, Interceptors and a Dreadknight killed three Impulsors, and a grenade killed the Phobos Librarian [00:31:07-00:39:20]. Garrett praised the Razorback/Interceptor combo post-game [02:41:42]."},
+    {"claim": "Vulkan on his Seeker central objective is Salamanders' primary anchor", "verdict": "supported",
+     "evidence": "Michael declared the objective at the start [00:10:08], planted Vulkan there in round 3 [01:19:17] and scored 14 primary in round 4 [02:07:27]. GK needed Crowe and his whole unit to out-OC Vulkan [02:16:35]."},
+    {"claim": "Dreadknights likely carry heavy psycannon, sublimator, greathammer (anti-tank)", "verdict": "supported",
+     "evidence": "The Dreadknight used a sublimator and a heavy psycannon to kill an Impulsor [00:31:15-00:31:56] and shot the speeder [01:40:18-01:41:24]."}
+  ],
+  "decisive_factors_actual": [
+    "Grey Knights' turn 1 Razorback/Interceptor/Dreadknight strike killed all three Impulsors and a Librarian. Michael's forward placement of empty Impulsors gave GK safe early trades and cost him mobility; he called his turn 1 a mistake [00:31-00:39, 02:38:11-02:40:08].",
+    "Garrett held Crowe's Purifiers back until late, then used them in rounds 4-5 to take the centre from Vulkan and clean up [02:14-02:16, 02:31-02:33, 02:44:17].",
+    "Salamanders' melta Eradicators were poor into GK's elite infantry, and the Dreadknights were kept out of their reach [02:38:49-02:39:06].",
+    "GK scored kill lines every turn and maxed out their bottom-of-round-5 turn, while Salamanders' secondary draws dried up late ('secondary is where I'm getting cooked', zero achievable secondaries in R5) [02:08:00, 02:21:15, 02:31:02-02:33:53]."
+  ],
+  "anticipated": [
+    {"factor": "Turn 1 Impulsor wipe by Razorback/Interceptors", "pip": "partly",
+     "note": "Pip flagged cheap units as free 3 VP and had B kill a cheap unit with Interceptors/Razorback in R1 (Round 1, Who controls the pace). But it advised driving the Vulkan Impulsor onto the centre in R1 and called Impulsors expendable, and never warned that the Impulsors themselves were the R1 target."},
+    {"factor": "Crowe held in reserve until the late game", "pip": "missed",
+     "note": "Pip said round 2 was GK's commitment window and Crowe's unit hits the centre then (Round 2, Key engagement 2, B battle card)."},
+    {"factor": "Melta Eradicators ineffective; Dreadknights kept out of range", "pip": "partly",
+     "note": "Pip noted melta is wasted on Strike/Interceptor Knights and that GK should hide Dreadknights in R1. But its Verdict scored melta redundancy as a +1 Salamanders edge, the opposite of what happened."},
+    {"factor": "GK kill-every-turn scoring and last-turn advantage; Salamanders' late secondary drought", "pip": "anticipated",
+     "note": "The Verdict's -1.5 factor on cheap units feeding Destroyer's Wrath, 'B gets the last word' in Round 5, and prediction 4 at 55%, which hit."}
+  ],
+  "rules_errors": [
+    "Impulsors: Pip assumed no Orbital Comms Array and so no Scouts move. In the game the Impulsors did make Scouts moves ('all my scouting impulses', [00:06:16]; Impulsor scouting discussed [02:40:40]).",
+    "Razorbacks: Pip assumed the default twin heavy bolter. In the game they fire a twin lascannon, a hunter-killer missile and a storm bolter [00:32:18-00:33:04].",
+    "Incursor Haywire Mine: Pip gave 2D3 mortal wounds. Players read it as D3 mortal wounds within 6 inches [00:50:12]."
+  ],
+  "overall": "Pip read the mission structure, GK's Gate of Infinity tempo, the Dreadknight loadout and GK's ability to score kills every turn correctly. The kill-every-turn and Vulkan-survival predictions hit. But its core thesis was wrong: going first and melta redundancy would favour Salamanders, and Crowe would commit in round 2. The game turned on GK's turn 1 trades into Impulsors, Garrett patiently holding Crowe until the late game, and the melta Eradicators being nearly useless. Pip framed every one of these the other way. A GK player would have got reasonable scoring guidance but the wrong commitment timing. A Salamanders player would have been steered toward the exact turn 1 and melta-centric plan that Michael regretted."
+}

@@ -40,7 +40,11 @@
   }
   function defaultModels(u, game, reinforced) {
     if (game === "aos") return (parseInt(u.stats && u.stats.UnitSize) || 1) * (reinforced ? 2 : 1);
-    return (u.points && u.points[0] && +u.points[0].models) || 1;
+    // points rows read like "10 models"; fall back to the composition ("1 Kasrkin Sergeant", "9 Kasrkin Troopers")
+    const p = u.points && u.points[0] && parseInt(u.points[0].models);
+    if (p) return p;
+    const c = (u.composition || []).map(x => parseInt(String(x).match(/^(\d+)(?:-\d+)?\s/) ? String(x) : "")).filter(n => n > 0);
+    return c.length ? c.reduce((a, b) => a + b, 0) : 1;
   }
   function detNames(rules, game) {
     if (game === "aos") return [...new Set((rules.faction_rules || []).filter(x => x.kind === "Battle Formations").map(x => x.group))];
@@ -72,7 +76,7 @@
     const finish = () => {
       if (!cur) return;
       if (!cur.models) cur.models = cur.count || defaultModels(cur.unit, game, cur.reinforced);
-      delete cur.count; res.found.push(cur); cur = null;
+      delete cur.count; delete cur.lineCount; res.found.push(cur); cur = null;
     };
     for (let raw of lines) {
       const line = raw.trim();
@@ -81,7 +85,10 @@
       const cont = !BULLET.test(raw) && prevBullet && cur && /^\d+\s*x\s+/i.test(line);
       const isBullet = BULLET.test(raw) || cont;
       prevBullet = isBullet;
-      const body = line.replace(BULLET, "").trim();
+      let body = line.replace(BULLET, "").trim();
+      // "Battle Formation: X" / "Detachment: X" / "Faction Terrain: X" (AoS and app exports)
+      const pre = body.match(/^(battle formation|detachments?|faction terrain)\s*:\s*(.+)$/i);
+      if (pre && !isBullet) { if (/terrain/i.test(pre[1])) body = pre[2].trim(); else { const d = dn.find(x => norm(x) === norm(pre[2].replace(PTS, ""))); if (d) { if (!res.dets.includes(d)) res.dets.push(d); continue; } } }
       if (!isBullet && (/^\+|:$/.test(body) || skip.has(norm(body)) || body.length > 140)) { if (!/:$/.test(body)) finish(); continue; }
       // ----- detachments / disposition / faction lines -----
       const dhits = dn.filter(d => norm(body).includes(norm(d)));
@@ -92,7 +99,11 @@
       if (/^attached unit\b/i.test(body)) { finish(); group++; inGroup = true; continue; }
       if (!isBullet && HEADER.test(body)) { finish(); if (!/^attached/i.test(body)) inGroup = false; continue; }
       // ----- bullets belong to the current unit -----
-      if (isBullet || /^◦/.test(line)) {
+      const unitBullet = isBullet && !/^◦/.test(line) && !/^\d+\s*x\s+/i.test(body) && !/^(attached as|enhancements?|warlord|general|reinforced)\b/i.test(body) && (() => {
+        const nm = body.replace(PTS, "").replace(/^\d{1,2}\s+/, "").replace(/\s*\([^)]*\)\s*$/, "").trim(), u = matchName(idx, nm);
+        return u && nameKey(u.name).join(" ") === nameKey(nm).join(" ");
+      })();
+      if ((isBullet || /^◦/.test(line)) && !unitBullet) {
         if (!cur) continue;
         const b = body;
         let m;
@@ -100,7 +111,7 @@
         if (/^warlord$|^general$/i.test(b)) { cur.warlord = true; continue; }
         if (/^reinforced$/i.test(b)) { cur.reinforced = true; continue; }
         if ((m = b.match(/^enhancements?:\s*(.+)$/i))) { cur.enh = m[1].trim(); continue; }
-        if ((m = b.match(/^(\d+)\s*x\s+(.+)$/i)) && !/^◦/.test(line) && isModelOf(cur.unit, m[2].split(":")[0])) { cur.count = (cur.count || 0) + +m[1]; if (/:\s*(.+)$/.test(m[2])) cur.wargear.push(m[2].split(":").slice(1).join(":").trim()); continue; }
+        if ((m = b.match(/^(\d+)\s*x\s+(.+)$/i)) && !/^◦/.test(line) && isModelOf(cur.unit, m[2].split(":")[0])) { if (cur.lineCount) { cur.count = 0; cur.lineCount = false; } cur.count = (cur.count || 0) + +m[1]; if (/:\s*(.+)$/.test(m[2])) cur.wargear.push(m[2].split(":").slice(1).join(":").trim()); continue; }
         cur.wargear.push(b.replace(/^(\d+)\s*x\s+/i, "$1x "));
         continue;
       }
@@ -123,17 +134,31 @@
       let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
       let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i); if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
+      let isGeneral = false;
+      for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
+        if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true; else if (!enh) enh = pm2[2].trim(); else break;
+        name = pm2[1].trim();
+      }
       let u = matchName(idx, name), ally = null;
       if (!u) for (const a of allyIdx) { u = matchName(a.idx, name); if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: false, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally};
     }
     finish();
     // simple "X leading Y" syntax: put both in a new group
-    for (const e of res.found) if (e.leads && e.group == null) {
-      const t = res.found.find(o => o !== e && o.group == null && (norm(o.unit.name) === norm(e.leads) || (o.line && norm(o.line).includes(norm(e.leads)))));
+    // The bodyguard may be listed on its own line or only named inline ("Abaddon leading 5 Chosen").
+    for (const e of [...res.found]) if (e.leads && e.group == null) {
+      const lc = e.leads.match(/^(\d{1,2})\s*x?\s+(.+)$/i), lname = lc ? lc[2].trim() : e.leads, lcount = lc ? +lc[1] : null;
+      const lu = matchName(idx, lname);
+      // a model count after "leading" defines the bodyguard here; without one, it refers to a unit listed elsewhere
+      let t = lu && !lcount ? res.found.find(o => o !== e && o.group == null && !o.leads && o.unit === lu) : null;
+      if (!t && !lu) t = res.found.find(o => o !== e && o.group == null && !o.leads && norm(o.unit.name) === norm(lname));
+      if (!t && lu) {
+        t = {unit: lu, line: e.leads, models: lcount || defaultModels(lu, game, false), wargear: [], enh: null, warlord: false, role: null, group: null, leads: null, pts: null, dup: seen.has(lu.name), ally: null};
+        seen.add(lu.name); res.found.splice(res.found.indexOf(e) + 1, 0, t);
+      }
       if (t) { group++; e.group = t.group = group; e.role = "leader"; t.role = "bodyguard"; }
     }
     // in attached groups without explicit roles, the unit that is not a CHARACTER is the bodyguard

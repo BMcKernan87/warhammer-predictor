@@ -1,0 +1,31 @@
+{"game":"40k","faction":"Blood Angels","source":"reference",
+"source_note":"Summarised and paraphrased by Pip from a battle-report channel's faction breakdown video (SR-003, Nov 2026, https://www.youtube.com/watch?v=IYP7QF7z3O8; transcript ends early), checked against the official datasheets. Claims the datasheets could not confirm are marked as the commentator's view.",
+"generated":"2026-11-29",
+"headline":"Very fast jump-pack melee backed by a Space Marine shooting core: Sanguinary Guard hit first and hard, Baal Predators clear chaff, Thunderstrikes and Eradicators kill tanks.",
+"why_it_matters":"The commentator called Blood Angels one of the strongest armies at the time (about 55% win rate over recent weeks). Builds are similar to each other: Assault Brethren plus Ironstorm Spearhead, and Encarmine Speartip when there are two or three Sanguinary Guard units.",
+"army_rule":{"name":"Combat Doctrines","what_it_does_to_you":"Commander Dante has both Assault and Tactical doctrines active for his unit, and Encarmine Speartip gives Sanguinary Guard Tactical on top of the army's doctrine, so key units advance and charge, or fall back and still act, whenever they need.","breakpoints":["Assume their Sanguinary Guard can advance and charge every turn.","Tagging them in combat does not stop them falling back and shooting or charging."]},
+"archetypes":[{"name":"Combined arms (Sanguinary Guard plus shooting core)","detachments":["Assault Brethren","Ironstorm Spearhead","Encarmine Speartip"],"style":"Two six-model Sanguinary Guard units with Dante and a jump-pack Captain, Baal Predators, Impulsor and Eradicator packages or Storm Speeder Thunderstrikes, Incursors and Scouts.","core_units":["Sanguinary Guard","Commander Dante","Captain With Jump Pack","Baal Predator","Storm Speeder Thunderstrike","Impulsor","Eradicator Squad with Melta Rifles","Incursor Squad","Scout Squad"]}],
+"key_units":[
+ {"unit":"Sanguinary Guard","role":"Hammer","why":"Attacks with Strength above their Toughness get -1 to wound and melee attacks against them get -1 to hit; Encarmine weapons are 4 attacks S6 AP-2 D2 Lance. Usually two units of six."},
+ {"unit":"Commander Dante","role":"Leader and battle-shock threat","why":"At the start of the Fight phase each enemy unit within 6\" takes a battle-shock test at -1. Battle-shocked units cannot use stratagems such as -1 Damage, which is how Blood Angels break Terminator bricks."},
+ {"unit":"Baal Predator","role":"Skirmisher and Overwatch","why":"Flamestorm cannon and heavy flamers are Torrent with Blast 2, so they auto-hit and gain attacks against bigger units; re-rolls advances. Clears cheap scoring units and punishes walking onto objectives."},
+ {"unit":"Storm Speeder Thunderstrike","role":"Anti-tank","why":"+1 to wound against Monsters and Vehicles; marks a vehicle for +1 AP from the rest of the army."},
+ {"unit":"Chief Librarian Mephiston","role":"Lock-down (optional)","why":"Transfixing Gaze at the start of your Movement phase makes nearby enemy units test or be unable to fall back. Expensive at 175 points, so not in every list."},
+ {"unit":"Impulsor with Eradicators","role":"Anti-tank package","why":"Melta Eradicators shoot from the transport, then step out behind it into hiding, forcing two activations to remove."}],
+"detachment_tools":[
+ {"detachment":"Encarmine Speartip","rule":"Tactical doctrine is active for Sanguinary Guard in addition to any other doctrine.","key_tools":[
+  {"name":"Stealth and -3\" detection range (commentator)","use":"Combined with gone-to-ground, you may need to be within about 9\" to shoot hidden Sanguinary Guard."},
+  {"name":"Reactive fall-back move (commentator)","use":"When a unit falls back from them, the Sanguinary Guard can move 3+D3\" off the objective or out of sight before you shoot."},
+  {"name":"Mortal wounds on 3+ per model before fighting (commentator)","use":"Clears a screen so they can pile into the unit behind it."}]},
+ {"detachment":"Ironstorm Spearhead","rule":"Vehicles (not Walkers) can re-roll one hit and one wound roll.","key_tools":[]},
+ {"detachment":"Assault Brethren","rule":"They can choose the Assault doctrine one extra time per battle.","key_tools":[]}],
+"early_game":"Baal Predators advance and burn the first screen, then sit where your next scoring unit wants to walk. If you commit anti-tank to the Baal, Thunderstrikes or Eradicators punish the unit that did it. Sanguinary Guard stage hidden, then advance and charge from long range.",
+"weaknesses":["The Sanguinary Guard's Damage 2 profile struggles into -1 Damage units unless Dante battle-shocks them first.","Little ranged damage on the Sanguinary Guard themselves, so they rely on hiding until they strike.","Expensive characters (Dante 140, Mephiston 175) make the list thin on units.","A counter-charging melee second layer can catch Sanguinary Guard that consolidate into your units."],
+"how_to_beat":[
+ {"step":"Layer your screens so a charge into the first one consolidates into a unit that hits back hard or swings an objective.","why":"Their fall-back trick only works if the second unit they touch is safe to engage."},
+ {"step":"Do not put two units where one charge can tag both.","why":"Consolidating into a second unit sets up the reactive move and cleaves two layers at once."},
+ {"step":"Keep Battle-shock protection or stay out of 6\" of Dante with key Terminator units.","why":"Shocked units cannot use -1 Damage or Armour of Contempt."},
+ {"step":"Use a fast transport to block where the reactive fall-back would go.","why":"If they cannot get off the terrain, you can still shoot them."},
+ {"step":"Kill Incursors and Baal Predators with as little as possible.","why":"Trading up into skirmish pieces is how they draw out your anti-tank before their real threats arrive."}],
+"tricks_to_respect":["Dante's -1 battle-shock at the start of the Fight phase","Mephiston's Transfixing Gaze stopping fall-backs","Baal Predator Torrent Overwatch","Sanguinary Guard reactive move and mortal wounds (commentator, Encarmine Speartip)"],
+"if_you_play_it":["Strike first with Sanguinary Guard but only where the counter-charge cannot reach.","Use Baals to draw anti-tank, then answer with Thunderstrikes.","Save Dante for the unit that relies on -1 Damage."]}

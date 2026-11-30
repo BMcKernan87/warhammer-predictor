@@ -1,0 +1,25 @@
+{
+ "id": "HO-006",
+ "video": "C82uP7U2sZ8",
+ "title": "Grey Knights vs Salamanders",
+ "a": {
+  "faction": "Space Marines",
+  "chapter": "Salamanders",
+  "dets": [
+   "Forgefather's Seekers",
+   "Ironstorm Spearhead"
+  ],
+  "mission": "Priority Assets",
+  "list": "Salamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\nImpulsor\nImpulsor\nImpulsor\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\n6 Aggressor Squad\nGladiator Valiant\nGladiator Valiant\n5 Incursor Squad\n5 Incursor Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\n5 Scout Squad\nStorm Speeder Thunderstrike"
+ },
+ "b": {
+  "faction": "Grey Knights",
+  "dets": [
+   "Warpbane Task Force"
+  ],
+  "mission": "Purge the Foe",
+  "list": "Grey Knights\nWarpbane Task Force\nCHARACTERS\nCastellan Crowe leading 10 Purifier Squad\nGrand Master in Nemesis Dreadknight\n• Enhancement: Paragon of Sanctity\nGrand Master in Nemesis Dreadknight\nOTHER DATASHEETS\nStrike Squad\nStrike Squad\nRazorback\nRazorback\nInterceptor Squad\nInterceptor Squad\n5 Purifier Squad\n• 2x Psycannon\n10 Purifier Squad"
+ },
+ "first": "A",
+ "layout": "Search and Destroy, B"
+}

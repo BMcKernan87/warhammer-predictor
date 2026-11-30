@@ -1,0 +1,40 @@
+{
+  "predictions": [
+    {"n": 1, "text": "Astra Militarum wins the game", "prob": 0.48, "outcome": "hit", "evidence": "02:11:20 Nick says he cannot catch up on the scoreboard and calls the game in his round 4; Guard well ahead."},
+    {"n": 2, "text": "Binding Runes Terminator brick deep strikes in battle round 1", "prob": 0.60, "outcome": "hit", "evidence": "06:43 Nick states the enhancement brings the Terminators in turn one; 18:25 the 10-man brick drops in CSM turn 1 and charges the Chimera (33:19)."},
+    {"n": 3, "text": "Leman Russ or Hellhound destroyed by end of round 2", "prob": 0.65, "outcome": "miss", "evidence": "CSM R2 (01:23:39) Hellhound is damaged to low wounds but Tucker owes a Battle-shock test on it in Guard R3 (01:27:54); Mutilators kill the T10 Hellhound in CSM R3 (01:57:25-01:57:40). Russ is left on 1 wound in R3 (01:53:47) and still acting in Guard R4 (01:59:50)."},
+    {"n": 4, "text": "Abaddon is destroyed during the game", "prob": 0.35, "outcome": "miss", "evidence": "Abaddon's 5 Terminators are killed in Guard R3 (01:35:13-01:37:58) but Abaddon survives; at 02:10:31-02:10:46 he is still on the table as Tucker's Beacon target and Nick plans to lift him when he concedes."},
+    {"n": 5, "text": "Guard scores 10VP for CSM's home objective", "prob": 0.25, "outcome": "unresolved", "evidence": "The game was conceded in CSM R4 (02:11:20) before end-of-battle scoring. Tucker said earlier he had no reason to go after the CSM home objectives (01:09:50)."},
+    {"n": 6, "text": "CSM scores 5VP end-of-battle bonus (no Guard unit wholly in CSM territory)", "prob": 0.40, "outcome": "unresolved", "evidence": "Conceded in CSM R4 (02:11:20) before end-of-battle scoring; Guard units were in CSM territory at that point (Behind Enemy Lines talk, 02:11:01)."}
+  ],
+  "claims": [
+    {"claim": "Guard controls the board shape: going first plus Scouts lets it screen out deep-strike landing zones", "verdict": "supported", "evidence": "09:24-15:22 Tucker screens on turn 1 and pushes out the drop zones; post-game (02:13:25-02:14:26) both players say first turn and screens left Nick one legal drop spot."},
+    {"claim": "Guard's answers to the Terminator bricks are only Partial; only the Aquilons do 25%+ to them", "verdict": "contradicted", "evidence": "Guard R2 (53:04-58:25) mines, Russ, Scions (plasma/melta) and Kasrkin wipe the 10-man brick and the Sorcerer in one turn; Guard R3 (01:35:13-01:37:58) kills Abaddon's 5 Terminators."},
+    {"claim": "Kasrkin are miscast/weak here (46%), S3 hot-shots wounding on 6s", "verdict": "contradicted", "evidence": "57:09 Kasrkin carry two plasma and two melta guns plus grenades/mines and add real damage to the brick and Obliterators (53:04, 01:34:35). Pip's default-wargear assumption was wrong."},
+    {"claim": "R1 Binding Runes drop kills a forward screen (96% vs Engineers) and takes the centre for 3VP", "verdict": "contradicted", "evidence": "25:26-28:03 shooting leaves 2 Engineers alive; charge fails to kill the Chimera (34:18); Nick scores no primary in R1 (35:49)."},
+    {"claim": "Abaddon's brick deletes the Russ or Hellhound in round 2", "verdict": "contradicted", "evidence": "CSM R2 (01:15:23-01:23:39) Abaddon's shots at the Russ do little and his melee is split between Guardsmen and the Hellhound; both tanks survive round 2."},
+    {"claim": "CSM should switch to sitting on two objectives with the bricks for 4VP each", "verdict": "contradicted", "evidence": "Nick deliberately stays off objectives because Guard rerolls against units on objectives (21:34, 55:15, 02:18:31); he scores very little primary."},
+    {"claim": "CSM will get the 2VP terrain-kill most turns", "verdict": "supported", "evidence": "Nick scores 2VP for killing a unit in terrain in R2 (01:25:59) and R3 (01:58:55), but not in R1 (35:49)."},
+    {"claim": "CSM deploys both Terminator bricks in reserve, with Obliterators, Defiler and Mutilators on the table", "verdict": "contradicted", "evidence": "06:43 Abaddon + 5 Terminators, one Obliterator unit, Defiler and Cultists start on the table; the Mutilators, two Obliterator units and the Sorcerer brick are in reserve."}
+  ],
+  "decisive_factors_actual": [
+    "Guard went first and layered screens (Scout Sentinel, Krieg, Engineers) so CSM's deep strikes had almost no good landing spots (post-game 02:13:25-02:14:26).",
+    "The 500-point turn-1 Terminator drop traded badly: it barely dented the screens and the Chimera, then was wiped next turn while Guard simply re-used surviving screens (34:18, 02:14:43-02:15:36, 02:16:37).",
+    "Guard's Tempestus Scions and Kasrkin special weapons (plasma/melta) with the +1 AP stratagem and Fire Zone Purge deleted Terminator units efficiently; Nick called the meta hostile to Terminators (53:04-58:25, 01:35-01:38, 02:21:37).",
+    "CSM's low unit count left no OC or board control: Nick avoided objectives, drew unscorable secondaries and ended with five unaccomplished cards, while Guard scored primary and secondaries every turn (02:17:30-02:18:31).",
+    "CSM had no cheap trading pieces (Nick wants Warp Talons) to clear screens without committing an elite brick (02:14:26, 02:15:36)."
+  ],
+  "anticipated": [
+    {"factor": "Guard first turn plus screening denies deep strikes", "pip": "anticipated", "note": "Who controls the pace (Scouts set 8-inch bubbles), First turn section, Deployment, Engagement 1 defender response."},
+    {"factor": "Turn-1 Terminator drop trades poorly into chaff", "pip": "anticipated", "note": "Engagement 1 'Alternative: let it kill a 70-point screen' and abort condition; CSM battle card failure mode 'dropping into a deep screen, getting pinned by chaff'. Pip still expected the drop to kill its target."},
+    {"factor": "Guard special-weapon infantry shred Terminators", "pip": "missed", "note": "Pip assumed default hot-shot wargear, rated Kasrkin weak, and said only the Aquilons hurt the bricks; this was the main way Guard got its damage."},
+    {"factor": "CSM unit count / OC shortfall and poor secondaries", "pip": "partly", "note": "Mission economics covers Guard's OC edge and Display of Might/action cards favouring Guard, but Pip expected CSM to hold two objectives with its bricks, not to avoid them."},
+    {"factor": "No cheap CSM trading/screen-clearing units (Warp Talons)", "pip": "partly", "note": "Pip flagged that Murdertalon Raiders was wasted without FLY/Warp Talons and that CSM had only the Cultists as cheap units, but did not frame it as a screen-clearing problem."}
+  ],
+  "rules_errors": [
+    "Pip treats Abaddon's re-roll hits and 4++ as two auras that are both active. In the game Nick picks one option per turn (re-roll hits, 4+ invuln or Battle-shock re-roll) at 17:34-18:06 and 01:43:04. The Terminators already have a 4++, so Pip's abort condition about the '4++ aura from Abaddon' is muddled.",
+    "Pip gives CSM 10 units; the players count 8 (leaders attached), at 06:43 and 07:29. This is a minor counting difference.",
+    "Wargear assumption: Pip gives Kasrkin and Scions default hot-shot lasguns, but they carried plasma and melta guns (55:30-57:09). This is a list-reading assumption rather than a rules error, but it drove Pip's biggest wrong conclusion."
+  ],
+  "overall": "Pip's framing of the game was right: Guard goes first, screens the deep strikes, and wins on volume while CSM's few elite units struggle. Its warnings about the turn-1 drop trading into chaff would have helped the CSM player. Its damage assessment was badly off: it assumed Guard had default wargear and called Guard's anti-Terminator answers 'Partial', when Scions and Kasrkin with special weapons removed both Terminator units in two turns. Its CSM plan (sit on two objectives, Abaddon deletes a tank in round 2) did not survive contact. A Guard player would have gained from the screening advice but underrated their own infantry. A CSM player would have been steered toward an objective-holding plan the players later judged unworkable."
+}

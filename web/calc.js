@@ -122,6 +122,14 @@
   function weaponOutcomes(w, t, game, mods, firers) {
     const applied = [];
     w = {...w};
+    // weapon buffs passed as modifiers (stratagems, leader and detachment abilities)
+    if (mods.ap && game !== "aos") { w.ap = (w.ap || 0) + mods.ap; applied.push(`AP improved by ${mods.ap}`); }
+    if (mods.ap && game === "aos") { w.rend = (w.rend || 0) + mods.ap; applied.push(`Rend +${mods.ap}`); }
+    if (mods.strength && game !== "aos") { w.strength = (w.strength || 0) + mods.strength; applied.push(`+${mods.strength} Strength`); }
+    if (mods.ignoresCover) w.ignoresCover = true;
+    if (mods.lethal && !w.lethal) { w.lethal = true; w.lethalCond = null; applied.push("Lethal Hits"); }
+    if (mods.sustained && (w.sustained || 0) < mods.sustained) { w.sustained = mods.sustained; w.sustainedCond = null; applied.push(`Sustained Hits ${mods.sustained}`); }
+    if (mods.dev && !w.mortal) { w.mortal = true; w.mortalCond = null; applied.push("Devastating Wounds"); }
     if (w.lethal && w.lethalCond && !kwMatch(t, w.lethalCond)) w.lethal = false;
     if (w.mortal && w.mortalCond && !kwMatch(t, w.mortalCond)) w.mortal = false;
     if (w.sustained && w.sustainedCond && !kwMatch(t, w.sustainedCond)) w.sustained = 0;
@@ -199,7 +207,8 @@
     let atk = [1];
     const one = dicePmf(w.attacks);
     const blastBonus = (w.blast || w.cleave) ? Math.floor((t.models || 1) / 5) * ((w.blast || 0) + (w.cleave || 0)) : 0;
-    const shotsEach = blastBonus ? conv(one, (() => { const a = new Array(blastBonus + 1).fill(0); a[blastBonus] = 1; return a; })()) : one;
+    const bonusA = blastBonus + (mods.attacks || 0);
+    const shotsEach = bonusA ? conv(one, (() => { const a = new Array(bonusA + 1).fill(0); a[bonusA] = 1; return a; })()) : one;
     for (let i = 0; i < (firers || 1); i++) atk = conv(atk, shotsEach);
     // combine: for each number of attacks, convolve per-attack outcome
     const total = new Map();
@@ -272,7 +281,7 @@
       const w = {...w0};
       const mods0 = mods; mods = {...mods0, ...(em || {})};
       if (mods.halfRange && w.rapid) w.attacks = String(w.attacks).match(/^\d+$/) ? String(+w.attacks + w.rapid) : w.attacks + "+" + w.rapid;
-      const m = {...mods, extraDamage: (mods.halfRange && w.melta) ? w.melta : 0};
+      const m = {...mods, extraDamage: (mods.extraDamage || 0) + ((mods.halfRange && w.melta) ? w.melta : 0)};
       const {dist, pSaveFail, probs} = weaponOutcomes(w, target, game, m, firers);
       // saveable wounds -> unsaved via binomial; mortal wounds unsaveable
       const dmgN = damagePmf(w, target, m, false), dmgM = damagePmf(w, target, m, false);

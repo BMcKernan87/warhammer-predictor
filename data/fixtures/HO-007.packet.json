@@ -1,0 +1,25 @@
+{
+ "id": "HO-007",
+ "video": "M8fIV7ptsoo",
+ "title": "Chaos Space Marines vs Astra Militarum",
+ "a": {
+  "faction": "Astra Militarum",
+  "dets": [
+   "Bridgehead Strike",
+   "Combined Arms"
+  ],
+  "mission": "Priority Assets",
+  "list": "Astra Militarum\nBridgehead Strike, Combined Arms\nCHARACTERS\nCommissar Yarrick leading Catachan Command Squad\nNork Deddog\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nGaunt's Ghosts\nOTHER DATASHEETS\n10 Catachan Jungle Fighters\n10 Cadian Shock Troops\n10 Death Korps of Krieg\nChimera\nChimera\nHellhound\nKasrkin\nKasrkin\n10 Krieg Combat Engineers\n10 Krieg Combat Engineers\nLeman Russ Battle Tank\nScout Sentinel\n10 Tempestus Aquilons"
+ },
+ "b": {
+  "faction": "Chaos Space Marines",
+  "dets": [
+   "Murdertalon Raiders",
+   "Warpstrike Champions"
+  ],
+  "mission": "Reconnaissance",
+  "list": "Chaos Space Marines\nMurdertalon Raiders, Warpstrike Champions\nCHARACTERS\nAbaddon the Despoiler leading 5 Chaos Terminator Squad\nSorcerer in Terminator Armour leading 10 Chaos Terminator Squad\n• Enhancement: Auctor's Binding Runes\nOTHER DATASHEETS\n10 Cultist Mob\nDefiler\n• Defiler lascannons\n3 Mutilators\n2 Obliterators\n2 Obliterators\n2 Obliterators"
+ },
+ "first": "A",
+ "layout": "Tipping Point, B"
+}

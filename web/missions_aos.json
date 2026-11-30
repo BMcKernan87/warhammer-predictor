@@ -1,0 +1,460 @@
+{
+ "game": "aos",
+ "name": "General's Handbook 2026-27 (Pitched Battles, Season of Aqshy)",
+ "source": "Summarised in our own words from Wahapedia's General's Handbook 2026-27 page (wahapedia.ru/aos4/the-rules/general-s-handbook-2026-27), with Warhammer Community and Sprues & Brews previews. Check your printed book for exact wording.",
+ "checked": "2026-11-29",
+ "structure": [
+  "The defender places the objectives shown on the battleplan map and sets up terrain (4 small and 4 medium features recommended); the attacker picks territory and deploys first.",
+  "Five battle rounds. Battleplans are rolled from two D6 tables (12 battleplans).",
+  "Each battleplan scores at the end of each player's turn, usually 3 + 3 + 4 = up to 10 VP per turn from objectives.",
+  "Battle tactics: each army picks up to 2 battle tactic cards. Each card has three tactics (Affray, Strike, Domination), 5 VP each; you can complete 1 tactic per card per turn, must complete one when its conditions are met, and cannot complete any tactic in a turn in which you seized the initiative.",
+  "Underdog: the player with fewer VP at the start of the battle round (none if tied). Most battleplan twists are used by the underdog.",
+  "Seizing the initiative: the player who went second last round wins priority and chooses to go first; not allowed if the opponent leads by 11 or more VP. After seizing, the other player counts as the underdog until they seize back.",
+  "Victory: 5+ VP ahead is a major victory, otherwise minor; ties go to whoever completed more battle tactics, else a draw.",
+  "Army: 2,000 points is the usual matched-play size; 1-5 regiments (a Hero plus up to 3 non-Hero units); one of each enhancement type; one Regiment of Renown allowed."
+ ],
+ "season": [
+  "Raising the Heat: attacker starts at fury level 1, defender at 2 (max 7).",
+  "Simmering Rage: at the start of each battle round gain rage dice equal to your fury level; unspent dice are lost at the end of the round.",
+  "Eruption of Fury (once per turn, end of any turn): a unit in combat spends up to 3 rage dice to make that many attacks with one melee weapon (no critical hits); each unmodified 6 adds D3 mortal damage to each enemy unit in combat with it and raises the opponent's fury by 1; each unmodified 1 deals D3 mortal damage to the unit itself.",
+  "Fight Through the Pain: before damage is allocated to a friendly unit, spend rage dice (fury level drops by 1 per die); each 3+ removes 1 damage.",
+  "Places of Power (terrain with Cover, Place of Power, Unstable): Activate Place of Power once per turn at the start of any turn with a friendly Hero within 3\"; on a 1 the Hero takes D3 mortal damage, on 2+ pick Ignite Fury (+2 rage dice and +2 fury), Channel Wrath (+1 to cast or chant this turn) or Dizzying Rage (a non-caster Hero can unbind or banish as Wizard (1)).",
+  "Terrain: Places of Power and area terrain no longer give the Obscuring ability; faction terrain cannot be charged unless garrisoned."
+ ],
+ "battleplans": {
+  "Into the Fire": {
+   "table": "1-1",
+   "twist": [
+    "Both armies: Secure the Gateway (passive) - while you control the Place of Power wholly within your territory, your melee weapons have Anti-charge (+1 Rend) when contesting an objective you control.",
+    "Underdog: Determined Defenders (passive) - add 3 to the control scores of friendly units wholly outside enemy territory."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Bloodstained Coasts": {
+   "table": "1-2",
+   "twist": [
+    "From battle round 2, both players can use Emberstone-Augmented Weapons: after a unit charges, add 1 to hit or wound for its combat attacks, then remove emberstone slivers.",
+    "Emberstone Cache (once per turn, your hero phase): give a friendly unit contesting an objective you control an emberstone sliver."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Round 1: control more objectives than your opponent",
+     "vp": "4"
+    },
+    {
+     "when": "End of your turn",
+     "what": "From round 2: control an objective your opponent controlled at the start of the turn",
+     "vp": "4"
+    }
+   ]
+  },
+  "Avalanche of Ash": {
+   "table": "1-3",
+   "twist": [
+    "Six objectives. Underdog must use Collapsing Pass (start of each battle round): roll for each objective, +1 per unit contesting it (either side), +/-3 for the chosen focus; on 8+ the objective is removed."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    },
+    {
+     "when": "End of your turn",
+     "what": "No more than 1 objective left and you control a non-faction terrain feature in enemy territory",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "No objectives left and you control more non-faction terrain features than your opponent",
+     "vp": "7"
+    }
+   ]
+  },
+  "Caverns of Slaughter": {
+   "table": "1-4",
+   "twist": [
+    "Smallest deployment zones in the pack.",
+    "Underdog: Shifting Passages (start of battle round) - give 2 non-faction terrain features hidden passage tokens (removing old ones).",
+    "Both: Navigate the Tunnels (once per turn, your movement phase) - remove a unit wholly within 6\" of a token feature and set it up within 6\" of another token feature, more than 9\" from enemies."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control any pair of objectives",
+     "vp": "4"
+    }
+   ]
+  },
+  "What's Yours Is Ours": {
+   "table": "1-5",
+   "twist": [
+    "Odd rounds: the Golden Lions pair of objectives is coveted; even rounds: the Sun Seekers pair.",
+    "Underdog: All the Rage (start of battle round) - pick a pair of objectives to be the coveted pair this round."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control the coveted pair",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Hidden Under Ash-Clouds": {
+   "table": "1-6",
+   "twist": [
+    "Underdog decides each round whether ash-clouds are low-lying (always low-lying if there is no underdog).",
+    "While low-lying: units and manifestations cannot be set up in or end a move in neutral territory unless they started wholly within it; models more than 3\" away are not visible unless a line can be drawn that does not cross neutral territory."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Warped Ruins": {
+   "table": "2-1",
+   "twist": [
+    "Each non-faction terrain feature must be within 12\" of another.",
+    "Underdog must use Spreading Warpfire (start of battle round): a non-faction terrain feature (adjacent within 12\" of a flaming one, if any) becomes flaming; every unit within 6\" of any flaming feature takes D3 mortal damage."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control any pair of objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Curse of the Gnaw": {
+   "table": "2-2",
+   "twist": [
+    "Instability starts at 1 and rises by 1 each time either player uses Activate Place of Power (max 6).",
+    "Underdog: Echoes of Blight City (start of battle round) - pick an objective; each unit contesting it takes mortal damage equal to the instability level, then instability resets to 1."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control the Golden Lions objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control the Sun Seekers objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Seize the Embers": {
+   "table": "2-3",
+   "twist": [
+    "Search the Ruin (end of your turn): give an emberstone nugget to a friendly unit without one contesting a Sun Seekers objective; if you are the underdog it can also move 6\" (not into combat).",
+    "Back to Base Camp (once per turn, end of your turn): remove the nugget from a friendly unit contesting a Golden Lions objective that was not set up this turn."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Round 1: control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "From round 2: you used Back to Base Camp this turn",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Treacherous Ground": {
+   "table": "2-4",
+   "twist": [
+    "Objectives start stable. Each player must use Tread Carefully at the start of round 1: an objective in your territory stops being stable.",
+    "From round 2, underdog: Violent Tremor (start of battle round) - pick a pair of objectives: the stable one becomes unstable and the other becomes stable."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 stable objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more stable objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more stable objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Escape from the Coast": {
+   "table": "2-5",
+   "twist": [
+    "Underdog: To the Ships! (start of battle round) - remove the Heldenhain objective or a Sun Seekers objective from the battlefield."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control at least 1 objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  },
+  "Power of the Realms": {
+   "table": "2-6",
+   "twist": [
+    "The Sun Seekers objective starts primary; the rest are secondary.",
+    "Underdog: Arcane Charge (start of battle round) - pick a Place of Power you control; draw a line from the primary objective to it; the first secondary objective it crosses becomes primary."
+   ],
+   "scoring": [
+    {
+     "when": "End of your turn",
+     "what": "Control the primary objective",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control 2 or more secondary objectives",
+     "vp": "3"
+    },
+    {
+     "when": "End of your turn",
+     "what": "Control more objectives than your opponent",
+     "vp": "4"
+    }
+   ]
+  }
+ },
+ "battle_tactics": {
+  "Blazing Onslaught": {
+   "setup": "At the start, your opponent picks a non-faction terrain feature in their territory as their hideout.",
+   "tactics": [
+    [
+     "Affray",
+     "Master of Arms",
+     "The same enemy unit had damage allocated to it in 3 different phases this turn."
+    ],
+    [
+     "Strike",
+     "Break Their Defences",
+     "You control the enemy hideout."
+    ],
+    [
+     "Domination",
+     "No Survivors",
+     "2 or more enemy units were destroyed this turn and you control the enemy hideout."
+    ]
+   ]
+  },
+  "Siege of Ashes": {
+   "setup": "",
+   "tactics": [
+    [
+     "Affray",
+     "Form a Wall",
+     "2 or more friendly units are wholly outside your territory, within 6\" of it and within 3\" of each other."
+    ],
+    [
+     "Strike",
+     "Outpost Resupply",
+     "You control an objective in enemy territory contested by a friendly unit that did not move this turn and another that charged this turn."
+    ],
+    [
+     "Domination",
+     "Repel the Attackers",
+     "3 or more friendly units are within 3\" of the centre of the battlefield and not in combat."
+    ]
+   ]
+  },
+  "Flanking Firestorm": {
+   "setup": "",
+   "tactics": [
+    [
+     "Affray",
+     "Ambuscade",
+     "2 or more objectives or non-faction terrain features you control are each contested by a different friendly unit more than 6\" from your territory and not set up this turn."
+    ],
+    [
+     "Strike",
+     "Surround the Enemy",
+     "2 or more friendly units not set up this turn are each within 9\" of a different battlefield corner and wholly outside your territory."
+    ],
+    [
+     "Domination",
+     "Claim What's Yours",
+     "More friendly units than enemy units are in enemy territory, and a friendly Hero is wholly within enemy territory."
+    ]
+   ]
+  },
+  "Smokescreen": {
+   "setup": "",
+   "tactics": [
+    [
+     "Affray",
+     "Keep the Enemy Close",
+     "You control an objective contested by at least 1 enemy unit."
+    ],
+    [
+     "Strike",
+     "Feign Weakness",
+     "More friendly units than enemy units were destroyed this turn."
+    ],
+    [
+     "Domination",
+     "Execute the Plan",
+     "You control each objective in enemy territory."
+    ]
+   ]
+  },
+  "Burning for Vengeance": {
+   "setup": "At the start, you pick an enemy Hero (on the battlefield or in reserve) as the fugitive.",
+   "tactics": [
+    [
+     "Affray",
+     "Search Every Inch",
+     "A different friendly unit is wholly within each large battlefield quarter, each more than 9\" from the centre, with no more than 1 of them set up this turn."
+    ],
+    [
+     "Strike",
+     "Quick Pursuit",
+     "3 or more friendly units not in combat are within 12\" of the fugitive, or there is no fugitive."
+    ],
+    [
+     "Domination",
+     "Bring Them In",
+     "3 or more friendly units are in combat with the fugitive, or there is no fugitive and 3 or more friendly units contest the same objective wholly outside your territory."
+    ]
+   ]
+  },
+  "Legend of the Parch": {
+   "setup": "",
+   "tactics": [
+    [
+     "Affray",
+     "Daring Rescue",
+     "An enemy unit that was in combat at the start of the turn was destroyed by a combat attack from a friendly unit that charged this turn."
+    ],
+    [
+     "Strike",
+     "Command from the Front",
+     "2 or more friendly Heroes are on the battlefield, all within 9\" of a visible enemy unit, and none were slain this turn."
+    ],
+    [
+     "Domination",
+     "Hero of Legend",
+     "You control an objective wholly outside your territory that you did not control at the start of the turn, and a friendly Hero is contesting it."
+    ]
+   ]
+  }
+ },
+ "uncertain": [
+  "Deployment maps and exact objective positions are only in the map images and are not summarised; ask the players or check the book.",
+  "Objective names (Golden Lions, Sun Seekers, Heldenhain) refer to positions on each map.",
+  "Scoring caps per round are not stated in the source text we read."
+ ]
+}

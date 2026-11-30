@@ -341,3 +341,24 @@ The fitted weights come out tiny (per point of effectiveness 0.008, unanswered s
 **2. Specific units** (L2-penalised logistic on unit counts A minus B, 583 units seen 15+ times, `tools/unit_presence.py`). Shrinkage was chosen on the earlier half (λ=200) and judged on the later 1,447 games only: Brier −0.0010, CI −0.0029 to +0.0010; accuracy 58.3% vs 59.0% for the matchup alone. Not reliable.
 
 **Decision:** the page no longer shifts the win odds for list contents. It shows the test result and keeps the list factors as information about how to play. Pip is told to keep any list adjustment within 5 points and to call it judgement.
+
+## Pip blind test on expert battle reports (2026-11-29)
+
+Three Art of War battle reports never used before (HO-005 Salamanders v CSM, HO-006 Salamanders v Grey Knights, HO-007 Astra Militarum v CSM). Lists and missions were taken from each video's intro only; the page built its exact coach prompt in the local harness; a fresh Claude instance with no access to the transcripts answered it; a separate instance graded each answer against the full transcript. Files: `reports/pip_blind_grading_2026-11-29/`.
+
+- Winner right 1 of 3 (data forecast leaned the same way each time; Pip moved it 1-2 points, slightly worse in Brier).
+- Graded predictions: 5 hits of 15 resolvable (expected 7.5 from Pip's probabilities); 3 unresolved (a concession). Brier 0.259, coin flip 0.25.
+- Decisive moments: 4 anticipated, 7 partly, 3 missed of 14.
+- Main errors: default-wargear assumptions, "select one" abilities treated as all active (Abaddon), assuming early commitment by opponents. Prompt rules added for each. Also fixed in the list reader: "X leading 5 Y" now creates the bodyguard unit.
+- After grading, the three games were added to playbooks.json as sources; they can no longer be used as holdout.
+- Caveat: the Claude instance was not the page's own sample call (the browser pane was not signed in), but it received the identical prompt.
+
+## Suggestions and maths upgrade (2026-11-29, evening)
+
+- `web/unitfreq_40k.json` (built by `tools/unitfreq.js` from the private Herald lists): per army, how many of 2,547 lists take each unit, the most common loadouts per unit size, and which leaders lead which units. Counts only, no player or event data. When a pasted list gives no wargear, the page assumes the most common real loadout (at least 40% of 3+ lists) and says so.
+- Dice engine (`web/calc.js`): new modifiers ap, strength, attacks, ignoresCover, lethal, sustained, dev, extraDamage fix; hand-checked in `tests/js/calc_modifiers.test.js`.
+- Buffs now carry conditions (target keywords, charged, stationary, otherwise "situational"); pick-one abilities count once. Key engagements show the army's own rules plus at most one stratagem, and the defender's best defensive stratagem.
+- Mission weighting: role suggestions follow what the chosen 40K primary or AoS battleplan and tactic cards score.
+- List check: 11th edition battle sizes (Warhammer Community, Apr 2026): Strike Force 2,000 pts / 3 DP / 4 enhancements / 3 per unit (6 Battleline); Epic Heroes once; Support units must be attached. AoS: 2,000 pts, regiments of a Hero plus up to 3 (general 4). AoS reinforced units now cost double.
+- Bug fixed: units pasted without a model count were read as 1 model (points rows say "10 models"); this affected the blind-test prompts for HO-007.
+- Board (`web/board.js`): the six 11th edition deployment cards as coordinates (read from Wahapedia's card images), zone gaps, objective distances, turn-1 charge and shooting reach, Deep Strike charge odds.

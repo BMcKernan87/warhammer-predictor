@@ -1,28 +1,32 @@
 {
-  "purpose": "Regression/development fixtures ONLY. Already studied, so never usable as holdout.",
-  "outcomes": "Deliberately omitted: not verified from source evidence. Add to a separate labels file only after verification.",
-  "caveats": [
-    "Built from machine (ASR) transcripts; names of units, detachments and enhancements may be misheard.",
-    "date is the transcript capture date (2026-11-28), not the game date.",
-    "mission_a/mission_b assignment follows the order spoken in the intro and the original charter; confirm against the video.",
-    "rules_snapshot is UNVERIFIED: set the actual 11th-edition balance snapshot before any use.",
-    "DN-003 terrain format was not stated in the intro.",
-    "SC-004 mission assignment (CSM = Priority Assets, Space Marines = Reconnaissance) follows intro order; confirm against the video."
-  ],
-  "sources": {
-    "TC-001": "https://www.youtube.com/watch?v=XSZqoscbYSY",
-    "OC-002": "https://www.youtube.com/watch?v=w92mZKpJgok",
-    "DN-003": "https://www.youtube.com/watch?v=SYF9NatC-T0",
-    "SC-004": "https://www.youtube.com/watch?v=ajo-I8cWMNc"
-  },
-  "transcript_insights": [
-    "Each player has their own primary mission card; packets carry mission_a and mission_b.",
-    "Players track primary toward a 45-point cap and plan rounds around exactly what is needed to cap.",
-    "Going first was described as much better for tempo, scout pressure and locking Midfield secondaries.",
-    "Denying opponent secondaries is a stated round-4/5 goal once a player's own primary is near cap.",
-    "Ability to pressure all four objectives vs. conceding one was a deciding list-construction factor (DN-003).",
-    "SC-004: 11th edition changed core profiles (e.g. Toughness 5 Marines, S5 AP1 bolters): unit profiles must come from an 11th-edition source, never from 10th-edition datasheets.",
-    "SC-004: Reconnaissance is a fourth primary mission card alongside Take and Hold, Priority Assets and Purge the Foe.",
-    "BCP 11th-edition event pages list one primary mission card per player per event, consistent with mission_a/mission_b being a list-building choice."
-  ]
+ "purpose": "Regression/development fixtures ONLY. Already studied, so never usable as holdout.",
+ "outcomes": "Deliberately omitted: not verified from source evidence. Add to a separate labels file only after verification.",
+ "caveats": [
+  "Built from machine (ASR) transcripts; names of units, detachments and enhancements may be misheard.",
+  "date is the transcript capture date (2026-11-28), not the game date.",
+  "mission_a/mission_b assignment follows the order spoken in the intro and the original charter; confirm against the video.",
+  "rules_snapshot is UNVERIFIED: set the actual 11th-edition balance snapshot before any use.",
+  "DN-003 terrain format was not stated in the intro.",
+  "SC-004 mission assignment (CSM = Priority Assets, Space Marines = Reconnaissance) follows intro order; confirm against the video.",
+  "HO-005..HO-007 were used as blind holdouts for grading Pip on 2026-11-29 BEFORE being added to playbooks; they are no longer usable as holdout."
+ ],
+ "sources": {
+  "TC-001": "https://www.youtube.com/watch?v=XSZqoscbYSY",
+  "OC-002": "https://www.youtube.com/watch?v=w92mZKpJgok",
+  "DN-003": "https://www.youtube.com/watch?v=SYF9NatC-T0",
+  "SC-004": "https://www.youtube.com/watch?v=ajo-I8cWMNc",
+  "HO-005": "https://www.youtube.com/watch?v=KQRtvkRR10o",
+  "HO-006": "https://www.youtube.com/watch?v=C82uP7U2sZ8",
+  "HO-007": "https://www.youtube.com/watch?v=M8fIV7ptsoo"
+ },
+ "transcript_insights": [
+  "Each player has their own primary mission card; packets carry mission_a and mission_b.",
+  "Players track primary toward a 45-point cap and plan rounds around exactly what is needed to cap.",
+  "Going first was described as much better for tempo, scout pressure and locking Midfield secondaries.",
+  "Denying opponent secondaries is a stated round-4/5 goal once a player's own primary is near cap.",
+  "Ability to pressure all four objectives vs. conceding one was a deciding list-construction factor (DN-003).",
+  "SC-004: 11th edition changed core profiles (e.g. Toughness 5 Marines, S5 AP1 bolters): unit profiles must come from an 11th-edition source, never from 10th-edition datasheets.",
+  "SC-004: Reconnaissance is a fourth primary mission card alongside Take and Hold, Priority Assets and Purge the Foe.",
+  "BCP 11th-edition event pages list one primary mission card per player per event, consistent with mission_a/mission_b being a list-building choice."
+ ]
 }

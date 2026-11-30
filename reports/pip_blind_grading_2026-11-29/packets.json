@@ -1,0 +1,77 @@
+[
+ {
+  "id": "HO-005",
+  "video": "KQRtvkRR10o",
+  "title": "Salamanders vs Chaos Space Marines",
+  "a": {
+   "faction": "Space Marines",
+   "chapter": "Salamanders",
+   "dets": [
+    "Forgefather's Seekers",
+    "Ironstorm Spearhead"
+   ],
+   "mission": "Priority Assets",
+   "list": "Salamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\nImpulsor\nImpulsor\nImpulsor\nGladiator Valiant\nGladiator Valiant\n3 Inceptor Squad\n\u2022 Assault bolters\n5 Incursor Squad\n5 Incursor Squad\n5 Infernus Squad\nInvader ATV\n\u2022 Multi-melta\nInvader ATV\n\u2022 Multi-melta\nStorm Speeder Thunderstrike\nStorm Speeder Thunderstrike"
+  },
+  "b": {
+   "faction": "Chaos Space Marines",
+   "dets": [
+    "Pactbound Zealots"
+   ],
+   "mission": "Priority Assets",
+   "list": "Chaos Space Marines\nPactbound Zealots\nCHARACTERS\nAbaddon the Despoiler leading 5 Chosen\nWarpsmith\nOTHER DATASHEETS\nCultist Mob\nCultist Mob\n3 Chaos Bikers\n\u2022 Plasma guns\n\u2022 Mark of Nurgle\n3 Chaos Bikers\n\u2022 Plasma guns\n\u2022 Mark of Nurgle\nChaos Vindicator\nChaos Vindicator\nDefiler\n\u2022 Defiler autocannons\n3 Mutilators\n\u2022 Mark of Slaanesh\n5 Possessed\n5 Possessed\n5 Red Corsairs Raiders\n\u2022 Mark of Tzeentch"
+  },
+  "first": "A",
+  "layout": "Crucible of Battle, B"
+ },
+ {
+  "id": "HO-006",
+  "video": "C82uP7U2sZ8",
+  "title": "Grey Knights vs Salamanders",
+  "a": {
+   "faction": "Space Marines",
+   "chapter": "Salamanders",
+   "dets": [
+    "Forgefather's Seekers",
+    "Ironstorm Spearhead"
+   ],
+   "mission": "Priority Assets",
+   "list": "Salamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\nImpulsor\nImpulsor\nImpulsor\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\n6 Aggressor Squad\nGladiator Valiant\nGladiator Valiant\n5 Incursor Squad\n5 Incursor Squad\nInvader ATV\n\u2022 Multi-melta\nInvader ATV\n\u2022 Multi-melta\n5 Scout Squad\nStorm Speeder Thunderstrike"
+  },
+  "b": {
+   "faction": "Grey Knights",
+   "dets": [
+    "Warpbane Task Force"
+   ],
+   "mission": "Purge the Foe",
+   "list": "Grey Knights\nWarpbane Task Force\nCHARACTERS\nCastellan Crowe leading 10 Purifier Squad\nGrand Master in Nemesis Dreadknight\n\u2022 Enhancement: Paragon of Sanctity\nGrand Master in Nemesis Dreadknight\nOTHER DATASHEETS\nStrike Squad\nStrike Squad\nRazorback\nRazorback\nInterceptor Squad\nInterceptor Squad\n5 Purifier Squad\n\u2022 2x Psycannon\n10 Purifier Squad"
+  },
+  "first": "A",
+  "layout": "Search and Destroy, B"
+ },
+ {
+  "id": "HO-007",
+  "video": "M8fIV7ptsoo",
+  "title": "Chaos Space Marines vs Astra Militarum",
+  "a": {
+   "faction": "Astra Militarum",
+   "dets": [
+    "Bridgehead Strike",
+    "Combined Arms"
+   ],
+   "mission": "Priority Assets",
+   "list": "Astra Militarum\nBridgehead Strike, Combined Arms\nCHARACTERS\nCommissar Yarrick leading Catachan Command Squad\nNork Deddog\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nGaunt's Ghosts\nOTHER DATASHEETS\n10 Catachan Jungle Fighters\n10 Cadian Shock Troops\n10 Death Korps of Krieg\nChimera\nChimera\nHellhound\nKasrkin\nKasrkin\n10 Krieg Combat Engineers\n10 Krieg Combat Engineers\nLeman Russ Battle Tank\nScout Sentinel\n10 Tempestus Aquilons"
+  },
+  "b": {
+   "faction": "Chaos Space Marines",
+   "dets": [
+    "Murdertalon Raiders",
+    "Warpstrike Champions"
+   ],
+   "mission": "Reconnaissance",
+   "list": "Chaos Space Marines\nMurdertalon Raiders, Warpstrike Champions\nCHARACTERS\nAbaddon the Despoiler leading 5 Chaos Terminator Squad\nSorcerer in Terminator Armour leading 10 Chaos Terminator Squad\n\u2022 Enhancement: Auctor's Binding Runes\nOTHER DATASHEETS\n10 Cultist Mob\nDefiler\n\u2022 Defiler lascannons\n3 Mutilators\n2 Obliterators\n2 Obliterators\n2 Obliterators"
+  },
+  "first": "A",
+  "layout": "Tipping Point, B"
+ }
+]

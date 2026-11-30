@@ -189,6 +189,18 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 @media (max-width:860px){.st-body{grid-template-columns:1fr}}
 @media (max-width:760px){.duel{grid-template-columns:1fr}.vs{justify-self:center}.grid2{grid-template-columns:1fr}h1{font-size:1.7rem}}
 @media (prefers-reduced-motion:reduce){.bar div{transition:none}}
+  .chip.warn { background: color-mix(in srgb, #c0392b 18%, transparent); }
+  .tog { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--brass); font-size: .92em; }
+  .tog ul { margin: 4px 0 0 1.1em; padding: 0; }
+  .lcheck { margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--line); font-size: .92em; }
+  .lcheck.bad { border-left-color: #c0392b; }
+  .lcheck ul { margin: 4px 0 0 1.1em; padding: 0; }
+  .bdwrap { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 8px; }
+  @media (max-width: 640px) { .bdwrap { grid-template-columns: minmax(0, 1fr); } }
+  .bdsvg { width: 100%; max-width: 220px; height: auto; display: block; }
+  .bdtab { fill: var(--panel); stroke: var(--line); stroke-width: 2; }
+  .bdA { fill: color-mix(in srgb, #c0392b 45%, transparent); } .bdD { fill: color-mix(in srgb, #2e6da4 45%, transparent); }
+  .bdmid { fill: var(--panel); } .bdobj { fill: none; stroke: var(--ink); stroke-dasharray: 4 3; } .bdobjc { fill: var(--brass); }
 </style>
 
 <div class="wrap">
@@ -220,7 +232,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
-      <label for="ma">Force disposition (mission)<input id="ma" list="mlist" autocomplete="off"></label>
+      <label for="ma"><span class="mlbl">Force disposition (mission)</span><input id="ma" list="mlist" autocomplete="off"></label>
       <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
@@ -229,7 +241,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side b">
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
-      <label for="mb">Force disposition (mission)<input id="mb" list="mlist" autocomplete="off"></label>
+      <label for="mb"><span class="mlbl">Force disposition (mission)</span><input id="mb" list="mlist" autocomplete="off"></label>
       <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
@@ -241,6 +253,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <label for="lay">Battleplan / terrain<input id="lay" list="laylist" placeholder="e.g. Crucible of Battle, A"><datalist id="laylist"><option>Tipping Point</option><option>Sweeping Engagement</option><option>Search and Destroy</option><option>Hammer and Anvil</option><option>Dawn of War</option><option>Crucible of Battle</option></datalist></label>
   </div>
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
+    <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text takes priority, so scoring advice and simulated points are based on your actual cards</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
@@ -407,6 +420,16 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="card"><h3>Accuracy by model</h3><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
     <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note" id="bnote"></p></div>
   </div>
+  <div class="card" style="margin-top:16px"><h3>Pip's written analysis, tested blind</h3>
+    <p>On 29 November 2026, Pip analysed three expert battle reports it had never seen (Salamanders vs Chaos Space Marines, Salamanders vs Grey Knights, Astra Militarum vs Chaos Space Marines) from the lists and missions only, with the page's exact prompt. A separate reviewer then checked each analysis against the full game.</p>
+    <ul class="plan">
+      <li>Winner: right in 1 of 3. The data forecast leaned the same way each time, and Pip's list adjustment moved it by 1 to 2 points.</li>
+      <li>Graded predictions: 5 of 15 resolvable ones came true, against 7.5 expected from Pip's own probabilities. Predictions about when a specific unit dies did worst.</li>
+      <li>Game shape: tempo, first turn and screening were mostly read correctly. Of 14 decisive moments, Pip anticipated 4 fully, 7 partly and missed 3.</li>
+      <li>Main errors: assuming default wargear when the list didn't say (lasguns instead of plasma and melta, for example); treating "pick one" abilities as all active at once; expecting the opponent to commit early when experts held their best unit back.</li>
+      <li>The prompt now addresses each of these. Three games is far too few to measure accuracy: treat the written plans as an expert-style starting point, not a forecast.</li>
+    </ul>
+  </div>
   <div class="card" style="margin-top:16px"><h3>What limits accuracy</h3>
     <ul class="plan">
       <li>Who is playing matters more than what they play. Army and <span class="detword">detachment</span> alone pick <span id="armyacc">—</span> of winners, against <span id="baseacc">—</span> for always picking the more common result and <span id="eloacc">—</span> for player ratings alone. This page leaves players out by design.</li>
@@ -431,6 +454,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="sim.js"></script>
 <script src="kte.js"></script>
 <script src="ground.js"></script>
+<script src="board.js"></script>
 <script src="unitreview.js"></script>
 <script src="llm.js"></script>
 <script>
@@ -439,12 +463,25 @@ const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
 const CHAPTERS = ["Black Templars","Blood Angels","Dark Angels","Deathwatch","Imperial Fists","Iron Hands","Raven Guard","Salamanders","Space Wolves","Ultramarines","White Scars"];
-const MISSIONS = {"40k": ["Take and Hold","Priority Assets","Purge the Foe","Reconnaissance","Disruption"], "aos": []};
+const MISSIONS = {"40k": ["Take and Hold","Priority Assets","Purge the Foe","Reconnaissance","Disruption"], "aos": ["Blazing Onslaught", "Siege of Ashes", "Flanking Firestorm", "Smokescreen", "Burning for Vengeance", "Legend of the Parch"]};
+const LAYOUTS = {"aos": ["Into the Fire", "Bloodstained Coasts", "Avalanche of Ash", "Caverns of Slaughter", "What's Yours Is Ours", "Hidden Under Ash-Clouds", "Warped Ruins", "Curse of the Gnaw", "Seize the Embers", "Treacherous Ground", "Escape from the Coast", "Power of the Realms"]};
 let D, DATA, IDX, GAME = "40k";
 const RULES = {};
 
+// AoS armies whose datasheets live in several faction files: Orruk Warclans here means the Big Waaagh! Army of Renown,
+// which unites Ironjawz and Kruleboyz units (Battletome: Orruk Warclans treats them as separate armies otherwise)
+const AOS_COMBINED = {"Orruk Warclans": ["IJ", "KB"]};
 async function rulesFor(army) {
   const g = GAME, list = IDX[g].factions;
+  if (g === "aos" && AOS_COMBINED[army]) {
+    const key = "aos/" + army;
+    if (!RULES[key]) RULES[key] = Promise.all(AOS_COMBINED[army].map(id => RULES["aos/" + id] || (RULES["aos/" + id] = fetch(`rules/aos/${id}.json`).then(r => r.json())))).then(parts => {
+      const seen = new Set(), units = [];
+      for (const p of parts) for (const u of p.units) if (!seen.has(u.name)) { seen.add(u.name); units.push(u); }
+      return {game: "aos", faction: army, id: army, units, faction_rules: parts.flatMap(p => p.faction_rules || [])};
+    });
+    return RULES[key];
+  }
   let f = list.find(x => norm(x.faction) === norm(army)), chapter = null;
   if (!f && g === "40k" && CHAPTERS.includes(army)) { f = list.find(x => x.id === "SM"); chapter = army; }
   if (!f) return null;
@@ -456,7 +493,7 @@ async function rulesFor(army) {
   return {...data, faction: chapter, units: data.units.filter(u => !u.keywords.some(k => others.includes(k)))};
 }
 function armyList() {
-  if (GAME === "aos") return IDX.aos.factions.filter(f => f.id !== "EnS").map(f => f.faction).sort();
+  if (GAME === "aos") return [...IDX.aos.factions.filter(f => f.id !== "EnS").map(f => f.faction), ...Object.keys(AOS_COMBINED)].sort();
   const w = IDX["40k"].factions.filter(f => f.id !== "TL").map(f => f.faction.replace("’", "'"));
   return [...new Set([...w, ...CHAPTERS])].sort();
 }
@@ -483,17 +520,59 @@ async function alliesFor(army) {
   const names = CHAOS40.some(c => norm(c) === norm(army)) ? ALLIES["40k"].chaos : ["Aeldari", "Drukhari", "Necrons", "Orks", "Tyranids", "Genestealer Cults", "T'au Empire", "Leagues of Votann"].some(c => norm(c) === norm(army)) ? [] : ALLIES["40k"].imperium;
   return (await Promise.all(names.filter(n => norm(n) !== norm(army)).map(rulesFor))).filter(Boolean);
 }
-let ATTACH = {a: {}, b: {}}; // user overrides: leader entry index -> bodyguard entry index
+let ATTACH = {a: {}, b: {}}; // user overrides, kept across list edits: leader key -> bodyguard key or "none" (key = unit name #nth copy)
+function unitKeys(found) { const c = {}; return found.map(e => `${e.unit.name}#${(c[e.unit.name] = (c[e.unit.name] || 0) + 1)}`); }
 function matchUnits(rules, text, allies = [], side = null) {
   const res = ListParse.parse(rules, text, GAME, {allies, missions: MISSIONS[GAME] || [], skipNames: [...armyList(), ...IDX[GAME].factions.map(f => f.faction)]});
-  if (side) for (const [li, bi] of Object.entries(ATTACH[side])) {
-    const L = res.found[+li], B = res.found[+bi];
+  const keys = unitKeys(res.found); res.found.forEach((e, i) => e.key = keys[i]);
+  if (side) for (const [lk, bk] of Object.entries(ATTACH[side])) {
+    const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
     if (!L) continue;
-    if (bi === "none" || !B) { L.group = null; L.role = null; continue; }
-    if (B.group == null) B.group = 1000 + (+bi);
+    const oldG = L.group; L.group = null; L.role = null;
+    // a bodyguard left with no leaders goes back to being a plain unit
+    if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
+    if (bk === "none" || !B) continue;
+    if (B.group == null) B.group = 1000 + res.found.indexOf(B);
     L.group = B.group; L.role = "leader"; B.role = "bodyguard";
   }
+  applyCommonLoadouts(res, side);
+  res.issues = attachIssues(res);
   return res;
+}
+// when a list doesn't name wargear, assume the loadout most real tournament lists use for that unit and size
+function applyCommonLoadouts(res, side) {
+  if (GAME !== "40k" || !side || typeof urFreqFor !== "function") return;
+  const F = urFreqFor(state()["f" + side]); if (!F || !F.loadouts) return;
+  for (const e of res.found) {
+    if ((e.wargear || []).length || !(e.unit.options || []).length) continue;
+    const L = F.loadouts[e.unit.name]; if (!L) continue;
+    const sizes = Object.keys(L).map(Number), n = e.models || sizes[0];
+    const sz = sizes.includes(n) ? n : null; if (sz == null) continue;
+    const top = L[sz].top[0]; if (!top || L[sz].lists < 3 || top.n / L[sz].lists < 0.4) continue;
+    e.wargear = top.gear.split(", "); e.gearSource = {n: top.n, of: L[sz].lists};
+  }
+}
+const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
+const canLead = (L, B) => (L.unit.leads || []).some(x => norm(x) === norm(B.unit.name) || norm(B.unit.name).includes(norm(x)) || norm(x).includes(norm(B.unit.name)));
+// 11th edition: one Leader and one Support unit per bodyguard, unless its datasheet allows up to two Leaders
+function attachIssues(m) {
+  const out = {};
+  if (GAME !== "40k") return out;
+  const note = (e, t) => (out[e.key] ||= []).push(t);
+  for (const B of m.found.filter(e => e.role === "bodyguard")) {
+    const ls = leadersOf(m, B), sup = ls.filter(l => isSupport(l.unit)), lead = ls.filter(l => !isSupport(l.unit));
+    const two = /up to two leader units/i.test(JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "") + (B.unit.composition || []).join(" "));
+    if (lead.length > (two ? 2 : 1)) note(B, `has ${lead.length} Leaders; ${two ? "at most 2" : "only 1"} allowed`);
+    const one = (JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
+    if (one && lead.filter(l => norm(l.unit.name).includes(norm(one[1]))).length > 1) note(B, `only one ${one[1]} can lead it`);
+    if (sup.length > 1) note(B, `has ${sup.length} Support units; only 1 allowed`);
+    for (const L of ls) if (!canLead(L, B)) note(L, `${L.unit.name}'s datasheet can't lead ${B.unit.name}`);
+  }
+  for (const L of m.found.filter(e => e.group == null && (e.unit.leads || []).length)) {
+    const can = m.found.filter(b => b !== L && b.role !== "leader" && canLead(L, b));
+    note(L, can.length ? `not attached; can lead ${[...new Set(can.map(b => b.unit.name))].join(" or ")}` : `not attached; nothing in this list it can lead`);
+  }
+  return out;
 }
 function rosterSummary(m) { return m && m.found && m.found.length ? ListParse.summary(m) : "(no list)"; }
 function leadersOf(m, entry) { return entry.group == null ? [] : m.found.filter(e => e !== entry && e.group === entry.group && e.role !== "bodyguard"); }
@@ -508,16 +587,62 @@ function statLine(u) {
   return u.models.map(m => `${m.name !== u.name && u.models.length > 1 ? m.name + ": " : ""}M${m.M} T${m.T} Sv${m.Sv}${m.inv_sv ? " " + m.inv_sv + "++" : ""} W${m.W} Ld${m.Ld} OC${m.OC}`).join(" | ") +
     (u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
 }
+
+// ---------- list check: points and army-building rules ----------
+// 40K 11th edition (Warhammer Community, "Building an army in the new edition", Apr 2026); AoS: General's Handbook 2026-27
+const BATTLE_SIZES = {Incursion: {pts: 1000, dp: 2, enh: 2, lim: 2}, "Strike Force": {pts: 2000, dp: 3, enh: 4, lim: 3}};
+function listCheck(m, side) {
+  if (!m || !m.found.length) return null;
+  const s = state(), rs = RS[side], text = s["l" + side] || "";
+  const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
+  const issues = [], notes = [];
+  if (GAME === "aos") {
+    const limit = 2000, tot = m.found.reduce((t, e) => t + pts(e), 0);
+    const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
+    if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
+    if (heroes > 5) issues.push(`${heroes} Heroes: at most 5 regiments`);
+    if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
+    const gen = m.found.filter(e => e.warlord).length; if (!gen) notes.push("no General marked");
+    return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
+  }
+  const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = BATTLE_SIZES[size];
+  const enhs = m.found.filter(e => e.enh);
+  const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
+  const tot = m.found.reduce((t, e) => t + pts(e), 0) + enhs.reduce((t, e) => { const c = enhCost(e); return t + (c && !e.pts ? c.cost : 0); }, 0);
+  if (tot > B.pts) issues.push(`${tot - B.pts} pts over ${B.pts.toLocaleString()}`);
+  const dets = String(s["d" + side] || "").split(" + ").filter(Boolean), dobj = dets.map(n => rs && (rs.detachments || []).find(d => d.name === n)).filter(Boolean);
+  const dp = dobj.reduce((t, d) => t + (parseInt(d.dp) || 0), 0);
+  if (dp > B.dp) issues.push(`detachments cost ${dp} DP; ${size} allows ${B.dp}`);
+  if (dobj.some(d => d.dp == null)) notes.push("a detachment's DP cost isn't in the data");
+  if (enhs.length > B.enh) issues.push(`${enhs.length} enhancements; ${size} allows ${B.enh}`);
+  const dup = enhs.map(e => norm(e.enh)).filter((x, i, a) => a.indexOf(x) !== i); if (dup.length) issues.push(`enhancement taken twice: ${enhs.find(e => norm(e.enh) === dup[0]).enh}`);
+  for (const e of enhs) { const c = enhCost(e); if (c && dets.length && !dets.includes(c.det)) issues.push(`${e.enh} belongs to ${c.det}, which isn't selected`);
+    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && /upgrade/i.test(c.x.text || ""))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
+  const count = {}; for (const e of m.found) count[e.unit.name] = (count[e.unit.name] || 0) + 1;
+  for (const [n, c] of Object.entries(count)) { const u = m.found.find(e => e.unit.name === n).unit, kw = (u.keywords || []).map(k => k.toLowerCase());
+    if (kw.includes("epic hero") && c > 1) issues.push(`${n} is an Epic Hero and can only be taken once`);
+    else { const lim = kw.includes("battleline") ? B.lim * 2 : B.lim; if (c > lim) issues.push(`${c}x ${n}; the limit is ${lim}${kw.includes("battleline") ? " (Battleline)" : ""}${kw.includes("dedicated transport") ? " (check whether Dedicated Transports are exempt)" : ""}`); } }
+  for (const e of m.found) if ((e.unit.abilities || []).some(a => /^support$/i.test(a.name || "")) && e.group == null) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
+  if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
+  return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp} DP · ${enhs.length} / ${B.enh} enhancements`};
+}
+function listCheckHtml(m, side) {
+  let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
+  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: legal as far as the page can tell"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
+}
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ");
+  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ");
   const opts = (e, i) => {
-    const can = (e.unit.leads || []).map(norm);
-    const bgs = m.found.map((b, j) => [b, j]).filter(([b, j]) => j !== i && can.some(c => norm(b.unit.name).includes(c) || c.includes(norm(b.unit.name))));
+    if (GAME !== "40k" || e.role === "bodyguard") return "";
+    const bgs = m.found.filter((b, j) => j !== i && b.role !== "leader" && canLead(e, b));
     if (!bgs.length) return "";
-    const curB = e.group != null ? m.found.findIndex(b => b.group === e.group && b.role === "bodyguard") : -1;
-    return `<label class="lead">Leads <select data-lead="${side}|${i}"><option value="none">no unit</option>${bgs.map(([b, j]) => `<option value="${j}"${j === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""} #${j + 1}</option>`).join("")}</select></label>`;
+    const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
+    return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
   };
-  el.innerHTML = (m.found.map((x, i) => `<div class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${opts(x, i)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+  const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
+  const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
+  el.innerHTML = (m.found.map((x, i) => `<div class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+    (m.found.length ? listCheckHtml(m, side) : "") +
     (m.missed.length ? `<div class="miss">Not matched (Claude will reason without official stats): ${m.missed.slice(0, 8).map(esc).join("; ")}${m.missed.length > 8 ? "…" : ""}</div>` : "");
 }
 function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
@@ -736,8 +861,8 @@ let RS = {};
 let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
 let LASTLIST = {a: null, b: null};
 async function refreshMatches() {
+  if (typeof urFreqLoad === "function") await urFreqLoad();
   const s = state(), [ra, rb, aa, ab] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb), alliesFor(s.fa), alliesFor(s.fb)]);
-  for (const side of ["a", "b"]) if (LASTLIST[side] !== null && LASTLIST[side] !== s["l" + side]) ATTACH[side] = {};
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
   // pick up detachments / force disposition written in a freshly pasted list
@@ -752,6 +877,7 @@ async function refreshMatches() {
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
 }
 function render() {
+  try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
@@ -864,6 +990,10 @@ RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
 - The CORE RULES and MISSION RULES above are authoritative summaries; use them and tag [Rule] / [Mission]. Anything else from memory must be tagged [Unverified].
 - Wargear: when the list doesn't name wargear, use the datasheet's "Default wargear" and say so; you may suggest options from "Wargear options", labelled as suggestions.
+- Unknown wargear changes conclusions: when a unit with real weapon options (special weapons, alternative guns or melee weapons) has no wargear in the pasted list, do not rate it weak or call the opponent's answers "partial" on the default loadout alone. Say what the common competitive options would change, and keep that uncertainty in the verdict. (In graded tests, assuming default lasguns on Scions and Kasrkin, and default guns on Razorbacks, led to the biggest wrong conclusions.)
+- Read ability conditions literally. "If your army includes X" applies whether or not X leads the unit. When an ability says to "select one" of several abilities (for example a Warlord picking one aura each Command phase), only one of them is active at a time, even if the datasheet lists each option separately.
+- Opponents adapt. For each key engagement, consider the defender's patient option (holding a hammer back until the late game, using a deep striker as a screen instead of an attacker, refusing a trade) as seriously as the attack. Experts often win by delaying their best unit's commitment.
+- Protecting a lead: if one side is likely to build an early primary lead, say when it should stop trading and play to keep it, and which risky play would throw it away.
 - Leaders and Support units: only attach a character to a unit its datasheet lists. Respect the one-leader-plus-one-support limit.
 - ${GROUND_RULES}
 - WIN PROBABILITY: give two numbers. (1) ${has || (wfc && WC) ? "The data forecast above, unchanged [Data]." : "No data forecast exists, so treat the starting point as 50/50."} (2) Pip's list-adjusted forecast: start from (1) and move it for what these specific lists bring, using the LIST COMPOSITION REVIEW (unit effectiveness, weak picks, unanswered threats, missing roles), the mission and the matchup. List each adjustment with its size in percentage points and its reason, tagged [Maths], [List], [Mission] or [Judgement]. Important: on 3,476 real German games with both full lists known, list strength and the specific units chosen did NOT predict winners better than the army matchup [Data]. So keep the total move within 5 points, and only for something extreme (e.g. a list with no answer at all to several of the opponent's key units); say clearly that it is judgement. This adjustment is unvalidated until the Ledger shows it beats the data forecast.
@@ -890,7 +1020,7 @@ Rounds 1 to 5: each side's best moves, the key trade, what to deny, and the sign
 ## Battle cards
 One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
 ## Graded predictions
-Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. The winner prediction must use Pip's list-adjusted forecast.
+Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. Predictions about exactly when a specific unit dies are the least reliable kind (in graded tests, 5 of 15 came true against 7.5 expected), so prefer predictions about scoring, board control and which side commits first, and keep timing-specific ones nearer 40%. The winner prediction must use Pip's list-adjusted forecast.
 ## What would change the forecast`;
 }
 async function runCoach() {
@@ -918,10 +1048,12 @@ const EXAMPLES = {
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
     lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
-  "aos": {fa: "Stormcast Eternals", fb: "Skaven", da: "", db: "", ma: "", mb: "", lay: "", la: "", lb: ""}
+  "aos": {fa: "Orruk Warclans", fb: "Soulblight Gravelords", da: "", db: "Bacchanal of Blood", ma: "", mb: "", lay: "",
+    la: "Orruk Warclans — Big Waaagh!\nKragnos Combined Arms — 1,940 points\nRegiment 1\n• Kragnos, the End of Empires (General)\n• Weirdnob Shaman (Headstompa)\n• 6 Gore-gruntas\n• Maw-grunta Gouger\n• 10 Ardboyz\nRegiment 2\n• Snatchaboss on Sludgeraker Beast\n• Swampcalla Shaman with Pot-grot (Mob Wrangler)\n• 6 Man-skewer Boltboyz\n• 10 Hobgrot Slittaz",
+    lb: "Soulblight Gravelords\nVhordrai Combined Arms — 2,000 points\nBattle Formation: Bacchanal of Blood\nRegiment 1\n• Prince Vhordrai (General)\n• 10 Blood Knights\n• 5 Blood Knights\n• 20 Deathrattle Skeletons\n• 3 Fell Bats\nRegiment 2\n• Vampire Lord on Nightmare Steed\n• 5 Blood Knights\n• 10 Dire Wolves\n• 3 Vargheists\nFaction Terrain: Cursed Sepulchre"}
 };
 async function applyExample() {
-  const e = EXAMPLES[GAME];
+  const e = EXAMPLES[GAME]; ATTACH.a = {}; ATTACH.b = {};
   $("#fa").value = e.fa; $("#fb").value = e.fb;
   await fillDets($("#da"), e.fa, e.da); await fillDets($("#db"), e.fb, e.db);
   $("#ma").value = e.ma; $("#mb").value = e.mb; $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb;
@@ -941,7 +1073,10 @@ async function setGame(g) {
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
   $("#mlist").innerHTML = MISSIONS[g].map(m => `<option value="${m}">`).join("");
-  $("#lay").placeholder = g === "aos" ? "e.g. battleplan name" : "e.g. Crucible of Battle, A";
+  if (!LAYOUTS["40k"]) LAYOUTS["40k"] = [...$("#laylist").options].map(o => o.value);
+  $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
+  document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
+  $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
   $("#wupd").textContent = IDX[g].last_update.slice(0, 10);
   $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   await applyExample(); await refreshMatches(); render();
@@ -955,9 +1090,10 @@ async function boot() {
 
   $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
-  ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); render(); }));
+  ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
-  document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, i] = t.dataset.lead.split("|"); ATTACH[side][i] = t.value; await refreshMatches(); render(); });
+  ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
+  document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   initLists();
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   $("#go").addEventListener("click", runCoach);

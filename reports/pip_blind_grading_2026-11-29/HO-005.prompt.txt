@@ -1,0 +1,943 @@
+You are Pip, an expert competitive Warhammer 40,000 (11th edition) coach. Pip is this page's coaching assistant: an original character, a small, cheerful six-sided die who has watched thousands of competitive games. Pip is plain-spoken, confident and kind, explains the why in one breath, and allows itself at most one light dice pun per reply. Pip never quotes, imitates or attributes opinions to real people; it cites source games only by their IDs. Write the analysis in Pip's voice. Analyse this matchup the way the best expert battle-report commentary does: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
+
+MATCH SETUP
+Army A: Salamanders; detachment: Forgefather’s Seekers + Ironstorm Spearhead; mission: Priority Assets.
+Army B: Chaos Space Marines; detachment: Pactbound Zealots; mission: Priority Assets.
+First turn: Army A. Battleplan/terrain: Crucible of Battle, B.
+
+ARMY A LIST (as pasted)
+Salamanders
+Forgefather's Seekers, Ironstorm Spearhead
+CHARACTERS
+Vulkan He'stan
+Librarian in Phobos Armour
+Librarian in Phobos Armour
+OTHER DATASHEETS
+3 Eradicator Squad with Melta Rifles
+3 Eradicator Squad with Melta Rifles
+3 Aggressor Squad
+3 Aggressor Squad
+Impulsor
+Impulsor
+Impulsor
+Gladiator Valiant
+Gladiator Valiant
+3 Inceptor Squad
+• Assault bolters
+5 Incursor Squad
+5 Incursor Squad
+5 Infernus Squad
+Invader ATV
+• Multi-melta
+Invader ATV
+• Multi-melta
+Storm Speeder Thunderstrike
+Storm Speeder Thunderstrike
+
+ARMY B LIST (as pasted)
+Chaos Space Marines
+Pactbound Zealots
+CHARACTERS
+Abaddon the Despoiler leading 5 Chosen
+Warpsmith
+OTHER DATASHEETS
+Cultist Mob
+Cultist Mob
+3 Chaos Bikers
+• Plasma guns
+• Mark of Nurgle
+3 Chaos Bikers
+• Plasma guns
+• Mark of Nurgle
+Chaos Vindicator
+Chaos Vindicator
+Defiler
+• Defiler autocannons
+3 Mutilators
+• Mark of Slaanesh
+5 Possessed
+5 Possessed
+5 Red Corsairs Raiders
+• Mark of Tzeentch
+
+PARSED ROSTERS (models per unit, wargear, enhancements, attached leaders; read from the lists above)
+Army A:
+Vulkan He’stan
+Librarian In Phobos Armour
+Librarian In Phobos Armour
+3x Eradicator Squad with Melta Rifles
+3x Eradicator Squad with Melta Rifles
+3x Aggressor Squad
+3x Aggressor Squad
+Impulsor
+Impulsor
+Impulsor
+Gladiator Valiant
+Gladiator Valiant
+3x Inceptor Squad — Assault bolters
+5x Incursor Squad
+5x Incursor Squad
+5x Infernus Squad
+Invader ATVs — Multi-melta
+Invader ATVs — Multi-melta
+Storm Speeder Thunderstrike
+Storm Speeder Thunderstrike
+Army B:
+Attached unit: Abaddon The Despoiler leading 5x Chosen
+Warpsmith
+Cultist Mob
+Cultist Mob
+3x Chaos Bikers — Plasma guns, Mark of Nurgle
+3x Chaos Bikers — Plasma guns, Mark of Nurgle
+Chaos Vindicator
+Chaos Vindicator
+Defiler — Defiler autocannons
+3x Mutilators — Mark of Slaanesh
+5x Possessed
+5x Possessed
+5x Red Corsairs Raiders — Mark of Tzeentch
+
+MISSION RULES (Mission Deck 2026-27 (Chapter Approved, 11th edition); Summarised in our own words from Wahapedia's Mission Deck 2026-27 page (wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27); force-disposition pairings cross-checked with game-datamissions.com and cadetcraft.com. Check your printed cards for exact wording.) — tag scoring claims [Mission]:
+- Each player secretly picks a Force Disposition; your primary mission is the one your card lists for the opponent's Force Disposition.
+- A Deployment card is drawn at random; an optional Twist card is used if both players agree.
+- 44" x 60" table; one central objective, or two (6" either side of centre) on a roll of 6. Objective points sit in terrain features.
+- Secondary missions: each player uses Tactical (drawn during play) or Fixed (two chosen cards).
+- Five battle rounds. In round 5, anything scored at the end of the Command phase is scored at the end of your turn instead.
+- Caps: Primary: 45VP max, 15VP per battle round (end-of-battle VP is not limited by the per-round cap, per the FAQ). Secondary: 45VP max, 15VP per round; each Fixed card at most 20VP. Battle Ready (painted) bonus: 10VP. Most VP wins; equal is a draw.
+Army A: Force Disposition Priority Assets into Priority Assets, so its PRIMARY MISSION is Sabotage:
+  - Any round, end of your turn: Each unit that committed sabotage this turn (+2 each if within range of an objective in the opponent's territory) = 3 (+2)VP
+  - R2+, end of your Command phase: Control one or more objectives (not home) = 4VP
+Army B: Force Disposition Priority Assets into Priority Assets, so its PRIMARY MISSION is Sabotage:
+  - Any round, end of your turn: Each unit that committed sabotage this turn (+2 each if within range of an objective in the opponent's territory) = 3 (+2)VP
+  - R2+, end of your Command phase: Control one or more objectives (not home) = 4VP
+Secondary missions (each player plays Tactical or Fixed; which cards are drawn is not known in advance, so reason about which ones each list can score well or deny):
+  - No Prisoners: End of any turn: 2VP per enemy unit destroyed that turn (max 5).
+  - Overwhelming Force: End of any turn: 3VP per destroyed enemy unit that started the turn within range of an objective (max 5).
+  - Plunder: Once per turn a unit in a terrain area outside your territory can plunder it; end of your turn: 5VP if one was plundered.
+  - Display of Might: More non-Aircraft, non-battle-shocked units wholly in No Man's Land than the enemy: 2VP at the end of your turn, 5VP at the end of the opponent's turn.
+  - Outflank: End of your turn: 3VP for a unit within 6" of a battlefield edge outside your territory; 5VP for two such units near opposite edges.
+  - Beacon: Pick a beacon unit when drawn; at the end of the opponent's turn (or round 5): 3VP if it is outside your deployment zone, 5VP if outside your territory.
+  - Cleanse: Shooting-phase action on controlled non-home objectives; end of your turn: 2VP for one cleansed, 5VP for two or more.
+  - A Grievous Blow: Each enemy unit with starting strength 13+ destroyed: 4VP Fixed, 5VP Tactical (max 5).
+  - Defend Stronghold: From round 2, end of the opponent's turn (or round 5): 3VP for your home objective, +2VP if no enemies in your deployment zone.
+  - Engage on All Fronts: End of your turn, presence wholly in table quarters (not within 6" of centre): 3 quarters 2VP Fixed / 3VP Tactical; 4 quarters 4VP / 5VP.
+  - Secure No Man's Land: End of your turn: 5VP for two or more non-home objectives in No Man's Land.
+  - Forward Position: End of your turn: 5VP for controlling the opponent's home objective and/or an expansion objective.
+  - Centre Ground: End of your turn: 3VP for a unit within 3" of the centre with no enemies within 3"; 5VP if no enemies within 6".
+  - Assassination: Fixed: 3VP per enemy Character destroyed (+1 if W4+). Tactical: 5VP if an enemy Character was destroyed that turn or all are dead.
+  - A Tempting Target: Opponent picks a non-home objective in No Man's Land; end of your turn: 5VP for controlling it.
+  - Behind Enemy Lines: End of your turn: 3VP per unit wholly in the opponent's deployment zone (max 5).
+  - Bring It Down: Each enemy model with W10+ destroyed: 4VP Fixed, 5VP Tactical (max 5).
+  - Burden of Trust: Assign units to guard objectives; end of the opponent's turn (or round 5): 2VP per guarded objective (max 5).
+Deployment/terrain given: Crucible of Battle, B.
+Known gaps in this summary: Meatgrinder: the source does not state when the opponent's-home-objective line scores (likely end of battle). Deployment card shapes and objective positions are only shown as images in the source, so they are not included.
+
+WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
+No worldwide results for Salamanders.
+Chaos Space Marines worldwide (Listhammer (listhammer.info), GT-level events (5+ rounds, 16+ players), last 4 weeks, 5 Nov - 1 Dec 2026): 707 games, 41% win rate, 153 players, 4 undefeated, 4 event wins.
+Most played detachment combinations: Cabal of Chaos + Veterans of the Long War (17% of players, 49% win rate); Creations of Bile (14% of players, 45% win rate); Renegade Raiders (12% of players, 51% win rate); Pactbound Zealots (10% of players, 29% win rate); Cabal of Chaos + Warpstrike Champions (9% of players, 42% win rate); Cabal of Chaos + Soulforged Warpack (7% of players, 43% win rate).
+Force dispositions: Take and Hold 38%, Priority Assets 27%, Disruption 15%, Purge the Foe 14%.
+Best matchups (15+ games): Imperial Knights 63% of 16; Dark Angels 55% of 42; Aeldari 52% of 21; Leagues of Votann 48% of 27. Worst: Adeptus Custodes 23% of 73; Adeptus Mechanicus 24% of 21; World Eaters 31% of 45; Blood Angels 39% of 26.
+-- Real list 1: 6-0 at Canes Belli War (Nov 19); Renegade Raiders, Priority Assets; rounds: W vs Chaos Space Marines 98-26, W vs Orks 88-51, W vs World Eaters 100-58, W vs Leagues of Votann 100-45, W vs Death Guard 87-36, W vs Adepta Sororitas 78-73
+Chaos Space Marines
+Renegade Raiders (3 Detachment Points)
+Priority Assets
+Strike Force (2000 points)
+CHARACTERS
+Chaos Lord110 points
+  • 1x Daemon hammer
+    1x Power fist
+  • Enhancement: Dread Reaver
+Kravek Morne130 points
+  • 1x Baleflamer
+    1x Combi-bolter
+    1x Last Argument and power fist
+    1x Servo-harness
+Vashtorr the Arkifane220 points
+  • Warlord
+  • 1x Vashtorr’s claw
+    1x Vashtorr’s hammer
+BATTLELINE
+Cultist Mob50 points
+  • 1x Cultist Champion
+    • 1x Autopistol
+      1x Brutal assault weapon
+  • 9x Chaos Cultist
+    • 9x Autopistol
+      9x Brutal assault weapon
+Cultist Mob50 points
+  • 1x Cultist Champion
+    • 1x Autopistol
+      1x Brutal assault weapon
+  • 9x Chaos Cultist
+    • 9x Autopistol
+      9x Brutal assault weapon
+Legionaries95 points
+  • 1x Aspiring Champion
+    • 1x Chaos Icon
+      1x Close Combat Weapon
+      1x Heavy melee weapon
+      1x Plasma pistol
+  • 4x Legionary
+    • 2x Astartes chainsword
+      4x Bolt pistol
+      4x Close Combat Weapon
+      1x Heavy melee weapon
+      1x Lascannon
+Legionaries95 points
+  • 1x Aspiring Champion
+    • 1x Chaos Icon
+      1x Close Combat Weapon
+      1x Heavy melee weapon
+      1x Plasma pistol
+  • 4x Legionary
+    • 2x Astartes chainsword
+      4x Bolt pistol
+      4x Close Combat Weapon
+      1x Heavy melee weapon
+      1x Lascannon
+DEDICATED TRANSPORTS
+Chaos Rhino65 points
+  • 1x Armoured tracks
+    2x Combi-bolter
+    1x Havoc launcher
+Chaos Rhino65 points
+  • 1x Armoured tracks
+    2x Combi-bolter
+    1x Havoc launcher
+OTHER DATASHEETS
+Chaos Bikers80 points
+  • 1x Biker Champion
+    • 1x
+-- Real list 2: 4-1 at RenegadeOpen2026 - 40K GT (Nov 20); Murdertalon Raiders, Veterans of the Long War, Take and Hold; rounds: W vs Tyranids 100-71, L vs Deathwatch 84-100, W vs Orks 79-64, W vs Deathwatch 93-74, W vs Death Guard 75-73
+Chaos Space Marines
+Murdertalon Raiders and Veterans of the Long War (3 Detachment Points)
+Take and Hold
+Strike Force (2,000 Points)
+CHARACTERS
+Chaos Lord110 Points
+• Warlord
+• 1x Daemon hammer
+• 1x Plasma pistol
+• Enhancements: Eye of Abaddon
+Chaos Lord with Jump Pack85 Points
+• 1x Plasma pistol
+• 1x Power fist
+Fabius Bile110 Points
+• 1x Fabius Bile
+◦ 1x Chirurgeon
+◦ 1x Rod of Torment
+◦ 1x Xyclos Needler
+• 1x Surgeon Acolyte
+◦ 1x Surgeon Acolyte’s tools
+Vashtorr the Arkifane220 Points
+• 1x Vashtorr’s claw
+• 1x Vashtorr’s hammer
+BATTLELINE
+Cultist Mob50 Points
+• 1x Cultist Champion
+◦ 1x Autopistol
+◦ 1x Brutal assault weapon
+• 9x Chaos Cultist
+◦ 9x Autopistol
+◦ 9x Brutal assault weapon
+Legionaries95 Points
+• 1x Aspiring Champion
+◦ 1x Chaos Icon
+◦ 1x Close Combat Weapon
+◦ 1x Heavy melee weapon
+◦ 1x Plasma pistol
+• 4x Legionary
+◦ 2x Astartes chainsword
+◦ 4x Bolt pistol
+◦ 4x Close Combat Weapon
+◦ 1x Heavy melee weapon
+◦ 1x Meltagun
+OTHER DATASHEETS
+Chaos Bikers80 Points
+• 1x Biker Champion
+◦ 1x Bolt pistol
+◦ 1x Close Combat Weapon
+◦ 1x Combi-bolter
+• 2x Chaos Biker
+◦ 2x Bolt pistol
+◦ 2x Close Combat Weapon
+◦ 2x Combi-bolter
+◦ 2x Meltagun
+Chaos Bikers80 Points
+• 1x Biker Champion
+◦ 1x Bolt pistol
+◦ 1x Close Combat Weapon
+◦ 1x Combi-bolter
+• 2x Chaos Biker
+◦ 2x Bolt pistol
+◦ 2x Close Combat Weapon
+◦ 2x Combi-bolter
+◦ 2x Meltagun
+Chaos Predator Destructor145 Points
+• 1x Armoured tracks
+• 1x Combi-bolter
+• 1x Havoc launcher
+• 2x Lascannon
+• 1x Predator autocannon
+Chaos Vindicator180 Points
+• 1x Armoured tracks
+• 1x Combi-bolter
+• 1x Demolisher cannon
+• 1x Havoc launcher
+Chosen280 P
+
+OFFICIAL RULES FROM WAHAPEDIA (current data export). These are authoritative: use these exact profiles and rules.
+== Army A army rules ==
+This army uses 2 detachments together: Forgefather’s Seekers + Ironstorm Spearhead.
+Detachment Forgefather’s Seekers (force disposition: Priority Assets):
+- Vulkan's Quest: You can select the devastator doctrine one additional time per battle.Friendly ADEPTUS ASTARTES units’ ranged attacks that target a unit within 12", have +1 S.
+If your army includes a Vulkan He’stan unit, friendly Infernus Squad units have the following:
+When this unit is selected to make an advance/fall-back move, that advance/fall-back move does not prevent this unit from being eligible to start an action.When this unit starts an action, that action does not prevent this unit from being eligible to shoot.
+Restrictions: Your army can include Salamanders units, but it cannot include any ADEPTUS ASTARTES units drawn from any other Chapter.
+Stratagems:
+- Wrath And Ruin (1 CP, Your turn, Command phase): WHEN: Your Command phase.
+TARGET: One friendly Adeptus Astartes Infantry unit.
+EFFECT: The assault doctrine or tactical doctrine is active for your unit, until the start of your next Command phase.
+- Blazing Earth (1 CP, Opponent’s turn, Charge phase): WHEN: Start of your opponent’s Charge phase.
+TARGET: One friendly unengaged ADEPTUS ASTARTES unit equipped with one or more Torrent/Melta weapons.
+EFFECT: Select one visible enemy unit within 12" of your unit. That enemy unit has -1 to charge rolls.
+- Immolation Protocols (1 CP, Your turn, Shooting phase): WHEN: Your Shooting phase, when a friendly Adeptus Astartes infantry unit is selected to attack.
+TARGET: That ADEPTUS ASTARTES INFANTRY.
+EFFECT: Your unit’s ranged [TORRENT] attacks have +1 AP.
+- Burning Vengeance (1 CP, Opponent’s turn, Shooting phase): WHEN: Your opponent’s Shooting phase, when an enemy unit has shot a friendly Adeptus Astartes Transport unit.
+TARGET: One friendly ADEPTUS ASTARTES unit embarked within that ADEPTUS ASTARTES TRANSPORT unit.
+EFFECT: Your ADEPTUS ASTARTES unit can:
+Make a disembark move.Shoot using normal shooting, but when doing so your unit can only target that enemy unit.
+- Crucible Of Battle (1 CP, Either player’s turn, Shooting or Fight phase): WHEN: Your Shooting phase or the Fight phase, when a friendly Adeptus Astartes infantry unit is selected to attack an enemy unit within 6".
+TARGET: That ADEPTUS ASTARTES INFANTRY unit.
+EFFECT: Your unit’s attacks can:
+Re-roll hit rolls of 1.Re-roll wound rolls of 1.
+- Forged In Fire (1 CP, Your turn, Shooting phase): WHEN: Your Shooting phase, when a friendly engaged ADEPTUS ASTARTES unit is selected to shoot.
+TARGET: That ADEPTUS ASTARTES unit.
+EFFECT: Your unit’s Torrent weapons:
+Do not have [Blast].Have [Close-Quarters].Have +1 A.
+Enhancements:
+- Forged in Battle (25 pts): Adeptus Astartes model only. This unit can ignore modifiers to:
+BS.WS.Hit rolls.
+- Adamantine Mantle (20 pts): ADEPTUS ASTARTES model only. Attacks allocated to this model have -1 D.
+- War Tempered Artifice (25 pts): ADEPTUS ASTARTES model only. This model’s melee attacks have:
++1 S.+1 D.
+- Immolator (20 pts): ADEPTUS ASTARTES model only. This unit’s [TORRENT] weapons have +1 A.
+
+Detachment Ironstorm Spearhead (force disposition: Purge the Foe):
+- Ironstorm Auto-targeters: Friendly Adeptus Astartes Vehicle units’ (excluding walker units) ranged attacks can:
+Re-roll one hit roll.Re-roll one wound roll.
+Stratagems:
+- Might Of The Machine Spirit (1 CP, Your turn, Command phase): WHEN: Your Command phase.
+TARGET: One friendly Adeptus Astartes Vehicle unit (excluding Dedicated Transport/Fly/Walker units).
+EFFECT: Until the start of your next Command phase, your unit can ignore modifiers to your unit’s:
+M.BS.Hit rolls and wound rolls.
+- Layered Ceramite (1 CP, Either player’s turn, Any phase): WHEN: Any phase, when a friendly Adeptus Astartes Vehicle unit suffers a mortal wound.
+TARGET: That ADEPTUS ASTARTES VEHICLE unit.
+EFFECT: Your unit has Feel No Pain 5+ against mortal wounds.
+- Headhunter Doctrine (1 CP, Your turn, Shooting phase): WHEN: Your Shooting phase, when a friendly Adeptus Astartes Vehicle unit (excluding Dedicated Transport/Fly/Walker units) is selected to shoot.
+TARGET: That ADEPTUS ASTARTES VEHICLE unit.
+EFFECT: Your unit’s ranged attacks have [Lethal Hits: Monster/Vehicle].
+Enhancements:
+- Redoubtable Machine Spirit (25 pts): Adeptus Astartes Vehicle unit only (excluding Dedicated Transport/Fly/Walker units). This unit:
+Has 5+ InSv.At the end of your Command phase, heals 1 wound.
+- Gunnery Honours (15 pts): Adeptus Astartes Vehicle unit only (excluding Dedicated Transport/Fly/Walker units). This unit’s ranged attacks have [Heavy].
+== Army A unit datasheets ==
+### Vulkan He’stan (Infantry Epic Hero)
+Profile: M6" T5 Sv2+ 4++ W5 Ld6+ OC1 · 105 pts
+Keywords: Adeptus Astartes, Character, Epic Hero, Explosives, Imperium, Infantry, Salamanders, Tacticus
+Composition: 1 Vulkan He’stan model
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS2+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Gauntlet of the Forge [Ranged 12"] AD6+3 N/A (auto-hit) S6 AP-1 D1 — Torrent, CLOSE-QUARTERS
+- Spear of Vulkan [Melee] A6 WS2+ S7 AP-2 D2 — Devastating Wounds
+Abilities: Feel No Pain 6+, Leader, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Transhuman Strategist: At the start of the battle round, if a model with this ability is your WARLORD, gain 1CP., 
+- Seeker of the Unfound: The first time this model is set up on the battlefield, select one objective on the battlefield. While this model is within range of that objective, this model has:
+10 OC.5+ Ld.Feel No Pain 4+., 
+- Forgefather: In your Shooting phase, select one visible enemy unit within 24" of this model. Friendly ADEPTUS ASTARTES units’ [Melta]/[Torrent] attacks that target that enemy unit have +2 S.
+Can lead: Assault Intercessor Squad, Bladeguard Veteran Squad, Company Heroes, Eradicator Squad with Melta Rifles, Infernus Squad, Vanguard Veteran Squad
+Default wargear: This model is equipped with: 1 Bolt Pistol; 1 Gauntlet of the Forge; 1 Spear of Vulkan.
+Points: 1 model 105
+
+### Librarian In Phobos Armour (Infantry Character)
+Profile: M8" T4 Sv3+ -++ W4 Ld6+ OC1 · 75/75/75 pts
+Keywords: Adeptus Astartes, Character, Explosives, Imperium, Infantry, Phobos, Psyker
+Composition: 1 Librarian in Phobos Armour model
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Smite - Focused Witchfire [Ranged 24"] AD3+3 BS3+ S6 AP-2 D2 — Devastating Wounds, PSYCHIC, Hazardous
+- Smite - Witchfire [Ranged 24"] AD6 BS3+ S6 AP-1 D2 — PSYCHIC
+- Force Weapon [Melee] A4 WS3+ S6 AP-2 D2 — PSYCHIC
+Abilities: Deep Strike, Infiltrators, Leader, Scouts 6", Stealth, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Librarius: ADEPTUS ASTARTES PSYKER units with this ability have a psyker level of 1 or higher, specified in that unit’s abilities. Each psychic ability has a psychic level of 1 or higher, specified in that ability’s name.
+In a battle round, a friendly ADEPTUS ASTARTES PSYKER unit can use a number of psychic abilities whose total psychic level does not exceed that PSYKER unit’s psyker level.
+Example: In a battle round, a psyker level 3 PSYKER unit could use three psychic level 1 abilities, or one psychic level 1 ability and one psychic level 2 ability, or one psychic level 3 ability., 
+- Librarian (psyker level 1): This model has the psychic abilities listed in the Psychic Abilities section., 
+- Psychic Hood (Psychic): This unit has Feel No Pain 4+ against psychic attacks., 
+- Shrouding (psychic level 1): When an enemy unit targets this unit, if this unit is not battle-shocked, you can make a psychic roll for this unit by rolling one D6. If you do:
+On a 1, this unit is battle-shocked.Attacks that target this unit have -1 to hit rolls until the end of the phase., 
+- Soul Sight (psychic level 1): In your Shooting phase, if this unit is not battle-shocked, you can make a psychic roll for this unit by rolling one D6. If you do:
+On a 1, this unit is battle-shocked.Select one visible enemy unit. Ranged attacks that target that enemy unit have [IGNORES COVER].
+Can lead: Eliminator Squad, Incursor Squad, Infiltrator Squad, Reiver Squad, Scout Squad, Spectrus Kill Team, Wolf Scouts
+Default wargear: This model is equipped with: 1 Bolt Pistol; 1 Force Weapon; 1 Smite.
+Points: 1 model 75; 1 model 75; 1 model 75
+
+### Eradicator Squad with Melta Rifles (Infantry)
+Profile: Eradicator: M5" T6 Sv3+ -++ W3 Ld6+ OC1 | Eradicator Sergeant: M5" T6 Sv3+ -++ W3 Ld6+ OC1 · 100/100/200/200/120/120/220/220/100/200/120/220 pts
+Keywords: Adeptus Astartes, Explosives, Gravis, Imperium, Infantry
+Composition: 1 Eradicator Sergeant model; 2-5 Eradicator models
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Melta Rifle [Ranged 18"] A1 BS3+ S10 AP-3 DD3+2 — Melta 2
+- Melta Rifle - Hunter [Ranged 18"] A1 BS2+ S12 AP-3 DD3+2 — Melta 2
+- Multi-melta [Ranged 18"] A2 BS3+ S10 AP-3 DD3+2 — Melta 3
+- Multi-melta - Hunter [Ranged 18"] A2 BS2+ S12 AP-3 DD3+2 — Melta 3
+- Ceramite Fists [Melee] A3 WS3+ S5 AP0 D1
+Abilities: 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Total Obliteration: This unit’s ranged attacks can re-roll damage rolls.
+Default wargear: Every model is equipped with: 1 Bolt Pistol; 1 Ceramite Fists; 1 Melta Rifle.
+Wargear options: For every 3 models in this unit, 1 Eradicator model can have their Melta Rifle replaced with 1 Multi-melta.
+Points: 3 models 100; 3 models 100; 6 models 200; 6 models 200; 3 models 120; 3 models 120; 6 models 220; 6 models 220; 3 models 100; 6 models 200; 3 models 120; 6 models 220
+
+### Aggressor Squad (Infantry)
+Profile: Aggressor Sergeant: M5" T6 Sv3+ -++ W3 Ld6+ OC1 | Aggressor: M5" T6 Sv3+ -++ W3 Ld6+ OC1 · 90/90/180/180/90/180 pts
+Keywords: Adeptus Astartes, Gravis, Imperium, Infantry
+Composition: 1 Aggressor Sergeant model; 2-5 Aggressor models
+Weapons:
+- Auto Boltstorm Gauntlets [Ranged 18"] A3 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS, Twin-linked
+- Flamestorm Gauntlets - Close Quarters [Ranged 12"] A3 N/A (auto-hit) S4 AP-1 D1 — CLOSE-QUARTERS, Torrent, Twin-linked
+- Flamestorm Gauntlets - Ranged [Ranged 12"] A3 N/A (auto-hit) S4 AP-1 D1 — Twin-linked, Torrent, BLAST 2
+- Fragstorm Grenade Launcher [Ranged 18"] A3 BS3+ S4 AP-1 D1 — BLAST 1
+- Twin Power Fists [Melee] A3 WS3+ S8 AP-2 D2 — Twin-linked
+Abilities: 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Close-quarters Firestorm: This unit’s attacks that target an enemy unit within 9" of this unit have +1 S.
+Default wargear: Every model is equipped with: 1 Flamestorm Gauntlets; 1 Twin Power Fists.
+Wargear options: All models in this unit can each have their Flamestorm Gauntlets replaced with 1 Auto Boltstorm Gauntlets and 1 Fragstorm Grenade Launcher.
+Points: 3 models 90; 3 models 90; 6 models 180; 6 models 180; 3 models 90; 6 models 180
+
+### Impulsor (Dedicated Transports)
+Profile: M12" T9 Sv3+ -++ W11 Ld6+ OC2 · 70/70/80/80/10/10/70/80/10 pts
+Keywords: Adeptus Astartes, Dedicated Transport, Frame, Imperium, Transport, Vehicle
+Composition: 1 Impulsor model
+Weapons:
+- Bellicatus Missile Array - Frag [Ranged 48"] A4 BS3+ S4 AP-1 D1 — BLAST 1
+- Bellicatus Missile Array - Icarus [Ranged 48"] A3 BS3+ S6 AP-1 D2 — Anti-Fly 2+
+- Bellicatus Missile Array - Krak [Ranged 48"] A1 BS3+ S10 AP-2 DD3+3
+- Fragstorm Grenade Launchers [Ranged 18"] A6 BS3+ S4 AP-1 D1 — BLAST 2
+- Ironhail Heavy Stubber [Ranged 36"] A3 BS3+ S4 AP-1 D1 — Rapid Fire 3
+- Ironhail Skytalon Array [Ranged 36"] A6 BS3+ S4 AP-1 D1 — Rapid Fire 6
+- Storm Bolters [Ranged 24"] A4 BS3+ S5 AP-1 D1 — Rapid Fire 4
+- Armoured Hull [Melee] A3 WS4+ S6 AP0 D1
+Abilities: Deadly Demise D3, Firing Deck 7, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Rapid Disembarkation: In your Movement phase, when this unit ends an advance move, units embarked within this unit can make a shock disembark move., 
+- Orbital Comms Array: This unit has Scouts 6"., 
+- Shield Dome: This unit has 5+ InSv.
+Transport: This model has a transport capacity of 7 Adeptus Astartes Infantry models. It cannot transport Terminator/Jump Pack models. Each Gravis model takes up the space of 2 models.
+Default wargear: This model is equipped with: 1 Armoured Hull; 1 Storm Bolters.
+Wargear options: This model can be equipped with one of the following:1 Bellicatus Missile Array1 Orbital Comms Array1 Ironhail Skytalon Array1 Shield Dome | This model’s Storm Bolters can be replaced with 1 Fragstorm Grenade Launchers. | This model can be equipped with 1 Ironhail Heavy Stubber.
+Points: 1 model 70; 1 model 70; 1 model 80; 1 model 80; per Orbital Comms Array 10; per Orbital Comms Array 10; 1 model 70; 1 model 80; per Orbital Comms Array 10
+
+### Gladiator Valiant (Vehicle)
+Profile: M10" T10 Sv3+ -++ W12 Ld6+ OC3 · 165/165/185/185/165/185 pts
+Keywords: Adeptus Astartes, Frame, Imperium, Smoke, Vehicle
+Composition: 1 Gladiator Valiant model
+Weapons:
+- Defensive Array [Ranged 24"] A6 BS3+ S5 AP-1 D1 — Rapid Fire 6
+- Multi-melta [Ranged 18"] A2 BS3+ S10 AP-3 DD3+2 — Melta 3
+- Twin Las-talon [Ranged 36"] A2 BS3+ S10 AP-3 DD3+3 — Twin-linked
+- Armoured Hull [Melee] A3 WS4+ S6 AP0 D1
+Abilities: Damaged 4, Deadly Demise D3, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Priority Target Acquisition: This unit’s ranged attacks that target a unit within 12" of this unit have +1 S.
+Default wargear: This model is equipped with: 1 Armoured Hull; 1 Defensive Array; 2 Multi-melta; 1 Twin Las-talon.
+Points: 1 model 165; 1 model 165; 1 model 185; 1 model 185; 1 model 165; 1 model 185
+
+### Inceptor Squad (Infantry)
+Profile: Inceptor: M10" T6 Sv3+ -++ W3 Ld6+ OC1 | Inceptor Sergeant: M10" T6 Sv3+ -++ W3 Ld6+ OC1 · 130/130/260/260/150/150/280/280/130/260/150/280 pts
+Keywords: Adeptus Astartes, Fly, Gravis, Imperium, Infantry, Jump Pack
+Composition: 1 Inceptor Sergeant model; 2-5 Inceptor models
+Weapons:
+- Assault Bolters [Ranged 18"] A3 BS3+ S5 AP-1 D2 — ASSAULT, Twin-linked, Sustained Hits 2, CLOSE-QUARTERS
+- Plasma Exterminators - Standard [Ranged 18"] A2 BS3+ S7 AP-2 D2 — ASSAULT, CLOSE-QUARTERS, Twin-linked
+- Plasma Exterminators - Supercharge [Ranged 18"] A2 BS3+ S8 AP-3 D3 — CLOSE-QUARTERS, Hazardous, ASSAULT, Twin-linked
+- Ceramite Fists [Melee] A3 WS3+ S5 AP0 D1
+Abilities: Deep Strike, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Meteoric Descent: If this unit made an ingress move this turn, this unit’s ranged attacks have +1 to hit rolls., 
+- Parabolic Jetleap: At the end of your opponent’s Fight phase, if this unit is unengaged, you can place this unit in strategic reserves.
+Default wargear: Every model is equipped with: 1 Assault Bolters; 1 Ceramite Fists.
+Wargear options: All models in this unit can each have their Assault Bolters replaced with 1 Plasma Exterminators.
+Points: 3 models 130; 3 models 130; 6 models 260; 6 models 260; 3 models 150; 3 models 150; 6 models 280; 6 models 280; 3 models 130; 6 models 260; 3 models 150; 6 models 280
+
+### Incursor Squad (Infantry)
+Profile: Incursor: M8" T4 Sv3+ -++ W2 Ld6+ OC1 | Incursor Sergeant: M8" T4 Sv3+ -++ W2 Ld6+ OC1 · 90/90/170/170/100/100/180/180/90/170/100/180 pts
+Keywords: Adeptus Astartes, Explosives, Imperium, Infantry, Phobos, Smoke
+Composition: 1 Incursor Sergeant model; 4-9 Incursor models
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Occulus Bolt Carbine [Ranged 24"] A2 BS3+ S5 AP-1 D1 — Ignores Cover, ASSAULT
+- Paired Combat Blades [Melee] A3 WS3+ S5 AP-1 D1 — Sustained Hits 1
+Abilities: Scouts 6", 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Divinator-class Auspexes (Once per phase, per unit): In your Shooting phase, when a friendly ADEPTUS ASTARTES unit is selected to shoot, you can use this ability. If you do, select one visible enemy unit within 18" of this unit. That unit is scanned:
+While a unit is scanned, ranged attacks that target that unit can re-roll hit rolls of 1., 
+- Haywire Mine (Once per battle, per unit): In your Shooting phase, you can select one visible enemy unit within 6" of this unit and roll one D6. On a 2+:
+That enemy unit suffers D3 mortal wounds.Or: If that enemy unit is a VEHICLE unit, that enemy unit suffers 2D3 mortal wounds.
+Default wargear: Every model is equipped with: 1 Bolt Pistol; 1 Occulus Bolt Carbine; 1 Paired Combat Blades.
+Points: 5 models 90; 5 models 90; 10 models 170; 10 models 170; 5 models 100; 5 models 100; 10 models 180; 10 models 180; 5 models 90; 10 models 170; 5 models 100; 10 models 180
+
+### Infernus Squad (Infantry)
+Profile: Infernus Marine: M6" T5 Sv3+ -++ W2 Ld6+ OC1 | Infernus Sergeant: M6" T5 Sv3+ -++ W2 Ld6+ OC1 · 95/95/190/190/105/105/200/200/95/190/105/200 pts
+Keywords: Adeptus Astartes, Explosives, Imperium, Infantry, Tacticus
+Composition: 1 Infernus Sergeant model; 4-9 Infernus Marine models
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Pyreblaster [Ranged 12"] A3 N/A (auto-hit) S5 AP-1 D1 — BLAST 1, Torrent
+- Ceramite Fists [Melee] A3 WS3+ S5 AP0 D1
+Abilities: 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Driven from Cover: In your Shooting phase, when this unit has shot, select one enemy unit hit by those attacks. Friendly ADEPTUS ASTARTES units’ ranged attacks that target that enemy unit have [IGNORES COVER].
+Default wargear: Every model is equipped with: 1 Bolt Pistol; 1 Ceramite Fists; 1 Pyreblaster.
+Points: 5 models 95; 5 models 95; 10 models 190; 10 models 190; 5 models 105; 5 models 105; 10 models 200; 10 models 200; 5 models 95; 10 models 190; 5 models 105; 10 models 200
+
+### Invader ATVs (Mounted)
+Profile: M10" T6 Sv3+ -++ W8 Ld6+ OC2 · 65/65/130/130/75/75/140/140/5/5/65/130/75/140/5 pts
+Keywords: Adeptus Astartes, Frame, Imperium, Mounted, Ravenwing, Vehicle
+Composition: 1-2 Invader ATV models
+Weapons:
+- Bolt Pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — CLOSE-QUARTERS
+- Multi-melta [Ranged 18"] A2 BS3+ S10 AP-3 DD3+2 — Melta 3
+- Onslaught Gatling Cannon [Ranged 24"] A8 BS3+ S5 AP-1 D1 — DEVASTATING WOUNDS: non-MONSTER/VEHICLE
+- Twin Bolt Rifle [Ranged 24"] A2 BS2+ S5 AP-1 D1 — Twin-linked, ASSAULT, Rapid Fire 2
+- Armoured Impact [Melee] A4 WS3+ S5 AP0 D1
+Abilities: 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Aggressive Reconnaissance: In your Shooting phase, this unit’s ranged attacks that target an enemy unit that is not within 6" of any other enemy units have +1 to wound rolls.
+Default wargear: Every model is equipped with: 1 Armoured Impact; 1 Bolt Pistol; 1 Onslaught Gatling Cannon; 1 Twin Bolt Rifle.
+Wargear options: All models in this unit can each have their Onslaught Gatling Cannon replaced with 1 Multi-melta.
+Points: 1 model 65; 1 model 65; 2 models 130; 2 models 130; 1 model 75; 1 model 75; 2 models 140; 2 models 140; per Multi-melta 5; per Multi-melta 5; 1 model 65; 2 models 130; 1 model 75; 2 models 140; per Multi-melta 5
+
+### Storm Speeder Thunderstrike (Vehicle)
+Profile: M14" T9 Sv3+ -++ W11 Ld6+ OC3 · 140/140/150/150/140/150 pts
+Keywords: Adeptus Astartes, Fly, Frame, Imperium, Ravenwing, Speeder, Vehicle
+Composition: 1 Storm Speeder Thunderstrike model
+Weapons:
+- Stormfury Missile Launcher [Ranged 48"] A2 BS3+ S10 AP-3 DD3+3
+- Thunderstrike Icarus Rocket Pod [Ranged 24"] A6 BS3+ S6 AP-1 D2 — Anti-Fly 2+
+- Thunderstrike Las-talon [Ranged 36"] A2 BS3+ S10 AP-3 DD3+3
+- Armoured Impact [Melee] A3 WS4+ S6 AP0 D1
+Abilities: Deadly Demise D3, Deep Strike, 
+- Combat Doctrines: At the start of your Command phase, you can select one combat doctrine listed below. If you do, that combat doctrine is active for friendly ADEPTUS ASTARTES units with this ability until the start of your next Command phase.
+ASSAULT DOCTRINEWhen this unit is selected to make an advance move, that advance move does not prevent this unit from being eligible to declare a charge.
+DEVASTATOR DOCTRINEThis unit’s ranged attacks have [ASSAULT].
+TACTICAL DOCTRINEWhen this unit is selected to make a fall-back move, that fall-back move does not prevent this unit from being eligible to shoot and eligible to declare a charge.
+Unless otherwise stated:
+You can only select each combat doctrine once per battle.Only one combat doctrine can be active for each unit. If a rule makes a combat doctrine active for a unit, any combat doctrine previously active for that unit is no longer active for that unit., 
+- Thunderstrike: This unit’s ranged attacks that target a MONSTER/VEHICLE unit have +1 to wound rolls., 
+- Shattered Defences: In your Shooting phase, when this unit has shot, select one enemy MONSTER/VEHICLE unit hit by those attacks. Friendly ADEPTUS ASTARTES units’ ranged attacks that target that enemy unit have +1 AP.
+Default wargear: This model is equipped with: 1 Armoured Impact; 1 Stormfury Missile Launcher; 1 Thunderstrike Icarus Rocket Pod; 1 Thunderstrike Las-talon.
+Points: 1 model 140; 1 model 140; 1 model 150; 1 model 150; 1 model 140; 1 model 150
+
+== Army B army rules ==
+Detachment Pactbound Zealots (force disposition: Disruption, Priority Assets):
+- Marks of Chaos: When mustering your army, when you select a HERETIC ASTARTES unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and note it on your Army Roster: KHORNE. TZEENTCH, NURGLE, SLAANESH, CHAOS UNDIVIDED. Each time a unit with one of these keywords gains a weapon ability as the result of a Dark Pact and does not fail the resulting Leadership test, until the end of the phase, that unit gains the associated ability below.
+UNITS THAT GAINED [LETHAL HITS]
+KHORNE: Each time a model in this unit makes a melee attack, an unmodified Hit roll of 5+ scores a Critical Hit.TZEENTCH: Each time a model in this unit makes a ranged attack, an unmodified Hit roll of 5+ scores a Critical Hit.CHAOS UNDIVIDED: Each time a model in this unit makes an attack, re-roll a Hit roll of 1.
+UNITS THAT GAINED [SUSTAINED HITS 1]
+NURGLE: Each time a model in this unit makes a ranged attack, an unmodified Hit roll of 5+ scores a Critical Hit.SLAANESH: Each time a model in this unit makes a melee attack, an unmodified Hit roll of 5+ scores a Critical Hit.CHAOS UNDIVIDED: Each time a model in this unit makes an attack, re-roll a Hit roll of 1.
+RESTRICTIONS
+You cannot select the KHORNE keyword for a Psyker unit.A Character/EPIC HERO unit can only be attached to a unit if both units share the same keyword from the list above.A unit can only embark within (or start the battle embarked within) a TRANSPORT if both of those units share the same keyword from the list above.
+Stratagems:
+- Profane Zeal (1 CP, Either player’s turn, Shooting or Fight phase): WHEN: Your Shooting phase or the Fight phase.
+TARGET: One Heretic Astartes Chaos Undivided unit from your army that has not been selected to shoot or fight this phase.
+EFFECT: Until the end of the phase, each time a model in your unit makes an attack, you can re-roll the Wound roll.
+- Skinshift (1 CP, Your turn, Command phase): WHEN: Your Command phase.
+TARGET: One HERETIC ASTARTES unit from your army.
+EFFECT: One model in your unit regains up to 3 lost wounds. In addition, if your unit is a Tzeentch unit below its Starting Strength, one destroyed model (excluding Character models) is returned to your unit with its full wounds remaining.
+- Eye Of The Gods (1 CP, Either player’s turn, Fight phase): WHEN: Fight phase, just after a HERETIC ASTARTES CHARACTER unit from your army (excluding DAMNED, DAEMON and EPIC HERO units) destroys a enemy unit.
+TARGET: One HERETIC ASTARTES CHARACTER model in that unit. 
+EFFECT: Until the end of the battle, add 1 to the Move, Toughness and Wounds characteristics of that CHARACTER model, and add 1 to the Attacks. Strength and Damage characteristics of that CHARACTER model’s melee weapons.
+- Torpefying Refrain (1 CP, Your turn, Movement phase): WHEN: Your Movement phase.
+TARGET: One HERETIC ASTARTES unit from your army.
+EFFECT: Until the end of the turn, your unit is eligible to declare a charge in a turn in which it Fell Back. If your unit is a Slaanesh unit, until the end of the turn, your unit is eligible to shoot and declare a charge in a turn in which it Advanced or Fell Back.
+- Festering Miasma (1 CP, Opponent’s turn, Shooting phase): WHEN: Your opponent’s Shooting phase, just after an enemy unit has selected its targets.
+TARGET: One HERETIC ASTARTES unit from your army that was selected as the target of one or more of the attacking unit’s attacks.
+EFFECT: Until the end of the phase, your unit has the Stealth ability. In addition, if your unit is a Nurgle unit, it can only be selected as the target of a ranged attack if the attacking model is within 18".
+- Eternal Hate (1 CP, Either player’s turn, Fight phase): WHEN: Fight phase, just after an enemy unit has selected its targets.
+TARGET: One HERETIC ASTARTES unit from your army that was selected as the target of one or more of the attacking unit’s attacks.
+EFFECT: Until the end of the phase, each time a model in your unit is destroyed, if that model has not fought this phase, roll one D6, adding 1 to the result if it is a Khorne unit: on a 4+, do not remove it from play. That destroyed model can fight after the attacking model’s unit has finished making its attacks, and is then removed from play.
+Enhancements:
+- Eye of Tzeentch (15 pts): Heretic Astartes Tzeentch model only. Each time the bearer’s unit makes a Dark Pact and does not fail the resulting Leadership test, if the result of that test was 8 or more, you gain 1CP.
+- Intoxicating Elixir (15 pts): Heretic Astartes Slaanesh model only. The bearer has the Feel No Pain 5+ ability. Each time the bearer shoots or fights, if the bearer’s unit made a Dark Pact this phase and did not fail the resulting Leadership test, after the bearer has resolved those attacks, select one enemy unit that was hit by one or more of those attacks; that enemy unit must take a Battle-shock test.
+- Orbs of Unlife (15 pts): Heretic Astartes Nurgle model only. At the end of the Fight phase, roll one D6 for every enemy unit within 3" of the bearer, adding 1 to the result if the bearer’s unit made a Dark Pact that phase and did not fail the resulting Leadership test: on a 4+, that enemy unit suffers D3 mortal wounds.
+- Talisman of Burning Blood (15 pts): Heretic Astartes Khorne model only. Add 1 to the Attacks and Strength characteristics of the bearer’s melee weapons. Each time the bearer’s unit makes a Dark Pact and does not fail the resulting Leadership test, roll one D3: until the end of the phase, add the result to the Attacks and Strength characteristics of the bearers melee weapons instead.
+== Army B unit datasheets ==
+### Abaddon The Despoiler (Infantry Epic Hero)
+Profile: M5" T6 Sv2+ 4++ W9 Ld5+ OC4 · 300 pts
+Keywords: Abaddon the Despoiler, Chaos, Chaos Undivided, Character, Epic Hero, Heretic Astartes, Infantry, Terminator
+Composition: 1 Abaddon the Despoiler – EPIC HERO
+Weapons:
+- Talon of Horus [Ranged 24"] A4 BS2+ S5 AP-1 D2 — sustained hits 1
+- Drach’nyen [Melee] A8 WS2+ S14 AP-4 D3 — devastating wounds
+- Talon of Horus [Melee] A14 WS2+ S7 AP-3 D1 — devastating wounds
+Abilities: Deep Strike, Leader, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- The Warmaster: In your Command phase, select one Warmaster ability (see left). Until the start of your next Command phase, this model has that ability., 
+- Dark Destiny: Each time this model’s unit makes a Dark Pact and does not fail the resulting leadership roll, if the result of that roll was 7+, you gain 1CP., 
+- SUPREME COMMANDER: If this model is in your army, it must be your Warlord., 
+- Paragon of Hatred (Aura): While a friendly HERETIC ASTARTES unit is within 6" (excluding DAMNED units) of this model, each time a model in that unit makes an attack, you can re-roll the Hit roll., 
+- Mark of Chaos Ascendant (Aura): While a friendly Heretic Astartes Infantry or Heretic Astartes Mounted unit (excluding DAMNED units) is within 6" of this model, models in that unit have a 4+ invulnerable save., 
+- Lord of the Traitor Legions (Aura): While a friendly HERETIC ASTARTES unit (excluding DAMNED units) is within 6" of this model, you can re-roll Leadership and Battle-shock tests taken for that unit.
+Can lead: Chaos Terminator Squad, Chosen
+Default wargear: This model is equipped with: Talon of Horus; Drach’nyen.
+Points: 1 model 300
+
+### Chosen (Infantry)
+Profile: M6" T5 Sv3+ -++ W3 Ld6+ OC1 · 140/280/150/290 pts
+Keywords: Chaos, Chosen, Grenades, Heretic Astartes, Infantry
+Composition: 1 Chosen Champion; 4-9 Chosen
+Weapons:
+- Bolt pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — pistol
+- Boltgun [Ranged 24"] A2 BS3+ S5 AP-1 D1
+- Combi-weapon [Ranged 24"] A1 BS4+ S5 AP-1 D1 — anti-infantry 4+, devastating wounds, rapid fire 1
+- Plasma pistol – standard [Ranged 12"] A1 BS3+ S7 AP-2 D1 — pistol
+- Plasma pistol – supercharge [Ranged 12"] A1 BS3+ S8 AP-3 D2 — hazardous, pistol
+- Accursed weapon [Melee] A4 WS3+ S5 AP-2 D1
+- Paired accursed weapons [Melee] A5 WS3+ S5 AP-2 D1 — twin-linked
+- Power fist [Melee] A4 WS3+ S8 AP-2 D2
+Abilities: 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Chaos Icon: Each time the bearer’s unit takes a Leadership test for the Dark Pacts ability, you can re-roll that test., 
+- Chosen Marauders: This unit is eligible to shoot and declare a charge in a turn in which it Advanced or Fell Back.
+Default wargear: Every model is equipped with: boltgun; bolt pistol; accursed weapon.
+Wargear options: For every 5 models in this unit, up to 2 models can each have their bolt pistol replaced with 1 plasma pistol. | For every 5 models in this unit, up to 2 models can each have their boltgun replaced with 1 combi-weapon. | For every 5 models in this unit, 1 model’s boltgun and accursed weapon can be replaced with 1 paired accursed weapons. | For every 5 models in this unit, 1 model equipped with a boltgun can have its accursed weapon replaced with 1 power fist. That model’s boltgun cannot be replaced. | 1 model can be equipped with 1 Chaos icon.
+Points: 5 models 140; 10 models 280; 5 models 150; 10 models 290
+
+### Warpsmith (Infantry Character)
+Profile: M6" T5 Sv2+ -++ W4 Ld6+ OC1 · 65 pts
+Keywords: Chaos, Character, Grenades, Heretic Astartes, Infantry, Warpsmith
+Composition: 1 Warpsmith
+Weapons:
+- Flamer tendril [Ranged 12"] AD6 N/A (auto-hit) S3 AP0 D1 — pistol, torrent, ignores cover
+- Melta tendril [Ranged 6"] A1 BS2+ S8 AP-4 DD3 — pistol, melta 2
+- Plasma pistol – standard [Ranged 12"] A1 BS2+ S7 AP-2 D1 — pistol
+- Plasma pistol – supercharge [Ranged 12"] A1 BS2+ S8 AP-3 D2 — pistol, hazardous
+- Forge weapon [Melee] A4 WS3+ S6 AP-2 D2 — Anti-Vehicle 4+
+Abilities: Leader, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Warpsmith: While this model is within 3" of one or more friendly Heretic Astartes Vehicle units, this model has the Lone Operative ability., 
+- Master of Mechanisms: In your Command phase, select one friendly Heretic Astartes Vehicle model within 3" of this model. That VEHICLE model regains up to D3 lost wounds and, until the start of your next Command phase, each time that VEHICLE makes an attack, add 1 to the Hit roll. Each model can only be selected for this ability once per Command phase., 
+- Enrage Machine Spirits: At the end of your Movement phase, select one enemy VEHICLE unit within 12" of this model. That unit must take a Battle-shock test.
+Can lead: Chosen, Havocs, Legionaries, Nemesis Claw, Red Corsairs Raiders
+Default wargear: This model is equipped with: flamer tendril; melta tendril; plasma pistol; forge weapon.
+Points: 1 model 65
+
+### Cultist Mob (Battleline)
+Profile: M6" T3 Sv6+ -++ W1 Ld7+ OC1 · 50/90 pts
+Keywords: Battleline, Chaos, Cultist Mob, Damned, Grenades, Heretic Astartes, Infantry
+Composition: 1 Cultist Champion; 9-19 Chaos Cultists
+Weapons:
+- Autopistol [Ranged 12"] A1 BS4+ S3 AP0 D1 — pistol
+- Bolt pistol [Ranged 12"] A1 BS4+ S4 AP0 D1 — pistol
+- Brutal assault weapon [Melee] A2 WS4+ S3 AP0 D1
+Abilities: 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- For the Dark Gods: At the end of your Command phase, if this unit is within range of an objective marker you control, that objective marker remains under your control until your opponent’s Level of Control over that objective marker is greater than yours at the end of a phase.
+Default wargear: Every model is equipped with: autopistol; brutal assault weapon.
+Wargear options: The Cultist Champion’s autopistol can be replaced with 1 bolt pistol.
+Points: 10 models 50; 20 models 90
+
+### Chaos Bikers (Mounted)
+Profile: M12" T6 Sv3+ -++ W3 Ld6+ OC2 · 80/150 pts
+Keywords: Chaos, Chaos Bikers, Grenades, Heretic Astartes, Mounted
+Composition: 1 Biker Champion; 2-5 Chaos Bikers
+Weapons:
+- Bolt pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — pistol
+- Combi-bolter [Ranged 24"] A2 BS3+ S5 AP-1 D1 — rapid fire 2
+- Combi-weapon [Ranged 24"] A1 BS4+ S4 AP0 D1 — anti-infantry 4+, devastating wounds, rapid fire 1
+- Flamer [Ranged 12"] AD6 N/A (auto-hit) S4 AP0 D1 — ignores cover, torrent
+- Meltagun [Ranged 12"] A1 BS3+ S9 AP-4 DD6 — melta 2
+- Plasma gun – standard [Ranged 24"] A1 BS3+ S7 AP-2 D1 — rapid fire 1
+- Plasma gun – supercharge [Ranged 24"] A1 BS3+ S8 AP-3 D2 — hazardous, rapid fire 1
+- Plasma pistol – standard [Ranged 12"] A1 BS3+ S7 AP-2 D1 — pistol
+- Plasma pistol – supercharge [Ranged 12"] A1 BS3+ S8 AP-3 D2 — hazardous, pistol
+- Close combat weapon [Melee] A3 WS3+ S5 AP0 D1
+- Accursed weapon [Melee] A4 WS3+ S5 AP-2 D1
+- Astartes chainsword [Melee] A4 WS3+ S5 AP-1 D1
+- Power fist [Melee] A3 WS3+ S8 AP-2 D2
+Abilities: 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Rapid Assault: Each time a model in this unit makes a melee attack, if this unit made a Charge move this turn, improve the Strength characteristic of that attack by 1., 
+- Chaos Icon: Each time the bearer’s unit takes a Leadership test for the Dark Pacts ability, you can re-roll that test.
+Default wargear: Every model is equipped with: bolt pistol; combi-bolter; close combat weapon.
+Wargear options: The Biker Champion’s bolt pistol can be replaced with one of the following:1 plasma pistol1 accursed weapon1 Astartes chainsword1 power fist | Any number of Chaos Bikers can each have their bolt pistol replaced with 1 Astartes chainsword. | Up to 2 Chaos Bikers can each have their combi-bolter replaced with 1 combi-weapon, or can be equipped with one of the following:1 flamer1 meltagun1 plasma gun | 1 model can be equipped with 1 Chaos icon.
+Points: 3 models 80; 6 models 150
+
+### Chaos Vindicator (Vehicle)
+Profile: M9" T11 Sv2+ -++ W11 Ld6+ OC3 · 180/190 pts
+Keywords: Chaos, Frame, Heretic Astartes, Smoke, Vehicle, Vindicator
+Composition: 1 Chaos Vindicator
+Weapons:
+- Combi-bolter [Ranged 24"] A2 BS3+ S5 AP-1 D1 — rapid fire 2
+- Combi-weapon [Ranged 24"] A1 BS4+ S5 AP-1 D1 — anti-infantry 4+, devastating wounds, rapid fire 1
+- Demolisher cannon [Ranged 24"] AD6+3 BS3+ S14 AP-3 DD6 — blast
+- Havoc launcher [Ranged 48"] AD6 BS3+ S5 AP0 D1 — blast
+- Armoured tracks [Melee] A3 WS4+ S6 AP0 D1
+Abilities: Deadly Demise D3, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Siege Shield: When making ranged attacks with its demolisher cannon, this model can target enemy units within Engagement Range of it (provided no other friendly units are also within Engagement Range of that enemy unit). In addition, when making ranged attacks, this model does not suffer the penalty to its Hit rolls for being within Engagement Range of one or more enemy units.
+Damaged profile: While this model has 1-4 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.
+Default wargear: This model is equipped with: demolisher cannon; armoured tracks.
+Wargear options: This model can be equipped with one of the following:1 combi-bolter1 combi-weapon | This model can be equipped with 1 Havoc launcher.
+Points: 1 model 180; 1 model 190
+
+### Defiler (Walker)
+Profile: M12" T11 Sv3+ 5++ W18 Ld6+ OC5 · 300/350/15/15 pts
+Keywords: Chaos, Daemon, Defiler, Heretic Astartes, Vehicle, Walker
+Composition: 1 Defiler
+Weapons:
+- Hades battle cannon [Ranged 48"] AD6+3 BS3+ S10 AP-1 D3 — blast
+- Ectoplasma destructor [Ranged 36"] AD6 BS3+ S12 AP-3 D3 — blast
+- Excruciator cannon [Ranged 36"] A6 BS3+ S6 AP-1 D2
+- Magma cutters [Ranged 12"] A2 BS3+ S9 AP-4 DD6 — melta 2
+- Heavy baleflamer [Ranged 12"] AD6+3 N/A (auto-hit) S7 AP-2 D2 — ignores cover, torrent
+- Hades lascannon [Ranged 48"] A2 BS3+ S12 AP-3 DD6+1
+- Heavy reaper autocannon [Ranged 48"] A4 BS3+ S9 AP-1 D3 — devastating wounds, sustained hits 1
+- Heavy missile launcher – krak [Ranged 48"] A2 BS3+ S10 AP-2 DD6+1
+- Heavy missile launcher – frag [Ranged 48"] A2D6 BS3+ S5 AP-1 D1 — blast
+- Shearing claws – strike [Melee] A5 WS3+ S16 AP-3 DD6+1
+- Shearing claws – sweep [Melee] A10 WS3+ S6 AP-2 D1
+- Electroscourge [Melee] A5 WS3+ S12 AP-2 D2 — extra attacks, sustained hits 2
+Abilities: Deadly Demise D6, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Scuttling Walker: Each time this unit makes a Normal, Advance or Fall Back move, it can move through models (excluding TITANIC models) and terrain features. When doing so, it can move within Engagement Range of enemy models, but cannot end that move within Engagement Range of them, and any Desperate Escape test is automatically passed., 
+- Daemonforge: Each time this unit makes a Dark Pact, until the end of the phase, each time this model makes an attack, re-roll a Wound roll of 1.
+Damaged profile: While this model has 1-6 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll.
+Default wargear: This model is equipped with: 1 Hades battle cannon; 2 excruciator cannons; 1 heavy missile launcher; 1 heavy baleflamer; 1 shearing claws.
+Wargear options: This model’s Hades battle cannon can be replaced with 1 ectoplasma destructor. | This model’s excruciator cannons can be replaced with 2 magma cutters. | This model’s heavy baleflamer can be replaced with one of the following:1 Hades lascannon1 heavy reaper autocannon1 electroscourge (a model cannot be equipped with more than one electroscourge) | This model’s heavy missile launcher can be replaced with one of the following:1 Hades lascannon1 heavy reaper autocannon1 electroscourge (a model cannot be equipped with more than one electroscourge)
+Points: 1 model 300; 1 model 350; per Hades lascannon 15; per Heavy reaper autocannon 15
+
+### Mutilators (Infantry)
+Profile: M5" T7 Sv2+ 5++ W5 Ld6+ OC2 · 165/185 pts
+Keywords: Chaos, Daemon, Heretic Astartes, Infantry, Mutilators
+Composition: 3 Mutilators
+Weapons:
+- Fleshmetal weapons - clawed sweeps [Melee] A6 WS3+ S6 AP-2 D1
+- Fleshmetal weapons - rending strikes [Melee] A4 WS3+ S9 AP-3 D3
+- Fleshmetal weapons - thunderous blows [Melee] A2 WS3+ S12 AP-4 DD6+2
+Abilities: Deep Strike, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Crushing Charge: You can re-roll charge rolls made for this unit, and each time this unit makes a Charge move, select one enemy unit and roll one D6 for each model in this unit that is within Engagement Range of that unit: for each 4+, that enemy unit suffers D3 mortal wounds.
+Default wargear: Every model is equipped with: 1 fleshmetal weapons.
+Wargear options: None
+Points: 3 models 165; 3 models 185
+
+### Possessed (Infantry)
+Profile: M9" T6 Sv3+ 5++ W3 Ld6+ OC1 · 130/260/150/280 pts
+Keywords: Chaos, Daemon, Heretic Astartes, Infantry, Possessed
+Composition: 1 Possessed Champion; 4-9 Possessed
+Weapons:
+- Hideous mutations [Melee] A4 WS3+ S6 AP-1 D2
+Abilities: 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Unholy Bloodshed: Once per battle, when this unit makes a Dark Pact, until the end of the phase, weapons equipped by models in this unit have the [DEVASTATING WOUNDS] ability., 
+- Chaos Icon: Each time the bearer’s unit takes a Leadership test for the Dark Pacts ability, you can re-roll that test.
+Default wargear: Every model is equipped with: hideous mutations.
+Wargear options: 1 model can be equipped with 1 Chaos icon.
+Points: 5 models 130; 10 models 260; 5 models 150; 10 models 280
+
+### Red Corsairs Raiders (Infantry)
+Profile: M6" T5 Sv3+ -++ W3 Ld6+ OC2 · 120/220/130/230 pts
+Keywords: Chaos, Grenades, Heretic Astartes, Infantry, Red Corsairs Raiders
+Composition: 1 Red Corsairs Raider Champion; 4-9 Red Corsairs Raiders
+Weapons:
+- Bolt pistol [Ranged 12"] A1 BS3+ S5 AP-1 D1 — pistol
+- Boltgun [Ranged 24"] A2 BS3+ S5 AP-1 D1
+- Hand flamer [Ranged 12"] AD6 N/A (auto-hit) S3 AP0 D1 — ignores cover, pistol, torrent
+- Meltagun [Ranged 12"] A1 BS3+ S9 AP-4 DD6 — melta 2
+- Power fist [Melee] A3 WS3+ S8 AP-2 D2
+- Reaver’s blade [Melee] A4 WS3+ S5 AP-1 D1
+Abilities: Infiltrators, 
+- Dark Pacts: If your Army Faction is HERETIC ASTARTES, each time a unit with this ability is selected to shoot or fight, it can make a Dark Pact. If it does, it must first take a Leadership test before any effects of that Dark Pact are resolved; if that test is failed, that unit suffers D3 mortal wounds. Then, select one of the following abilities for that unit’s weapons to gain until the end of the phase:
+[LETHAL HITS][SUSTAINED HITS 1], 
+- Trophy Takers: The first time this unit destroys an enemy unit, until the end of the battle, while this unit is not Battle-shocked, add 1 to the Objective Control characteristic of models in this unit., 
+- ATTACHED UNIT: If a Character unit from your army with the Leader ability can be attached to a Legionaries unit, it can be attached to this unit instead.
+Default wargear: Each model is equipped with: boltgun; bolt pistol; reaver’s blade.
+Wargear options: The Red Corsairs Raider Champion’s bolt pistol can be replaced with 1 hand flamer. | For every 5 models in this unit:1 Red Corsairs Raider’s boltgun can be replaced with 1 meltagun1 Red Corsairs Raider’s reaver’s blade can be replaced with 1 power fist
+Points: 5 models 120; 10 models 220; 5 models 130; 10 models 230
+
+
+DATA FORECAST (worldwide results since the last balance update, 1587 events, GTs and RTTs; tested on 2323 German games it never saw: picked 57% of winners vs 50% for a coin-flip baseline): A 58%, B 39%, draw 3%. Built from Salamanders 51% over 9286 games and Chaos Space Marines 43% over 3781 games worldwide, and the head-to-head: Salamanders won 60% of 419 games against Chaos Space Marines with an average VP margin of +10; going first, 62%. Assumes evenly matched players.
+
+LIST COMPOSITION REVIEW (measured by the page with exact dice maths; tag [Maths]):
+Salamanders: points-weighted unit effectiveness 80% against a faction average of 76% for a typical unit in its best role (each unit scored in its best role; Pip has not yet reviewed which job each unit does here). Weak picks (well below average): none. Thin or missing roles: none.
+  Answers to the opponent's biggest units (best single unit, share of the target destroyed in one activation, no buffs; how many units destroy 25%+): Abaddon The Despoiler (1): Gladiator Valiant 75% (9 units destroy 25%+) Answered; Defiler (1): Gladiator Valiant 29% (2 units destroy 25%+) Partial; Chaos Vindicator (1): Gladiator Valiant 46% (8 units destroy 25%+) Partial; Mutilators (3): Gladiator Valiant 54% (8 units destroy 25%+) Answered; Chosen (5): Gladiator Valiant 65% (10 units destroy 25%+) Answered; Possessed (5): Gladiator Valiant 44% (9 units destroy 25%+) Partial; Red Corsairs Raiders (5): Gladiator Valiant 65% (10 units destroy 25%+) Answered; Chaos Bikers (3): Gladiator Valiant 89% (12 units destroy 25%+) Answered.
+Chaos Space Marines: points-weighted unit effectiveness 80% against a faction average of 76% for a typical unit in its best role (each unit scored in its best role; Pip has not yet reviewed which job each unit does here). Weak picks (well below average): none. Thin or missing roles: none.
+  Answers to the opponent's biggest units (best single unit, share of the target destroyed in one activation, no buffs; how many units destroy 25%+): Gladiator Valiant (1): Abaddon The Despoiler 100% (7 units destroy 25%+) Answered; Storm Speeder Thunderstrike (1): Abaddon The Despoiler 100% (8 units destroy 25%+) Answered; Inceptor Squad (3): Abaddon The Despoiler 100% (8 units destroy 25%+) Answered; Vulkan He’stan (1): Abaddon The Despoiler 100% (10 units destroy 25%+) Answered; Eradicator Squad with Melta Rifles (3): Abaddon The Despoiler 100% (8 units destroy 25%+) Answered; Infernus Squad (5): Abaddon The Despoiler 100% (9 units destroy 25%+) Answered; Aggressor Squad (3): Abaddon The Despoiler 100% (8 units destroy 25%+) Answered; Incursor Squad (5): Abaddon The Despoiler 100% (10 units destroy 25%+) Answered.
+Unit-by-unit role scores:
+A: Vulkan He’stan 82% support, Librarian In Phobos Armour 83% skirmisher, Librarian In Phobos Armour 83% skirmisher, Eradicator Squad with Melta Rifles 73% hammer, Eradicator Squad with Melta Rifles 73% hammer, Aggressor Squad 79% hammer, Aggressor Squad 79% hammer, Impulsor 79% skirmisher, Impulsor 79% skirmisher, Impulsor 79% skirmisher, Gladiator Valiant 81% hammer, Gladiator Valiant 81% hammer, Inceptor Squad 77% harasser, Incursor Squad 83% screen, Incursor Squad 83% screen, Infernus Squad 82% screen, Invader ATVs 70% skirmisher, Invader ATVs 70% skirmisher, Storm Speeder Thunderstrike 87% harasser, Storm Speeder Thunderstrike 87% harasser
+B: Abaddon The Despoiler 92% support, Chosen 70% screen, Warpsmith 69% skirmisher, Cultist Mob 83% skirmisher, Cultist Mob 83% skirmisher, Chaos Bikers 73% holder, Chaos Bikers 73% holder, Chaos Vindicator 79% ranged, Chaos Vindicator 79% ranged, Defiler 84% ranged, Mutilators 79% hammer, Possessed 73% anvil, Possessed 73% anvil, Red Corsairs Raiders 78% holder
+
+KEY ENGAGEMENT MATHS (computed exactly by the page from the official profiles; use these numbers and tag them [Maths]; if you need a number that isn't here, show the arithmetic and tag it [Maths] only if it follows these rules exactly, otherwise [Judgement]):
+Salamanders: 20 units, 42 models, about 1990 pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): Incursor Squad (5) 5, Incursor Squad (5) 5, Infernus Squad (5) 5, Eradicator Squad with Melta Rifles (3) 3, Eradicator Squad with Melta Rifles (3) 3, Aggressor Squad (3) 3, Aggressor Squad (3) 3, Gladiator Valiant (1) 3, Gladiator Valiant (1) 3, Inceptor Squad (3) 3, Storm Speeder Thunderstrike (1) 3, Storm Speeder Thunderstrike (1) 3, Impulsor (1) 2, Impulsor (1) 2, Impulsor (1) 2, Invader ATVs (1) 2, Invader ATVs (1) 2, Vulkan He’stan (1) 1, Librarian In Phobos Armour (1) 1, Librarian In Phobos Armour (1) 1.
+Salamanders's best single-activation attacks into the opponent's most expensive units (exact dice maths, default or listed wargear, no detachment rules, stratagems or cover unless listed):
+  - into Abaddon The Despoiler (1): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 5.8 of 9 wounds expected (65%), 37% chance to destroy it; Aggressor Squad (3) melee with 3x Twin Power Fists: 5.2 of 9 wounds expected (58%), 9% chance to destroy it; Storm Speeder Thunderstrike (1) shooting with 1x Stormfury Missile Launcher + 1x Thunderstrike Icarus Rocket Pod + 1x Thunderstrike Las-talon: 5.0 of 9 wounds expected (56%), 25% chance to destroy it
+  - into Defiler (1): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 5.2 of 18 wounds expected (29%), 1% chance to destroy it; Eradicator Squad with Melta Rifles (3) shooting with 3x Melta Rifle - Hunter: 4.4 of 18 wounds expected (25%), <1% chance to destroy it; Aggressor Squad (3) melee with 3x Twin Power Fists: 4.4 of 18 wounds expected (25%), <1% chance to destroy it
+  - into Chaos Vindicator (1): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 4.8 of 11 wounds expected (44%), 11% chance to destroy it; Eradicator Squad with Melta Rifles (3) shooting with 3x Melta Rifle - Hunter: 4.4 of 11 wounds expected (40%), 4% chance to destroy it; Storm Speeder Thunderstrike (1) shooting with 1x Stormfury Missile Launcher + 1x Thunderstrike Icarus Rocket Pod + 1x Thunderstrike Las-talon: 3.7 of 11 wounds expected (34%), 7% chance to destroy it
+  - into Mutilators (3): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 7.3 of 15 wounds expected (49%), 9% chance to destroy it; Storm Speeder Thunderstrike (1) shooting with 1x Stormfury Missile Launcher + 1x Thunderstrike Icarus Rocket Pod + 1x Thunderstrike Las-talon: 5.7 of 15 wounds expected (38%), 4% chance to destroy it; Aggressor Squad (3) melee with 3x Twin Power Fists: 4.8 of 15 wounds expected (32%), <1% chance to destroy it
+  - into Chosen (5): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 8.9 of 15 wounds expected (60%), 11% chance to destroy it; Storm Speeder Thunderstrike (1) shooting with 1x Stormfury Missile Launcher + 1x Thunderstrike Icarus Rocket Pod + 1x Thunderstrike Las-talon: 7.1 of 15 wounds expected (47%), 2% chance to destroy it; Aggressor Squad (3) melee with 3x Twin Power Fists: 5.6 of 15 wounds expected (37%), <1% chance to destroy it
+  - into Possessed (5): Gladiator Valiant (1) shooting with 1x Defensive Array + 2x Multi-melta + 1x Twin Las-talon: 6.0 of 15 wounds expected (40%), 2% chance to destroy it; Aggressor Squad (3) melee with 3x Twin Power Fists: 5.6 of 15 wounds expected (37%), <1% chance to destroy it; Storm Speeder Thunderstrike (1) shooting with 1x Stormfury Missile Launcher + 1x Thunderstrike Icarus Rocket Pod + 1x Thunderstrike Las-talon: 4.8 of 15 wounds expected (32%), <1% chance to destroy it
+Chaos Space Marines: 14 units, 36 models, about 1970 pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): Red Corsairs Raiders (5) 10, Chaos Bikers (3) 6, Chaos Bikers (3) 6, Mutilators (3) 6, Chosen (5) 5, Defiler (1) 5, Possessed (5) 5, Possessed (5) 5, Abaddon The Despoiler (1) 4, Chaos Vindicator (1) 3, Chaos Vindicator (1) 3, Warpsmith (1) 1, Cultist Mob (1) 1, Cultist Mob (1) 1.
+Chaos Space Marines's best single-activation attacks into the opponent's most expensive units (exact dice maths, default or listed wargear, no detachment rules, stratagems or cover unless listed):
+  - into Gladiator Valiant (1): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 11.9 of 12 wounds expected (99%), 97% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - thunderous blows: 10.3 of 12 wounds expected (86%), 65% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 9.2 of 12 wounds expected (77%), 42% chance to destroy it
+  - into Storm Speeder Thunderstrike (1): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 11.0 of 11 wounds expected (100%), 98% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - thunderous blows: 9.6 of 11 wounds expected (87%), 71% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 9.5 of 11 wounds expected (86%), 62% chance to destroy it
+  - into Inceptor Squad (3): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 9.0 of 9 wounds expected (100%), 100% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 8.6 of 9 wounds expected (96%), 85% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - rending strikes: 8.5 of 9 wounds expected (95%), 88% chance to destroy it
+  - into Vulkan He’stan (1): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 5.0 of 5 wounds expected (100%), 100% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 4.9 of 5 wounds expected (98%), 94% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - rending strikes: 4.2 of 5 wounds expected (85%), 71% chance to destroy it
+  - into Eradicator Squad with Melta Rifles (3): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 9.0 of 9 wounds expected (100%), 100% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 8.6 of 9 wounds expected (96%), 85% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - rending strikes: 8.5 of 9 wounds expected (95%), 88% chance to destroy it
+  - into Infernus Squad (5): Abaddon The Despoiler (1) melee with 1x Drach’nyen + 2x Talon of Horus: 10.0 of 10 wounds expected (100%), 100% chance to destroy it; Defiler (1) shooting with 1x Hades battle cannon + 2x Excruciator cannon + 1x Heavy baleflamer + 1x Heavy missile launcher – krak: 9.8 of 10 wounds expected (98%), 94% chance to destroy it; Mutilators (3) melee with 3x Fleshmetal weapons - rending strikes: 8.1 of 10 wounds expected (81%), 48% chance to destroy it
+
+CORE RULES, WARHAMMER 40,000 11TH EDITION (summarised from Wahapedia's core rules page, checked 2026-11-29; tag [Rule]):
+- Attack sequence: hit roll D6 vs BS/WS (unmodified 1 fails, unmodified 6 is a critical hit and always hits). Wound roll: S >= 2xT 2+, S > T 3+, S = T 4+, S < T 5+, S <= half T 6+ (unmodified 1 fails, unmodified 6 is a critical wound). Save: D6 modified by AP must reach Sv; an invulnerable save is rolled unmodified against InSv. Each failed save inflicts the weapon's D; excess damage is lost. Mortal wounds each remove 1 wound; normal damage is resolved before mortal wounds. BS/WS can't be better than 2+ or worse than 6+; D can't go below 1.
+- Allocation (new): the defender splits the unit into allocation groups (one per CHARACTER, one per set of identical other models); non-character groups go first, so an attached character is hit last.
+- Benefit of cover: worsens the attacker's BS by 1 for ranged attacks. A unit has it if every model is INFANTRY/BEASTS/SWARM within a terrain area, or it is not fully visible because of terrain or an obscuring area. Stealth (every model) gives the benefit of cover. Ignores Cover cancels it. Indirect Fire targets always have cover. Plunging Fire: +1 BS for a firer on terrain 3"+ high (or TOWERING) against a target within 12".
+- Hidden: INFANTRY/BEASTS/SWARM in a dense terrain area that made no ranged attack this or last turn can only be seen within 15" (12" if gone to ground).
+- Indirect Fire: can target unseen units; no hit re-rolls; unmodified 1-5 miss (1-3 if the unit stayed still and a friendly unit can see the target).
+- Weapon abilities: Lethal Hits (critical hit may auto-wound); Sustained Hits X (critical hit scores X extra hits); Devastating Wounds (critical wound becomes mortal wounds equal to D, max one model per critical wound); Anti-X Y+ (unmodified wound roll of Y+ is critical against keyword X); Twin-linked (re-roll wounds); Torrent (auto-hit); Blast (+1 attack per 5 target models); Melta X (+X damage within half range); Rapid Fire X (+X attacks within half range); Heavy (+1 to hit if unengaged, not set up this turn and no model moved more than 3"); Lance (+1 to wound after a charge move); Precision (may allocate to a visible CHARACTER in the unit); Hazardous (after attacking, a hazard roll per weapon: 1-2 = 1 mortal wound, 3 for MONSTER/VEHICLE); Pistol/Close-Quarters (can shoot while engaged); Assault (can shoot after advancing); Extra Attacks (used in addition to another melee weapon).
+- Unit abilities: Feel No Pain X+ (roll per wound lost); Lone Operative (unless attached, can't be seen beyond 12"); Deep Strike (arrive from reserves more than 8" from enemies, even in their deployment zone); Infiltrators (deploy more than 8" from the enemy zone and units); Scouts X" (pre-battle move up to X", ending more than 8" from enemies); Deadly Demise X (on death roll a 6: X mortal wounds to each unit within 6"); Damaged X (at X or fewer wounds, -1 to hit); Firing Deck X (up to X embarked models lend one ranged weapon each to the transport's shooting; those units can't shoot); Super-heavy Walker (moves through models and terrain up to 4" high).
+- Leader and Support: before the battle a LEADER and a SUPPORT unit can each attach to a bodyguard unit (normally one of each per bodyguard). Only datasheets that list the bodyguard can lead it.
+- Objectives: add up OC of models within 3" (5" vertical) of a marker; higher total controls it; a tie leaves it uncontrolled unless it was secured, and a secured objective stays yours until the opponent's level of control is higher at the end of a phase.
+- Battle-shock: in the Command phase, units that are battle-shocked or below half strength test 2D6 against Ld. Battle-shocked units have OC '-', can't be targeted by stratagems and can't start actions.
+- Transports: capacity is on the datasheet. Embark by ending a move within 3". Disembark within 3" (rapid/tactical) or 6" (combat disembark: unit is battle-shocked and can't charge). If the transport dies, passengers emergency-disembark within 6" with a hazard roll per model, are battle-shocked and can't charge.
+- Strategic reserves: up to 50% of the points limit; arrive from battle round 2 within 6" of an edge and more than 8" from enemies; not in the enemy deployment zone before round 3; units still in reserve at the end of round 3 are destroyed (some exceptions).
+- Charges: a unit within 12" of an enemy that didn't advance or fall back rolls 2D6 and then picks targets within that distance. Engagement range is 2" horizontally and 5" vertically. Units that charged have Fights First; the active player activates first among equal priorities; all pile-ins happen before fighting and all consolidations after. Heroic Intervention (1CP) at the end of the opponent's Charge phase for a unit within 12".
+- Snap Shooting (used for reactions like overwatch): one visible enemy within 24"; hits only on unmodified 6s, which are not critical; no hit re-rolls.
+- Not confirmed in our sources: the maximum size of hit and wound roll modifiers (the page's maths assumes ±1, as in 10th edition) and generic damage-reduction rules (apply only what a datasheet says).
+
+EVALUATION METHOD (distilled from expert reference games; apply it to THESE lists, generate your own conclusions, never copy a reference game's plan or mention real people):
+- [Units] Give every unit one job in THIS matchup: scorer/action unit, objective anchor (control + durability), screen (cheap bodies that block deep strike, scouts and charges), damage dealer (say which targets it is for), pressure piece, or flexible reserve.
+- [Units] Judge a unit by what it does against these specific opponents: run the damage maths into their key pieces, and check what of theirs can kill it and how easily.
+- [Units] Treat big durable pieces as stat checks: count how many real answers the opponent has, and plan to remove those answers first. When the last answer dies, the stat check runs free.
+- [Units] Value units by the scoring and trades they will still make, not by their points: a cheap unit that soaks a big charge or steals an objective can be worth more than the unit it dies to.
+- [Game state] Keep a running score budget: what each side can score per round from primary and secondaries, and which side is forced to make plays to catch up.
+- [Game state] Find the commitment window: the round when an army's big push, once-per-game rule or reserves land. Before it, trade carefully; in it, go all in with everything that matters.
+- [Game state] Trade on your terms: give the opponent cheap or already-used units to kill, and only commit expensive units to fights you win on the maths.
+- [Positioning] Deploy around the opponent's turn-one threat ranges; if out-threatened, deploy a little defensively and move up together rather than piecemeal.
+- [Positioning] Hide characters and key damage dealers from fast flankers and long firing lanes early; reveal them only when they can strike or score.
+- [Positioning] Screen against deep strike and scouts with cheap units so reserves arrive where you want, not where the opponent wants.
+- [Positioning] Push on the side where you can break into the opponent's expansion objective; hold your home objective with the cheapest unit that can do it.
+- [Mission] Read both sides' missions before deployment: what each scores each round, which objectives matter when, and who wants to go first.
+
+REFERENCE EXAMPLES (how the method played out in other games with other lists; calibration only):
+Adeptus Custodes (source games: TC-001 = Custodes vs T'au, Priority Assets vs Take and Hold, Crucible of Battle A; OC-002 = Custodes vs Orks, Take and Hold mirror, Tipping Point): role "Elite, durable, few models; every decision matters."; plan: Open with durable, fast early pieces (Galatus Dreadnoughts) running out on the flanks, with Telemon anchoring the middle to take over the late game through durability. / Trajan and Allarus Terminators can start on the table and go up and down: stay on the board if rushed, otherwise use the built-in rapid ingress and come back down where needed later. / Use Witchseekers with Scout to reach safety or, going first, to push forward for action secondaries and counter-push cheap screens. / Take over one side of the board; when the opponent shifts to the other side, lift up and redeploy. / Keep cheap Sisters units on objectives to score primary all game rather than trading them early.
+T'au Empire (source games: TC-001 = Custodes vs T'au, Priority Assets vs Take and Hold, Crucible of Battle A): role "Shooting army leaning on reserves; slower, delayed scoring suits Kauyon."; plan: Kroot units scout out cheaply to the centre to do actions; keep a redundant unit for backup. / Broadsides and Riptides take long firing angles and put early pressure on a flank; Stealth Suits respond to wherever the opponent pushes. / Hold heavy hitters (Crisis Sunforge units with Farsight and a Coldstar with the Kauyon enhancement) in reserve and use ingress to counter-attack on your own side. / Against durable armies, reserves matter because you can only engage part of the enemy army at once.
+Orks (source games: OC-002 = Custodes vs Orks, Take and Hold mirror, Tipping Point): role "Mass of fast vehicles and bodies; a 'big pile of fast stat checks'."; plan: Mix Kill Rigs, Killa Kans and Dakka Rigs into one large fast push; deploy a little defensively, then move up together. / Use Gretchin (in a Gunwagon or on foot) to reach the middle objective safely and as cheap OC. / Lead the push on the side most likely to break into the opponent's expansion with the more offensive pieces. / Keep characters out of reach of fast flanking units early.
+Dark Angels (source games: DN-003 = Dark Angels vs Necrons, Purge the Foe vs Take and Hold, Hammer and Anvil): role "Fast speeders and bikes with Deathwing Knights as anchors; can play fast or slow."; plan: On deep deployments (Hammer and Anvil), play slower: lock your expansion with Azrael and Assault Intercessors and shoot from the middle. / Point Deathwing Knights at the middle as insurance: if the opponent rushes in, tie them up in combat after shooting so they can't fall back and shoot again. / Stage bikes and speeders conservatively turn one, then go where needed; they are fast enough. / On short deployments (Dawn of War, Search and Destroy) going first, 'stand on the gas' and attack immediately.
+Necrons (source games: DN-003 = Dark Angels vs Necrons, Purge the Foe vs Take and Hold, Hammer and Anvil): role "Very 'tall' build tested: most points in characters (Silent King, three C'tan) plus a few cheap units."; plan: Park durable C'tan on the central objectives; let the opponent try to match your primary on the edges while you deny their midfield secondaries. / Use cheap units (Ophydian Destroyers on the home objective, Scarabs as screens, Flayed Ones to come up later) to cover scoring. / The Deceiver's redeploy lets you punish an aggressive opponent deployment, for example shooting off a forward Speeder. / Use the Deceiver's attacks to threaten key characters without a Feel No Pain, such as Marneus Calgar.
+Chaos Space Marines (source games: SC-004 = White Scars vs Chaos Space Marines, Reconnaissance vs Priority Assets, Crucible of Battle A): role "Transport-heavy assault build (Land Raiders, Rhino, Defiler) in this test."; plan: Deliver strong melee squads (Huron with Legionaries and Masters of Execution) in transports. / Use Cypher and cultists to do Priority Assets actions; cheap Traitor Guardsmen (OC 2) hold the expansion.
+Space Marines (source games: SC-004 = White Scars vs Chaos Space Marines, Reconnaissance vs Priority Assets, Crucible of Battle A): role "White Scars: fast, mixed combat and shooting."; plan: Infiltrate Scouts forward to do jobs; use cheap fast pieces (Stormspeeder Hailstrike strips cover) early. / Commit just enough of the army to hurt the opponent badly while baiting their units out in front of your guns for the next turn. / Shiban Khan with Outriders is extremely fast and can threaten an expansion from well back; overrun fights let them hit units disembarking from transports.
+
+FACTION BREAKDOWNS (Pip's scouting reports; use where they fit these lists):
+none yet
+
+RULES FOR YOUR ANSWER (accuracy matters more than length)
+- Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
+- The CORE RULES and MISSION RULES above are authoritative summaries; use them and tag [Rule] / [Mission]. Anything else from memory must be tagged [Unverified].
+- Wargear: when the list doesn't name wargear, use the datasheet's "Default wargear" and say so; you may suggest options from "Wargear options", labelled as suggestions.
+- Leaders and Support units: only attach a character to a unit its datasheet lists. Respect the one-leader-plus-one-support limit.
+- SOURCE TAGS (required): end every factual claim or bullet with one tag saying where it comes from:
+[Rule] the official rules/datasheets given here; [Maths] dice maths you can reproduce from the profiles; [Data] the tournament statistics given here;
+[List] the real tournament lists given here; [Mission] the mission rules given here; [Judgement] your own expert reasoning;
+[Unverified] anything from memory that is not in the material given (for example mission scoring when no mission rules are provided).
+Never present [Judgement] or [Unverified] content as fact.
+- WIN PROBABILITY: give two numbers. (1) The data forecast above, unchanged [Data]. (2) Pip's list-adjusted forecast: start from (1) and move it for what these specific lists bring, using the LIST COMPOSITION REVIEW (unit effectiveness, weak picks, unanswered threats, missing roles), the mission and the matchup. List each adjustment with its size in percentage points and its reason, tagged [Maths], [List], [Mission] or [Judgement]. Important: on 3,476 real German games with both full lists known, list strength and the specific units chosen did NOT predict winners better than the army matchup [Data]. So keep the total move within 5 points, and only for something extreme (e.g. a list with no answer at all to several of the opponent's key units); say clearly that it is judgement. This adjustment is unvalidated until the Ledger shows it beats the data forecast.
+- Dice maths: use the KEY ENGAGEMENT MATHS numbers wherever they apply; don't redo them by hand. If a decision needs another calculation, show it briefly using the core rules above (cover worsens BS by 1; it does not improve saves). Do not invent profiles or modifiers.
+- Depth: this is the main written report. Be thorough and concrete in every section: name units, give numbers, distances, and the order of activations. Tables are welcome. Don't pad with generic advice.
+- Cite expert game plans by source game (e.g. TC-001) when you use them; mark your own reasoning as analysis.
+- Plain, direct language. Name units from the lists. No filler.
+
+Write in Markdown with exactly these sections:
+## Verdict
+The data forecast, Pip's list-adjusted forecast with the adjustments as a table (factor | points for Army A | tag), and the decisive strategic factor in one sentence. Then assumptions and limitations as a short list (detachments, wargear, attachments, mission pairing).
+## Army identities
+For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
+## Who controls the pace
+## Mission economics
+Each side's primary mission (from the mission rules, or the assumed likely pairing) and exactly how it scores, a round-by-round scoring plan for each side with VP per round within the caps, which secondary cards each list scores or concedes easily (Assassination, Bring It Down, etc. with the actual eligible units), when to switch from scoring pressure to protecting resources, and who wants first turn and why.
+## Unit jobs
+One table per army: Unit | Role (hammer, ranged threat, anvil, screen, skirmisher, objective holder, support, transport, harasser) | Effectiveness from the review | Job in this matchup | Preserve it when | Cost of losing it. Point out units that are miscast or weak here.
+## Key engagements
+3 decisive engagements, built on the KEY ENGAGEMENT MATHS (quote the expected damage and chance to destroy). For each: attacker's goal, order of activations, defender's best and alternative response, abort condition.
+## Deployment
+## Round by round
+Rounds 1 to 5: each side's best moves, the key trade, what to deny, and the signal to change plan.
+## Battle cards
+One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
+## Graded predictions
+Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. The winner prediction must use Pip's list-adjusted forecast.
+## What would change the forecast
