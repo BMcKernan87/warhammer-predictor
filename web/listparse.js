@@ -133,7 +133,9 @@
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
-      let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i); if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
+      let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i), support = false; if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
+      // "Hospitaller (supporting Sacresants)" / "Ancient supporting 10 Crusader Squad": a Support character in that unit
+      if (!lm && (lm = name.match(/^(.+?)\s*[(,]?\s*supporting\s+([^)]+?)\)?\s*$/i))) { name = lm[1].trim(); leads = lm[2].trim().replace(/^\d{1,2}\s*x?\s+/i, ""); support = true; }
       // two characters leading one unit ("Overlord and Orikan leading 20 Necron Warriors"): the second one joins the same unit
       const fullU = leads ? matchName(idx, name.replace(/\s*\([^()]*\)\s*$/, "")) : null;
       if (leads && /\s(?:and|&|\+)\s/.test(name) && !(fullU && norm(fullU.name) === norm(name.replace(/\s*\([^()]*\)\s*$/, "")))) {
@@ -156,7 +158,7 @@
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;
@@ -172,13 +174,18 @@
       const lu = matchName(idx, lname);
       // a model count after "leading" defines the bodyguard here; without one, it refers to a unit listed elsewhere
       let t = lu && !lcount ? res.found.find(o => o !== e && o.group == null && !o.leads && o.unit === lu) : null;
-      if (!t && lu && e.joinLead) { const g = res.found.find(o => o !== e && o.group != null && o.role === "bodyguard" && o.unit === lu); if (g) { e.group = g.group; e.role = "leader"; continue; } }
+      if (!t && lu && e.joinLead) { const g = res.found.find(o => o !== e && o.group != null && o.role === "bodyguard" && o.unit === lu); if (g) { e.group = g.group; e.role = e.support ? "support" : "leader"; continue; } }
       if (!t && !lu) t = res.found.find(o => o !== e && o.group == null && !o.leads && norm(o.unit.name) === norm(lname));
       if (!t && lu) {
         t = {unit: lu, line: e.leads, models: lcount || defaultModels(lu, game, false), wargear: [], enh: null, warlord: false, role: null, group: null, leads: null, pts: null, dup: seen.has(lu.name), ally: null};
         seen.add(lu.name); res.found.splice(res.found.indexOf(e) + 1, 0, t);
       }
-      if (t) { group++; e.group = t.group = group; e.role = "leader"; t.role = "bodyguard"; }
+      if (t) { group++; e.group = t.group = group; e.role = e.support ? "support" : "leader"; t.role = "bodyguard"; }
+      // wargear written under "X leading 10 Unit" that the character can't carry belongs to the unit
+      if (t && e.wargear.length && t.wargear && !t.wargear.length) {
+        const own = w => (e.unit.weapons || []).some(x => norm(x.name).includes(norm(String(w).replace(/^\d+\s*x?\s+/i, "")).split(" ")[0]) || norm(String(w).replace(/^\d+\s*x?\s+/i, "")).includes(norm(x.name).split(" ")[0]));
+        const move = e.wargear.filter(w => !own(w)); if (move.length) { t.wargear = move; e.wargear = e.wargear.filter(w => own(w)); }
+      }
     }
     // in attached groups without explicit roles, the unit that is not a CHARACTER is the bodyguard
     const byG = {};

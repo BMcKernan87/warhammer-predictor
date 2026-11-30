@@ -89,12 +89,15 @@ function urLoadout(u, n, entry) {
   const ws = u.weapons || [], counts = new Map();
   if (GAME === "aos") { ws.forEach(w => counts.set(w.name, n)); return counts; } // AoS profiles are per model
   const add = (list, c, max) => (list || []).forEach(w => counts.set(w.name, max ? Math.max(counts.get(w.name) || 0, c) : (counts.get(w.name) || 0) + c));
-  for (const g of (entry && entry.wargear) || []) { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); add(urWeaponFor(ws, m ? m[2] : g), m ? +m[1] : 1); }
-  if (!counts.size) {
+  // wargear named in the list; anything it doesn't mention keeps the datasheet loadout (merged below)
+  const listed = new Map();
+  for (const g of (entry && entry.wargear) || []) { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); for (const w of urWeaponFor(ws, m ? m[2] : g) || []) listed.set(w.name, (listed.get(w.name) || 0) + (m ? +m[1] : 1)); }
+  {
     // "1 Nob and 9 Boyz models", "1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"
     const comp = (u.composition || []).map(c => { const m = String(c).replace(/\s*[–—-]\s*(?:EPIC HERO|[A-Z][A-Z ]+)$/, "").match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s+(.+?)(?:\s+models?)?\s*$/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3])} : null; }).filter(Boolean);
     const countFor = subj => {
       if (/\b(this|every|each) model\b/i.test(subj) || !comp.length) return /\bthis model\b/i.test(subj) ? 1 : n;
+      if (/\s+and\s+/.test(subj) && !/\band\b/i.test(comp.map(c => c.name).join("|"))) return Math.min(n, subj.replace(/^(every|each|the|all)\s+/i, "").split(/\s+and\s+/).reduce((t, part) => t + countFor(part), 0));
       const sn = norm(subj.replace(/^(every|each|the|all)\s+/i, "")).replace(/s$/, "");
       const e = comp.find(c => c.name === sn || c.name.replace(/s$/, "") === sn || c.name.includes(sn) || sn.includes(c.name)); if (!e) return n;
       if (comp.length === 1) return n;
@@ -108,7 +111,21 @@ function urLoadout(u, n, entry) {
       for (const item of mm[2].split(/;|,/)) { const im = item.trim().replace(/\.$/, "").match(/^(\d+)?\s*(.+)$/); if (im) add(urWeaponFor(ws, im[2]), (+im[1] || 1) * mult, false); }
     }
   }
-  if (!counts.size) ws.forEach(w => counts.set(w.name, n));
+  if (!counts.size && !listed.size) ws.forEach(w => counts.set(w.name, n));
+  if (listed.size) {
+    // a listed weapon the loadout doesn't have replaces the one the options text names ("... have their Storm Bolter replaced with 1 Assault Cannon")
+    const base = x => norm(String(x).split(/\s+[–-]\s+|:\s+/)[0]);
+    const opts = (u.options || []).map(o => String(o)).filter(o => /replaced with/i.test(o));
+    const done = new Set();
+    for (const [w, k] of listed) {
+      if (counts.has(w)) { counts.set(w, Math.max(counts.get(w), Math.min(k, n))); continue; }
+      counts.set(w, Math.min(k, n));
+      if (done.has(base(w))) continue; done.add(base(w)); // "Multi-melta" and "Multi-melta – Hunter" are one gun
+      const o = opts.find(o => norm(o.split(/replaced with/i)[1] || "").includes(base(w)));
+      if (o) for (const d of [...counts.keys()]) if (d !== w && !listed.has(d) && norm(o.split(/replaced with/i)[0]).includes(base(d))) counts.set(d, Math.max(0, counts.get(d) - k));
+    }
+    for (const [w, c] of [...counts]) if (!c) counts.delete(w);
+  }
   return counts;
 }
 // expected share of a target destroyed by one weapon group (variants such as "– strike"/"– sweep": best profile)
@@ -883,7 +900,12 @@ function urTotalWounds(u, n) {
   for (const c of comp) if (c !== main) { tot += c.lo * wOf(c); left -= c.lo; }
   return tot + Math.max(0, left) * wOf(main);
 }
-function urTargetOf(tgt) { const t = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []}); t.wounds = urWounds(tgt.unit); return t; }
+function urTargetOf(tgt) {
+  const t = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []}); t.wounds = urWounds(tgt.unit);
+  // mixed units (1 Nob and 19 Boyz): per-model wounds from the unit's real total, not its toughest model
+  const tot = urTotalWounds(tgt.unit, tgt.models); if (tot && tgt.models > 1) t.wounds = Math.max(1, Math.round(tot / tgt.models));
+  return t;
+}
 // tweak: optional function that edits each parsed weapon (e.g. give it Lethal Hits) before resolving
 function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
   const groups = urVolley(u, counts, melee).map(g => tweak ? g.map(v => ({...v, weapon: tweak({...v.weapon})})) : g);

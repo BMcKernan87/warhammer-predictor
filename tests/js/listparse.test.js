@@ -24,4 +24,7 @@ assert.deepStrictEqual(f.map(e => [e.unit.name, e.role, e.group]), [["Captain", 
 // "A (Enhancement: X) and B leading N Unit": the enhancement stays on A and B still joins
 f = parse("Captain (Enhancement: Imperium's Sword) and Abaddon the Despoiler leading 5 Chosen");
 assert.deepStrictEqual(f.map(e => [e.unit.name, e.enh || null, e.group]), [["Captain", "Imperium's Sword", 1], ["Chosen", null, 1], ["Abaddon The Despoiler", null, 1]], "enhancement then second leader");
+// "Ancient (supporting Squad)" joins that squad as its Support character
+f = parse("Captain leading 5 Intercessor Squad\nAbaddon the Despoiler (supporting Intercessor Squad)");
+assert.deepStrictEqual(f.map(e => [e.unit.name, e.role, e.group]), [["Captain", "leader", 1], ["Intercessor Squad", "bodyguard", 1], ["Abaddon The Despoiler", "support", 1]], "support character");
 console.log("list reader: all checks passed");
