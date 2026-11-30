@@ -91,7 +91,8 @@ function urLoadout(u, n, entry) {
   const add = (list, c, max) => (list || []).forEach(w => counts.set(w.name, max ? Math.max(counts.get(w.name) || 0, c) : (counts.get(w.name) || 0) + c));
   for (const g of (entry && entry.wargear) || []) { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); add(urWeaponFor(ws, m ? m[2] : g), m ? +m[1] : 1); }
   if (!counts.size) {
-    const comp = (u.composition || []).map(c => { const m = String(c).match(/(\d+)(?:\s*-\s*(\d+))?\s+(.+?)\s+models?/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3])} : null; }).filter(Boolean);
+    // "1 Nob and 9 Boyz models", "1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"
+    const comp = (u.composition || []).map(c => { const m = String(c).replace(/\s*[–—-]\s*(?:EPIC HERO|[A-Z][A-Z ]+)$/, "").match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s+(.+?)(?:\s+models?)?\s*$/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3])} : null; }).filter(Boolean);
     const countFor = subj => {
       if (/\b(this|every|each) model\b/i.test(subj) || !comp.length) return /\bthis model\b/i.test(subj) ? 1 : n;
       const sn = norm(subj.replace(/^(every|each|the|all)\s+/i, "")).replace(/s$/, "");
@@ -293,7 +294,7 @@ function urGroupResolve(mem, tgt, melee, buffs, extra) {
   for (const x of mem) { const a = urAttackCounts(x.unit, urLoadout(x.unit, x.models || urDefaultModels(x.unit), x), tgt, melee, mods, tweak); if (a) { vol.push(...a.vol); weapons.push(...a.weapons); } }
   if (!vol.length) return null;
   const target = urTargetOf(tgt); let r; try { r = C.resolve(vol, target, GAME, mods, {}); } catch (er) { return null; }
-  const total = target.wounds * tgt.models;
+  const total = urTotalWounds(tgt.unit, tgt.models) || target.wounds * tgt.models;
   return {exp: r.expectedDamage, share: Math.min(1, r.expectedDamage / total), pDestroy: r.pDestroy, total, mods, vol, weapons, applied: [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))], buffs: buffs.map(b => `${b.label} (${b.from})`)};
 }
 const urBest = (f) => { const a = f(false), b = f(true); return !a ? b : !b ? a : (b.share > a.share ? {...b, mode: "melee"} : {...a, mode: "shooting"}); };
@@ -870,6 +871,18 @@ function urVolley(u, counts, melee, minRange = 0) { // best profile of each weap
   return [...groups.values()];
 }
 function urAttack(u, n, entry, tgt, melee, mods = {}) { return urAttackCounts(u, urLoadout(u, n, entry), tgt, melee, mods); }
+// units whose models have different profiles ("1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"): add each model's wounds
+function urTotalWounds(u, n) {
+  const ms = u.models || []; if (GAME === "aos" || ms.length < 2) return null;
+  const comp = (u.composition || []).map(c => { const m = String(c).replace(/\s*[–—-]\s*(?:EPIC HERO|[A-Z][A-Z ]+)$/, "").match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s+(.+?)(?:\s+models?)?\s*$/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3]).replace(/s$/, "")} : null; }).filter(Boolean);
+  if (comp.length < 2) return null;
+  const wOf = c => { const p = ms.find(x => norm(x.name).split(/,\s*|\s+and\s+/).some(k => k.replace(/s$/, "") === c.name || k.includes(c.name) || c.name.includes(k.replace(/s$/, "")))) ; return p ? parseInt(p.W) || 0 : 0; };
+  if (comp.some(c => !wOf(c))) return null;
+  const main = comp.reduce((a, b) => b.hi > a.hi ? b : a);
+  let left = n, tot = 0;
+  for (const c of comp) if (c !== main) { tot += c.lo * wOf(c); left -= c.lo; }
+  return tot + Math.max(0, left) * wOf(main);
+}
 function urTargetOf(tgt) { const t = C.parseTarget(tgt.unit, GAME, {models: tgt.models, leaders: tgt.leaders || []}); t.wounds = urWounds(tgt.unit); return t; }
 // tweak: optional function that edits each parsed weapon (e.g. give it Lethal Hits) before resolving
 function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
@@ -880,7 +893,7 @@ function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
   const vol = groups.map(opts => opts.reduce((best, v) => { let e = 0; try { e = C.resolve([v], target, GAME, mods, {}).expectedDamage; } catch (er) {} return !best || e > best.e ? {...v, e} : best; }, null)).filter(v => v && v.e > 0);
   if (!vol.length) return null;
   let r; try { r = C.resolve(vol.map(v => ({weapon: v.weapon, firers: v.firers})), target, GAME, mods, {}); } catch (er) { return null; }
-  const total = target.wounds * tgt.models;
+  const total = urTotalWounds(tgt.unit, tgt.models) || target.wounds * tgt.models;
   return {exp: r.expectedDamage, share: Math.min(1, r.expectedDamage / total), pDestroy: r.pDestroy, total, mods, vol: vol.map(v => ({weapon: v.weapon, firers: v.firers})), weapons: vol.map(v => `${v.firers}x ${v.name}`), applied: [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))]};
 }
 function urKeyMaths(X) {

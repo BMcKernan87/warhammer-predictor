@@ -134,15 +134,17 @@
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
       let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i); if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
-      let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
       // two characters leading one unit ("Overlord and Orikan leading 20 Necron Warriors"): the second one joins the same unit
       const fullU = leads ? matchName(idx, name.replace(/\s*\([^()]*\)\s*$/, "")) : null;
       if (leads && /\s(?:and|&|\+)\s/.test(name) && !(fullU && norm(fullU.name) === norm(name.replace(/\s*\([^()]*\)\s*$/, "")))) {
-        const parts = name.split(/\s+(?:and|&|\+)\s+/);
+        // split on the last " and " outside brackets, so "Overlord (Enhancement: X) and Orikan" keeps the enhancement on the Overlord
+        let depth = 0, cut = -1; for (let i = 0; i < name.length; i++) { const ch = name[i]; if (ch === "(" || ch === "[") depth++; else if (ch === ")" || ch === "]") depth--; else if (!depth && /^\s+(?:and|&|\+)\s+/.test(name.slice(i)) && /\s/.test(ch)) cut = i; }
+        const parts = cut < 0 ? [name] : [name.slice(0, cut), name.slice(cut).replace(/^\s+(?:and|&|\+)\s+/, "")];
         if (parts.length === 2 && matchName(idx, parts[0].replace(/\s*\([^()]*\)\s*$/, "").trim()) && matchName(idx, parts[1].replace(/\s*\([^()]*\)\s*$/, "").trim())) {
           name = parts[0].trim(); extraLeaders.push({name: parts[1].trim(), leads: leads.replace(/^\d{1,2}\s*x?\s+/i, "")});
         }
       }
+      let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
       let isGeneral = false;
       for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
