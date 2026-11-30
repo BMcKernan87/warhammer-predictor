@@ -1,27 +1,27 @@
 {
  "date": "2026-11-30",
- "source": "22 Tabletop Titans 40K 11th-edition battle reports (Jun-Nov 2026) and 1 Art of War report; transcripts, lists and per-game analyses kept private (data/private/tt_validation)",
+ "source": "22 Tabletop Titans 40K 11th-edition battle reports (Jun-Nov 2026) and 3 Art of War reports between top players; transcripts, lists and per-game analyses kept private (data/private/tt_validation)",
  "method": "Pre-game packet (armies, lists, missions, layout, first turn) -> page prompt captured in the local harness -> blind analysis by a fresh model session that saw only the prompt -> separate grader with the transcript. Games whose page prompt changed after the first parser fixes were re-run (v2); TT-08 and TT-20 kept their first run because their prompts were unchanged.",
  "winner": {
-  "games_with_clear_result": 21,
+  "games_with_clear_result": 23,
   "data_forecast_correct": 13,
-  "data_brier": 0.2404,
+  "data_brier": 0.245,
   "pip_correct": 14,
-  "pip_brier": 0.2405,
+  "pip_brier": 0.2453,
   "coin_flip_brier": 0.25
  },
  "predictions": {
-  "resolved": 131,
-  "hit": 75,
-  "expected_from_probabilities": 67.3,
+  "resolved": 143,
+  "hit": 79,
+  "expected_from_probabilities": 73.0,
   "brier": 0.251
  },
  "decisive_factors": {
-  "anticipated": 32,
-  "partly": 54,
-  "missed": 28
+  "anticipated": 36,
+  "partly": 58,
+  "missed": 30
  },
- "usefulness_mean": 3.09,
+ "usefulness_mean": 3.04,
  "data_forecast_player_note": "Treating the host's army as the stronger player made the data forecast worse (Brier 0.2405 -> 0.2531); the host's army won 9 of 20 decided games.",
  "games": [
   {
@@ -37,6 +37,34 @@
    "rules_errors": 4,
    "list_errors": 3,
    "usefulness": 3
+  },
+  {
+   "game": "AW-02",
+   "army_a": "Tyranids",
+   "army_b": "Leagues of Votann",
+   "short_form": false,
+   "winner": "A",
+   "data_p_a": 0.449,
+   "pip_p_a": 0.439,
+   "predictions_hit": 2,
+   "predictions_missed": 4,
+   "rules_errors": 4,
+   "list_errors": 4,
+   "usefulness": 3
+  },
+  {
+   "game": "AW-03",
+   "army_a": "Emperor's Children",
+   "army_b": "Iron Hands",
+   "short_form": false,
+   "winner": "A",
+   "data_p_a": 0.467,
+   "pip_p_a": 0.474,
+   "predictions_hit": 2,
+   "predictions_missed": 4,
+   "rules_errors": 3,
+   "list_errors": 8,
+   "usefulness": 2
   },
   {
    "game": "TT-01",
@@ -346,5 +374,6 @@
    "list_errors": 2,
    "usefulness": 3
   }
- ]
+ ],
+ "note_trygon": "AW-02 grade counts a Trygon 'cannot charge after a tunnel arrival' rule error that the datasheet supports; left as graded."
 }
