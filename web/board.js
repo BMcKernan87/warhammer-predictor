@@ -25,17 +25,47 @@ const DEPLOY40K = {
     obj: [["Centre", 22, 30], ["Attacker home", 10, 12], ["Defender home", 34, 48], ["Expansion (attacker side)", 34, 15], ["Expansion (defender side)", 10, 45]],
     note: "Triangular zones from the short edges, split by parallel diagonals."}};
 
+/* Age of Sigmar 4 battleplans (General's Handbook 2026-27), read from Wahapedia's battleplan maps.
+ * 60" x 44" battlefield: x along the 60" edge, y along the 44" edge. Territories are drawn on a 4 x 4 grid of 15" x 11" blocks
+ * (rows top to bottom; A = one player's territory, D = the other's, N = neutral). Tokens: SS Sun Seekers, GL Golden Lions,
+ * HH Heldenhain, SC Scions of the Comet. Units deploy wholly within their territory and more than 9" from enemy territory. */
+const BOARD_AOS = {W: 60, H: 44, er: 0.5, dsGap: 9, ctrl: 3, src: "Wahapedia, General's Handbook 2026-27 battleplan maps (read 2026-11-29)"};
+const AOS_TOKENS = {SS: "Sun Seekers", GL: "Golden Lions", HH: "Heldenhain", SC: "Scions of the Comet"};
+const AOS_MAPS = {
+  "Into the Fire": [["ANNN", "AADD", "AADD", "NNND"], "SS 30 5, GL 15 22, SC 30 22, GL 45 22, HH 30 38.5"],
+  "Bloodstained Coasts": [["NAAA", "NAAA", "NDDD", "NDDD"], "GL 45 11, SS 30 16.5, SC 15 22, HH 45 22, SS 30 27.5, GL 45 33"],
+  "Avalanche of Ash": [["AANN", "AADD", "AADD", "NNDD"], "GL 15 11, HH 30 11, SS 44.5 11, SS 15 33, SC 30 33, GL 45 33"],
+  "Caverns of Slaughter": [["NNNN", "AADD", "AADD", "NNNN"], "GL 15 11, SS 30 11, SC 30 22, GL 30 33, SS 44.5 33"],
+  "What's Yours Is Ours": [["AANA", "AANN", "DDNN", "DDND"], "SS 44.5 11, GL 15 22, SC 30 22, GL 45 22, SS 44.5 33"],
+  "Hidden Under Ash-Clouds": [["AAAA", "ANNA", "DNND", "DDDD"], "GL 38 11, SC 30 22, SS 15 22, SS 44.5 22, GL 22.5 33"],
+  "Warped Ruins": [["AAAA", "AAAA", "DDDD", "DDDD"], "GL 38 11, SS 22.5 11, HH 15 22, SC 45 22, GL 22.5 33, SS 37.5 33"],
+  "Curse of the Gnaw": [["NDDD", "ANDD", "AAND", "AAAN"], "GL 15 11, HH 22.5 22, SC 37.5 22, SS 44.5 33"],
+  "Seize the Embers": [["ADDD", "ADDD", "AAAD", "AAAD"], "GL 45 11, SS 15 11, HH 30 22, GL 15 33, SS 44.5 33"],
+  "Treacherous Ground": [["AAAA", "NAAN", "NDDN", "DDDD"], "SS 15 11, SS 44.5 11, SC 7.5 22, HH 52.5 22, GL 15 33, GL 45 33"],
+  "Escape from the Coast": [["AAAA", "AANN", "DDNN", "DDDD"], "GL 8 11, SS 44.5 11, SC 22.5 22, HH 45 22, GL 8 33, SS 44.5 33"],
+  "Power of the Realms": [["AAAA", "AAAA", "DDDD", "DDDD"], "GL 30 11, SC 15 22, SS 30 22, HH 45 22, GL 30 33"]};
+const DEPLOYAOS = {};
+for (const [n, [rows, toks]] of Object.entries(AOS_MAPS)) {
+  const z = k => ({blocks: rows.flatMap((r, ry) => [...r].map((c, cx) => c === k ? [cx, ry] : null).filter(Boolean))});
+  const cnt = {}, obj = toks.split(/,\s*/).map(t => { const [k, x, y] = t.split(" "); cnt[k] = (cnt[k] || 0) + 1; return [AOS_TOKENS[k], +x, +y, k]; });
+  const nb = k => rows.join("").split(k).length - 1;
+  DEPLOYAOS[n] = {A: z("A"), D: z("D"), obj, rows, note: `Territories ${nb("A") * 15 * 11} and ${nb("D") * 15 * 11} sq in${nb("N") ? `, ${nb("N")} neutral block${nb("N") > 1 ? "s" : ""}` : ""}; ${obj.length} objectives.`};
+}
+
 function bdInPoly(p, x, y) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
 function bdOnEdge(p, x, y) { for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ax, ay] = p[j], [bx, by] = p[i], l = Math.hypot(bx - ax, by - ay), t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (l * l))); if (Math.hypot(ax + t * (bx - ax) - x, ay + t * (by - ay) - y) < 1e-6) return true; } return false; }
-function bdIn(z, x, y) { if (!(bdInPoly(z.poly, x, y) || bdOnEdge(z.poly, x, y))) return false; return !(z.cut && Math.hypot(x - z.cut[0], y - z.cut[1]) < z.cut[2]); }
+const bdGeo = name => DEPLOYAOS[name] ? BOARD_AOS : BOARD;
+const bdDef = name => DEPLOYAOS[name] || DEPLOY40K[name];
+function bdIn(z, x, y) { if (z.blocks) return z.blocks.some(([c, r]) => x >= c * 15 - 1e-9 && x <= c * 15 + 15 + 1e-9 && y >= r * 11 - 1e-9 && y <= r * 11 + 11 + 1e-9); if (!(bdInPoly(z.poly, x, y) || bdOnEdge(z.poly, x, y))) return false; return !(z.cut && Math.hypot(x - z.cut[0], y - z.cut[1]) < z.cut[2]); }
 // boundary points of a zone, sampled every 0.25"
 const BD_CACHE = {};
 function bdEdge(name, key) {
   const k = name + key; if (BD_CACHE[k]) return BD_CACHE[k];
-  const z = DEPLOY40K[name][key], st = 0.25, pts = [];
-  for (let x = 0; x <= BOARD.W + 1e-9; x += st) for (let y = 0; y <= BOARD.H + 1e-9; y += st) {
+  const z = bdDef(name)[key], G = bdGeo(name), st = 0.25, pts = [];
+  if (!z.blocks || !z.blocks.length) { if (!z.poly) return (BD_CACHE[k] = pts); }
+  for (let x = 0; x <= G.W + 1e-9; x += st) for (let y = 0; y <= G.H + 1e-9; y += st) {
     if (!bdIn(z, x, y)) continue;
-    if ([[st, 0], [-st, 0], [0, st], [0, -st]].some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && nx <= BOARD.W && ny >= 0 && ny <= BOARD.H && !bdIn(z, nx, ny); })) pts.push([x, y]);
+    if ([[st, 0], [-st, 0], [0, st], [0, -st]].some(([dx, dy]) => { const nx = x + dx, ny = y + dy; return nx >= 0 && nx <= G.W && ny >= 0 && ny <= G.H && !bdIn(z, nx, ny); })) pts.push([x, y]);
   }
   return (BD_CACHE[k] = pts);
 }
@@ -45,9 +75,25 @@ function bdGap(name) { // closest distance between the two deployment zones
   for (const [x1, y1] of a) for (const [x2, y2] of d) { const v = Math.hypot(x1 - x2, y1 - y2); if (v < m) m = v; }
   return (BD_CACHE[name + "gap"] = Math.round(m * 10) / 10);
 }
-function bdToPoint(name, key, x, y) { const z = DEPLOY40K[name][key]; if (bdIn(z, x, y)) return 0; let m = 1e9; for (const [px, py] of bdEdge(name, key)) m = Math.min(m, Math.hypot(px - x, py - y)); return Math.round(m * 10) / 10; }
+function bdToPoint(name, key, x, y) { const z = bdDef(name)[key];
+  if (z.blocks) { let m = 1e9; for (const [c, r] of z.blocks) { const dx = Math.max(c * 15 - x, 0, x - c * 15 - 15), dy = Math.max(r * 11 - y, 0, y - r * 11 - 11); m = Math.min(m, Math.hypot(dx, dy)); } return Math.round(m * 10) / 10; } if (bdIn(z, x, y)) return 0; let m = 1e9; for (const [px, py] of bdEdge(name, key)) m = Math.min(m, Math.hypot(px - x, py - y)); return Math.round(m * 10) / 10; }
+// AoS: where a player can actually deploy (wholly within territory, more than 9" from enemy territory), sampled every 0.5"
+function bdDeployPts(name, key) {
+  const k = name + key + "dep"; if (BD_CACHE[k]) return BD_CACHE[k];
+  const z = bdDef(name)[key], other = key === "A" ? "D" : "A", G = bdGeo(name), out = [];
+  for (let x = 0; x <= G.W + 1e-9; x += 0.5) for (let y = 0; y <= G.H + 1e-9; y += 0.5) if (bdIn(z, x, y) && bdToPoint(name, other, x, y) >= G.dsGap) out.push([x, y]);
+  return (BD_CACHE[k] = out);
+}
+function bdToDeploy(name, key, x, y) { let m = 1e9; for (const [px, py] of bdDeployPts(name, key)) m = Math.min(m, Math.hypot(px - x, py - y)); return Math.round(m * 10) / 10; }
+function bdDeployGap(name) {
+  const k = name + "dgap"; if (BD_CACHE[k] != null) return BD_CACHE[k];
+  const A = bdDeployPts(name, "A"), D = bdDeployPts(name, "D"), has = new Set(A.map(p => p.join())), m0 = 1e9;
+  const edge = A.filter(([x, y]) => [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].some(([dx, dy]) => !has.has([x + dx, y + dy].join())));
+  let m = m0; for (const [x1, y1] of edge) for (const [x2, y2] of D) { const v = Math.hypot(x1 - x2, y1 - y2); if (v < m) m = v; }
+  return (BD_CACHE[k] = Math.round(m * 10) / 10);
+}
 const bdP2D6 = need => { if (need <= 2) return 1; if (need > 12) return 0; let c = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= need) c++; return c / 36; };
-function bdLayout(lay) { const k = Object.keys(DEPLOY40K).find(n => String(lay || "").toLowerCase().includes(n.toLowerCase())); return k || null; }
+function bdLayout(lay) { const k = Object.keys(typeof GAME !== "undefined" && GAME === "aos" ? DEPLOYAOS : DEPLOY40K).find(n => String(lay || "").toLowerCase().includes(n.toLowerCase())); return k || null; }
 
 // what each unit can reach: turn-1 charge and shooting from deployment, Scouts/Infiltrators/Deep Strike, objective timing
 function bdUnitFacts(e, gap, name) {
@@ -64,7 +110,25 @@ function bdUnitFacts(e, gap, name) {
   if (name) { const dc = bdToPoint(name, "A", 22, 30); c.centreTurn = M ? Math.max(1, Math.ceil(Math.max(0, dc - 3) / M)) : null; }
   return c;
 }
+// AoS: charge is 2D6 after the normal move and must end within 1/2" of the target; reserves arrive more than 9" away
+function bdUnitFactsAos(e, gap) {
+  const u = e.unit || {}, st = u.stats || {}, M = parseInt(st.Move) || 0, ab = (u.abilities || []).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
+  const ranges = (u.weapons || []).filter(w => /RANGED/i.test(w.type || "")).map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
+  const res = /set (?:it |the target |this unit |them )?up[^|]{0,120}more than 9" from all (?:other )?enemy units/i.test(ab);
+  const need = Math.ceil(gap - M - BOARD_AOS.er);
+  return {name: u.name, M, rng, how: "from its deployment area", start: gap, charge1: M ? bdP2D6(need) : 0, shoot1: rng ? M + rng >= gap : false,
+    dsCharge: res ? bdP2D6(Math.ceil(BOARD_AOS.dsGap + 0.01 - BOARD_AOS.er)) : null};
+}
+function boardFactsAos(s) {
+  const name = bdLayout(s.lay); if (!name) return {name: null, aos: true};
+  const L = DEPLOYAOS[name], tgap = bdGap(name), gap = bdDeployGap(name);
+  const objs = L.obj.map(([n, x, y]) => ({n, a: bdToDeploy(name, "A", x, y), d: bdToDeploy(name, "D", x, y), ta: bdToPoint(name, "A", x, y), td: bdToPoint(name, "D", x, y)}));
+  const near = k => Math.min(...objs.filter(o => (k === "A" ? o.ta : o.td) > 0).map(o => k === "A" ? o.a : o.d));
+  const side = (m, k) => { const out = []; for (const e of (m && m.found ? m.found : [])) { const f = bdUnitFactsAos(e, gap); if (!f.M) continue; f.objTurn = Math.max(1, Math.ceil(Math.max(0, near(k) - BOARD_AOS.ctrl) / f.M)); const o = out.find(x => x.name === f.name); if (o) o.n++; else out.push({...f, n: 1}); } return out; };
+  return {name, aos: true, gap, tgap, note: L.note, objs, a: side(MATCH.a, "A"), b: side(MATCH.b, "D")};
+}
 function boardFacts(s) {
+  if (GAME === "aos") return boardFactsAos(s);
   if (GAME !== "40k") return null;
   const name = bdLayout(s.lay); if (!name) return {name: null};
   const L = DEPLOY40K[name], gap = bdGap(name);
@@ -73,8 +137,19 @@ function boardFacts(s) {
   const side = m => { const out = []; for (const e of (m && m.found ? m.found.filter(e => e.role !== "leader") : [])) { const f = bdUnitFacts(e, gap, name), o = out.find(x => x.name === f.name && x.how === f.how); if (o) o.n++; else out.push({...f, n: 1}); } return out; };
   return {name, gap, note: L.note, objs, a: side(MATCH.a), b: side(MATCH.b)};
 }
+function boardTextAos(s, B) {
+  if (!B.name) return `BOARD: battleplan not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Battleplans this season: ${Object.keys(DEPLOYAOS).join(", ")}.`;
+  const pc = v => Math.round(v * 100) + "%";
+  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (Move ${x.M}"${x.rng ? `, ${x.rng}" ranged` : ""}) ${x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)}` : "no turn-1 charge"}${x.shoot1 ? ", can shoot the enemy's front line turn 1" : ""}${x.dsCharge != null ? `, charge after arriving from reserve ${pc(x.dsCharge)}` : ""}`).join("; ") || "nothing reaches the enemy on turn 1"}.`;
+  return `BOARD FACTS (${B.name}; ${BOARD_AOS.src}; computed by the page, tag [Maths]): 60" x 44" battlefield. ${B.note} Territories are ${B.tgap}" apart at the closest; because units deploy more than 9" from enemy territory, the two armies start at least ${B.gap}" apart. The players roll off to pick territories, so "territory A/B" is not fixed to either player.
+Objectives, distance from where territory A / territory B can deploy: ${B.objs.map(o => `${o.n} ${o.a}" / ${o.d}"`).join("; ")} (contested within 3").
+Turn-1 threats (open ground, going first, no run; charge is 2D6 and must end within 1/2", so it needs 2D6 >= gap - Move - 0.5; abilities that set a unit up more than 9" from all enemy units need a 9):
+${line(s.fa, B.a)}
+${line(s.fb, B.b)}
+Terrain, bases, screens and pre-battle moves change these; treat them as the best case.`;
+}
 function boardText(s) {
-  const B = boardFacts(s); if (!B) return "";
+  const B = boardFacts(s); if (!B) return ""; if (B.aos) return boardTextAos(s, B);
   if (!B.name) return `BOARD: deployment not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Deployments in this mission deck: ${Object.keys(DEPLOY40K).join(", ")}.`;
   const pc = v => Math.round(v * 100) + "%";
   const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.rng ? `, ${x.rng}" guns` : ""}) ${x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge"}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
@@ -85,8 +160,19 @@ ${line(s.fa, B.a)}
 ${line(s.fb, B.b)}
 Terrain, models' bases and blocking units change these; treat them as the best case.`;
 }
+function boardHtmlAos(s, B) {
+  if (!B.name) return `<p class="src">Pick a battleplan (e.g. "Into the Fire") in "Battleplan" to see distances and turn-1 threats.</p>`;
+  const L = DEPLOYAOS[B.name], sx = 4, W = 60 * sx, H = 44 * sx, cls = {A: "bdA", D: "bdD", N: "bdN"};
+  const blocks = L.rows.flatMap((r, ry) => [...r].map((c, cx) => c === "N" ? "" : `<rect class="${cls[c]}" x="${cx * 15 * sx}" y="${ry * 11 * sx}" width="${15 * sx}" height="${11 * sx}"/>`)).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" class="bdsvg bdaos" role="img" aria-label="${esc(B.name)} battleplan map"><rect class="bdtab" x="0" y="0" width="${W}" height="${H}"/>${blocks}${L.obj.map(([n, x, y, k]) => `<circle class="bdobj" cx="${x * sx}" cy="${y * sx}" r="${3 * sx}"><title>${esc(n)}</title></circle><text class="bdlbl" x="${x * sx}" y="${y * sx + 4}" text-anchor="middle">${k}</text>`).join("")}</svg>`;
+  const pc = v => Math.round(v * 100) + "%";
+  const tbl = (f, xs) => `<h4>${esc(f)}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Turn-1 charge</th><th>Shoots T1</th><th class="num">Charge from reserve</th><th class="num">Reaches nearest objective outside its territory</th></tr></thead><tbody>${xs.map(x => `<tr><td>${esc(x.name)}${x.n > 1 ? ` <b>×${x.n}</b>` : ""} <span class="src">Move ${x.M}"</span></td><td class="num">${x.charge1 ? pc(x.charge1) : "–"}</td><td>${x.shoot1 ? "yes" : "–"}</td><td class="num">${x.dsCharge != null ? pc(x.dsCharge) : "–"}</td><td class="num">${x.objTurn ? "turn " + x.objTurn : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="bdwrap"><div>${svg}<p class="src">${esc(B.note)} Red and blue: the two territories (players roll off to choose); circles show each objective's 3" range. SS Sun Seekers, GL Golden Lions, HH Heldenhain, SC Scions of the Comet.</p></div><div><p><b>Armies start at least ${B.gap}" apart</b> <span class="src">(territories ${B.tgap}" apart; deploy more than 9" from enemy territory)</span></p><ul class="plan">${B.objs.map(o => `<li>${esc(o.n)}: ${o.a}" from territory A's deployment, ${o.d}" from territory B's</li>`).join("")}</ul></div></div>
+    ${tbl(s.fa + " (territory A)", B.a)}${tbl(s.fb + " (territory B)", B.b)}
+    <p class="src">Open ground, going first without running; charge is 2D6 and must end within 1/2". Terrain, bases and screens change these, so treat them as best cases. Map from ${esc(BOARD_AOS.src)}.</p>`;
+}
 function boardHtml(s) {
-  const B = boardFacts(s); if (!B) return `<p class="src">Board maps for Age of Sigmar battleplans aren't included yet.</p>`;
+  const B = boardFacts(s); if (!B) return ""; if (B.aos) return boardHtmlAos(s, B);
   if (!B.name) return `<p class="src">Enter the deployment (e.g. "Search and Destroy") in "Battleplan / terrain" to see distances and turn-1 threats.</p>`;
   const L = DEPLOY40K[B.name], sx = 4, W = BOARD.W * sx, H = BOARD.H * sx;
   const poly = (z, cls) => `<polygon class="${cls}" points="${z.poly.map(([x, y]) => `${x * sx},${y * sx}`).join(" ")}"/>`;

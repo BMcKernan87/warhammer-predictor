@@ -377,3 +377,12 @@ Same three games and packets, prompts rebuilt with the upgraded page but the pla
 - Accuracy 63.2% vs 58.1% for the worldwide matchup alone; Brier 0.475 vs 0.512 (difference -0.037, 95% CI -0.048 to -0.025).
 - The page has no player data, so it offers skill levels mapped to rating percentiles of the 874 players with 5+ games: 25th 1477, median 1502, 75th 1528, 90th 1555, 97th 1589.
 - Written tournament reports (e.g. Frontline Gaming's War in the Caribbean VI report, July 2026) give the author's list, missions and scores but usually only the opponent's faction, so they suit forecast checks and lessons more than full blind tests.
+
+## Age of Sigmar battleplan maps (2026-11-29)
+
+`web/board.js` (`DEPLOYAOS`) holds the 12 General's Handbook 2026-27 battleplans, read from Wahapedia's battleplan map images.
+Territories are snapped to a 4 x 4 grid of 15" x 11" blocks on the 60" x 44" battlefield (every block was at least 85% one colour),
+and objective tokens are in inches with their type (Sun Seekers, Golden Lions, Heldenhain, Scions of the Comet). All maps are
+symmetric under a half turn and the token counts match the battleplan text. Places of Power are not included.
+The page computes where each player can deploy (wholly within territory, more than 9" from enemy territory), the closest starting
+gap, objective distances, and per-unit turn-1 charge chances (2D6 >= gap - Move - 0.5) and reserve charges (2D6 >= 9).
