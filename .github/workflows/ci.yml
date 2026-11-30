@@ -16,3 +16,8 @@ jobs:
           whpredict validate --games /tmp/syn.csv
           whpredict train --games /tmp/syn.csv --out /tmp/model.pkl
           whpredict forecast --model /tmp/model.pkl --packet data/fixtures/TC-001.packet.json --games /tmp/syn.csv
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Page JavaScript checks (dice maths, list reader, board geometry)
+        run: for t in tests/js/*.test.js; do node "$t"; done

@@ -1,0 +1,8 @@
+{"game": "40k", "faction": "Test Army", "id": "T", "detachments": [{"name": "Test Detachment", "dp": "2", "abilities": []}], "stratagems": [], "enhancements": [],
+ "units": [
+  {"name": "Kasrkin", "keywords": ["Infantry", "Battleline"], "points": [{"models": "10 models", "cost": "105"}], "composition": ["1 Kasrkin Sergeant", "9 Kasrkin Troopers"], "leads": [], "weapons": [], "abilities": []},
+  {"name": "Chosen", "keywords": ["Infantry"], "points": [{"models": "5 models", "cost": "125"}], "composition": ["1 Chosen Champion", "4 Chosen"], "leads": [], "weapons": [], "abilities": []},
+  {"name": "Abaddon The Despoiler", "keywords": ["Character", "Epic Hero"], "points": [{"models": "1 model", "cost": "270"}], "composition": ["1 Abaddon"], "leads": ["Chosen"], "weapons": [], "abilities": []},
+  {"name": "Intercessor Squad", "keywords": ["Infantry", "Battleline"], "points": [{"models": "5 models", "cost": "80"}], "composition": ["1 Intercessor Sergeant", "4 Intercessors"], "leads": [], "weapons": [], "abilities": []},
+  {"name": "Captain", "keywords": ["Character"], "points": [{"models": "1 model", "cost": "80"}], "composition": ["1 Captain"], "leads": ["Intercessor Squad"], "weapons": [], "abilities": []}
+ ]}
