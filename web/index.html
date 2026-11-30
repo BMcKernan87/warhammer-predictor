@@ -233,7 +233,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
-      <label for="ma"><span class="mlbl">Force disposition (mission)</span><input id="ma" list="mlist" autocomplete="off"></label>
+      <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
       <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
@@ -242,7 +242,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <div class="side b">
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
-      <label for="mb"><span class="mlbl">Force disposition (mission)</span><input id="mb" list="mlist" autocomplete="off"></label>
+      <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
       <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
@@ -1066,7 +1066,7 @@ async function applyExample() {
   const e = EXAMPLES[GAME]; ATTACH.a = {}; ATTACH.b = {};
   $("#fa").value = e.fa; $("#fb").value = e.fb;
   await fillDets($("#da"), e.fa, e.da); await fillDets($("#db"), e.fb, e.db);
-  $("#ma").value = e.ma; $("#mb").value = e.mb; $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb;
+  setMission($("#ma"), e.ma); setMission($("#mb"), e.mb); $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb;
 }
 async function setGame(g) {
   GAME = g; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
@@ -1083,6 +1083,7 @@ async function setGame(g) {
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
   $("#mlist").innerHTML = MISSIONS[g].map(m => `<option value="${m}">`).join("");
+  fillMissionSelects(g);
   if (!LAYOUTS["40k"]) LAYOUTS["40k"] = [...$("#laylist").options].map(o => o.value);
   ["ska", "skb"].forEach(id => { const l = document.querySelector(`label[for="${id}"]`); if (l) l.hidden = g !== "40k"; });
   $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
@@ -1091,6 +1092,19 @@ async function setGame(g) {
   $("#wupd").textContent = IDX[g].last_update.slice(0, 10);
   $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   await applyExample(); await refreshMatches(); render();
+}
+// mission pickers: 40K = one force disposition; AoS = up to two battle tactic cards ("A + B")
+function missionChoices(g) {
+  const m = MISSIONS[g] || []; if (g !== "aos") return m;
+  return [...m, ...m.flatMap((x, i) => m.slice(i + 1).map(y => `${x} + ${y}`))];
+}
+function fillMissionSelects(g) {
+  const blank = g === "aos" ? "Not chosen yet" : "Not known yet";
+  for (const id of ["#ma", "#mb"]) $(id).innerHTML = `<option value="">${blank}</option>` + missionChoices(g).map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+}
+function setMission(el, v) {
+  v = (v || "").trim(); if (v && ![...el.options].some(o => o.value === v)) el.insertAdjacentHTML("beforeend", `<option value="${esc(v)}">${esc(v)}</option>`);
+  el.value = v;
 }
 let mt;
 const relist = () => { clearTimeout(mt); mt = setTimeout(async () => { await refreshMatches(); render(); }, 300); };

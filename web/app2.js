@@ -485,7 +485,7 @@ async function openForecast(fid) {
   const s = f.setup || {};
   $("#fa").value = s.fa; $("#fb").value = s.fb;
   await fillDets($("#da"), s.fa, s.da); await fillDets($("#db"), s.fb, s.db);
-  $("#ma").value = s.ma || ""; $("#mb").value = s.mb || ""; $("#ft").value = s.ft || ""; $("#lay").value = s.lay || ""; $("#la").value = s.la || ""; $("#lb").value = s.lb || "";
+  setMission($("#ma"), s.ma); setMission($("#mb"), s.mb); $("#ft").value = s.ft || ""; $("#lay").value = s.lay || ""; $("#la").value = s.la || ""; $("#lb").value = s.lb || "";
   await refreshMatches(); render();
   PLAN = {setup: state(), analysis: f.analysis || "", forecast: f.forecast, moves: f.moves || [], predictions: (f.predictions || []).map(p => ({...p, probability: p.judgement ?? p.probability})), created: f.created, game: f.game};
   WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
