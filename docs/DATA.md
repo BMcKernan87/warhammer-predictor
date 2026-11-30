@@ -370,3 +370,10 @@ Same three games and packets, prompts rebuilt with the upgraded page but the pla
 - Decisive moments: 6 anticipated, 5 partly, 4 missed (was 4 / 7 / 3).
 - Rules or assumption errors found by reviewers: 3 (was 8). One came from the page (attached leaders counted as separate units), fixed.
 - Winners: 1 of 3 (now the Guard game; the data forecast still leaned the wrong way in the other two).
+
+## Player skill on top of the worldwide forecast (2026-11-29)
+
+`tools/skill_check.py` (report: `reports/skill_check_2026-11-29.json`). Walk-forward from 2026-10-01 on 2,207 German Herald games with worldwide coverage: logit(world matchup) + b x Elo difference / 400, b refit each day on earlier games only (b about 7).
+- Accuracy 63.2% vs 58.1% for the worldwide matchup alone; Brier 0.475 vs 0.512 (difference -0.037, 95% CI -0.048 to -0.025).
+- The page has no player data, so it offers skill levels mapped to rating percentiles of the 874 players with 5+ games: 25th 1477, median 1502, 75th 1528, 90th 1555, 97th 1589.
+- Written tournament reports (e.g. Frontline Gaming's War in the Caribbean VI report, July 2026) give the author's list, missions and scores but usually only the opponent's faction, so they suit forecast checks and lessons more than full blind tests.

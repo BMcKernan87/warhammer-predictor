@@ -242,8 +242,19 @@ function worldForecast(fa, fb, draw = 0.03, g = GAME) {
   const pf = sg(lg(a.wr) - lg(b.wr));
   const h = a.name === b.name ? null : a.matchups.find(m => m.vs === b.name);
   const k = 30, pm = h && h.wr != null && h.games ? (h.wr * h.games + pf * k) / (h.games + k) : pf;
-  const p = a.name === b.name ? 0.5 : pm;
-  return {A: p * (1 - draw), B: (1 - p) * (1 - draw), draw, pf, h, a, b};
+  const p0 = a.name === b.name ? 0.5 : pm;
+  // player skill (optional): logit shift fitted walk-forward on German Herald games (tools/skill_check.py)
+  const sk = skillShift(g); const p = sk ? sg(lg(Math.min(Math.max(p0, 1e-3), 1 - 1e-3)) + sk.shift) : p0;
+  return {A: p * (1 - draw), B: (1 - p) * (1 - draw), draw, pf, h, a, b, p0, sk};
+}
+const SKILL = {"40k": {b: 6.967, levels: {low: 1477.3, typ: 1501.6, strong: 1527.8, vstrong: 1555.4, elite: 1588.7},
+  labels: {low: "developing (bottom quarter)", typ: "typical club player", strong: "strong (top quarter)", vstrong: "very strong (top 10%)", elite: "elite (top 3%)"},
+  check: {n: 2207, acc: 0.6322, acc_world: 0.581, brier: 0.4748, brier_world: 0.5115, players: 874, checked: "2026-11-29"}}};
+function skillShift(g = GAME) {
+  const S = SKILL[g], ea = document.getElementById("ska"), eb = document.getElementById("skb"); if (!S || !ea || !eb) return null;
+  const a = ea.value, b = eb.value; if (!a && !b) return null;
+  const ra = S.levels[a || "typ"], rb = S.levels[b || "typ"];
+  return {shift: S.b * (ra - rb) / 400, a: a || "typ", b: b || "typ", la: S.labels[a || "typ"], lb: S.labels[b || "typ"]};
 }
 // Results of tools/world_check.py (walk-forward on German Herald games from 2026-10-01; worldwide data shares no games with them).
 const WORLD_CHECK = {"40k": {n: 2323, acc: 0.5738, acc_army: 0.5292, acc_base: 0.5, brier: 0.5118, brier_army: 0.5219, brier_base: 0.5252, checked: "2026-11-29"}};

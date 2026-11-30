@@ -1,0 +1,36 @@
+{
+ "n": 2207,
+ "from": "2026-10-01",
+ "b_last": 6.9671,
+ "b_range": [
+  6.8948,
+  8.6843
+ ],
+ "models": {
+  "world_matchup": {
+   "brier": 0.5115,
+   "logloss": 0.7832,
+   "accuracy": 0.581
+  },
+  "world_plus_elo": {
+   "brier": 0.4748,
+   "logloss": 0.7423,
+   "accuracy": 0.6322
+  }
+ },
+ "comparison": {
+  "mean": -0.0367,
+  "lo": -0.0479,
+  "hi": -0.0252,
+  "n": 2207
+ },
+ "rating_percentiles": {
+  "10": 1454.5,
+  "25": 1477.3,
+  "50": 1501.6,
+  "75": 1527.8,
+  "90": 1555.4,
+  "97": 1588.7
+ },
+ "players_rated_5plus": 874
+}

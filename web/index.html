@@ -249,6 +249,8 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   </div>
   <datalist id="mlist"></datalist>
   <div class="row2" style="margin-top:10px;max-width:520px">
+    <label for="ska">Player A skill<select id="ska"><option value="">Unknown</option><option value="low">Developing (bottom quarter)</option><option value="typ">Typical club player</option><option value="strong">Strong (top quarter)</option><option value="vstrong">Very strong (top 10%)</option><option value="elite">Elite (top 3%)</option></select></label>
+    <label for="skb">Player B skill<select id="skb"><option value="">Unknown</option><option value="low">Developing (bottom quarter)</option><option value="typ">Typical club player</option><option value="strong">Strong (top quarter)</option><option value="vstrong">Very strong (top 10%)</option><option value="elite">Elite (top 3%)</option></select></label>
     <label for="ft">First turn<select id="ft"><option value="">Not decided</option><option value="A">Army A</option><option value="B">Army B</option></select></label>
     <label for="lay">Battleplan / terrain<input id="lay" list="laylist" placeholder="e.g. Crucible of Battle, A"><datalist id="laylist"><option>Tipping Point</option><option>Sweeping Engagement</option><option>Search and Destroy</option><option>Hammer and Anvil</option><option>Dawn of War</option><option>Crucible of Battle</option></datalist></label>
   </div>
@@ -419,6 +421,9 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="grid2">
     <div class="card"><h3>Accuracy by model</h3><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
     <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note" id="bnote"></p></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Player skill</h3>
+    <p>Choosing each player's skill (40K) shifts the forecast. The levels are rating percentiles of the 874 German Tabletop Herald players with five or more games (typical = median). The size of the shift was fitted on earlier games only and tested on 2,207 games from 1 October it never saw: worldwide matchup plus skill picked 63% of winners, against 58% on armies alone, and its accuracy score improved from 0.512 to 0.475 (lower is better). Two typical players leave the forecast unchanged; strong against typical moves an even game to about 61%.</p>
   </div>
   <div class="card" style="margin-top:16px"><h3>Pip's written analysis, tested blind</h3>
     <p>On 29 November 2026, Pip analysed three expert battle reports it had never seen (Salamanders vs Chaos Space Marines, Salamanders vs Grey Knights, Astra Militarum vs Chaos Space Marines) from the lists and missions only, with the page's exact prompt. A separate reviewer then checked each analysis against the full game.</p>
@@ -902,6 +907,7 @@ function render() {
       const favA = ea >= eb, h = wfc.h;
       $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
       $("#vnote").textContent = `Forecast from worldwide results since the last balance update (${WORLD_SYNC[GAME].events.toLocaleString()} events): the head-to-head win rate, pulled toward each army's overall win rate when there are few games. Tested on ${WC.n.toLocaleString()} German games it never saw, it picked ${pct(WC.acc)} of winners (the German army model: ${pct(WC.acc_army)}). Assumes evenly matched players; who plays still matters most.`;
+      if (wfc.sk) { const SK = SKILL[GAME].check; $("#vnote").textContent = $("#vnote").textContent.replace(/Assumes evenly matched players[^.]*\.\s*/, "") + ` Player skill applied (${wfc.sk.la} vs ${wfc.sk.lb}): ${pct(wfc.p0 * (1 - wfc.draw))} for ${s.fa} on armies alone becomes ${pct(wfc.A)}. Adding skill picked ${pct(SK.acc)} of ${SK.n.toLocaleString()} German games it never saw, against ${pct(SK.acc_world)} on armies alone.`; }
     } else
     $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : !armyHasSkill() ? `<b>Even game</b> on army alone. The model leans ${esc(favA ? s.fa : s.fb)} ${pct(favA ? ea : eb)} to ${pct(favA ? eb : ea)}, but in testing it couldn't pick ${GAME === "aos" ? "Age of Sigmar" : ""} winners better than chance.` : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
     if (!useW) $("#vnote").textContent = armyHasSkill() ? `Data forecast from army and ${GAME === "aos" ? "battle formation" : "detachment"} only, assuming evenly matched players. On its own it picks ${pct(D.walk.models.army_only.accuracy)} of winners.`
@@ -928,6 +934,7 @@ async function coachPrompt(s) {
   if (wfc && WC) {
     const h = wfc.h;
     forecast = `DATA FORECAST (worldwide results since the last balance update, ${WORLD_SYNC[GAME].events} events, GTs and RTTs; tested on ${WC.n} German games it never saw: picked ${pct(WC.acc)} of winners vs ${pct(WC.acc_base)} for a coin-flip baseline): A ${pct(wfc.A)}, B ${pct(wfc.B)}, draw ${pct(wfc.draw)}. Built from ${s.fa} ${pct(wfc.a.wr)} over ${wfc.a.games} games and ${s.fb} ${pct(wfc.b.wr)} over ${wfc.b.games} games worldwide${h ? `, and the head-to-head: ${s.fa} won ${h.wr != null ? pct(h.wr) : "n/a"} of ${h.games} games against ${s.fb}${h.diff != null ? ` with an average VP margin of ${h.diff > 0 ? "+" : ""}${h.diff}` : ""}${h.first_wr != null ? `; going first, ${pct(h.first_wr)}` : ""}` : ""}. Assumes evenly matched players.`;
+    if (wfc.sk) forecast += ` PLAYER SKILL (entered by the user: A ${wfc.sk.la}, B ${wfc.sk.lb}) is already applied to these numbers; on armies alone A was ${pct(wfc.p0 * (1 - wfc.draw))}. Adding skill picked ${pct(SKILL[GAME].check.acc)} of ${SKILL[GAME].check.n} unseen German games vs ${pct(SKILL[GAME].check.acc_world)} without it. Keep the skill effect; do not add it again.`;
   } else if (has) {
     const r = predict(features(s));
     forecast = `DATA FORECAST (${GAME === "aos" ? "AoS" : "40K"} tournament model, faction + ${GAME === "aos" ? "battle formation" : "detachment"}, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~${pct(D.walk.models.army_only.accuracy)} of winners in walk-forward testing${armyHasSkill() ? ", so this is a weak prior" : " (no better than chance), so treat the data forecast as an even game and do not claim a data-backed edge"}.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
@@ -1076,6 +1083,7 @@ async function setGame(g) {
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
   $("#mlist").innerHTML = MISSIONS[g].map(m => `<option value="${m}">`).join("");
   if (!LAYOUTS["40k"]) LAYOUTS["40k"] = [...$("#laylist").options].map(o => o.value);
+  ["ska", "skb"].forEach(id => { const l = document.querySelector(`label[for="${id}"]`); if (l) l.hidden = g !== "40k"; });
   $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
   document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
@@ -1094,6 +1102,7 @@ async function boot() {
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
+  ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   initLists();
