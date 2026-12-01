@@ -375,5 +375,47 @@
    "usefulness": 3
   }
  ],
- "note_trygon": "AW-02 grade counts a Trygon 'cannot charge after a tunnel arrival' rule error that the datasheet supports; left as graded."
+ "note_trygon": "AW-02 grade counts a Trygon 'cannot charge after a tunnel arrival' rule error that the datasheet supports; left as graded.",
+ "rerun_2026_12_01": {
+  "what": "Same 25 games, fresh blind analyses after the rules-accuracy and stated-assumptions changes (no deployment given, as in the videos); graded against the same record of decisive factors",
+  "winner": {
+   "pip_correct": 13,
+   "pip_brier": 0.2402,
+   "data_correct": 13,
+   "data_brier": 0.245
+  },
+  "predictions": {
+   "resolved": 142,
+   "hit": 77,
+   "expected": 72.2,
+   "brier": 0.255
+  },
+  "decisive_factors": {
+   "anticipated": 30,
+   "partly": 64,
+   "missed": 30
+  },
+  "usefulness_mean": 3.04,
+  "usefulness_up_same_down": [
+   4,
+   17,
+   4
+  ],
+  "rules_errors": {
+   "before": 84,
+   "after": 76
+  },
+  "list_errors": {
+   "before": 95,
+   "after": 96
+  },
+  "assumptions": {
+   "right": 100,
+   "wrong": 95,
+   "unknown": 8,
+   "alternative_plan_covered_a_wrong_one": 6,
+   "games": 25
+  },
+  "note": "Some 'rules errors' are rule changes between when a game was played and the current data (e.g. Ghazghkull could lead Boyz under the July faction pack, not under the August codex)."
+ }
 }

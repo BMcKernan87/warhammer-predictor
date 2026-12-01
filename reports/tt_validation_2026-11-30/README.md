@@ -21,3 +21,21 @@
 **Still open.** Several new detachments are missing from the rules data, Pip often misjudges reserves, and it tends to plan around fixed secondaries when most players draw tactical ones.
 
 **Caveats.** Auto-captions garble unit names; several winners are inferred from running scores; two games (TT-17 draw, TT-19 unclear) have no winner; 23 decided games give wide error bars.
+
+## Re-run after the rules and assumptions fixes (1 December 2026)
+
+Same 25 games, fresh blind analyses from the updated page (no deployment given, as in the videos), graded against the same record of what decided each game.
+
+| | First run | Re-run |
+|---|---|---|
+| Pip winners picked (23 decided) | 14 | 13 |
+| Pip Brier | 0.245 | 0.240 |
+| Predictions hit (expected) | 79 of 143 (73) | 77 of 142 (72) |
+| Decisive factors anticipated / partly / missed | 36 / 58 / 30 | 30 / 64 / 30 |
+| Usefulness (1-5) | 3.0 | 3.0 (4 games up, 4 down) |
+| Rules errors found by graders | 84 | 76 |
+| List errors | 95 | 96 |
+
+- No measurable improvement overall; the differences are within run-to-run noise. Rules errors fell about 10%.
+- Pip's deployment and reserve guesses were right 100 times and wrong 95: from a list alone, deployment is close to a coin flip. Its alternative plans covered a wrong guess in only 6 of 25 games. The deployment box helps when the user fills it in; guessing doesn't.
+- The repeated misses are now game-play rules, not data: Precision attacks on characters, the new Heroic Intervention timing, mission rules such as Punishment and condemn targeting, opening tempo, and turn-1 reserve tricks. These point to the scoring planner and a mission-rules pass as the next work.
