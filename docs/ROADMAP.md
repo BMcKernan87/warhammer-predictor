@@ -32,6 +32,14 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Zone walkthrough rejects known invalid actor/target states, independent attached-leader movement, repeated activations, unsupported actions and unmatched roster input. Full geometry, scoring, split-target attacks and exceptional activations are still unimplemented.
 - [ ] Validate per-model weapon allocation and all conditions against official rules; build full independent battlefield state and mission scoring.
 
+## Conditional tactical planning milestone (40K)
+- [x] All 25 primary cards mapped to executable scoring clauses from the current 2026–27 deck; Meatgrinder's unclear home-objective timing remains explicitly unsupported. Calculate from user-observed objective control and qualifying events, with 45/game and 15/round caps and separate end-of-battle exception.
+- [x] Side-by-side comparison of two hypothetical/observed decision branches for both armies at the same scoring window; report resources and tradeoffs without arbitrary weights.
+- [x] Base-rule eligibility checkers for Precision, Heroic Intervention modes, ordinary ingress/Deep Strike, and Punishment target selection; fix the Deep Strike charge threshold and Punishment's either-turn award. Unknown and faction-specific conditions are not certified.
+- [x] Branch-first coaching and deployment alternatives; no default guess of enemy reserve choice or force disposition. Keep conditional probabilities separate from predicted behavior.
+- [x] Stop AI-assigned scores in the zone walkthrough; restrict known phase sequence and reserve timing; do not resolve exact Precision on attached allocation groups. The manual planner does not pretend to adjudicate geometry or legal actions.
+- [ ] Independent historical rules bundle, objective-action legality, secondary cards, transport and faction exceptions, fully observed decision-point validation and human grading. Full spatial engine remains M3 work.
+
 ## Scientific guardrails
 
 Previously analyzed Art of War games and the November 30 25-game validation set are development/regression material; exclude them from future independent holdouts. Store immutable pregame data/rules/prompt versions and outcomes separately. An outcome-free schema reduces direct leakage but does not rule out temporal leakage or model recognition. No claims of win prediction superiority until a preregistered time-forward holdout beats the strongest eligible baseline with uncertainty bounds. Measure coaching quality, legality and calibration independently.

@@ -59,10 +59,10 @@ RULES
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
 - "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
-- "score_after": projected cumulative VP after that round for both sides, only on the last move of each round; otherwise omit.
+- "score_after": omit numerical cumulative scores. The tactical planner requires observed scoring facts, and a hypothetical plan cannot adjudicate them.
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
 - The page applies the 11th edition rules automatically: Stealth and "cover" give the benefit of cover (attacker's BS worsened by 1 for ranged attacks), "-1 to be hit/wounded" abilities (including attached leaders'), Heavy +1 to hit ("stationary"), Lance +1 to wound ("charged"). Do not also put them in "hit"/"wound".
-- "score_after" must follow the mission rules given; if none are given, say so in "reasoning" with [Unverified].
+- Do not award VP or claim a verified winner from a generated plan. Explain conditional scoring and denial opportunities only.
 - ${GROUND_RULES.replace(/\n/g, " ")} Put the tags inside "reasoning", "purpose", "risk" and game plan strings.
 - Plain language. No markdown inside strings.`.replace("GAMEPLANS", GP_SCHEMA);
 }
@@ -84,6 +84,8 @@ function calcBuild(spec, wi = {}) {
     if(GAME!=="aos"&&isNaN(pw.strength))return {error:"Non-numeric strength: "+v.raw.name};
     volley.push({...v,weapon:pw});
   }
+  if(GAME==="40k"&&tent.group!=null&&tent.role!=="bodyguard")return {error:"Attached character/support target requires a legal allocation choice; Precision visibility and group allocation are not independently verified."};
+  if(GAME==="40k"&&tent.group!=null&&volley.some(v=>v.weapon.precision))return {error:"Precision against attached allocation groups is not resolved by this calculator; use the tactical reaction checker."};
   const md = spec.modifiers || {};
   const mods = {hit: wi.hit ?? (+md.hit || 0), wound: wi.wound ?? (+md.wound || 0),
                 rerollHits: RR(wi.rh ?? md.reroll_hits), rerollWounds: RR(wi.rw ?? md.reroll_wounds),
@@ -201,7 +203,7 @@ function renderStepper() {
         <dt>It worked if</dt><dd>${esc(it.success_signal || "—")}</dd>
         <dt>Change plan if</dt><dd>${esc(it.abort_if || "—")}</dd>
       </dl>
-      ${lastScore ? `<p class="mv-score">Projected score after ${esc(RLAB(lastScore.round).toLowerCase())}: <b>${esc(sideName("A"))} ${+lastScore.score_after.a || 0}</b> – <b>${esc(sideName("B"))} ${+lastScore.score_after.b || 0}</b></p>` : ""}`;
+      ${lastScore ? `<p class="mv-score">Legacy AI-projected score (unverified) after ${esc(RLAB(lastScore.round).toLowerCase())}: <b>${esc(sideName("A"))} ${+lastScore.score_after.a || 0}</b> – <b>${esc(sideName("B"))} ${+lastScore.score_after.b || 0}</b></p>` : ""}`;
   } else {
     card.className = "mv p";
     card.innerHTML = `<div class="mv-k">Graded prediction ${esc(it.id || "")} · ${esc(it.type || "")} · deadline ${esc(it.deadline || "—")}</div>
