@@ -1,0 +1,860 @@
+[
+  {
+    "id": "DP-001",
+    "game_id": "HO-005",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=KQRtvkRR10o",
+      "locator": "Recognition clock 00:12:21–00:13:13, transcript lines 109–111; stop before 00:13:27 movement.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "00:13:13",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 1,
+    "phase": "Movement / action planning",
+    "actor": "A",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Space Marines (Salamanders); Forgefather's Seekers + Ironstorm Spearhead; force disposition Priority Assets.\nSalamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\nImpulsor\nImpulsor\nImpulsor\nGladiator Valiant\nGladiator Valiant\n3 Inceptor Squad\n• Assault bolters\n5 Incursor Squad\n5 Incursor Squad\n5 Infernus Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\nStorm Speeder Thunderstrike\nStorm Speeder Thunderstrike",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Pactbound Zealots; force disposition Priority Assets.\nChaos Space Marines\nPactbound Zealots\nCHARACTERS\nAbaddon the Despoiler leading 5 Chosen\nWarpsmith\nOTHER DATASHEETS\nCultist Mob\nCultist Mob\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\nChaos Vindicator\nChaos Vindicator\nDefiler\n• Defiler autocannons\n3 Mutilators\n• Mark of Slaanesh\n5 Possessed\n5 Possessed\n5 Red Corsairs Raiders\n• Mark of Tzeentch"
+    },
+    "question": "Should the Incursors be committed to an additional sabotage action toward the opponent's expansion, or preserved for future actions and screening?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:12:21",
+        "detail": "The Salamanders are taking their first turn; their Valiant is being shifted rather than committed to the central area."
+      },
+      {
+        "id": "O2",
+        "at": "00:13:13",
+        "detail": "The player intends the Phobos Librarian to perform the middle action and is weighing a second Incursor commitment toward the opponent's natural expansion versus using other units and transports."
+      },
+      {
+        "id": "O3",
+        "at": "00:13:13",
+        "detail": "The player expects an additional opponent-side action to be worth 5 primary VP if completed. The conversation discusses checking movement and embarkation."
+      }
+    ],
+    "unknowns": [
+      "Exact enemy line of sight and available return-fire/charge paths",
+      "Whether every prospective action and transport sequence is legal under the original snapshot",
+      "Number of other successful sabotage actions this turn"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Keep the additional Incursors available for a later action or screen.",
+        "assumptions": [
+          "For isolated scoring comparison assume exactly one other qualifying action outside enemy territory completes and no other actions qualify."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "sabotage": 1,
+                "sabotageEnemyTerritory": 0
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Commit the Incursors to one additional qualifying sabotage action on an enemy-territory objective.",
+        "assumptions": [
+          "Same isolated other action as C1; Incursors complete the additional qualifying action, with legal access and survival until completion assumed rather than established."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "sabotage": 2,
+                "sabotageEnemyTerritory": 1
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-002",
+    "game_id": "HO-005",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=KQRtvkRR10o",
+      "locator": "Recognition clock 01:34:39–01:37:11, lines 1463–1507; no later shooting results.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "01:37:11",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 3,
+    "phase": "Movement / targeting commitment",
+    "actor": "A",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Space Marines (Salamanders); Forgefather's Seekers + Ironstorm Spearhead; force disposition Priority Assets.\nSalamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\nImpulsor\nImpulsor\nImpulsor\nGladiator Valiant\nGladiator Valiant\n3 Inceptor Squad\n• Assault bolters\n5 Incursor Squad\n5 Incursor Squad\n5 Infernus Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\nStorm Speeder Thunderstrike\nStorm Speeder Thunderstrike",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Pactbound Zealots; force disposition Priority Assets.\nChaos Space Marines\nPactbound Zealots\nCHARACTERS\nAbaddon the Despoiler leading 5 Chosen\nWarpsmith\nOTHER DATASHEETS\nCultist Mob\nCultist Mob\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\nChaos Vindicator\nChaos Vindicator\nDefiler\n• Defiler autocannons\n3 Mutilators\n• Mark of Slaanesh\n5 Possessed\n5 Possessed\n5 Red Corsairs Raiders\n• Mark of Tzeentch"
+    },
+    "question": "Should the Gladiator Valiant move forward to bring its multi-meltas into play, or preserve it further back and accept fewer weapons this turn?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:24:01",
+        "detail": "Salamanders reported 13 primary VP in round one."
+      },
+      {
+        "id": "O2",
+        "at": "01:34:39",
+        "detail": "The player considers moving a Valiant toward the Mutilators, and other ranged pieces are moving for engagement access."
+      },
+      {
+        "id": "O3",
+        "at": "01:36:49",
+        "detail": "The player is working out target access and activation order for ranged units."
+      },
+      {
+        "id": "O4",
+        "at": "01:37:06",
+        "detail": "The player explicitly identifies that moving the Valiant forward risks losing it, while staying back preserves future turns but sacrifices multi-melta access."
+      },
+      {
+        "id": "O5",
+        "at": "01:37:11",
+        "detail": "The question is whether the additional multi-melta shots are necessary."
+      }
+    ],
+    "unknowns": [
+      "Current full VP and secondary ledger",
+      "Exact surviving wounds, firing lanes, target profiles, all buff assignments and legal charge paths",
+      "Number of sabotage actions that will complete",
+      "Whether alternative Valiant placement was geometrically legal"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Keep the Valiant protected, use other eligible attacks first, reassess any remaining threat.",
+        "assumptions": [
+          "No confirmed claim that the protected position is reachable or that other attacks suffice."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "sabotage": null,
+                "sabotageEnemyTerritory": null
+              },
+              "priorTotal": null,
+              "priorRound": null
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Expose the Valiant to enable its additional multi-melta shots as part of a combined attack.",
+        "assumptions": [
+          "Assume target access and legal weapon activation only if checked; the actual damage and response are unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "sabotage": null,
+                "sabotageEnemyTerritory": null
+              },
+              "priorTotal": null,
+              "priorRound": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-003",
+    "game_id": "HO-006",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=C82uP7U2sZ8",
+      "locator": "Recognition clock 00:03:58–00:11:29, transcript lines 43–77; before screen placements.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "00:11:29",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 1,
+    "phase": "Opening movement",
+    "actor": "A",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Space Marines (Salamanders); Forgefather's Seekers + Ironstorm Spearhead; force disposition Priority Assets.\nSalamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\nImpulsor\nImpulsor\nImpulsor\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\n6 Aggressor Squad\nGladiator Valiant\nGladiator Valiant\n5 Incursor Squad\n5 Incursor Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\n5 Scout Squad\nStorm Speeder Thunderstrike",
+      "B": "Pregame roster (not a confirmed current roster): Grey Knights; Warpbane Task Force; force disposition Purge the Foe.\nGrey Knights\nWarpbane Task Force\nCHARACTERS\nCastellan Crowe leading 10 Purifier Squad\nGrand Master in Nemesis Dreadknight\n• Enhancement: Paragon of Sanctity\nGrand Master in Nemesis Dreadknight\nOTHER DATASHEETS\nStrike Squad\nStrike Squad\nRazorback\nRazorback\nInterceptor Squad\nInterceptor Squad\n5 Purifier Squad\n• 2x Psycannon\n10 Purifier Squad"
+    },
+    "question": "How many Impulsors should the Salamanders expose as turn-one screens, given their need to retain mobility and the opposing Grey Knights' kill-based scoring?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:03:58",
+        "detail": "Grey Knights premeasured their Dreadknights outside the Salamanders' opening threat; Razorbacks are more exposed. Interceptors have planned firing and return paths."
+      },
+      {
+        "id": "O2",
+        "at": "00:04:59",
+        "detail": "The Grey Knights player has hidden the Purifier units with Crowe, and describes a teleport/redeployment ability. The player describes an incentive for controlling two no-man's-land objectives."
+      },
+      {
+        "id": "O3",
+        "at": "00:11:09",
+        "detail": "Salamanders have drawn an achievable centre-related secondary and do not expect to complete Overwhelming Force this turn."
+      },
+      {
+        "id": "O4",
+        "at": "00:11:29",
+        "detail": "Salamanders intend to use inexpensive Impulsors to buy space and absorb activations while protecting more valuable pieces."
+      }
+    ],
+    "unknowns": [
+      "Exact transport contents and legal disembark sequencing",
+      "Which Impulsors can be removed by available enemy activations and their visibility",
+      "Objective control and operation-marker completion",
+      "Opponent's reaction and actual reserve redeployment"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Expose only the minimum number of Impulsor screens needed for the central scoring route; stage the rest behind cover.",
+        "assumptions": [
+          "Isolate the same hypothetical primary result for both choices: centre controlled and exactly one friendly marker in range."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vital Link",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "central": 1,
+                "centralMarkers": 1
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Expose several empty Impulsors simultaneously to deny more landing and movement routes.",
+        "assumptions": [
+          "Same hypothetical centre control and marker as C1; the extra screening benefit and exposure are unquantified."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vital Link",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "central": 1,
+                "centralMarkers": 1
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-004",
+    "game_id": "HO-006",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=C82uP7U2sZ8",
+      "locator": "Recognition clock 01:32:38–01:33:31, lines 1269–1283; do not use the subsequent pickup or later outcome.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "01:33:31",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 3,
+    "phase": "End of opposing turn / redeployment planning",
+    "actor": "B",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Space Marines (Salamanders); Forgefather's Seekers + Ironstorm Spearhead; force disposition Priority Assets.\nSalamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\nImpulsor\nImpulsor\nImpulsor\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\n6 Aggressor Squad\nGladiator Valiant\nGladiator Valiant\n5 Incursor Squad\n5 Incursor Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\n5 Scout Squad\nStorm Speeder Thunderstrike",
+      "B": "Pregame roster (not a confirmed current roster): Grey Knights; Warpbane Task Force; force disposition Purge the Foe.\nGrey Knights\nWarpbane Task Force\nCHARACTERS\nCastellan Crowe leading 10 Purifier Squad\nGrand Master in Nemesis Dreadknight\n• Enhancement: Paragon of Sanctity\nGrand Master in Nemesis Dreadknight\nOTHER DATASHEETS\nStrike Squad\nStrike Squad\nRazorback\nRazorback\nInterceptor Squad\nInterceptor Squad\n5 Purifier Squad\n• 2x Psycannon\n10 Purifier Squad"
+    },
+    "question": "Should the Grey Knights commit Crowe and the Purifiers immediately to pursue the Salamanders' arriving reserves, or retain the brick as a late-game threat while attacking a flank?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:04:59",
+        "detail": "The Grey Knights began with their Purifiers and Crowe hidden; their described plan uses redeployment to access targets."
+      },
+      {
+        "id": "O2",
+        "at": "01:32:38",
+        "detail": "The Salamanders have reported placing a third token on an objective."
+      },
+      {
+        "id": "O3",
+        "at": "01:33:18",
+        "detail": "The Grey Knights player identifies the impending arrival of a six-model Salamanders unit and the option to pick up Crowe to pursue it."
+      },
+      {
+        "id": "O4",
+        "at": "01:33:23",
+        "detail": "An aggressive Crowe commitment is being considered."
+      },
+      {
+        "id": "O5",
+        "at": "01:33:31",
+        "detail": "The player is also considering concentrating on a flank."
+      }
+    ],
+    "unknowns": [
+      "Exact remaining units and wounds",
+      "All legal redeployment positions and activation availability",
+      "Friendly losses in the previous turn, prior primary VP and current objective controllers",
+      "Whether the relevant faction ability permits the contemplated pickup and arrival"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Preserve Crowe and use other units to contest the flank until a reliable commitment window opens.",
+        "assumptions": [
+          "No later outcome is assumed; immediate kills and prior friendly losses are unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Destroyer's Wrath",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "kills": null,
+                "previousLosses": null
+              },
+              "priorTotal": null,
+              "priorRound": null
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Redeploy and commit Crowe now if legal access and meaningful scoring denial are established.",
+        "assumptions": [
+          "If at least one enemy is destroyed, the kill line qualifies; out-kill line, caps and exact damage remain unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Destroyer's Wrath",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "kills": 1,
+                "previousLosses": null
+              },
+              "priorTotal": null,
+              "priorRound": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-005",
+    "game_id": "HO-007",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=M8fIV7ptsoo",
+      "locator": "Recognition clock 00:03:51–00:18:06, lines 37–133; before the arrival announced at 00:18:25.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "00:18:06",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 1,
+    "phase": "Movement / reserve commitment",
+    "actor": "B",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Astra Militarum; Bridgehead Strike + Combined Arms; force disposition Priority Assets.\nAstra Militarum\nBridgehead Strike, Combined Arms\nCHARACTERS\nCommissar Yarrick leading Catachan Command Squad\nNork Deddog\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nGaunt's Ghosts\nOTHER DATASHEETS\n10 Catachan Jungle Fighters\n10 Cadian Shock Troops\n10 Death Korps of Krieg\nChimera\nChimera\nHellhound\nKasrkin\nKasrkin\n10 Krieg Combat Engineers\n10 Krieg Combat Engineers\nLeman Russ Battle Tank\nScout Sentinel\n10 Tempestus Aquilons",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Murdertalon Raiders + Warpstrike Champions; force disposition Reconnaissance.\nChaos Space Marines\nMurdertalon Raiders, Warpstrike Champions\nCHARACTERS\nAbaddon the Despoiler leading 5 Chaos Terminator Squad\nSorcerer in Terminator Armour leading 10 Chaos Terminator Squad\n• Enhancement: Auctor's Binding Runes\nOTHER DATASHEETS\n10 Cultist Mob\nDefiler\n• Defiler lascannons\n3 Mutilators\n2 Obliterators\n2 Obliterators\n2 Obliterators"
+    },
+    "question": "Should Chaos commit the Sorcerer-led ten-model Terminator unit to an early reserve arrival against the Guard screen, or delay the expensive commitment?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:04:15",
+        "detail": "Guard describe a Scout Sentinel and infantry screening the expansion and backfield."
+      },
+      {
+        "id": "O2",
+        "at": "00:05:16",
+        "detail": "Guard describe layered Engineers, Chimeras/Kasrkin and a Russ; the player explains synergies with Scions and armour-penetration support."
+      },
+      {
+        "id": "O3",
+        "at": "00:06:43",
+        "detail": "Chaos report the Sorcerer with Auctor's Binding Runes and say it enables a round-one arrival for the ten-model Terminator squad. Exact wording is not supplied."
+      },
+      {
+        "id": "O4",
+        "at": "00:07:29",
+        "detail": "Chaos describe a planned charge bonus and reroll, but the exact conditions and distances have not been established."
+      },
+      {
+        "id": "O5",
+        "at": "00:08:25",
+        "detail": "Guard have first turn and intend to send screens forward to reduce landing access."
+      },
+      {
+        "id": "O6",
+        "at": "00:16:54",
+        "detail": "Guard report 4 primary from a Vanguard operation."
+      },
+      {
+        "id": "O7",
+        "at": "00:17:05",
+        "detail": "Chaos report few units on the board and discuss retaining them there."
+      }
+    ],
+    "unknowns": [
+      "Applicable historical enhancement/charge wording and complete legal reserve positions",
+      "Actual measured distances and target visibility",
+      "CP and remaining access after clearing only a screen",
+      "Damage distributions including Guard return-fire synergies"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Delay the large Terminator commitment until it can reach scoring or damage resources behind the screens.",
+        "assumptions": [
+          "Delaying is contingent on historical reserve deadlines and available scoring while waiting."
+        ],
+        "checks": []
+      },
+      {
+        "id": "C2",
+        "action": "Attempt round-one reserve arrival only if the enhancement, legal landing and worthwhile target access are confirmed.",
+        "assumptions": [
+          "Reported enhancement is not independently verified; no charge or kill is guaranteed."
+        ],
+        "checks": [
+          {
+            "kind": "reserves",
+            "input": {
+              "round": 1,
+              "method": "deep-strike",
+              "onReserve": true,
+              "embarked": false,
+              "allDeepStrike": null,
+              "enemyDistance": null,
+              "placementLegal": null,
+              "phase": "own-movement",
+              "exceptionSource": "Player-reported Auctor's Binding Runes round-one arrival exception; historical wording unavailable."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-006",
+    "game_id": "HO-007",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=M8fIV7ptsoo",
+      "locator": "Recognition clock 01:26:16–01:27:54, lines 865–869; use only the option comparison before the choice clause at 01:27:54.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "01:27:54",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 3,
+    "phase": "Command / attack allocation planning",
+    "actor": "A",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Astra Militarum; Bridgehead Strike + Combined Arms; force disposition Priority Assets.\nAstra Militarum\nBridgehead Strike, Combined Arms\nCHARACTERS\nCommissar Yarrick leading Catachan Command Squad\nNork Deddog\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nGaunt's Ghosts\nOTHER DATASHEETS\n10 Catachan Jungle Fighters\n10 Cadian Shock Troops\n10 Death Korps of Krieg\nChimera\nChimera\nHellhound\nKasrkin\nKasrkin\n10 Krieg Combat Engineers\n10 Krieg Combat Engineers\nLeman Russ Battle Tank\nScout Sentinel\n10 Tempestus Aquilons",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Murdertalon Raiders + Warpstrike Champions; force disposition Reconnaissance.\nChaos Space Marines\nMurdertalon Raiders, Warpstrike Champions\nCHARACTERS\nAbaddon the Despoiler leading 5 Chaos Terminator Squad\nSorcerer in Terminator Armour leading 10 Chaos Terminator Squad\n• Enhancement: Auctor's Binding Runes\nOTHER DATASHEETS\n10 Cultist Mob\nDefiler\n• Defiler lascannons\n3 Mutilators\n2 Obliterators\n2 Obliterators\n2 Obliterators"
+    },
+    "question": "Should Guard concentrate attacks on the Defiler or recover the contested flank by attacking Terminators?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:16:54",
+        "detail": "Guard reported 4 primary in round one."
+      },
+      {
+        "id": "O2",
+        "at": "00:59:51",
+        "detail": "Guard reported 10 round-two primary including 4 from the earlier command window."
+      },
+      {
+        "id": "O3",
+        "at": "01:26:16",
+        "detail": "At the start of round three Guard report another 4 primary and one CP."
+      },
+      {
+        "id": "O4",
+        "at": "01:27:08",
+        "detail": "The Guard player compares an all-in attack on the Defiler with securing the flank the opponent pushed through. They judge a one-wound Defiler remains dangerous."
+      },
+      {
+        "id": "O5",
+        "at": "01:27:54",
+        "detail": "Before declaring the choice, the player contrasts partial Terminator removal with dealing 15 damage to a 16-wound Defiler."
+      }
+    ],
+    "unknowns": [
+      "Exact attack profiles, modifiers, wounds and legal target access",
+      "Probability of fully destroying the Defiler or clearing the flank",
+      "Whether an additional Vanguard action can be completed this turn",
+      "Enemy reaction and actual objective control after either branch"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Concentrate the available activations on the Defiler if the combined kill is reliable and access is established.",
+        "assumptions": [
+          "Illustrate the no-kill failure branch: damaging the Defiler alone gives no kill-line VP; completion of a Vanguard action remains unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vanguard Operation",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "kills": 0,
+                "vanguard": null
+              },
+              "priorTotal": 18,
+              "priorRound": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Prioritize removing the Terminator unit and recovering the flank.",
+        "assumptions": [
+          "Illustrate a successful enemy-unit destruction branch only; not a forecast. Completion of a Vanguard action remains unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vanguard Operation",
+              "round": 3,
+              "window": "own-end",
+              "facts": {
+                "kills": 1,
+                "vanguard": null
+              },
+              "priorTotal": 18,
+              "priorRound": 4
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-007",
+    "game_id": "HO-007",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=M8fIV7ptsoo",
+      "locator": "Recognition clock 00:16:30, line 125; before the reported primary award at 00:16:54.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "00:16:30",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 1,
+    "phase": "End-of-movement / action commitment",
+    "actor": "A",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Astra Militarum; Bridgehead Strike + Combined Arms; force disposition Priority Assets.\nAstra Militarum\nBridgehead Strike, Combined Arms\nCHARACTERS\nCommissar Yarrick leading Catachan Command Squad\nNork Deddog\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nMilitarum Tempestus Command Squad leading 5 Tempestus Scions\nGaunt's Ghosts\nOTHER DATASHEETS\n10 Catachan Jungle Fighters\n10 Cadian Shock Troops\n10 Death Korps of Krieg\nChimera\nChimera\nHellhound\nKasrkin\nKasrkin\n10 Krieg Combat Engineers\n10 Krieg Combat Engineers\nLeman Russ Battle Tank\nScout Sentinel\n10 Tempestus Aquilons",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Murdertalon Raiders + Warpstrike Champions; force disposition Reconnaissance.\nChaos Space Marines\nMurdertalon Raiders, Warpstrike Champions\nCHARACTERS\nAbaddon the Despoiler leading 5 Chaos Terminator Squad\nSorcerer in Terminator Armour leading 10 Chaos Terminator Squad\n• Enhancement: Auctor's Binding Runes\nOTHER DATASHEETS\n10 Cultist Mob\nDefiler\n• Defiler lascannons\n3 Mutilators\n2 Obliterators\n2 Obliterators\n2 Obliterators"
+    },
+    "question": "Should Guard complete the available Vanguard operation rather than spend the same unit's activation chasing damage or movement this turn?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:05:16",
+        "detail": "Guard have multiple independent screening and scoring pieces and anti-elite damage in reserves."
+      },
+      {
+        "id": "O2",
+        "at": "00:06:43",
+        "detail": "Chaos report a low unit count and an intended round-one reserve threat."
+      },
+      {
+        "id": "O3",
+        "at": "00:16:30",
+        "detail": "The Guard player says movement is nearly complete, no enemy was destroyed, and a Vanguard operation is available; the force is staged for a response to a reserve drop."
+      }
+    ],
+    "unknowns": [
+      "Precise action eligibility and unit identity",
+      "Whether a worthwhile alternative attack is legal",
+      "Enemy reserve location and next-turn threat"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Complete the qualifying Vanguard operation with the staged unit if eligible.",
+        "assumptions": [
+          "Operation completes and there are no enemy kills; compare only the immediate primary scoring window."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vanguard Operation",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "vanguard": 1,
+                "kills": 0
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Forgo the operation to preserve an activation or improve future position.",
+        "assumptions": [
+          "No operation and no enemy kill in this comparison branch; other secondary/future effects unknown."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Vanguard Operation",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "vanguard": 0,
+                "kills": 0
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "DP-008",
+    "game_id": "HO-005",
+    "cohort": "development",
+    "game_date": null,
+    "source": {
+      "url": "https://www.youtube.com/watch?v=KQRtvkRR10o",
+      "locator": "Recognition clock 00:24:01–00:29:41, lines 219–333; before the explicit decision at 00:29:46.",
+      "selection": "Purposive retrospective regression case from an already studied expert report; not an independent holdout."
+    },
+    "cutoff": "00:29:41",
+    "rules": {
+      "edition": "40k-11e",
+      "as_of": null,
+      "verification": "historical-unverified",
+      "snapshot_sha256": null,
+      "notes": "The original historical rules snapshot and full board are not archived. The recorded player descriptions are observations, not independent rules verification. The current 2026–27 mission/reaction checkers may illustrate arithmetic only; do not certify historical legality.",
+      "references": [
+        "https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/",
+        "https://wahapedia.ru/wh40k11ed/the-rules/core-rules/"
+      ]
+    },
+    "round": 1,
+    "phase": "Opening response / action allocation",
+    "actor": "B",
+    "forces": {
+      "A": "Pregame roster (not a confirmed current roster): Space Marines (Salamanders); Forgefather's Seekers + Ironstorm Spearhead; force disposition Priority Assets.\nSalamanders\nForgefather's Seekers, Ironstorm Spearhead\nCHARACTERS\nVulkan He'stan\nLibrarian in Phobos Armour\nLibrarian in Phobos Armour\nOTHER DATASHEETS\n3 Eradicator Squad with Melta Rifles\n3 Eradicator Squad with Melta Rifles\n3 Aggressor Squad\n3 Aggressor Squad\nImpulsor\nImpulsor\nImpulsor\nGladiator Valiant\nGladiator Valiant\n3 Inceptor Squad\n• Assault bolters\n5 Incursor Squad\n5 Incursor Squad\n5 Infernus Squad\nInvader ATV\n• Multi-melta\nInvader ATV\n• Multi-melta\nStorm Speeder Thunderstrike\nStorm Speeder Thunderstrike",
+      "B": "Pregame roster (not a confirmed current roster): Chaos Space Marines; Pactbound Zealots; force disposition Priority Assets.\nChaos Space Marines\nPactbound Zealots\nCHARACTERS\nAbaddon the Despoiler leading 5 Chosen\nWarpsmith\nOTHER DATASHEETS\nCultist Mob\nCultist Mob\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\n3 Chaos Bikers\n• Plasma guns\n• Mark of Nurgle\nChaos Vindicator\nChaos Vindicator\nDefiler\n• Defiler autocannons\n3 Mutilators\n• Mark of Slaanesh\n5 Possessed\n5 Possessed\n5 Red Corsairs Raiders\n• Mark of Tzeentch"
+    },
+    "question": "After the Salamanders' large first-turn primary score, should Chaos use an available activation for a sabotage action or prioritize disruption and removing a support character?",
+    "observations": [
+      {
+        "id": "O1",
+        "at": "00:24:01",
+        "detail": "Salamanders reported 13 primary VP at the end of their opening turn."
+      },
+      {
+        "id": "O2",
+        "at": "00:24:29",
+        "detail": "Chaos discuss their drawn secondaries and the decision to start removing opposing units."
+      },
+      {
+        "id": "O3",
+        "at": "00:29:31",
+        "detail": "Chaos are positioning bikes and a Vindicator within a support bubble."
+      },
+      {
+        "id": "O4",
+        "at": "00:29:39",
+        "detail": "Chaos identify the Librarian that strips cover as a priority target."
+      }
+    ],
+    "unknowns": [
+      "Whether any qualifying sabotage action is available without sacrificing the support-target attack",
+      "Actual line of sight, CP, legal movement and ability scope",
+      "Whether the short-term scoring loss is recoverable with remaining units"
+    ],
+    "options": [
+      {
+        "id": "C1",
+        "action": "Perform one qualifying non-enemy-territory sabotage action if possible, while protecting the damage pieces.",
+        "assumptions": [
+          "Illustrative one-action completion; no other actions assumed."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "sabotage": 1,
+                "sabotageEnemyTerritory": 0
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "C2",
+        "action": "Skip sabotage for the immediate response and dedicate available activations to disrupting the opponent's plan.",
+        "assumptions": [
+          "No sabotage actions assumed; removing the Librarian is not guaranteed."
+        ],
+        "checks": [
+          {
+            "kind": "mission",
+            "input": {
+              "mission": "Sabotage",
+              "round": 1,
+              "window": "own-end",
+              "facts": {
+                "sabotage": 0,
+                "sabotageEnemyTerritory": 0
+              },
+              "priorTotal": 0,
+              "priorRound": 0
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

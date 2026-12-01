@@ -1,0 +1,73 @@
+[
+  {
+    "id": "RP-001",
+    "game_id": "HO-007",
+    "source": "https://www.youtube.com/watch?v=M8fIV7ptsoo#t=1014 ; recognition 00:16:30–00:16:54, lines 125–127",
+    "input": {
+      "mission": "Vanguard Operation",
+      "round": 1,
+      "window": "own-end",
+      "facts": {
+        "vanguard": 1,
+        "kills": 0
+      },
+      "priorTotal": 0,
+      "priorRound": 0
+    },
+    "reported_award": 4,
+    "notes": "Player independently states the operation and absence of kills, then reports 4 primary. No count inferred from the total."
+  },
+  {
+    "id": "RP-002",
+    "game_id": "HO-007",
+    "source": "https://www.youtube.com/watch?v=M8fIV7ptsoo#t=3591 ; recognition 00:59:51, line 597",
+    "input": {
+      "mission": "Vanguard Operation",
+      "round": 2,
+      "window": "own-end",
+      "facts": {
+        "vanguard": 1,
+        "kills": 1
+      },
+      "priorTotal": 8,
+      "priorRound": 4
+    },
+    "reported_award": 6,
+    "notes": "Player states an action and a kill and reports 10 primary for the round, including 4 earlier. Kill count 1 represents at least one, sufficient for the card. Prior game primary 8 = earlier reported R1 4 + R2 command 4."
+  },
+  {
+    "id": "RP-003",
+    "game_id": "HO-006",
+    "source": "https://www.youtube.com/watch?v=C82uP7U2sZ8#t=2360 ; recognition 00:31:56–00:39:20, lines 325–445",
+    "input": {
+      "mission": "Destroyer's Wrath",
+      "round": 1,
+      "window": "own-end",
+      "facts": {
+        "kills": 1
+      },
+      "priorTotal": 0,
+      "priorRound": 0
+    },
+    "reported_award": 3,
+    "notes": "An enemy unit is destroyed before the player announces 3 primary for a kill. At least one kill suffices; exact count is unnecessary."
+  },
+  {
+    "id": "RP-004",
+    "game_id": "HO-005",
+    "source": "https://www.youtube.com/watch?v=KQRtvkRR10o#t=1441 ; recognition 00:13:13–00:24:01, lines 111–219",
+    "input": {
+      "mission": "Sabotage",
+      "round": 1,
+      "window": "own-end",
+      "facts": {
+        "sabotage": null,
+        "sabotageEnemyTerritory": null
+      },
+      "priorTotal": 0,
+      "priorRound": 0
+    },
+    "reported_award": 13,
+    "notes": "Reported primary is 13 but the noisy text does not reliably separate completed qualifying actions from secondary actions or enemy-territory bonuses. Leave unresolved; do not reverse-engineer event counts from the score."
+  }
+]
