@@ -40,6 +40,15 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Stop AI-assigned scores in the zone walkthrough; restrict known phase sequence and reserve timing; do not resolve exact Precision on attached allocation groups. The manual planner does not pretend to adjudicate geometry or legal actions.
 - [ ] Independent historical rules bundle, objective-action legality, secondary cards, transport and faction exceptions, fully observed decision-point validation and human grading. Full spatial engine remains M3 work.
 
+## Decision-point validation milestone (M6)
+- [x] Separate pre-decision packets from later observations with cutoff/source metadata; freeze eight retrospective expert-game decisions.
+- [x] Controlled paired raw versus grounded prompts, identical shared rules and observations, exact engine/prompt hashes, non-overwriting response locks and anonymous grade prompts.
+- [x] Check structured mechanical claims, count missing/invalid/recognized responses, and calculate game-clustered paired usefulness intervals with a preregistered human-grade release gate.
+- [x] Replay four reported scoring observations in CI, refusing an unsupported score when event facts are missing.
+- [ ] Complete the external known-game source registry and applicable historical rules snapshots; collect fresh independent holdout decisions, model responses and expert grades. Do not claim a coaching improvement until the gate passes.
+
+See [decision validation protocol](DECISION_VALIDATION.md) and [pilot report](../reports/decision_point_validation_2026-12-01/README.md).
+
 ## Scientific guardrails
 
 Previously analyzed Art of War games and the November 30 25-game validation set are development/regression material; exclude them from future independent holdouts. Store immutable pregame data/rules/prompt versions and outcomes separately. An outcome-free schema reduces direct leakage but does not rule out temporal leakage or model recognition. No claims of win prediction superiority until a preregistered time-forward holdout beats the strongest eligible baseline with uncertainty bounds. Measure coaching quality, legality and calibration independently.

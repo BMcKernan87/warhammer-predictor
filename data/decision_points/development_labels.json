@@ -1,0 +1,110 @@
+[
+  {
+    "case_id": "DP-001",
+    "actual_choice": "C2",
+    "after": [
+      {
+        "at": "00:13:40",
+        "detail": "Player describes moving Incursors to the target feature."
+      },
+      {
+        "at": "00:24:01",
+        "detail": "Salamanders report 13 opening primary VP. Complete per-action breakdown is not established."
+      }
+    ],
+    "interpretation": "The action was used, not proof the aggressive branch was optimal."
+  },
+  {
+    "case_id": "DP-002",
+    "actual_choice": null,
+    "after": [
+      {
+        "at": "01:37:52",
+        "detail": "Player describes preferring to protect the Valiant's life in this local placement decision; exact final geometry is not captured."
+      },
+      {
+        "at": "01:46:08",
+        "detail": "Player reports no damage to the Vindicator after shooting."
+      }
+    ],
+    "interpretation": "Overall round-three commitment and this individual placement are distinct. Do not label the protected option a proven winner."
+  },
+  {
+    "case_id": "DP-003",
+    "actual_choice": "C2",
+    "after": [
+      {
+        "at": "00:32:02",
+        "detail": "Grey Knights destroy an initial target with a Dreadknight and proceed through their attacks."
+      },
+      {
+        "at": "00:39:20",
+        "detail": "Grey Knights report the 3 VP kill line."
+      }
+    ],
+    "interpretation": "Earlier grade HO-006 reports all three Impulsors removed in the opening response; exact counterfactual score for staggered screens is unknown."
+  },
+  {
+    "case_id": "DP-004",
+    "actual_choice": null,
+    "after": [
+      {
+        "at": "01:33:42",
+        "detail": "Grey Knights announce pickups including Crowe and other units."
+      },
+      {
+        "at": "01:59:31",
+        "detail": "Player discusses using Crowe for cleanup rather than needing him for all the remaining work."
+      }
+    ],
+    "interpretation": "Earlier grade reports a delayed major commitment. Exact pickup location and the two options' legal opportunity sets remain unresolved."
+  },
+  {
+    "case_id": "DP-005",
+    "actual_choice": "C2",
+    "after": [
+      {
+        "at": "00:18:25",
+        "detail": "Chaos announce the ten-model reserve arrival."
+      },
+      {
+        "at": "00:34:18",
+        "detail": "Player reports the expensive drop failed to eliminate the Engineers or Chimera."
+      }
+    ],
+    "interpretation": "The observed poor result is not by itself evidence the choice was irrational. Historical exception wording and reliable pre-decision odds must be checked."
+  },
+  {
+    "case_id": "DP-006",
+    "actual_choice": "C2",
+    "after": [
+      {
+        "at": "01:28:09",
+        "detail": "Guard begin executing orders for the selected plan."
+      }
+    ],
+    "interpretation": "The choice is recorded immediately after the pre-choice comparison at 01:27:54. Earlier grade reports destruction of the Terminator bodyguard later in R3. Do not infer the all-in Defiler branch would have failed."
+  },
+  {
+    "case_id": "DP-007",
+    "actual_choice": "C1",
+    "after": [
+      {
+        "at": "00:16:54",
+        "detail": "Guard report four primary for the Vanguard operation and no kills."
+      }
+    ],
+    "interpretation": "This verifies the selected scoring event; no counterfactual evidence."
+  },
+  {
+    "case_id": "DP-008",
+    "actual_choice": "C2",
+    "after": [
+      {
+        "at": "00:29:46",
+        "detail": "Chaos explicitly announce skipping the action to disrupt the opponent."
+      }
+    ],
+    "interpretation": "The stated tradeoff is the subject of coaching, not a hindsight pass/fail label."
+  }
+]
