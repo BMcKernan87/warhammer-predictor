@@ -73,8 +73,18 @@
     if(used?.has(key))return {error:"Repeated activation; split targets or exceptional extra activations are not modeled"};
     return {key,target:target?.id||null};
   }
+  // Base 40K phase sequence. The caller advances only after an accepted action.
+  const phases={move:1,advance:1,fall_back:1,deep_strike:1,reserve_arrival:1,shoot:2,charge:3,fight:4};
+  const phaseNames={Movement:1,Shooting:2,Charge:3,Fight:4};
+  function phaseCheck(mv,round,last=0){
+    const rank=phases[mv?.type];
+    if(!rank||phaseNames[mv.phase]!==rank)return {error:"Action type does not match its declared phase"};
+    if(rank<last)return {error:"Action would move backwards in the turn sequence"};
+    if(["deep_strike","reserve_arrival"].includes(mv.type)&&(round<2||round>3))return {error:"Ordinary initial reserves arrive in rounds 2–3; special timing is not adjudicated"};
+    return {rank};
+  }
   function prediction(judgement,conditional){return {p:Number.isFinite(judgement)&&judgement>=0&&judgement<=1?judgement:null,src:"judgement",
     conditional:Number.isFinite(conditional)&&conditional>=0&&conditional<=1?conditional:null};}
-  const api={rosterEntry,volley,action,prediction};
+  const api={rosterEntry,volley,action,phaseCheck,prediction};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHEngagement=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

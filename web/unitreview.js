@@ -1179,7 +1179,7 @@ function urDeployPlan(side) {
     for (const e of m.found) {
       if (where.t && e.unit.name === where.t) continue;
       const subj = where.kind === "embarked" ? raw.replace(/\b(in|inside|embarked|riding|aboard)\b.*$/i, "") : raw;
-      if (urNameHit(subj, e.unit.name)) { stated.set(e, where); for (const L of leadersOf(m, e)) stated.set(L, where); if (e.group != null && e.role !== "bodyguard") { const B = m.found.find(x => x.group === e.group && x.role === "bodyguard"); if (B && !stated.has(B)) stated.set(B, where); } }
+      if ((new RegExp("\\b"+side.toUpperCase()+":U"+(m.found.indexOf(e)+1)+"\\b","i")).test(subj) || (m.found.filter(x=>norm(x.unit.name)===norm(e.unit.name)).length===1 && (" "+norm(subj)+" ").includes(" "+norm(e.unit.name)+" ") && !m.found.some(x=>x!==e&&norm(x.unit.name).length>norm(e.unit.name).length&&norm(x.unit.name).includes(norm(e.unit.name))&&(" "+norm(subj)+" ").includes(" "+norm(x.unit.name)+" ")))) { stated.set(e, where); for (const L of leadersOf(m, e)) stated.set(L, where); if (e.group != null && e.role !== "bodyguard") { const B = m.found.find(x => x.group === e.group && x.role === "bodyguard"); if (B && !stated.has(B)) stated.set(B, where); } }
     }
   }
   const transports = m.found.filter(e => e.unit.transport);
@@ -1211,9 +1211,9 @@ function urDeployText() {
   const side = (k, f) => { const p = P[k]; if (!p) return `${f}: no list.`;
     return `${f}:
   Stated by the user: ${p.stated.length ? p.stated.join("; ") : "nothing"}
-  Not stated (the analysis must choose and say so): ${p.assumed.length ? p.assumed.slice(0, 10).join("; ") : "none"}
+  Not stated (evaluate alternative branches, do not guess): ${p.assumed.length ? p.assumed.slice(0, 10).join("; ") : "none"}
   Wargear not in the list: ${p.gear.length ? p.gear.slice(0, 8).join("; ") : "none"}`; };
-  return `DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS (stated placements are facts for this game; everything else is an assumption, tag it [Judgement] and never present it as known):
+  return `DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS (free-text placements are parsed hints, not independently validated; resolve ambiguous names or duplicate units before relying on them. Everything unstated is an alternative branch):
 ${side("a", s.fa)}
 ${side("b", s.fb)}`;
 }

@@ -36,3 +36,9 @@ used.add("A1:shoot");assert.match(act({type:"shoot",unit:"A1",target:"B1"}).erro
 assert.deepEqual(E.prediction(.4,.95),{p:.4,src:"judgement",conditional:.95});
 assert.equal(E.prediction(2,.95).p,null);
 console.log("Roster, weapon, structural action and conditional probability checks passed");
+
+assert.equal(E.phaseCheck({type:"shoot",phase:"Shooting"},2,1).rank,2);
+assert.match(E.phaseCheck({type:"shoot",phase:"Movement"},2,1).error,/match/);
+assert.match(E.phaseCheck({type:"move",phase:"Movement"},2,2).error,/backwards/);
+assert.match(E.phaseCheck({type:"deep_strike",phase:"Movement"},1,0).error,/rounds 2/);
+assert.equal(E.phaseCheck({type:"reserve_arrival",phase:"Movement"},2,0).rank,1);

@@ -1,6 +1,6 @@
 // Deployment geometry checks (hand-derived from the card measurements). Run: node tests/js/board.test.js
 const fs = require("fs"), assert = require("assert");
-const B = new Function("GAME", fs.readFileSync(__dirname + "/../../web/board.js", "utf8") + ";return {bdGap, bdToPoint, bdP2D6};")("40k");
+const B = new Function("GAME", fs.readFileSync(__dirname + "/../../web/board.js", "utf8") + ";return {bdGap, bdToPoint, bdP2D6, bdUnitFacts};")("40k");
 const near = (a, b, n) => assert(Math.abs(a - b) <= 0.15, `${n}: got ${a}, expected ${b}`);
 near(B.bdGap("Hammer and Anvil"), 24, "Hammer and Anvil gap (60 - 2x18)");
 near(B.bdGap("Dawn of War"), 20, "Dawn of War gap (44 - 2x12)");
@@ -10,6 +10,10 @@ near(B.bdGap("Search and Destroy"), 12.7, "Search and Destroy (two points 90 deg
 near(B.bdGap("Crucible of Battle"), 24.8, "Crucible of Battle (parallel diagonals)");
 near(B.bdToPoint("Dawn of War", "A", 22, 30), 10, "Dawn of War centre objective");
 near(B.bdP2D6(9), 10 / 36, "2D6 >= 9");
+const ds={unit:{name:"Fixture",models:[{M:"6"}],abilities:[{name:"Deep Strike"}],weapons:[]}};
+assert.strictEqual(B.bdUnitFacts(ds,14,null).charge1,15/36,"8-inch target needs an 8+ roll, not 6+");
+assert.strictEqual(B.bdUnitFacts(ds,14,null).dsCharge,10/36,"Deep Strike needs 9+");
+assert.strictEqual(B.bdUnitFacts({...ds,deploy:{kind:"embarked",text:"Transport"}},14,null).charge1,null);
 // Age of Sigmar: units deploy more than 9" from enemy territory, so adjacent halves start 18" apart
 const A = new Function("GAME", fs.readFileSync(__dirname + "/../../web/board.js", "utf8") + ";return {bdDeployGap, bdToDeploy, bdToPoint, bdLayout, DEPLOYAOS};")("aos");
 assert.strictEqual(Object.keys(A.DEPLOYAOS).length, 12, "12 battleplans");

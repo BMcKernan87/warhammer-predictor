@@ -39,15 +39,7 @@ function deckBlock(s) {
   const pa = primaryFor(s.ma, s.mb), pb = primaryFor(s.mb, s.ma);
   const side = (lbl, fd, ofd, p) => p ? `${lbl}: Force Disposition ${fdOf(fd)} into ${fdOf(ofd)}, so its PRIMARY MISSION is ${p}:\n${primaryText(p)}`
     : `${lbl}: primary mission unknown (Force Disposition ${fd ? `"${fd}" not recognised` : "not given"}; both players' dispositions decide it).`;
-  let likely = "";
-  if ((!pa || !pb) && !s.benchmark) {
-    const top = f => { const x = metaFor(f, META_SYNC[GAME]); return x && x.dispositions && x.dispositions.length ? x.dispositions.slice(0, 2) : []; };
-    const ta = fdOf(s.ma) ? [{name: fdOf(s.ma), pct: 1}] : top(s.fa), tb = fdOf(s.mb) ? [{name: fdOf(s.mb), pct: 1}] : top(s.fb);
-    if (ta.length && tb.length) {
-      const fa = ta[0].name, fb = tb[0].name, la = primaryFor(fa, fb), lb = primaryFor(fb, fa);
-      likely = `\nFORCE DISPOSITIONS NOT ALL GIVEN. Most common choices in worldwide results [Data]: ${s.fa} ${ta.map(x => `${x.name} ${pct(x.pct)}`).join(", ")}; ${s.fb} ${tb.map(x => `${x.name} ${pct(x.pct)}`).join(", ")}. If both take their most common disposition (${fa} into ${fb}), Army A plays ${la} and Army B plays ${lb}:\n${la}:\n${primaryText(la)}\n${lb}:\n${primaryText(lb)}\nPresent mission analysis for that likely pairing, say plainly that it is assumed, and note how a different disposition would change the plan. Full pairing table (row = your disposition, column = opponent's): ${d.force_dispositions.map(r => `${r}: ${d.force_dispositions.map(c => `vs ${c} = ${d.matrix[r][c]}`).join(", ")}`).join(" | ")}`;
-    }
-  }
+  const likely = (!pa||!pb) ? "\nDISPOSITIONS UNRESOLVED: do not choose a most-common pairing as the actual mission. Compare relevant candidate pairings and state which choice changes the plan. Matrix (your disposition → opponent): "+d.force_dispositions.map(r=>r+": "+d.force_dispositions.map(c=>c+" = "+d.matrix[r][c]).join(", ")).join(" | ") : "";
   return `MISSION RULES (${d.name}; ${d.source}) — tag scoring claims [Mission]:
 ${d.structure.map(x => "- " + x).join("\n")}
 - Caps: ${d.caps}
@@ -217,7 +209,7 @@ const CORE_RULES_40K = `CORE RULES, WARHAMMER 40,000 11TH EDITION (summarised fr
 - Battle-shock: in the Command phase, units that are battle-shocked or below half strength test 2D6 against Ld. Battle-shocked units have OC '-', can't be targeted by stratagems and can't start actions.
 - Transports: capacity is on the datasheet. Embark by ending a move within 3". Disembark within 3" (rapid/tactical) or 6" (combat disembark: unit is battle-shocked and can't charge). If the transport dies, passengers emergency-disembark within 6" with a hazard roll per model, are battle-shocked and can't charge.
 - Strategic reserves: up to 50% of the points limit; arrive from battle round 2 within 6" of an edge and more than 8" from enemies; not in the enemy deployment zone before round 3; units still in reserve at the end of round 3 are destroyed (some exceptions).
-- Charges: a unit within 12" of an enemy that didn't advance or fall back rolls 2D6 and then picks targets within that distance. Engagement range is 2" horizontally and 5" vertically. Units that charged have Fights First; the active player activates first among equal priorities; all pile-ins happen before fighting and all consolidations after. Heroic Intervention (1CP) at the end of the opponent's Charge phase for a unit within 12".
+- Charges: a unit within 12" of an enemy that didn't advance or fall back rolls 2D6 and then picks targets within that distance. Engagement range is 2" horizontally and 5" vertically. Units that charged have Fights First; the active player activates first among equal priorities; all pile-ins happen before fighting and all consolidations after. Heroic Intervention at the end of the opposing Charge phase: 1CP Leap to Defend against enemies that charged; 2CP Into the Fray against any eligible enemy within 6 inches, charge result capped at 6. Check unengaged, not battle-shocked, vehicle Character/Walker restriction, rapid disembark restriction and CP. Select charge targets within the rolled distance, not roll plus engagement range. Precision selects a visible CHARACTER allocation group at the allocation step; return to ordinary allocation when destroyed.
 - Snap Shooting (used for reactions like overwatch): one visible enemy within 24"; hits only on unmodified 6s, which are not critical; no hit re-rolls.
 - Not confirmed in our sources: the maximum size of hit and wound roll modifiers (the page's maths assumes ±1, as in 10th edition) and generic damage-reduction rules (apply only what a datasheet says).`;
 const coreRules = () => GAME === "aos" ? "" : CORE_RULES_40K;

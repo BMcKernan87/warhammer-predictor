@@ -83,6 +83,8 @@ function resolveAttack(S, mv) {
     if(GAME!=="aos"&&isNaN(pw.strength))return {...res,note:"Non-numeric strength: "+v.raw.name};
     volley.push({weapon:pw,firers:v.firers});wnames.push({name:v.raw.name,models:v.firers});
   }
+  // Exact Precision allocation needs actual visibility and the mixed allocation group state.
+  if(GAME==="40k"&&volley.some(v=>v.weapon.precision)&&(tgt.attachedTo&&alive(S.units[tgt.attachedTo])||(tgt.leaders||[]).some(id=>alive(S.units[id]))))return {...res,note:"Precision against an attached group requires a visible character and legal allocation choice; use the reaction checker. No exact damage applied."};
   // an attached leader cannot be picked out while its bodyguard lives, except by Precision attacks
   if (GAME !== "aos" && tgt.attachedTo && alive(S.units[tgt.attachedTo]) && !volley.every(v => v.weapon.precision)) {
     res.redirect = `${tgt.name} is attached to ${S.units[tgt.attachedTo].name}, so the attacks hit the bodyguard first.`; tgt = S.units[tgt.attachedTo];
@@ -124,8 +126,14 @@ function resolveCharge(S, mv) {
 function applyMove(S, mv, activeSide) {
   const checked=WHEngagement.action(S,mv,activeSide,S.turnUsed);
   if(checked.error)return {kind:mv.type,ok:false,note:checked.error};
+  const phase=GAME==="40k"?WHEngagement.phaseCheck(mv,S.round,S.phaseRank||0):{rank:0};
+  if(phase.error)return {kind:mv.type,ok:false,note:phase.error};
+  if(GAME==="40k"&&mv.type==="deep_strike"){
+    const u=S.units[mv.unit], group=[u,...(u.leaders||[]).map(id=>S.units[id]).filter(alive)];
+    if(!group.every(x=>(datasheet(x)?.abilities||[]).some(a=>/^deep strike$/i.test(a.name||""))))return {kind:mv.type,ok:false,note:"Deep Strike not established for every attached unit; special grant not adjudicated."};
+  }
   const resolved=applyCheckedMove(S,mv);
-  if(resolved.ok)S.turnUsed.add(checked.key);
+  if(resolved.ok){S.turnUsed.add(checked.key);S.phaseRank=phase.rank;}
   return resolved;
 }
 function applyCheckedMove(S, mv) {
@@ -248,17 +256,17 @@ GAME PLANS: A: ${SIM.plans.A || ""} | B: ${SIM.plans.B || ""}
 
 ILLUSTRATIVE BOARD STATE NOW (supported attack distributions conditional on assumptions; movement and scoring unverified):
 ${rosterText(SIM)}
-SCORE SO FAR: Army A ${SIM.vp.A}, Army B ${SIM.vp.B}.
+SCORE: not adjudicated. The abstract zones cannot establish control or mission event eligibility.
 
 GAME SO FAR (conditional attack/charge results; unverified movement and actions):
 ${historyText()}
 
 NOW: Battle round ${round}, ${SIDE(side)}'s turn.
-1) First score the PREVIOUS turn${prev ? ` (round ${prev.round}, ${SIDE(prev.side)})` : " (none: give zeros)"}: victory points each side earned during it under the missions and battle tactics, from the board state above. Be conservative and explain.
+1) Explain possible scoring opportunities or denial from the PREVIOUS turn, conditional on observed mission eligibility. Do not award numerical VP; the separate mission planner accepts observed facts.
 2) Then play ${SIDE(side)}'s whole turn, phase by phase, every unit that should act, in the order the player would activate them. You decide intentions only: the simulator rolls every charge and attack against the current wounds and tells you the result next turn, so give a fallback target when the first target might die first. Movement does not need dice in this abstract walkthrough. Use exact roster and weapon references, do not repeat an activation, do not target friendly or off-board units, and do not move attached leaders independently. Split-target and extra activations, abilities and stratagems are not adjudicated; describe them as conditional alternatives, not resolved actions.
 
 Reply with only JSON:
-{"score_previous":{"A":<vp>,"B":<vp>,"why":"..."},
+{"scoring_notes":"<conditional opportunities, no awarded VP>",
  "turn_plan":"<the player's plan for this turn in 2-4 sentences, player voice, including scoring math>",
  "moves":[${MOVE_SCHEMA}],
  "opponent_view":"<what the opponent is thinking after this turn: threats and their best reply>"}`;
@@ -269,13 +277,13 @@ function finalPrompt() {
 OBJECTIVES: ${SIM.objectives.map(o => `${o.id} ${o.name} (${o.where})`).join("; ")}
 FINAL BOARD STATE:
 ${rosterText(SIM)}
-SCORE BEFORE THE LAST TURN WAS SCORED: Army A ${SIM.vp.A}, Army B ${SIM.vp.B}.
+SCORE: not adjudicated.
 GAME LOG:
 ${historyText()}
 
-Score the last turn (round ${last.round}, ${SIDE(last.side)}) and any end-of-game scoring, then write the post-game review as Pip (${PIP_PERSONA}): the decisive moments, what each side did well and badly, and the lessons.
+Explain conditional scoring opportunities from the last turn (round ${last.round}, ${SIDE(last.side)}) without awarding VP or naming a winner, then write the post-game review as Pip (${PIP_PERSONA}): the decisive moments, what each side did well and badly, and the lessons.
 Reply with only JSON:
-{"score_previous":{"A":<vp>,"B":<vp>,"why":"..."},
+{"scoring_notes":"<conditional opportunities, no awarded VP>",
  "decisive_moments":[{"round":2,"side":"A","what":"...","why_it_mattered":"..."}],
  "review":{"A":{"did_well":["..."],"mistakes":["..."]},"B":{"did_well":["..."],"mistakes":["..."]}},
  "lessons":["..."],"mvp":{"A":"<unit id>","B":"<unit id>"}}`;
@@ -310,7 +318,7 @@ async function runSim() {
     st.textContent="Resolve illegal attachments and unassigned Support units before simulating.";return;
   }
   let comp = ""; try { comp = urCompositionText(await urBoth()); } catch (e) {}
-  SIM = {setup: s, game: GAME, mode: $("#sim-mode").value, tier: $("#sim-depth").value, units: R.units, order: R.order, vp: {A: 0, B: 0}, turns: [], items: [],
+  SIM = {setup: s, game: GAME, mode: $("#sim-mode").value, tier: $("#sim-depth").value, units: R.units, order: R.order, vp: {A: null, B: null}, scoreStatus:"unadjudicated", turns: [], items: [],
          analysis: (PLAN && PLAN.analysis) || ($("#coach").hidden ? "" : $("#coach").innerText), objectives: [], plans: {}, comp, created: new Date().toISOString()};
   SIMSTEP = 0; SIMSTOP = new AbortController();
   $("#sim-go").disabled = true; $("#sim-stop").hidden = false; $("#sim-save").hidden = true; $("#simbox").hidden = false;
@@ -344,9 +352,9 @@ async function runSim() {
       for (const side of [SIM.first, second]) {
         const j = await ask(turnPrompt(round, side), `Battle round ${round}: ${SIDE(side)} is playing its turn`);
         if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
-        if (SIM.turns.length) addScore(j.score_previous);
+        if (SIM.turns.length && j.scoring_notes) pushItem({kind:"after",round:SIM.turns.at(-1).round,side:SIM.turns.at(-1).side,title:"Conditional scoring opportunities (not awarded VP)",thinking:String(j.scoring_notes)});
         const turn = {round, side, turn_plan: j.turn_plan || "", opponent_view: j.opponent_view || "", moves: []};
-        SIM.turnCharges = {}; SIM.turnUsed = new Set();
+        SIM.turnCharges = {}; SIM.turnUsed = new Set(); SIM.round=round; SIM.phaseRank=0;
         pushItem({kind: "turn", round, side, title: `${SIDE(side)}: turn plan`, thinking: turn.turn_plan});
         for (const mv of Array.isArray(j.moves) ? j.moves : []) {
           if (!mv || !mv.unit || mv.type === "remain") continue;
@@ -362,26 +370,18 @@ async function runSim() {
     }
     const fin = await ask(finalPrompt(), "Scoring the game and writing the post-game review");
     if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
-    addScore(fin.score_previous);
+    if(fin.scoring_notes)pushItem({kind:"after",round:"end",side:SIM.first,title:"Conditional endgame scoring (not awarded VP)",thinking:String(fin.scoring_notes)});
     SIM.review = fin;
-    pushItem({kind: "review", round: "end", side: SIM.vp.A >= SIM.vp.B ? "A" : "B", title: "Post-game review", review: fin});
+    pushItem({kind: "review", round: "end", side: SIM.first, title: "Conditional walkthrough review", review: fin});
     SIM.done = true;
-    st.textContent = `Game simulated: ${SIM.setup.fa} ${SIM.vp.A} – ${SIM.vp.B} ${SIM.setup.fb}. Step through every move below.${LLM.pasted ? " Some or all turns were pasted from another assistant, not Claude." : ""}`;
+    st.textContent = `Conditional walkthrough complete. No verified score or winner: use the tactical planner with observed objective/event facts. Step through every move below.${LLM.pasted ? " Some or all turns were pasted from another assistant, not Claude." : ""}`;
     $("#sim-save").hidden = false;
-    if (SIMLINK) { SIM.game_id = SIMLINK; SIMLINK = null; await saveSim(); st.textContent += " Saved and checked against the game record in the Ledger."; }
+    if (SIMLINK) { SIM.game_id = SIMLINK; SIMLINK = null; await saveSim(); st.textContent += " Saved as a conditional walkthrough; not a scored forecast."; }
   } catch (e) {
     st.textContent = e && e.name === "AbortError" || (e && e.code === "aborted") ? "Simulation stopped. Everything played so far is below."
       : `The simulation stopped at step ${call} (${e && (e.code || e.message) || "unknown error"}). Everything played so far is below.`;
   } finally { $("#sim-go").disabled = false; $("#sim-stop").hidden = true; renderSim(); }
 }
-function addScore(sc) {
-  if (!sc) return;
-  const a = Math.max(0, +sc.A || 0), b = Math.max(0, +sc.B || 0);
-  SIM.vp.A += a; SIM.vp.B += b;
-  const last = SIM.turns[SIM.turns.length - 1];
-  if (last) { last.scored = {A: a, B: b, why: sc.why || ""}; pushItem({kind: "score", round: last.round, side: last.side, title: `Scoring after ${SIDE(last.side)}'s turn`, scored: last.scored}); }
-}
-
 // ---------- rendering ----------
 const SLAB = r => r === 0 ? "Deploy" : r === "end" ? "Review" : "R" + r;
 function unitName(id) { const u = SIM.units[id]; return u ? u.name : id || ""; }
@@ -390,7 +390,7 @@ function boardHtml(snap) {
   const col = side => SIM.order.filter(id => SIM.units[id].side === side).map(id => {
     const u = SIM.units[id], s = st[id], frac = Math.max(0, s.wl) / u.max;
     return `<li class="${s.status === "destroyed" ? "dead" : ""}"><span class="bn">${esc(u.name)}</span><span class="hb"><i style="width:${frac * 100}%"></i></span><span class="src">${s.status === "destroyed" ? "destroyed" : `${Math.max(0, s.wl)}/${u.max} · ${esc(s.status === "reserves" ? "reserves" : s.pos)}`}</span></li>`; }).join("");
-  return `<div class="vpbar"><b class="a">${esc(SIM.setup.fa)} ${snap.vp.A}</b><span>VP</span><b class="b">${snap.vp.B} ${esc(SIM.setup.fb)}</b></div>
+  return `<div class="vpbar"><b class="a">${esc(SIM.setup.fa)}</b><span>VP not adjudicated</span><b class="b">${esc(SIM.setup.fb)}</b></div>
     <div class="board"><ul class="bl a">${col("A")}</ul><ul class="bl b">${col("B")}</ul></div>`;
 }
 function renderSim() {
@@ -423,7 +423,7 @@ function renderSim() {
       <dt>Objectives</dt><dd>${(it.objectives || []).map(o => `${esc(o.id)} ${esc(o.name)} (${esc(o.where)})`).join("; ")}</dd></dl>`;
   } else if (it.kind === "review") {
     const r = it.review, side = k => r.review && r.review[k] ? `<dt>${esc(k === "A" ? SIM.setup.fa : SIM.setup.fb)}</dt><dd><b>Did well:</b> ${(r.review[k].did_well || []).map(esc).join(" ")}<br><b>Mistakes:</b> ${(r.review[k].mistakes || []).map(esc).join(" ")}</dd>` : "";
-    card.innerHTML = `<div class="mv-k">${head}</div>${pipSay("Good game! Here's what decided it.", "Pip's review")}<h3 class="mv-t">Final score: ${esc(SIM.setup.fa)} ${SIM.vp.A} – ${SIM.vp.B} ${esc(SIM.setup.fb)}</h3>
+    card.innerHTML = `<div class="mv-k">${head}</div>${pipSay("Good game! Here's what decided it.", "Pip's review")}<h3 class="mv-t">Walkthrough review — no verified score or winner</h3>
       ${list(r.decisive_moments) ? `<b>Decisive moments</b><ul class="plan">${r.decisive_moments.map(d => `<li>R${esc(d.round)} ${esc(d.side === "B" ? SIM.setup.fb : SIM.setup.fa)}: ${esc(d.what)} — ${esc(d.why_it_mattered)}</li>`).join("")}</ul>` : ""}
       <dl class="mv-d">${side("A")}${side("B")}</dl>${list(r.lessons) ? `<b>Lessons</b><ul class="plan">${r.lessons.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}`;
   } else {
@@ -439,7 +439,7 @@ async function saveSim() {
   const db = await DBP, b = $("#sim-save");
   if (!db || !SIM) { b.textContent = "Saving needs you signed in"; return; }
   const body = {created: SIM.created, game: SIM.game, setup: {fa: SIM.setup.fa, fb: SIM.setup.fb, da: detName(SIM.setup.da), db: detName(SIM.setup.db), ma: SIM.setup.ma, mb: SIM.setup.mb, la: SIM.setup.la, lb: SIM.setup.lb},
-    mode: SIM.mode, game_id: SIM.game_id || null, vp: SIM.vp, units: SIM.units, order: SIM.order, objectives: SIM.objectives, plans: SIM.plans, items: SIM.items, review: SIM.review || null};
+    mode: SIM.mode, game_id: SIM.game_id || null, vp: SIM.vp, scoreStatus: SIM.scoreStatus||"unadjudicated", units: SIM.units, order: SIM.order, objectives: SIM.objectives, plans: SIM.plans, items: SIM.items, review: SIM.review || null};
   let txt = JSON.stringify(body);
   if (txt.length > 240000) { body.items = SIM.items.map((x, i) => (x.kind === "move" && i % 3) ? {...x, snap: null} : x); txt = JSON.stringify(body); }
   const id = `${SIM.created.slice(0, 10)}-${slug(SIM.setup.fa)}-vs-${slug(SIM.setup.fb)}-${(await sha256(txt)).slice(0, 6)}`;
@@ -452,7 +452,7 @@ async function loadSimList() {
     SIMLIST = s.docs.map(d => d.data()).sort((a, b) => String(b.created).localeCompare(String(a.created)));
     const sel = $("#sim-open");
     sel.hidden = !SIMLIST.length;
-    sel.innerHTML = `<option value="">Open a saved simulation…</option>` + SIMLIST.map(x => `<option value="${esc(x.id)}">${esc(x.setup.fa)} ${x.vp.A}–${x.vp.B} ${esc(x.setup.fb)} · ${esc(String(x.created).slice(0, 10))}</option>`).join("");
+    sel.innerHTML = `<option value="">Open a saved simulation…</option>` + SIMLIST.map(x => `<option value="${esc(x.id)}">${esc(x.setup.fa)} vs ${esc(x.setup.fb)} · ${esc(String(x.created).slice(0, 10))}</option>`).join("");
     renderSimChecks();
   });
 }
@@ -467,7 +467,7 @@ async function openSim(id) {
   const items = x.items.map(it => { if (it.snap) lastSnap = it.snap; return {...it, snap: it.snap || lastSnap}; });
   SIM = {...x, setup: {...state(), ...x.setup}, items, turns: [], done: true};
   SIMSTEP = 0; $("#sim-save").hidden = true;
-  $("#sim-status").textContent = `Saved simulation: ${x.setup.fa} ${x.vp.A} – ${x.vp.B} ${x.setup.fb}.`;
+  $("#sim-status").textContent = `Saved conditional walkthrough: ${x.setup.fa} vs ${x.setup.fb}; any legacy score is unverified.`;
   renderSim();
 }
 function initSim() {
@@ -508,9 +508,10 @@ async function simulateGame(gid) {
 }
 function alertish(t) { const el = $("#gx-status"); if (el) el.textContent = t; }
 function simCheck(sim, g) {
-  const fin = g.final || {}, sw = sim.vp.A > sim.vp.B ? "A" : sim.vp.B > sim.vp.A ? "B" : "draw";
-  const winner = fin.winner ? sw === fin.winner : null;
-  const vpErr = fin.a != null && fin.b != null ? (Math.abs(sim.vp.A - fin.a) + Math.abs(sim.vp.B - fin.b)) / 2 : null;
+  const fin = g.final || {}, verifiedScore=sim.scoreStatus==="adjudicated"&&Number.isFinite(sim.vp?.A)&&Number.isFinite(sim.vp?.B);
+  const sw=verifiedScore?(sim.vp.A>sim.vp.B?"A":sim.vp.B>sim.vp.A?"B":"draw"):null;
+  const winner=verifiedScore&&fin.verified&&fin.winner?sw===fin.winner:null;
+  const vpErr=verifiedScore&&fin.verified&&fin.a!=null&&fin.b!=null?(Math.abs(sim.vp.A-fin.a)+Math.abs(sim.vp.B-fin.b))/2:null;
   const simDead = Object.values(sim.units || {}).filter(u => u.status === "destroyed").map(u => ({side: u.side, n: norm(u.name)}));
   const realDead = (g.destroyed || []).map(d => ({side: d.side, n: norm(d.unit || "")})).filter(d => d.n);
   const same = (x, y) => x.side === y.side && (x.n === y.n || x.n.includes(y.n) || y.n.includes(x.n));
@@ -528,6 +529,6 @@ function renderSimChecks() {
     <div>${ve.length ? fx(ve.reduce((t, r) => t + r.c.vpErr, 0) / ve.length, 1) : "—"}<small>Avg VP error per side</small></div>
     <div>${sn ? pct(tp / sn) : "—"}<small>Simulated kills that really happened</small></div><div>${rn ? pct(tp / rn) : "—"}<small>Real kills the simulation found</small></div></div>
     <div class="scroll"><table><thead><tr><th>Game</th><th>Simulated</th><th>Real</th><th class="num">VP error</th><th class="num">Kills matched</th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td>${esc(r.g.title || r.g.id)}</td><td>${esc(r.x.setup.fa)} ${r.x.vp.A}–${r.x.vp.B} ${esc(r.x.setup.fb)}</td><td>${r.g.final?.a ?? "?"}–${r.g.final?.b ?? "?"}${r.c.verified ? "" : " <span class=\"src\">(unverified)</span>"}${r.c.winner == null ? "" : r.c.winner ? " ✓" : " ✗"}</td><td class="num">${r.c.vpErr != null ? fx(r.c.vpErr, 1) : "—"}</td><td class="num">${r.c.tp} of ${r.c.simN} sim / ${r.c.realN} real</td></tr>`).join("")}</tbody></table></div>
-    <p class="src">One game is one roll of the dice, so a single mismatch says little; the totals become meaningful after a few dozen games. Without mission rules added, simulated victory points are only rough. <span class="gtag t-data">Data</span></p>`;
+    ${rows.map(r => `<tr><td>${esc(r.g.title || r.g.id)}</td><td>${esc(r.x.setup.fa)} vs ${esc(r.x.setup.fb)} (unadjudicated)</td><td>${r.g.final?.a ?? "?"}–${r.g.final?.b ?? "?"}${r.c.verified ? "" : " <span class=\"src\">(unverified)</span>"}${r.c.winner == null ? "" : r.c.winner ? " ✓" : " ✗"}</td><td class="num">${r.c.vpErr != null ? fx(r.c.vpErr, 1) : "—"}</td><td class="num">${r.c.tp} of ${r.c.simN} sim / ${r.c.realN} real</td></tr>`).join("")}</tbody></table></div>
+    <p class="src">Walkthrough casualties are conditional, not verified game predictions. Legacy AI-assigned scores are excluded from winner and VP comparisons. Independent scoring requires observed objective and event facts. <span class="gtag t-data">Data</span></p>`;
 }

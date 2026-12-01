@@ -1,0 +1,34 @@
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const {JSDOM}=require("jsdom");
+const read=p=>fs.readFileSync(path.join(__dirname,"../../web",p),"utf8");
+const dom=new JSDOM(read("index.html"),{runScripts:"outside-only"});
+const w=dom.window;
+w.GAME="40k";w.MATCH={a:{found:[{key:"a1",unit:{name:"Unit A",abilities:[]}}]},b:{found:[{key:"b1",unit:{name:"Unit B",abilities:[]}}]}};
+w.esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+w.deck=()=>JSON.parse(read("missions_40k.json"));
+for(const file of ["mission_planner.js","tactics.js","tactics_ui.js"])w.eval(read(file));
+const q=id=>{const e=w.document.getElementById(id);assert.ok(e,id);return e;};
+const set=(id,v)=>q(id).value=String(v);
+const change=(id,v)=>{set(id,v);q(id).dispatchEvent(new w.Event("change",{bubbles:true}));};
+const setup={fa:"Army A",fb:"Army B",ma:"Purge the Foe",mb:"Disruption",la:"",lb:"",ft:""};
+w.WHTacticalUI.init();w.WHTacticalUI.render(setup);
+assert.equal(q("tp-pair").value,"0");
+set("tp-rules","base");change("tp-window","A:end");
+set("tp-f-A-condemnedLeft-1","0");set("tp-f-A-condemnedLeft-2","1");
+q("tp-calc").click();assert.match(q("tp-out").textContent,/Unresolved/);
+for(const side of ["A","B"]){set("tp-total-"+side,0);set("tp-round-"+side,0);}
+for(const b of [1,2]){set("tp-cp-"+b,0);set("tp-act-"+b,b);set("tp-protect-"+b,3);}
+q("tp-calc").click();assert.match(q("tp-out").textContent,/Army A: 5 VP/);assert.match(q("tp-out").textContent,/Your primary VP: \+5/);
+assert.equal(q("tp-copy").disabled,false);q("tp-copy").click();assert.match(q("tp-decision-prompt").value,/CONDITIONAL DECISION POINT/);
+q("tp-context").dispatchEvent(new w.Event("input",{bubbles:true}));assert.equal(q("tp-copy").disabled,true);
+change("tp-reaction","precision");for(const key of ["weaponPrecision","characterInTarget","visible","attackEligible","allocationStep"])set("rx-"+key,"yes");
+set("rx-visible","no");q("tp-reaction-check").click();assert.match(q("tp-reaction-result").textContent,/^INELIGIBLE/);
+set("rx-visible","yes");q("tp-reaction-check").click();assert.match(q("tp-reaction-result").textContent,/^ELIGIBLE/);
+set("cd-on-0","yes");set("cd-near-0","yes");set("cd-kill-0","no");q("cd-pick-0").checked=true;q("tp-condemn-check").click();assert.match(q("tp-condemn-result").textContent,/^ELIGIBLE/);
+w.MATCH.b.found=[{key:"b1",unit:{name:"Bodyguard",abilities:[]},group:1,role:"bodyguard"},{key:"b2",unit:{name:"Leader",abilities:[]},group:1,role:"leader"}];
+w.WHTacticalUI.render(setup);
+assert.ok(q("tp-condemn-fields").textContent.includes("Bodyguard + Leader"));
+assert.equal(w.document.querySelectorAll("#tp-condemn-fields input[type=checkbox]").length,1);
+w.GAME="aos";w.WHTacticalUI.render(setup);assert.equal(q("tactical-planner").hidden,true);
+console.log("Tactical planner DOM interaction, uncertainty, export and reaction tests passed.");

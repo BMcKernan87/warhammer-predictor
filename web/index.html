@@ -265,12 +265,28 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <p class="note" style="margin-top:4px">Excludes reference games, scouting reports, live tournament results, tournament-derived loadouts, cached AI unit roles and shared mission overrides from coaching prompts. Copy each prompt into a fresh assistant session without transcripts or web research. This isolates inputs; it does not prove a historical holdout or a fresh model session.</p>
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
     <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
-  <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text takes priority, so scoring advice and simulated points are based on your actual cards</span></summary>
+  <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text informs coaching; the deterministic planner supports only the standard deck</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
     <label for="mr-text" style="margin-top:8px">Rules text<textarea id="mr-text" placeholder="Paste the mission's scoring rules"></textarea></label>
     <div class="coach-bar"><button type="button" class="go sm" id="mr-save">Save rules</button><span class="note" id="mr-st" style="margin:0"></span></div>
     <b class="src">Rules added</b><ul class="plan" id="mr-list"></ul>
+  </details>
+
+  <details class="card" id="tactical-planner" style="margin-top:14px">
+    <summary><b>Tactical decision planner</b> <span class="gtag t-maths">Conditional maths</span></summary>
+    <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
+    <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
+    <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
+    <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
+      <label>Interaction<select id="tp-reaction"><option value="heroic">Heroic Intervention</option><option value="precision">Precision allocation</option><option value="reserves">Reserve arrival</option></select></label>
+      <div class="grid2" id="tp-reaction-fields"></div><button type="button" id="tp-reaction-check" class="go sm">Check supplied conditions</button><p id="tp-reaction-result" aria-live="polite"></p>
+    </details>
+    <details><summary><b>Punishment — validate condemned targets</b></summary>
+      <label>Condemning army<select id="tp-condemn-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
+      <div id="tp-condemn-fields"></div><button type="button" id="tp-condemn-check" class="go sm">Check target selection</button><p id="tp-condemn-result" aria-live="polite"></p>
+    </details>
+    <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
   </details>
 
   <div class="verdict" aria-live="polite" id="verdict">
@@ -497,6 +513,9 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="whatif.js"></script>
 <script src="evidence.js"></script>
 <script src="engagement.js"></script>
+<script src="mission_planner.js"></script>
+<script src="tactics.js"></script>
+<script src="tactics_ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -914,6 +933,7 @@ async function exportEvidence() {
   }catch(e){status.textContent="Export failed: "+e.message;}
   finally{btn.disabled=false;}
 }
+function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):"AoS: compare plausible deployment and turn-order branches; 40K-only tactical checks do not apply.";}
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
 Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
@@ -936,6 +956,8 @@ ${rosterSummary(MATCH.b)}
 ${typeof urDeployText === "function" ? urDeployText() : ""}
 
 ${missionBlock(s)}
+
+${tacticalPrompt(s)}
 
 WORLDWIDE RESULTS (tag [Data]/[List]):
 ${promptMeta(s,s.fa,{lists:1})}
@@ -975,7 +997,7 @@ async function askPlans() {
   const s = state();
   if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
   await refreshMatches();
-  btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta(); try { const X = await urBoth(); UR.keys = urKeyMaths(X); } catch (e) {}
+  btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta(); if(typeof loadDeck==="function")await loadDeck(GAME); try { const X = await urBoth(); UR.keys = urKeyMaths(X); } catch (e) {}
   try {
     const j = await sample.json(gamePlanPrompt(s), {modelTier: "default"});
     GP = {key: matchKey(s), A: j.A, B: j.B}; st.textContent = "";
@@ -1003,6 +1025,7 @@ async function refreshMatches() {
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
 }
 function render() {
+  if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
@@ -1043,6 +1066,7 @@ function render() {
 }
 
 async function coachPrompt(s) {
+  if(typeof loadDeck==="function")await loadDeck(GAME);
   const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
   let comp = "", maths = ""; try { const X = await urBoth(); comp = urCompositionText(X); UR.keys = urKeyMaths(X); maths = urMathsText(X, UR.keys); } catch (e) { comp = urCompositionText(null); }
   const uniq = m => [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
@@ -1088,6 +1112,8 @@ ${typeof urDeployText === "function" ? urDeployText() : ""}
 
 ${missionBlock(s)}
 
+${tacticalPrompt(s)}
+
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
 ${promptMeta(s,s.fa,{lists:2})}
 ${promptMeta(s,s.fb,{lists:2})}
@@ -1124,7 +1150,7 @@ ${promptScouting(s,[s.fa,s.fb]) || "none yet"}
 RULES FOR YOUR ANSWER (accuracy matters more than length)
 - Use the official datasheets above for every stat, weapon and ability. Never contradict them. A unit's wargear is whatever the pasted list says; if the list doesn't say, reason from the datasheet loadout and say which option you assumed.
 - The CORE RULES and MISSION RULES above are authoritative summaries; use them and tag [Rule] / [Mission]. Anything else from memory must be tagged [Unverified].
-- Deployment and reserves: units the user placed (DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS) start exactly there. For any other unit that could start in Deep Strike, Strategic Reserves or a transport, do not assume one answer silently: pick the likelier one, say so, and keep the plan working if the opponent does the other.
+- Deployment and reserves: respect explicitly stated, unambiguous placement; otherwise keep consequential on-table, reserve and transport branches separate. Do not select a likelier branch without evidence. Give observable triggers and counterplay for both sides in each branch.
 - Wargear: when the list doesn't name wargear, use the datasheet's "Default wargear" and say so; you may suggest options from "Wargear options", labelled as suggestions.
 - Unknown wargear changes conclusions: when a unit with real weapon options (special weapons, alternative guns or melee weapons) has no wargear in the pasted list, do not rate it weak or call the opponent's answers "partial" on the default loadout alone. Say what the common competitive options would change, and keep that uncertainty in the verdict.
 - Read ability conditions literally. "If your army includes X" applies whether or not X leads the unit. When an ability says to "select one" of several abilities (for example a Warlord picking one aura each Command phase), only one of them is active at a time, even if the datasheet lists each option separately.
@@ -1142,19 +1168,20 @@ Write in Markdown with exactly these sections:
 ## Verdict
 ${s.benchmark?"Unvalidated A/B/draw judgement, no data forecast and no list adjustment relative to tournament data.":"The unchanged data forecast and Pip's separate experimental list-adjusted forecast with an adjustment table (factor | points for Army A | tag)."} State the decisive strategic factor in one sentence. Then assumptions and limitations as a short list (detachments, wargear, attachments, mission pairing).
 ## Assumptions
-A short table of the deployment, reserve and wargear assumptions this analysis rests on (Unit | Assumed | Alternative | Why it matters), using DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS; leave out the ones that change nothing. Then, for the one or two that matter most, a two-line alternative plan: what each side should do instead if the assumption is wrong.
+A short table of known placement and unresolved deployment, reserve and wargear branches (Unit reference | Observed or unknown | Feasible alternatives | Decision trigger | Counterplay for A and B). For each material branch give a concrete change in opening plan, scoring access, protected unit and fallback. Do not invent the opponent's actual choice.
 ## Army identities
 For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
 ## Who controls the pace
 ## Mission economics
-Each side's primary mission (from the mission rules, or the assumed likely pairing) and exactly how it scores, a round-by-round scoring plan for each side with VP per round within the caps, which secondary cards each list scores or concedes easily (Assassination, Bring It Down, etc. with the actual eligible units), when to switch from scoring pressure to protecting resources, and who wants first turn and why.
+Each side's confirmed primary mission, or materially different candidate pairings when unknown, and timing, eligibility and caps. Compare VP consequences of hold/limited/aggressive commitments as conditional scoring opportunities, not an invented VP ledger; give resource and denial implications. Name relevant secondaries, not assumed future draws. Identify the trigger to protect a lead.
 ## Unit jobs
 One table per army: Unit | Role (hammer, ranged threat, anvil, screen, skirmisher, objective holder, support, transport, harasser) | Effectiveness from the review | Job in this matchup | Preserve it when | Cost of losing it. Point out units that are miscast or weak here.
 ## Key engagements
 3 decisive engagements, built on the KEY ENGAGEMENT MATHS (quote the expected damage and chance to destroy). For each: attacker's goal, order of activations, defender's best and alternative response, abort condition.
 ## Deployment
+Both first-turn cases if unknown. Separate protected, forward and feasible off-board branches. Explain the opponent's strongest alternative and a concrete response to each branch.
 ## Round by round
-Rounds 1 to 5: each side's best moves, the key trade, access to targets, protected scoring units remaining, opponent's best denial, conservative alternative and abort signal. Do not invent card draws or exact geometry.
+Decision checkpoints rather than a predicted script. Compare hold, limited commitment and aggressive commitment at the relevant opening, midgame and endgame windows. For both sides name accessible targets, activation reliability, conditional mission conversion, reaction risks, remaining scoring resources, counterplay and abort trigger. No invented card draws or exact geometry.
 ## Battle cards
 One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
 ## Graded predictions
@@ -1210,7 +1237,7 @@ async function setGame(g) {
   $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, Jul–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
-  loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
+  loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); if(typeof WHTacticalUI!=="undefined"&&GAME===g)WHTacticalUI.render(state()); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
@@ -1262,7 +1289,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm(); if (typeof initWhatIf === "function") initWhatIf();
+  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm(); WHTacticalUI.init(); if (typeof initWhatIf === "function") initWhatIf();
   $("#kte-legend").innerHTML = TAG_LEGEND();
   ["#coach", "#plan-a", "#plan-b", "#st-card", "#pred-body", "#sim-card", "#kte-body", "#mr-status", "#ur-body"].forEach(watchTags);
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();
