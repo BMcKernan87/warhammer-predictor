@@ -51,6 +51,7 @@ function main(argv){
  if(cmd==="prepare"){
    const packets=L.validatePackets(read(opt(a,"packets"))),dir=opt(a,"out"),seed=Number(opt(a,"seed"));
    L.assert(Number.isSafeInteger(seed)&&seed>=0,"Seed must be a nonnegative integer");
+   const verification=packets[0].cohort==="holdout"?L.verifyHoldout(packets,read(opt(a,"registry")),read(path.join(__dirname,"../data/decision_points/excluded_games.json")),opt(a,"rules-dir")):null;
    fs.mkdirSync(dir);for(const sub of ["prompts","locked","grades"])fs.mkdirSync(path.join(dir,sub));
    write(path.join(dir,"packets.private.json"),packets);
    const tasks=[];
@@ -60,7 +61,7 @@ function main(argv){
      tasks.push({task_id:id,case_id:p.id,variant,prompt_sha256:L.hash(prompt)});
    }
    tasks.sort((a,b)=>a.task_id.localeCompare(b.task_id));
-   write(path.join(dir,"manifest.private.json"),{version:L.VERSION,seed,packet_set_sha256:L.hash(packets),engine_files:L.engineFingerprint(),tasks});
+   write(path.join(dir,"manifest.private.json"),{version:L.VERSION,seed,packet_set_sha256:L.hash(packets),engine_files:L.engineFingerprint(),holdout_verification:verification,tasks});
    console.log(JSON.stringify({cohort:packets[0].cohort,cases:packets.length,games:new Set(packets.map(p=>p.game_id)).size,prompts:tasks.length,dir}));
    return;
  }
