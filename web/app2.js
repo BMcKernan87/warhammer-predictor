@@ -11,8 +11,7 @@ let WHATIF = {};        // per-item what-if overrides
 
 // ---------------- structured plan (second Claude call) ----------------
 function catalogue(m, side) {
-  const uniq = [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
-  return uniq.map(u => `${side} | ${u.name} | weapons: ${u.weapons.map(w => w.name).join("; ")}`).join("\n");
+  return m.found.map((e,i)=>`${side}:U${i+1} | ${e.unit.name} | weapons: ${e.unit.weapons.map(w=>w.name).join("; ")}`).join("\n");
 }
 function planPrompt(s, analysis) {
   return `You turn a Warhammer matchup analysis into a structured, step-by-step plan that a page will display one move at a time and check with exact dice maths.
@@ -21,7 +20,7 @@ ${benchmarkNotice(s)}
 
 MATCH: Army A = ${s.fa} (${detName(s.da) || "detachment not given"}), mission ${s.ma || "not given"}. Army B = ${s.fb} (${detName(s.db) || "detachment not given"}), mission ${s.mb || "not given"}. First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Game: ${GAME === "aos" ? "Age of Sigmar" : "40K"}.
 
-UNITS AND WEAPON NAMES (exact names from the official datasheets; use them verbatim in calc specs):
+ROSTER REFERENCES AND WEAPON NAMES (use each A:U# or B:U# as the unit in calc specs, and exact weapon names; never assume unlisted weapons):
 ${catalogue(MATCH.a, "A")}
 ${catalogue(MATCH.b, "B")}
 
@@ -53,8 +52,8 @@ Reply with only one JSON object of this shape:
 RULES
 - 18 to 30 moves in game order: deployment (round 0) then rounds 1-5, both sides, the most important decision(s) per side per round. Each move is the BEST move the analysis recommends, not a narration.
 - "calc": include on every move or prediction that is decided by an attack (shooting or fight). Shape:
-  {"attacker":{"army":"A","unit":"<exact unit name>","weapons":[{"name":"<exact weapon name>","models":<how many models use it>}]},
-   "target":{"army":"B","unit":"<exact unit name>","models":<models in the target unit>,"wounds_remaining":null},
+  {"attacker":{"army":"A","unit":"<roster reference, e.g. A:U1>","weapons":[{"name":"<exact weapon name>","models":<how many models use it>}]},
+   "target":{"army":"B","unit":"<roster reference, e.g. B:U1>","models":<models in the target unit>,"wounds_remaining":null},
    "modifiers":{"hit":0,"wound":0,"reroll_hits":"none|ones|all","reroll_wounds":"none|ones|all","half_range":false,"cover":false,"stationary":false,"charged":false},
    "outcome":"destroy|damage_at_least|models_at_least","threshold":null,"repeats":1,"negate":false}
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
@@ -70,49 +69,38 @@ RULES
 
 // ---------------- dice maths from a calc spec ----------------
 const RR = v => v === "ones" || v === "all" ? v : null;
-function findUnit(army, name) {
-  const m = army === "A" ? MATCH.a : MATCH.b, n = norm(name);
-  const look = pool => pool.find(u => norm(u.name) === n) || pool.find(u => norm(u.name).includes(n) || n.includes(norm(u.name)));
-  const listed = look([...new Map(m.found.map(x => [x.unit.name, x.unit])).values()]);
-  if (listed) return listed;
-  const all = (army === "A" ? RS.a : RS.b)?.units || [];   // not in the pasted list: fall back to the faction's datasheets
-  return look([...all].sort((a, b) => a.name.length - b.name.length));
-}
-function findWeapon(u, name) {
-  const n = norm(name);
-  return u.weapons.find(w => norm(w.name) === n) || u.weapons.find(w => norm(w.name).includes(n) || n.includes(norm(w.name)));
-}
 function calcBuild(spec, wi = {}) {
   if (!spec || !spec.attacker || !spec.target) return {error: "No dice maths for this step."};
-  const au = findUnit(spec.attacker.army, spec.attacker.unit), tu = findUnit(spec.target.army, spec.target.unit);
-  if (!au) return {error: `Attacker "${spec.attacker.unit}" isn't in the matched list, so its profile can't be checked.`};
-  if (!tu) return {error: `Target "${spec.target.unit}" isn't in the matched list, so its profile can't be checked.`};
-  const volley = [], missing = [];
-  for (const sw of spec.attacker.weapons || []) {
-    const w = findWeapon(au, sw.name);
-    if (!w) { missing.push(sw.name); continue; }
-    const pw = C.parseWeapon(w, GAME);
-    if (GAME !== "aos" && isNaN(pw.strength)) { missing.push(sw.name + " (no numeric strength)"); continue; }
-    const base = Math.max(1, +sw.models || 1);
-    const firers = wi["m:" + w.name] ?? base;
-    volley.push({weapon: pw, firers, raw: w, base});
+  if(spec.attacker.army===spec.target.army)return {error:"Attack must target the other army"};
+  const a=WHEngagement.rosterEntry(MATCH,spec.attacker.army,spec.attacker.unit),t=WHEngagement.rosterEntry(MATCH,spec.target.army,spec.target.unit);
+  if(a.error||t.error)return {error:a.error||t.error};
+  const ae=a.entry,tent=t.entry,au=ae.unit,tu=tent.unit;
+  const n=ae.models||urDefaultModels(au),tn=tent.models||urDefaultModels(tu);
+  const checked=WHEngagement.volley({weapons:spec.attacker.weapons,profiles:au.weapons,maxModels:n,loadout:urLoadout(au,n,ae),overrides:wi,allowZero:true});
+  if(checked.error)return checked;
+  const volley=[],missing=[];
+  for(const v of checked.profiles){
+    const pw=C.parseWeapon(v.raw,GAME);
+    if(GAME!=="aos"&&isNaN(pw.strength))return {error:"Non-numeric strength: "+v.raw.name};
+    volley.push({...v,weapon:pw});
   }
-  if (!volley.length) return {error: `None of the listed weapons were found on ${au.name}${missing.length ? " (" + missing.join(", ") + ")" : ""}.`};
   const md = spec.modifiers || {};
   const mods = {hit: wi.hit ?? (+md.hit || 0), wound: wi.wound ?? (+md.wound || 0),
                 rerollHits: RR(wi.rh ?? md.reroll_hits), rerollWounds: RR(wi.rw ?? md.reroll_wounds),
                 halfRange: wi.half ?? !!md.half_range, cover: wi.cover ?? !!md.cover, stationary: wi.stat ?? !!md.stationary, charged: wi.chg ?? !!md.charged};
-  const tModels = wi.tm ?? Math.max(1, +spec.target.models || (GAME === "aos" ? +(tu.stats?.UnitSize) || 1 : 1));
-  const tm = spec.target.army === "A" ? MATCH.a : MATCH.b, tent = tm.found.find(f => f.unit === tu), trs = spec.target.army === "A" ? RS.a : RS.b;
+  const tModels=wi.tm??spec.target.models??tn;
+  if(!Number.isInteger(tModels)||tModels<1||tModels>tn)return {error:"Target model count exceeds roster or is invalid"};
+  const tm=spec.target.army==="A"?MATCH.a:MATCH.b,trs=spec.target.army==="A"?RS.a:RS.b;
   const leaders = tent ? leadersOf(tm, tent).map(e => { const en = enhAbility(trs, e); return {...e.unit, abilities: [...(e.unit.abilities || []), ...(en ? [en] : [])]}; }) : [];
-  const target = C.parseTarget(tu, GAME, {models:tModels, startingModels:spec.target.starting_models||tModels, leaders});
+  const target = C.parseTarget(tu, GAME, {models:tModels, startingModels:tn, leaders});
   if(target.compositionIssue||target.mixedDefense)return {error:target.compositionIssue||"Mixed defensive profiles: exact allocation-group calculation is not implemented."};
   const wr = wi.wr ?? (spec.target.wounds_remaining ? +spec.target.wounds_remaining : null);
   let r;
   try {r=C.resolve(volley,target,GAME,mods,{woundsRemaining:wr||undefined});} catch(e){return {error:e.message};}
   const outcome = spec.outcome || "destroy", th = +spec.threshold || 1;
   let p1 = outcome === "damage_at_least" ? r.pAtLeastDamage(th) : outcome === "models_at_least" ? r.pAtLeastModels(th) : r.pDestroy;
-  const reps = Math.max(1, +spec.repeats || 1);
+  const reps=spec.repeats??1;
+  if(!Number.isInteger(reps)||reps<1||reps>10)return {error:"Invalid number of independent attempts"};
   let p = C.atLeastOnce(p1, reps);
   if (spec.negate) p = 1 - p;
   return {au, tu, volley, missing, mods, target, r, p, p1, reps, outcome, th, negate: !!spec.negate, tModels, wr};
@@ -153,7 +141,7 @@ function renderMath(item, el) {
       <div><small>Expected ${g40 ? "damage" : "damage"}</small><b>${fx(b.r.expectedDamage, 1)}</b></div>
       ${t.models > 1 ? `<div><small>Expected models killed</small><b>${fx(b.r.expectedModels, 1)} of ${t.models}</b></div>` : `<div><small>Chance it dies</small><b>${pfmt(b.r.pDestroy)}</b></div>`}
       ${item.kind === "pred" && item.probability != null ? `<div><small>Claude's judgement</small><b>${pct(item.probability)}</b></div>` : ""}</div>
-    <p class="src">${esc(b.au.name)} into ${esc(b.tu.name)} (${b.tModels} model${b.tModels > 1 ? "s" : ""}, ${esc(def)}). Official Wahapedia profiles, exact probabilities.${b.missing.length ? " Not found on the datasheet: " + esc(b.missing.join(", ")) + "." : ""}</p>
+    <p class="src">${esc(b.au.name)} into ${esc(b.tu.name)} (${b.tModels} model${b.tModels > 1 ? "s" : ""}, ${esc(def)}). Conditional dice probabilities using the resolved or assumed loadout. Range, visibility, ability legality, and opponent choices are not validated.${b.missing.length ? " Not found on the datasheet: " + esc(b.missing.join(", ")) + "." : ""}</p>
     <div class="scroll"><table class="pipe"><thead><tr><th>Weapon</th><th class="num">Attacks</th><th class="num">Hits</th><th class="num">Wounds</th><th class="num">Unsaved</th><th class="num">Damage</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="distw"><div class="dist" role="img" aria-label="Distribution of ${lab}">${bars}</div><p class="src">Chance of each number of ${lab}. Hover a bar for its value. Damage column is before spill-over limits; the headline numbers include them.</p></div>
     <fieldset class="whatif"><legend>What if</legend>
@@ -164,7 +152,7 @@ function renderMath(item, el) {
       ${g40 ? `<label>Half range (Melta, Rapid Fire)${sel("half", b.mods.halfRange, [[false, "no"], [true, "yes"]])}</label>` : ""}
       <label>Target has cover (BS −1)${sel("cover", b.mods.cover, [[false, "no"], [true, "yes"]])}</label>
       ${g40 ? `<label>Attacker stayed still (Heavy)${sel("stat", b.mods.stationary, [[false, "no"], [true, "yes"]])}</label><label>Attacker charged (Lance)${sel("chg", b.mods.charged, [[false, "no"], [true, "yes"]])}</label>` : ""}
-      ${b.volley.map(v => `<label>${esc(v.raw.name)} models<input type="number" min="0" max="40" value="${v.firers}" data-w="m:${esc(v.raw.name)}"></label>`).join("")}
+      ${b.volley.map(v => `<label>${esc(v.raw.name)} models<input type="number" min="0" max="${v.max}" value="${v.firers}" data-w="m:${esc(v.raw.name)}"></label>`).join("")}
       <label>Target models<input type="number" min="1" max="40" value="${b.tModels}" data-w="tm"></label>
       <label>Wounds left on first model<input type="number" min="1" max="${t.wounds}" value="${b.wr || t.wounds}" data-w="wr"></label>
       <button type="button" class="lnk" data-reset>Reset to plan</button>
@@ -224,15 +212,14 @@ function renderStepper() {
   renderMath(it, $("#st-math"));
   $("#st-prev").disabled = STEP === 0; $("#st-next").disabled = STEP === ITEMS.length - 1;
 }
-function predProb(it) {
-  if (!it.calc) return {p: it.probability, src: "judgement"};
-  const b = calcBuild(it.calc, WHATIF[it.key] || {});
-  return b.error ? {p: it.probability, src: "judgement", note: b.error} : {p: b.p, src: "calculated", judgement: it.probability};
+function predProb(it, overrides = WHATIF[it.key] || {}) {
+  if (!it.calc) return WHEngagement.prediction(it.probability,null);
+  const b = calcBuild(it.calc, overrides);
+  return {...WHEngagement.prediction(it.probability,b.error?null:b.p),note:b.error||null};
 }
 function probCell(it) {
-  const r = predProb(it);
-  return r.src === "calculated" ? `<b>${pfmt(r.p)}</b> <span class="chip">calculated</span>${r.judgement != null ? ` <span class="src">(Claude's judgement was ${pct(r.judgement)})</span>` : ""}`
-                                : `<b>${pct(r.p)}</b> <span class="chip j">judgement</span>${r.note ? ` <span class="src">${esc(r.note)}</span>` : ""}`;
+  const r=predProb(it);
+  return `<b>${pct(r.p)}</b> <span class="chip j">judgement</span>${r.conditional!=null?` <span class="src">Conditional attack odds: ${pfmt(r.conditional)} (not event probability)</span>`:""}${r.note?` <span class="src">${esc(r.note)}</span>`:""}`;
 }
 function refreshPredTable() {
   const tb = $("#pred-body"); if (!tb || !PLAN) return;
@@ -263,7 +250,7 @@ async function buildPlan(s, analysis, evidence = null) {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if(key!==matchKey(state()))throw Error("Matchup changed while generating plan; analyse again.");
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
-    PLAN = {setup: s, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
     const priorModel=D.factions[s.fa]&&D.factions[s.fb]&&D.model?predict(features(s)):null;
     const wfc=s.benchmark?null:worldForecast(s.fa,s.fb,priorModel?priorModel.p.draw:0.03);
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
@@ -292,10 +279,11 @@ async function lockForecast() {
   const db = await DBP, btn = $("#lock");
   if (!db) { btn.textContent = "Saving needs you signed in to claude.ai"; return; }
   if (!PLAN) return;
+  if(PLAN.match_key&&PLAN.match_key!==matchKey(state())){btn.textContent="Matchup changed; analyse again before locking";return;}
   btn.disabled = true; btn.textContent = "Locking…";
-  const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it);
+  const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it,{});
     return {id: it.id, statement: it.statement, success: it.success || "", failure: it.failure || "", deadline: it.deadline || "", type: it.type || "",
-            probability: r.p ?? null, prob_source: r.src, judgement: it.probability ?? null, calc: it.calc || null}; });
+            probability: r.p ?? null, prob_source: r.src, judgement: r.p ?? null, conditional_attack_probability:r.conditional??null, calc: it.calc || null}; });
   const s = PLAN.setup;
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
     setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
