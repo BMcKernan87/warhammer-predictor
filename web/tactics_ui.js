@@ -83,7 +83,7 @@
   const configs={
     heroic:[["mode","Mode","select",[["leap","Leap to Defend (1 CP)"],["fray","Into the Fray (2 CP)"]]],["phase","Timing","select",[["","Unknown"],["opponent-charge-end","End of opposing Charge phase"],["other","Other"]]],["reactingPlayer","Reacting player is non-active player"],["onTable","Unit on battlefield"],["unengaged","Unit unengaged"],["battleShocked","Battle-shocked"],["vehicle","Vehicle unit"],["characterOrWalker","Character or Walker"],["rapidDisembarked","Rapid disembarked this turn"],["alreadyUsed","Stratagem already used this phase"],["cp","Available CP","number",20,1],["distance","Current distance to target (inches)","number",100,0.01],["targetCharged","Enemy made a charge move this phase"],["pathLegal","Legal charge path and placement confirmed"]],
     precision:[["weaponPrecision","Weapon has Precision"],["characterInTarget","Character in targeted unit"],["visible","Character visible to attacking model"],["attackEligible","Attack otherwise eligible"],["allocationStep","At start of Allocation Order"]],
-    reserves:[["method","Arrival type","select",[["ingress","Ordinary ingress"],["deep-strike","Deep Strike"],["rapid-ingress","Rapid Ingress (partial check)"]]],["round","Battle round","number",5,1],["phase","Timing","select",[["","Unknown"],["own-movement","Own Movement phase"],["opponent-movement-end","End of enemy Movement phase"],["other","Other"]]],["onReserve","In strategic reserves"],["embarked","Embarked in reserve transport"],["allDeepStrike","Every model has Deep Strike"],["enemyDistance","Closest horizontal enemy distance (inches)","number",100,0.01],["edgeDistance","Farthest model edge distance (inches)","number",100,0.01],["inEnemyDeployment","In enemy deployment"],["placementLegal","Other placement requirements confirmed"],["exceptionSource","Claimed exception source (not auto-verified)","text"]]
+    reserves:[["method","Arrival type","select",[["ingress","Ordinary ingress"],["deep-strike","Deep Strike"],["rapid-ingress","Rapid Ingress (edge)"],["rapid-deep-strike","Rapid Ingress with Deep Strike"]]],["round","Battle round","number",5,1],["phase","Timing","select",[["","Unknown"],["own-movement","Own Movement phase"],["opponent-movement-end","End of enemy Movement phase"],["other","Other"]]],["onReserve","In strategic reserves"],["embarked","Embarked in reserve transport"],["allDeepStrike","Every model has Deep Strike"],["enemyDistance","Closest horizontal enemy distance (inches)","number",100,0.01],["edgeDistance","Farthest model edge distance (inches)","number",100,0.01],["inEnemyDeployment","In enemy deployment"],["placementLegal","Other placement requirements confirmed"],["aircraft","AIRCRAFT (Rapid Ingress only)"],["battleShocked","Battle-shocked (Rapid Ingress only)"],["alreadyUsed","Rapid Ingress already used in phase"],["alreadyTargeted","Unit targeted by another stratagem this phase"],["cp","Available CP (Rapid Ingress only)","number",20,1],["exceptionSource","Claimed exception source (not auto-verified)","text"]]
   };
   function reactionFields(){
     const conf=configs[value("tp-reaction")]||configs.heroic;
@@ -95,23 +95,38 @@
     const r=T()[kind](x),odds=r.probability??r.chargeProbability;
     q("tp-reaction-result").textContent=r.status.toUpperCase()+": "+r.reason+(odds!=null?" Unmodified distance-roll odds: "+(100*odds).toFixed(1)+"%; not proof of a legal charge.":"");
   }
+  // Core 19.01: attached units count as one unit, not individual roster entries.
+  function condemnUnits(opp){
+    const found=MATCH[opp]?.found||[],groups=new Map(),out=[];
+    for(const [i,e] of found.entries()){
+      const id=opp.toUpperCase()+":U"+(i+1);
+      if(e.group==null){out.push({id,name:e.unit.name,attached:false});continue;}
+      if(!groups.has(e.group))groups.set(e.group,[]);
+      groups.get(e.group).push({id,name:e.unit.name,role:e.role});
+    }
+    for(const members of groups.values()){
+      const anchor=members.find(m=>m.role==="bodyguard")||members[0];
+      out.push({id:anchor.id,name:members.map(m=>m.name).join(" + "),attached:true});
+    }
+    return out;
+  }
   function condemnFields(){
     const side=value("tp-condemn-side")||"A",opp=side==="A"?"b":"a",m=MATCH[opp];
-    q("tp-condemn-fields").innerHTML='<p class="src">Complete enemy roster and observed eligibility needed at turn start.</p><div class="scroll"><table><thead><tr><th>Enemy</th><th>On board?</th><th>In objective range?</th><th>Destroyed friendly last turn?</th><th>Choose</th></tr></thead><tbody>'+
-      (m?.found||[]).map((e,i)=>'<tr><td>'+H(opp.toUpperCase()+":U"+(i+1)+" "+e.unit.name)+'</td><td>'+tri("cd-on-"+i,"")+'</td><td>'+tri("cd-near-"+i,"")+'</td><td>'+tri("cd-kill-"+i,"")+'</td><td><input type="checkbox" aria-label="Condemn '+H(e.unit.name)+'" id="cd-pick-'+i+'"></td></tr>').join("")+'</tbody></table></div>';
+    q("tp-condemn-fields").innerHTML='<p class="src">Complete enemy roster and observed eligibility needed at turn start. Attached roster groups count as one unit; if an exceptional rule changed unit identity, this checker is not sufficient.</p><div class="scroll"><table><thead><tr><th>Enemy</th><th>On board?</th><th>In objective range?</th><th>Destroyed friendly last turn?</th><th>Choose</th></tr></thead><tbody>'+
+      condemnUnits(opp).map((e,i)=>'<tr><td>'+H(e.id+" "+e.name)+'</td><td>'+tri("cd-on-"+i,"")+'</td><td>'+tri("cd-near-"+i,"")+'</td><td>'+tri("cd-kill-"+i,"")+'</td><td><input type="checkbox" aria-label="Condemn '+H(e.name)+'" id="cd-pick-'+i+'"></td></tr>').join("")+'</tbody></table></div>';
     q("tp-condemn-result").textContent="";
   }
   function checkCondemn(){
     const side=value("tp-condemn-side")||"A",opp=side==="A"?"b":"a",m=MATCH[opp];
     if(!m?.found?.length||m.missed?.length){q("tp-condemn-result").textContent="Unresolved roster; cannot establish fallback eligibility.";return;}
-    const units=m.found.map((e,i)=>({id:opp.toUpperCase()+":U"+(i+1),onTable:bool("cd-on-"+i),nearObjective:bool("cd-near-"+i),killedFriendlyPrevious:bool("cd-kill-"+i)}));
+    const units=condemnUnits(opp).map((e,i)=>({id:e.id,onTable:bool("cd-on-"+i),nearObjective:bool("cd-near-"+i),killedFriendlyPrevious:bool("cd-kill-"+i)}));
     const r=M().condemn(units,units.filter((u,i)=>q("cd-pick-"+i)?.checked).map(u=>u.id));
     q("tp-condemn-result").textContent=r.status.toUpperCase()+": "+r.reason+(r.candidates?.length?" Qualifying enemies: "+r.candidates.join(", "):"");
   }
   function render(s){
     const panel=q("tactical-planner");if(!panel)return;panel.hidden=GAME!=="40k";if(panel.hidden){key=null;return;}
     branches(s);const p=M().pair(typeof deck==="function"?deck():null,s.ma,s.mb);
-    const k=JSON.stringify([p,s.fa,s.fb,s.la,s.lb,MATCH.a.found.map(e=>e.key),MATCH.b.found.map(e=>e.key)]);
+    const k=JSON.stringify([p,s.fa,s.fb,s.la,s.lb,MATCH.a.found.map(e=>[e.key,e.group,e.role]),MATCH.b.found.map(e=>[e.key,e.group,e.role])]);
     if(k===key)return;key=k;pairing=p;phaseKey=null;lastComparison=null;
     q("tp-form").innerHTML='<div class="row2">'+select("tp-pair",[["","Choose pairing (hypothetical if unknown)"],...p.possibilities.map((x,i)=>[String(i),x.a+" / "+x.b+" — "+x.A+" vs "+x.B])],"Primary mission pairing")+
       select("tp-rules",[["","Not confirmed"],["base","Standard deck, no scoring override"]],"Rules scope")+select("tp-perspective",[["A","Army A"],["B","Army B"]],"Decision perspective")+

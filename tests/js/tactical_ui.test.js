@@ -26,5 +26,9 @@ change("tp-reaction","precision");for(const key of ["weaponPrecision","character
 set("rx-visible","no");q("tp-reaction-check").click();assert.match(q("tp-reaction-result").textContent,/^INELIGIBLE/);
 set("rx-visible","yes");q("tp-reaction-check").click();assert.match(q("tp-reaction-result").textContent,/^ELIGIBLE/);
 set("cd-on-0","yes");set("cd-near-0","yes");set("cd-kill-0","no");q("cd-pick-0").checked=true;q("tp-condemn-check").click();assert.match(q("tp-condemn-result").textContent,/^ELIGIBLE/);
+w.MATCH.b.found=[{key:"b1",unit:{name:"Bodyguard",abilities:[]},group:1,role:"bodyguard"},{key:"b2",unit:{name:"Leader",abilities:[]},group:1,role:"leader"}];
+w.WHTacticalUI.render(setup);
+assert.ok(q("tp-condemn-fields").textContent.includes("Bodyguard + Leader"));
+assert.equal(w.document.querySelectorAll("#tp-condemn-fields input[type=checkbox]").length,1);
 w.GAME="aos";w.WHTacticalUI.render(setup);assert.equal(q("tactical-planner").hidden,true);
 console.log("Tactical planner DOM interaction, uncertainty, export and reaction tests passed.");
