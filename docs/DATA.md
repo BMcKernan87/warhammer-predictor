@@ -420,3 +420,17 @@ penalty was chosen by 5-fold cross-validated log loss (λ=100: 0.6505, against 0
 this may flatter the units a little). Effects are small: the largest are about ±3 win points per copy, and no unit's 90%
 range excludes zero. Output `web/unit_impact_40k.json` holds unit names and counts only. The what-if panel shows each
 added or removed unit's effect and the net, labelled as weak evidence.
+
+## Rules accuracy and stated assumptions (2026-11-30)
+
+**Missing detachments.** The 25 blind-test lists named 11 detachments the Wahapedia export (2026-11-23) lacks. Three were faction-pack names that Codex: Orks renamed (Rollin' Deff = Blitz Brigade, More Dakka! = Shoota Boyz, Speedwaaagh! = Kult of Speed); `web/rules_extra_40k.json` maps them as aliases (used by the detachment picker and the list reader). Five are free or supplement detachments the export doesn't carry (Freebooter Krew, Equatorial Hordes, Legends of Saga and Song, Librarius Conclave, Vindication Task Force); the same file holds their rules, enhancements and stratagems, summarised in our own words with the source on each entry (Orks and Space Wolves Faction Packs v1.1, 22 Jul 2026; Librarius Conclave is the December 2024 text; Vindication Task Force is from a published review). The page merges them into the faction data and tags them [Unverified] in Pip's prompt. All 25 test lists now resolve every detachment and unit.
+
+**Damage maths.**
+- Wargear that sets a model's Wounds (storm shields, relic shields, slabshields) counts for the models that carry it, from the list's wargear or the datasheet's default loadout (Bullgryn: 3 x W4).
+- Defensive auras in the defending army (Feel No Pain, invulnerable saves, -1 to hit from nearby enemies) and offensive auras in the attacking army (e.g. Ghazghkull's +1 to hit and wound) are shown as separate conditional figures ("if within 6\" of ..."), never assumed.
+- The 11th-edition shorthand ("+1 to hit roll", "-1 to wound roll", "+1 AP", "+1 S", "-1 D"; about 270 rules use it) is now read everywhere the long form was.
+- Wargear abilities (Scouts from an Orbital Comms Array, a Shield Dome's save) only apply when the unit carries that wargear.
+
+**List checks.** A character enhancement taken twice and an enhancement from a detachment the army isn't using are flagged; unit upgrades ("X unit only") may repeat, and enhancements written for a named Epic Hero are allowed. Ghazghkull and Mozrog's attachment rules were checked against the current codex and are correct (neither is a Leader). Datasheets split by weapon ("Aquilon Terminators with ...") match the bare name.
+
+**Deployment and reserves.** Each side has an optional "Deployment & reserves" box. Placements written there are facts for the analysis and the board maths (a unit stated in Deep Strike gets no turn-1 charge from deployment). Every unit that could start in reserves or a transport but isn't placed, and every unit with wargear options but no wargear in the list, is listed in the prompt as an assumption. Pip's report has a new "Assumptions" section with an alternative plan for the one or two that matter most.

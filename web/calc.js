@@ -133,8 +133,8 @@
       if (!/attack targets (this|that) (unit|model)/i.test(t)) continue;
       if (/\bif this unit has\b|\bwithin \d|battle-shocked|once per|the first time/i.test(t)) continue;
       const melee = /melee attack targets/i.test(t), ranged = /ranged attack targets/i.test(t);
-      if (/subtract 1 from the hit roll/i.test(t)) { if (!ranged) def.hitMelee = -1; if (!melee) def.hitRanged = -1; def.notes.push("-1 to be hit" + (melee ? " in melee" : ranged ? " at range" : "")); }
-      if (/subtract 1 from the wound roll/i.test(t)) { if (/strength characteristic of that attack is greater than/i.test(t)) def.woundIfStronger = -1; else def.wound = -1; def.notes.push("-1 to be wounded" + (/greater than/i.test(t) ? " by stronger attacks" : "")); }
+      if (/subtract 1 from the hit roll|-1 to (the )?hit rolls?/i.test(t)) { if (!ranged) def.hitMelee = -1; if (!melee) def.hitRanged = -1; def.notes.push("-1 to be hit" + (melee ? " in melee" : ranged ? " at range" : "")); }
+      if (/subtract 1 from the wound roll|-1 to (the )?wound rolls?/i.test(t)) { if (/strength characteristic of that attack is greater than/i.test(t)) def.woundIfStronger = -1; else def.wound = -1; def.notes.push("-1 to be wounded" + (/greater than/i.test(t) ? " by stronger attacks" : "")); }
     }
     if (def.stealth) def.notes.push("Stealth: -1 to be hit at range");
     if (game === "aos") {

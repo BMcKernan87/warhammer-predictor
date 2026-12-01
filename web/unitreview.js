@@ -237,7 +237,7 @@ async function urReview(side) {
   if (other && other.found.length) {
     const seen = new Set();
     targets = other.found.filter(o => !(o.unit.keywords || []).some(k => /^(faction terrain|fortification)$/i.test(k)) && !seen.has(o.unit.name) && seen.add(o.unit.name))
-      .map(o => ({label: `${o.unit.name} (${o.models || urDefaultModels(o.unit)})`, unit: o.unit, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(other, o).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}))
+      .map(o => ({label: `${o.unit.name} (${o.models || urDefaultModels(o.unit)})`, unit: o.unit, entry: o, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(other, o).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}))
       .sort((a, b) => urPoints(b.unit, b.models) - urPoints(a.unit, a.models)).slice(0, 8);
     tkey = "vs:" + JSON.stringify(targets.map(t=>[t.label,t.leaders])); tdesc = `the opponent's list (${targets.map(t => t.label).join(", ")})`;
   } else { targets = await urTargets(); tkey = "ref"; tdesc = `reference units (${targets.map(t => t.label).join(", ")})`; }
@@ -323,7 +323,7 @@ function urTogether(side, m, e) {
   const om = MATCH[side === "a" ? "b" : "a"]; let maths = "";
   if (om && om.found.length && GAME === "40k") {
     const seen = new Set(), tg = om.found.filter(o => o.role !== "leader" && !seen.has(o.unit.name) && seen.add(o.unit.name)).sort((x, y) => urPoints(y.unit, y.models || 1) - urPoints(x.unit, x.models || 1)).slice(0, 3)
-      .map(o => ({label: o.unit.name, unit: o.unit, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(om, o).map(l => l.unit)}));
+      .map(o => ({label: o.unit.name, unit: o.unit, entry: o, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(om, o).map(l => l.unit)}));
     const rows = tg.map(t => { const alone = urBest(ml => urAttack(e.unit, e.models || urDefaultModels(e.unit), e, t, ml)), both = urBest(ml => urGroupAttack(m, e, t, ml));
       return both ? `<li>vs ${esc(t.label)}: <b>${pct(both.share)}</b> destroyed together <span class="src">(${esc(e.unit.name)} alone ${pct(alone ? alone.share : 0)}, ${both.mode})</span></li>` : ""; }).join("");
     if (rows) maths = `<div class="src" style="margin-top:4px"><b>Together, in one activation</b> (leader weapons added, unit-wide buffs applied; enemy leaders protect their unit)</div><ul>${rows}</ul>`;
@@ -410,17 +410,17 @@ const UR_BUFFS = [
   {key: "rrh1", label: "re-roll hit rolls of 1", re: /re-?roll a hit roll of 1/i, mods: {rerollHits: "ones"}},
   {key: "rrw", label: "re-roll wounds", re: /re-?roll (the|that) wound roll|re-?roll wound rolls/i, mods: {rerollWounds: "all"}},
   {key: "rrw1", label: "re-roll wound rolls of 1", re: /re-?roll a wound roll of 1/i, mods: {rerollWounds: "ones"}},
-  {key: "h1", label: "+1 to hit", re: /add 1 to (the )?hit rolls?/i, mods: {hit: 1}},
-  {key: "w1", label: "+1 to wound", re: /add 1 to (the )?wound rolls?/i, mods: {wound: 1}},
-  {key: "ap", label: "+1 AP", re: /improve the armou?r penetration characteristic[^.]{0,40}by 1|add 1 to the armou?r penetration|improve the rend characteristic[^.]{0,30}by 1/i, mods: {ap: 1}},
-  {key: "str", label: "+1 Strength", re: /add 1 to the strength characteristic/i, mods: {strength: 1}},
-  {key: "atk", label: "+1 Attack", re: /add 1 to the attacks characteristic/i, mods: {attacks: 1}},
+  {key: "h1", label: "+1 to hit", re: /add 1 to (the )?hit rolls?|\+1 to (the )?hit rolls?/i, mods: {hit: 1}},
+  {key: "w1", label: "+1 to wound", re: /add 1 to (the )?wound rolls?|\+1 to (the )?wound rolls?/i, mods: {wound: 1}},
+  {key: "ap", label: "+1 AP", re: /improve the armou?r penetration characteristic[^.]{0,40}by 1|add 1 to the armou?r penetration|improve the rend characteristic[^.]{0,30}by 1|\+1 AP\b/i, mods: {ap: 1}},
+  {key: "str", label: "+1 Strength", re: /add 1 to the strength characteristic|\+1 S\b(?!['’])/i, mods: {strength: 1}},
+  {key: "atk", label: "+1 Attack", re: /add 1 to the attacks characteristic|\+1 A\b(?!['’])/i, mods: {attacks: 1}},
   {key: "lh", label: "Lethal Hits", re: /\[?lethal hits\]?/i, mods: {lethal: true}},
   {key: "sh", label: "Sustained Hits 1", re: /\[?sustained hits 1\]?/i, mods: {sustained: 1}},
   {key: "dev", label: "Devastating Wounds", re: /\[?devastating wounds\]?/i, mods: {dev: true}},
   {key: "c5", label: "critical hits on 5+", re: /critical hit on (an unmodified )?(hit roll of )?5\+|unmodified hit roll of 5\+[^.]{0,30}critical/i, mods: {critHitOn: 5}},
   {key: "ic", label: "Ignores Cover", re: /\[?ignores cover\]?/i, mods: {ignoresCover: true}},
-  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic/i, mods: {extraDamage: 1}},
+  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic|\+1 D\b(?!['’])/i, mods: {extraDamage: 1}},
   // Age of Sigmar wording
   {key: "rend", label: "+1 Rend", re: /add 1 to the rend characteristic/i, mods: {ap: 1}},
   {key: "c2", label: "Crit (2 Hits)", re: /crit \(2 hits\)/i, mods: {sustained: 1}},
@@ -483,9 +483,9 @@ function urApplies(b, tgt, melee, att) {
 const urScope = t => /\bmelee (attack|weapon)/i.test(t) && !/ranged/i.test(t) ? "melee" : /\branged (attack|weapon)|shooting phase/i.test(t) && !/melee|fight phase/i.test(t) ? "ranged" : "";
 // defensive effects a target's stratagem can add
 const UR_DEFS = [
-  {label: "-1 Damage", re: /subtract 1 from the damage characteristic/i, d: {dr: 1}},
-  {label: "-1 to be wounded", re: /subtract 1 from the wound roll/i, d: {wound: -1}},
-  {label: "-1 to be hit", re: /subtract 1 from the hit roll/i, d: {hit: -1}},
+  {label: "-1 Damage", re: /subtract 1 from the damage characteristic|-1 D\b(?!['’])/i, d: {dr: 1}},
+  {label: "-1 to be wounded", re: /subtract 1 from the wound roll|-1 to (the )?wound rolls?/i, d: {wound: -1}},
+  {label: "-1 to be hit", re: /subtract 1 from the hit roll|-1 to (the )?hit rolls?/i, d: {hit: -1}},
   {label: "Feel No Pain", re: /feel no pain (\d)\+/i, d: m => ({fnp: +m[1]})},
   {label: "invulnerable save", re: /(\d)\+ invulnerable save/i, d: m => ({invuln: +m[1]})},
   {label: "benefit of cover", re: /benefit of cover/i, d: {cover: true}},
@@ -503,6 +503,34 @@ function urDefend(target, d) {
   if (d.wound) t.def.wound = Math.min(t.def.wound || 0, d.wound);
   if (d.hit) { t.def.hitRanged = Math.min(t.def.hitRanged || 0, d.hit); t.def.hitMelee = Math.min(t.def.hitMelee || 0, d.hit); }
   return t;
+}
+// defensive auras in the defending army ("while a friendly X unit is within 6" of this model ... subtract 1 from the
+// hit roll"). They need the target to be in range, so they are reported as a conditional figure, never assumed.
+function urDefAuras(side, tgt, att) {
+  const m = MATCH[side]; if (!m || !tgt || !tgt.unit) return [];
+  const kws = (tgt.unit.keywords || []).map(k => norm(k)), akws = ((att && att.keywords) || []).map(k => norm(k)), out = [];
+  for (const e of m.found || []) for (const a of e.unit.abilities || []) {
+    const t = String(a.text || ""), rng = t.match(/(wholly )?within (\d+)"/);
+    if (!rng || !(/\(aura\)/i.test(a.name || "") || /while an? (friendly|enemy)\b/i.test(t))) continue;
+    if (/battle-shocked|afflicted|contagion range|psychic attack|mortal wounds/i.test(t)) continue;
+    const enemy = /while an enemy unit/i.test(t);
+    if (enemy) {
+      // the aura weakens attackers near it: the attacker must be in range (and not excluded, e.g. MONSTERS and VEHICLES)
+      const ex = t.match(/enemy unit \(excluding ([^)]+)\)/i);
+      if (ex && ex[1].split(/\s*(?:,|and|or|\/)\s*/).some(w => akws.some(k => k.includes(norm(w).replace(/s$/, ""))))) continue;
+    } else {
+      if (!/friendly\b/i.test(t)) continue;
+      const kwm = t.match(/friendly ([A-Za-z’' \-]+?) (?:units?|models?) (?:\(|is|are|that|within|while)/i);
+      if (kwm) { const words = kwm[1].replace(/\b(other|another|of your|your)\b/gi, "").trim(); if (words && !words.split(/\s+/).every(w => kws.some(k => k.includes(norm(w).replace(/s$/, ""))))) continue; }
+      if (e.unit === tgt.unit && /\bother\b|another/i.test(t)) continue;
+    }
+    const d = {}, labels = [];
+    for (const D of UR_DEFS) { const mm = t.match(D.re); if (mm) { Object.assign(d, typeof D.d === "function" ? D.d(mm) : D.d); labels.push(D.label); } }
+    if (/invulnerable save against ranged/i.test(t) || /ranged attack/i.test(t)) d.rangedOnly = true;
+    if (labels.length) out.push({name: `${e.unit.name}: ${String(a.name).replace(/\s*\(aura\)\s*/i, "")}`, range: +rng[2], wholly: !!rng[1], enemy, d, labels,
+      scope: /melee attack/i.test(t) ? "melee" : d.rangedOnly ? "ranged" : urScope(t)});
+  }
+  return out;
 }
 // the defending army's stratagems usable in the attacker's turn, with the defensive effects they give
 function urDefStrats(side) {
@@ -531,7 +559,7 @@ function urBuffSources(side) {
   // unit abilities: army-wide or "friendly unit" effects help anyone; otherwise only the unit itself (or the unit its leader joins)
   const own = [];
   for (const e of (m && m.found) || []) for (const a of e.unit.abilities || []) if (a && a.text && !/^(invulnerable save|deep strike|scouts|leader|feel no pain)/i.test(a.name || "")) {
-    if (/friendly\b.*\bunits?\b/i.test(a.text) && !/^while this model is leading|this unit\b(?![^.]*friendly)/i.test(a.text)) scan(a.text, `${e.unit.name}: ${a.name}`);
+    if (/\(aura\)/i.test(a.name || "") && /friendly\b/i.test(a.text) || /friendly\b.*\bunits?\b/i.test(a.text) && !/^while this model is leading|this unit\b(?![^.]*friendly)/i.test(a.text)) scan(a.text, `${e.unit.name}: ${a.name}`);
     else for (const b of UR_BUFFS) if (b.re.test(a.text)) own.push({...b, cond: urCond(a.text), scope: urScope(a.text), unit: e.unit.name, group: e.group, from: [`${e.unit.name}: ${a.name} (own unit)`]});
   }
   return {general: Object.values(found), own};
@@ -900,8 +928,49 @@ function urTotalWounds(u, n) {
   for (const c of comp) if (c !== main) { tot += c.lo * wOf(c); left -= c.lo; }
   return tot + Math.max(0, left) * wOf(main);
 }
+// Wargear that changes a model's Wounds (storm shields, relic shields, slabshields): how many models carry it,
+// from the list's wargear lines when it names them, otherwise from the datasheet's default loadout.
+function urWoundGear(u, n, entry) {
+  if (GAME === "aos" || !u) return [];
+  const out = [];
+  for (const a of u.abilities || []) {
+    if (!/wargear/i.test(a.type || "")) continue;
+    const m = String(a.text || "").match(/Wounds characteristic of (\d+)|\+(\d) W\b/i); if (!m) continue;
+    const key = norm(a.name || ""); if (!key) continue;
+    let k = 0;
+    for (const g of (entry && entry.wargear) || []) { const mm = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); if (norm(mm ? mm[2] : g).includes(key)) k += mm ? +mm[1] : 1; }
+    if (!k) for (const line of String(u.loadout || "").split(/\n/)) if (norm(line).includes(key)) k += /^\s*this model\b/i.test(line) ? 1 : n;
+    if (k) out.push({name: a.name, k: Math.min(k, n), abs: m[1] ? +m[1] : null, add: m[2] ? +m[2] : 0});
+  }
+  return out;
+}
+// does this unit carry a named piece of wargear? (the list's wargear lines, else the datasheet's default loadout)
+function urHasGear(u, entry, name) {
+  const key = norm(name || ""); if (!key) return false;
+  if (((entry && entry.wargear) || []).some(g => norm(g).includes(key))) return true;
+  return norm(u.loadout || "").includes(key);
+}
+// abilities that are really in play: wargear abilities count only when the unit carries that wargear
+function urAbilitiesOn(u, entry) {
+  return (u.abilities || []).filter(a => !/wargear/i.test(a.type || "") || urHasGear(u, entry, a.name));
+}
+// optional wargear abilities this unit could have but the list doesn't show (for stated assumptions)
+function urGearAbilitiesOff(u, entry) {
+  return (u.abilities || []).filter(a => /wargear/i.test(a.type || "") && !urHasGear(u, entry, a.name));
+}
+function urApplyWoundGear(t, gear) {
+  if (!gear.length || !t.modelWounds) return t;
+  const mw = t.modelWounds.slice(), used = new Set(), notes = [];
+  for (const g of gear) { let c = 0;
+    for (let i = mw.length - 1; i >= 0 && c < g.k; i--) { if (used.has(i)) continue; used.add(i); mw[i] = g.abs != null ? Math.max(mw[i], g.abs) : mw[i] + g.add; c++; }
+    notes.push(`${g.k}x ${g.name} (${g.abs != null ? "W" + g.abs : "+" + g.add + " W"})`); }
+  // the allocation order is lower-W first, so models with the extra wounds are taken last
+  const order = mw.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]).map(x => x[0]);
+  return {...t, modelWounds: order, wounds: order[0], woundGear: notes};
+}
 function urTargetOf(tgt) {
-  return C.parseTarget(tgt.unit,GAME,{models:tgt.models,leaders:tgt.leaders||[]});
+  const t = C.parseTarget(tgt.unit,GAME,{models:tgt.models,leaders:tgt.leaders||[]});
+  return urApplyWoundGear(t, urWoundGear(tgt.unit, tgt.models, tgt.entry));
 }
 // tweak: optional function that edits each parsed weapon (e.g. give it Lethal Hits) before resolving
 function urAttackCounts(u, counts, tgt, melee, mods = {}, tweak = null) {
@@ -921,7 +990,7 @@ function urKeyMaths(X) {
   for (const [me, them] of [["a", "b"], ["b", "a"]]) {
     const R = X[me], O = X[them], mm = me === "a" ? MATCH.a : MATCH.b, om = them === "a" ? MATCH.a : MATCH.b, ors = them === "a" ? RS.a : RS.b;
     const seen = new Set();
-    const targets = O.rows.filter(r => !seen.has(r.name) && seen.add(r.name)).sort((x, y) => y.pts - x.pts).slice(0, 6).map(r => ({label: `${r.name} (${r.n})`, unit: r.e.unit, models: r.n, pts: r.pts,
+    const targets = O.rows.filter(r => !seen.has(r.name) && seen.add(r.name)).sort((x, y) => y.pts - x.pts).slice(0, 6).map(r => ({label: `${r.name} (${r.n})`, unit: r.e.unit, entry: r.e, models: r.n, pts: r.pts,
       leaders: leadersOf(om, r.e).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}));
     out[me] = targets.map(t => {
       const tries = [];
@@ -933,7 +1002,7 @@ function urKeyMaths(X) {
       const b0 = tries[0];
       if (b0) { try { Object.assign(b0, urBoostAndDefend(me, them, b0, t)); } catch (er) {} }
       const profile=urTargetOf(t);
-      return {target:t.label,tpts:t.pts,best:tries.slice(0,3),warning:profile.compositionIssue||(profile.mixedDefense?"Mixed defensive profiles: first-profile approximation":null)};
+      return {target:t.label,tpts:t.pts,best:tries.slice(0,3),gear:profile.woundGear||null,warning:profile.compositionIssue||(profile.mixedDefense?"Mixed defensive profiles: first-profile approximation":null)};
     });
   }
   return out;
@@ -956,6 +1025,17 @@ function urBoostAndDefend(me, them, b0, t) {
   let best = {mods: baseMods, used: rules.map(b => `${b.label} (${b.from[0]})`)}, bestR = res(baseMods, target);
   for (const sx of strats) { const mm = {...baseMods, ...sx.mods}, r = res(mm, target); if (r && bestR && r.share > bestR.share + 0.01) { best = {mods: mm, used: [...rules.map(b => `${b.label} (${b.from[0]})`), `${sx.label} (${sx.from[0]})`]}; bestR = r; } }
   if (bestR && best.used.length && bestR.share > b0.share + 0.01) out.boosted = {...bestR, used: best.used};
+  // an offensive aura from another unit in this army (e.g. a warlord's +1 to hit within 6"), if the attacker is in range
+  let oa = null;
+  const auraSrc = new Map();
+  for (const x of BS.general.filter(x => !x.strat && x.from.some(f => /\(aura\)/i.test(f)) && urApplies(x, t, melee, b0.att) === "situational")) {
+    const k = x.from[0], g = auraSrc.get(k) || {mods: {}, labels: []}; Object.assign(g.mods, x.mods || {}); g.labels.push(x.label); auraSrc.set(k, g); }
+  for (const [k, g] of auraSrc) {
+    const r = res({...baseMods, ...g.mods}, target);
+    if (r && (!oa || r.share > oa.share)) oa = {...r, name: k.replace(/\s*\(aura\)\s*/i, ""), label: g.labels.join(", ")};
+  }
+  const ref = out.boosted ? out.boosted.share : b0.share;
+  if (oa && oa.share > ref + 0.01) out.auraAtk = oa;
   // defender's reply: the stratagem that cuts the damage most (applies in this phase)
   let def = null;
   for (const d of urDefStrats(them)) {
@@ -964,6 +1044,14 @@ function urBoostAndDefend(me, them, b0, t) {
     if (r && (!def || r.share < def.share)) def = {...r, name: d.name, cp: d.cp, labels: d.labels, situational: d.cond.situational};
   }
   if (def && def.share < b0.share - 0.01) out.defended = def;
+  // a defensive aura from another unit in the defender's army, if the target stands in range
+  let aura = null;
+  for (const d of urDefAuras(them, t, b0.att)) {
+    if ((d.scope === "melee" && !melee) || (d.scope === "ranged" && melee)) continue;
+    const r = res({...(b0.mods || {}), ...(d.d.ap ? {ap: ((b0.mods || {}).ap || 0) + d.d.ap} : {})}, urDefend(target, d.d));
+    if (r && (!aura || r.share < aura.share)) aura = {...r, name: d.name, range: d.range, wholly: d.wholly, enemy: d.enemy, labels: d.labels};
+  }
+  if (aura && aura.share < b0.share - 0.01) out.aura = aura;
   return out;
 }
 function urMathsText(X, K) {
@@ -972,7 +1060,7 @@ function urMathsText(X, K) {
     const R = X[me], F = urRosterFacts(R), f = me === "a" ? s.fa : s.fb;
     return `${f}: ${F.units} units on the table (attached leaders counted with their unit), ${F.models} models, about ${F.pts} pts from the datasheet points at the listed sizes. Objective Control (models x OC, before casualties and attached leaders): ${F.oc.map(o => `${o.name} (${o.n}) ${o.oc}`).join(", ")}.
 ${f}'s best single-activation attacks into the opponent's most expensive units (conditional estimates, default or listed wargear, no detachment rules, stratagems or cover unless listed):
-${K[me].map(t => `  - into ${t.target}${t.warning?" [Unverified: "+t.warning+"]":""}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}${b.boosted ? `; with this army's own rules (${b.boosted.used.join("; ")}): ${Math.round(b.boosted.share * 100)}%, ${Math.round(b.boosted.p * 100)}% to destroy` : ""}${b.defended ? `; if the defender uses ${b.defended.name} (${b.defended.cp} CP, ${b.defended.labels.join(", ")}${b.defended.situational ? ", situational" : ""}): ${Math.round(b.defended.share * 100)}%` : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
+${K[me].map(t => `  - into ${t.target}${t.gear?" [counts "+t.gear.join(", ")+"]":""}${t.warning?" [Unverified: "+t.warning+"]":""}: ${t.best.map(b => `${b.by} (${b.n}) ${b.mode} with ${b.weapons.join(" + ")}: ${b.exp.toFixed(1)} of ${b.total} wounds expected (${Math.round(b.share * 100)}%), ${b.pDestroy < 0.005 ? "<1" : Math.round(b.pDestroy * 100)}% chance to destroy it${b.applied.length ? " [applied: " + b.applied.join(", ") + "]" : ""}${b.boosted ? `; with this army's own rules (${b.boosted.used.join("; ")}): ${Math.round(b.boosted.share * 100)}%, ${Math.round(b.boosted.p * 100)}% to destroy` : ""}${b.defended ? `; if the defender uses ${b.defended.name} (${b.defended.cp} CP, ${b.defended.labels.join(", ")}${b.defended.situational ? ", situational" : ""}): ${Math.round(b.defended.share * 100)}%` : ""}${b.auraAtk ? `; if the attacker is within range of ${b.auraAtk.name} (aura, ${b.auraAtk.label}): ${Math.round(b.auraAtk.share * 100)}%, ${Math.round(b.auraAtk.p * 100)}% to destroy` : ""}${b.aura ? `; if the ${b.aura.enemy ? "attacker" : "target"} is ${b.aura.wholly ? "wholly " : ""}within ${b.aura.range}" of ${b.aura.name} (aura, ${b.aura.labels.join(", ")}): ${Math.round(b.aura.share * 100)}%` : ""}`).join("; ") || "no unit can damage it meaningfully"}`).join("\n")}`;
   };
   return `KEY ENGAGEMENT MATHS (conditional dice calculations: fixed lower-W-first allocation order; mixed defense or ambiguous composition uses a first-profile approximation, not validated exact odds; check these limitations before relying on results. Use [Maths] only for supported, stated assumptions; otherwise [Judgement]):
 ${side("a")}
@@ -992,7 +1080,9 @@ function urPanelsHtml(X, K) {
       ${t.best.slice(1).map(o => `<p class="src">Also: ${esc(o.by)} ${o.mode} ${pc(o.share)} (${pc(o.pDestroy)} to destroy)</p>`).join("")}
       ${b.applied.length ? `<p class="src">Applied: ${esc(b.applied.join(", "))}</p>` : ""}
       ${b.boosted ? `<p class="src"><b>${pc(b.boosted.share)}</b> with this army's rules: ${esc(b.boosted.used.join("; "))}</p>` : ""}
-      ${b.defended ? `<p class="src"><b>${pc(b.defended.share)}</b> if they use ${esc(b.defended.name)} (${esc(b.defended.cp)} CP: ${esc(b.defended.labels.join(", "))}${b.defended.situational ? "; has conditions" : ""})</p>` : ""}` : `<p class="miss">No unit in this list damages it meaningfully in one activation.</p>`}</div>`;
+      ${b.defended ? `<p class="src"><b>${pc(b.defended.share)}</b> if they use ${esc(b.defended.name)} (${esc(b.defended.cp)} CP: ${esc(b.defended.labels.join(", "))}${b.defended.situational ? "; has conditions" : ""})</p>` : ""}
+      ${b.auraAtk ? `<p class="src"><b>${pc(b.auraAtk.share)}</b> if the attacker is in range of ${esc(b.auraAtk.name)} (aura: ${esc(b.auraAtk.label)})</p>` : ""}
+      ${b.aura ? `<p class="src"><b>${pc(b.aura.share)}</b> if ${b.aura.enemy ? "the attacker is" : "it stands"} ${b.aura.wholly ? "wholly " : ""}within ${b.aura.range}" of ${esc(b.aura.name)} (aura: ${esc(b.aura.labels.join(", "))})</p>` : ""}` : `<p class="miss">No unit in this list damages it meaningfully in one activation.</p>`}</div>`;
   }).join("");
   const F = {a: urRosterFacts(X.a), b: urRosterFacts(X.b)};
   const mx = Math.max(...[...F.a.oc, ...F.b.oc].map(o => o.oc), 1);
@@ -1064,4 +1154,66 @@ async function urRenderListAdj() {
       <p>The odds above stay the same whatever the lists contain. <b>We tested it:</b> on ${T.games.toLocaleString()} German games where both players' full lists are known, neither list strength nor the specific units chosen predicted the winner better than the army matchup alone (${pct(T.fitted_acc)} vs ${pct(T.world_acc)} of winners, and a worse Brier score). Player skill and decisions swamp list differences. <span class="gtag t-data">Data</span></p></div>
     <table class="adjt"><tbody>${r.factors.map(x => `<tr><td>${esc(x.label)}<div class="src">${esc(x.detail)}</div></td></tr>`).join("")}</tbody></table>
     <p class="src">These still matter for how to play the game (see List composition and Key engagements below); they just don't shift who is likely to win in tournament results.</p></div>`;
+}
+
+// ---------- deployment and reserves: what the user says, and what the analysis would otherwise be assuming ----------
+const UR_GENERIC = new Set(["squad", "squads", "unit", "units", "with", "the", "and", "space", "marine", "marines", "chaos", "model", "models", "team", "band", "mob", "lord", "captain"]);
+function urDeployWhere(cl, m) {
+  if (/deep strike|teleport|strategic reserves?|\breserves?\b|off[ -]?(the )?table|tunnel|not deployed|held back/i.test(cl)) return {kind: "reserves", text: /deep strike|teleport/i.test(cl) ? "Deep Strike" : "reserves"};
+  const tr = (m.found || []).filter(e => e.unit.transport);
+  const inT = cl.match(/\b(?:in|inside|embarked (?:in|on)|riding (?:in|on)|aboard)\s+(?:the |an? |each |both |its |their )?([a-z0-9’' \-]+?)\s*$/i);
+  if (inT) { const t = tr.find(e => urNameHit(inT[1], e.unit.name)); if (t || /rhino|raider|impulsor|repulsor|razorback|trukk|wagon|wave serpent|devilfish|chimera|venom|raider|transport|pod|harbinger|kapricus|sagitaur|hekaton/i.test(inT[1])) return {kind: "embarked", text: "embarked in " + (t ? t.unit.name : inT[1].trim()), t: t && t.unit.name}; }
+  if (/on (the )?(table|board|battlefield)|deployed|on foot|starts? on|infiltrat|scouts? (move|forward)/i.test(cl)) return {kind: "table", text: "on the table"};
+  return null;
+}
+function urNameHit(text, name) {
+  const t = " " + norm(text).replace(/ies\b/g, "y").replace(/s\b/g, "") + " ";
+  const words = norm(name).split(/\s+/).filter(w => w.length > 3 && !UR_GENERIC.has(w)).map(w => w.replace(/ies$/, "y").replace(/s$/, ""));
+  return words.length && words.some(w => t.includes(" " + w + " ") || t.includes(" " + w));
+}
+function urDeployPlan(side) {
+  const m = MATCH[side], s = state(), txt = String(s["r" + side] || ""); if (!m || !m.found) return null;
+  const stated = new Map();
+  for (const raw of txt.split(/[;\n]+|\.\s+/).map(x => x.trim()).filter(Boolean)) {
+    const where = urDeployWhere(raw, m); if (!where) continue;
+    for (const e of m.found) {
+      if (where.t && e.unit.name === where.t) continue;
+      const subj = where.kind === "embarked" ? raw.replace(/\b(in|inside|embarked|riding|aboard)\b.*$/i, "") : raw;
+      if (urNameHit(subj, e.unit.name)) { stated.set(e, where); for (const L of leadersOf(m, e)) stated.set(L, where); if (e.group != null && e.role !== "bodyguard") { const B = m.found.find(x => x.group === e.group && x.role === "bodyguard"); if (B && !stated.has(B)) stated.set(B, where); } }
+    }
+  }
+  const transports = m.found.filter(e => e.unit.transport);
+  const out = {stated: [], assumed: [], gear: []}, seen = new Set();
+  for (const e of m.found) {
+    e.deploy = stated.get(e) || null;
+    if (e.group != null && e.role !== "bodyguard") continue;
+    const nm = [e.unit.name, ...leadersOf(m, e).map(l => l.unit.name)].join(" + "), key = nm + (e.deploy ? e.deploy.text : "");
+    if (e.deploy) { if (!seen.has(key)) { seen.add(key); out.stated.push(`${nm}: ${e.deploy.text}`); } continue; }
+    const ab = urAbilitiesOn(e.unit, e).map(a => a.name + " " + a.text).join(" ");
+    const opts = [];
+    if (/deep strike/i.test(ab)) opts.push("Deep Strike");
+    if (/infiltrators/i.test(ab)) opts.push("Infiltrators");
+    const kw = (e.unit.keywords || []).map(k => k.toLowerCase());
+    if (kw.includes("infantry") && transports.length) opts.push("embarked in " + [...new Set(transports.map(t => t.unit.name))].join(" or "));
+    if (opts.length && !seen.has(nm)) { seen.add(nm); out.assumed.push(`${nm}: not stated; could start on the table, ${opts.join(", ")}`); }
+  }
+  for (const e of m.found) {
+    if (GAME === "aos" || (e.wargear || []).length) continue;
+    const off = urGearAbilitiesOff(e.unit, e).filter(a => a.text && !/Wounds characteristic|\+\d W\b/.test(a.text));
+    const opt = (e.unit.options || []).length;
+    if ((off.length || opt) && !out.gear.some(g => g.startsWith(e.unit.name + ":"))) out.gear.push(`${e.unit.name}: no wargear in the list, default loadout assumed${off.length ? `; options it may carry instead: ${off.map(a => `${a.name} (${String(a.text).replace(/\s+/g, " ").slice(0, 60)})`).join(", ")}` : ""}`);
+  }
+  return out;
+}
+function urDeployText() {
+  if (GAME === "aos") return "";
+  const P = {a: urDeployPlan("a"), b: urDeployPlan("b")}, s = state();
+  const side = (k, f) => { const p = P[k]; if (!p) return `${f}: no list.`;
+    return `${f}:
+  Stated by the user: ${p.stated.length ? p.stated.join("; ") : "nothing"}
+  Not stated (the analysis must choose and say so): ${p.assumed.length ? p.assumed.slice(0, 10).join("; ") : "none"}
+  Wargear not in the list: ${p.gear.length ? p.gear.slice(0, 8).join("; ") : "none"}`; };
+  return `DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS (stated placements are facts for this game; everything else is an assumption, tag it [Judgement] and never present it as known):
+${side("a", s.fa)}
+${side("b", s.fb)}`;
 }

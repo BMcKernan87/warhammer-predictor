@@ -31,6 +31,9 @@
     if (u) return u;
     u = idx.units.find(x => (" " + n + " ").includes(" " + norm(x.name) + " "));
     if (u) return u;
+    // a datasheet split by weapon ("Aquilon Terminators with Solarite Power Gauntlets / ... Talons"): take the first variant
+    const variants = idx.units.filter(x => norm(x.name).startsWith(n + " with ")).sort((a, b) => a.name.localeCompare(b.name));
+    if (variants.length) return variants[0];
     return idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
   }
   function isModelOf(unit, name) {
@@ -92,7 +95,9 @@
       if (pre && !isBullet) { if (/terrain/i.test(pre[1])) body = pre[2].trim(); else { const d = dn.find(x => norm(x) === norm(pre[2].replace(PTS, ""))); if (d) { if (!res.dets.includes(d)) res.dets.push(d); continue; } } }
       if (!isBullet && (/^\+|:$/.test(body) || skip.has(norm(body)) || body.length > 140)) { if (!/:$/.test(body)) finish(); continue; }
       // ----- detachments / disposition / faction lines -----
-      const dhits = dn.filter(d => norm(body).includes(norm(d)));
+      // old names that a codex renamed count as the detachment they became (rules.detAliases: old -> current)
+      const dhits = [...new Set([...dn.filter(d => norm(body).includes(norm(d))),
+        ...Object.entries(rules.detAliases || {}).filter(([o, n]) => dn.includes(n) && norm(body).includes(norm(o))).map(([, n]) => n)])];
       const bodyNoPts = norm(body.replace(PTS, "").replace(/\d+$/, ""));
       if (!isBullet && dhits.length && (/detachment|points\)|,| and /i.test(body) || dhits.some(d => norm(d) === bodyNoPts))) { for (const d of dhits) if (!res.dets.includes(d)) res.dets.push(d); if (!/^\s*\d/.test(body)) continue; }
       if (!isBullet && dispo.some(m => norm(m) === norm(body))) { res.disposition = dispo.find(m => norm(m) === norm(body)); continue; }

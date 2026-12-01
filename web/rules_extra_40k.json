@@ -1,0 +1,75 @@
+{
+ "about": "Detachments that real lists use but the Wahapedia export (2026-11-23) does not carry: free faction-pack and supplement detachments. Rules summarised in our own words from the sources named on each entry. Aliases map faction-pack names that Codex: Orks (August 2026) renamed to their codex detachment.",
+ "aliases": {
+  "Rollin' Deff": "Blitz Brigade",
+  "More Dakka!": "Shoota Boyz",
+  "More Dakka": "Shoota Boyz",
+  "Speedwaaagh!": "Kult of Speed",
+  "Freebooterz": "Freebooter Krew"
+ },
+ "factions": {
+  "ORK": {
+   "detachments": [
+    {"name": "Freebooter Krew", "force_disposition": "", "dp": "1", "source": "Orks Faction Pack v1.1 (22 Jul 2026); may be superseded by Codex: Orks",
+     "abilities": [{"name": "Here Be Loot", "text": "At the start of your Command phase, pick one objective marker as your loot objective until your next Command phase. Attacks made by friendly Orks Infantry, Mounted or Walker models have [Sustained Hits 1] while the attacking unit or its target is within range of the loot objective."}]},
+    {"name": "Equatorial Hordes", "force_disposition": "", "dp": "1", "source": "Orks Faction Pack v1.1 (22 Jul 2026); may be superseded by Codex: Orks",
+     "abilities": [{"name": "Jungle Know-Wotz", "text": "In the Declare Battle Formations step, select up to three friendly Mob or Kommandos units. Those units have Scouts 6\" for the battle."}]}
+   ],
+   "enhancements": [
+    {"name": "Da Kaptin", "cost": "", "detachment": "Freebooter Krew", "text": "Warboss model only. Once per battle round, at the start of a phase, pick a battle-shocked friendly Orks unit within 12\": it suffers D3 mortal wounds and is no longer battle-shocked."},
+    {"name": "Git-Spotter Squig", "cost": "", "detachment": "Freebooter Krew", "text": "Orks model only. Ranged weapons of models in the bearer's unit have [Ignores Cover]."},
+    {"name": "Bionik Workshop", "cost": "", "detachment": "Freebooter Krew", "text": "Big Mek or Painboy model only. At the start of the battle roll D3: the bearer's unit gets +2\" Move, +1 melee Strength or +1 melee Weapon Skill for the battle."},
+    {"name": "Razgit's Magik Map", "cost": "", "detachment": "Freebooter Krew", "text": "Orks model only. After both armies deploy, redeploy up to three Orks Infantry units into Strategic Reserves, regardless of how many are already there."},
+    {"name": "Kunnin' Hunta", "cost": "", "detachment": "Equatorial Hordes", "text": "Beastboss or Infantry Warboss model only. Once per turn, in your opponent's Movement phase, when an enemy unit ends a move within 8\" of this unit, if it is not engaged it can make a normal move of up to D3+3\"."},
+    {"name": "Unkillable Scourge", "cost": "", "detachment": "Equatorial Hordes", "text": "Beastboss or Infantry Warboss model only. When this model is destroyed, if its unit has not fought this phase, roll D6 (+1 if the Waaagh! is active for it): on a 3+ it stays on the battlefield until its unit has fought or the phase ends."}
+   ],
+   "stratagems": [
+    {"name": "Bash and Grab", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Fight phase", "turn": "Either player's turn", "text": "WHEN: Fight phase.\nTARGET: One friendly Orks unit that has not fought this phase.\nEFFECT: Its attacks that target an enemy unit within range of your loot objective can re-roll the wound roll."},
+    {"name": "Grab and Bash", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Command phase", "turn": "Your turn", "text": "WHEN: Your Command phase.\nTARGET: One friendly Orks unit (excluding Gretchin) within range of your loot objective.\nEFFECT: The Waaagh! is active for that unit until your next Command phase."},
+    {"name": "Boardin' Rush", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Movement phase", "turn": "Your turn", "text": "WHEN: Your Movement phase.\nTARGET: One friendly Orks unit that has not moved this phase.\nEFFECT: When it advances, add 6\" to its Move instead of rolling."},
+    {"name": "Deck Fraggers", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Shooting phase", "turn": "Your turn", "text": "WHEN: Your Shooting phase.\nTARGET: One friendly Orks unit that has not shot this phase.\nEFFECT: Its ranged weapons have [Blast] when targeting Infantry units."},
+    {"name": "Rolling Loot-Heap", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Shooting phase", "turn": "Your turn", "text": "WHEN: Your Shooting phase.\nTARGET: One friendly Flash Gitz unit that has not shot this phase.\nEFFECT: Its ranged weapons have [Anti-Vehicle 4+]."},
+    {"name": "Krump and Run", "cp": "1", "type": "Freebooter Krew Stratagem", "detachment": "Freebooter Krew", "phase": "Movement phase", "turn": "Opponent's turn", "text": "WHEN: Your opponent's Movement phase, after an enemy unit falls back.\nTARGET: One friendly Orks unit that was engaged with it and no longer is.\nEFFECT: It can make a normal move of up to 6\"."},
+    {"name": "Concealed Krumpin'", "cp": "1", "type": "Equatorial Hordes Stratagem", "detachment": "Equatorial Hordes", "phase": "Shooting or Fight phase", "turn": "Either player's turn", "text": "WHEN: Shooting or Fight phase.\nTARGET: One friendly hidden Mob unit selected to attack.\nEFFECT: Its attacks have [Lethal Hits]."},
+    {"name": "Stragglerz", "cp": "1", "type": "Equatorial Hordes Stratagem", "detachment": "Equatorial Hordes", "phase": "Command phase", "turn": "Your turn", "text": "WHEN: Your Command phase.\nTARGET: One friendly Mob or Kommandos unit.\nEFFECT: It regains 2D3 lost wounds."},
+    {"name": "Dey're Over 'Ere", "cp": "1", "type": "Equatorial Hordes Stratagem", "detachment": "Equatorial Hordes", "phase": "Shooting phase", "turn": "Your turn", "text": "WHEN: Start of your Shooting phase.\nTARGET: One friendly Mob or Kommandos unit.\nEFFECT: It has +3\" detection range while a visible enemy unit is within 6\" of it."}
+   ]
+  },
+  "SM": {
+   "detachments": [
+    {"name": "Legends of Saga and Song", "force_disposition": "", "dp": "1", "source": "Space Wolves Faction Pack v1.1 (22 Jul 2026)",
+     "abilities": [{"name": "Loping Charge", "text": "Friendly Adeptus Astartes Terminator units have +1 to charge rolls. Your army can include Space Wolves units but no Adeptus Astartes units from other Chapters."}]},
+    {"name": "Librarius Conclave", "force_disposition": "", "dp": "1", "source": "Space Marines Grotmas detachment (Dec 2024, 10th-edition text); the 11th-edition version may differ",
+     "abilities": [{"name": "Psychic Disciplines", "text": "At the start of each battle round pick one discipline, active for friendly Adeptus Astartes Psyker units until the end of the round: Biomancy (+2\" Move), Divination (re-roll hit and wound rolls of 1), Pyromancy (ranged attacks against enemy units within 12\" get +1 AP), Telekinesis (enemy ranged attacks that target the unit get -1 Strength) or Telepathy (ignore modifiers to Weapon Skill, Ballistic Skill and the hit roll)."}]},
+    {"name": "Vindication Task Force", "force_disposition": "", "dp": "1", "source": "Black Templars codex supplement detachment, from a published review (provisional; check against your own copy)",
+     "abilities": [{"name": "Purge and Sanctify", "text": "While a friendly Ancient unit is within range of an objective marker, each time an attack targets it, if the Strength of that attack is greater than its Toughness, subtract 1 from the wound roll. Crusader Squads can make their Righteous Zeal move towards the closest objective marker instead of the closest enemy unit."}]}
+   ],
+   "enhancements": [
+    {"name": "Thirst for Glory", "cost": "", "detachment": "Legends of Saga and Song", "text": "Adeptus Astartes Terminator model only. The bearer's unit has +1 OC."},
+    {"name": "Fierce Example", "cost": "", "detachment": "Legends of Saga and Song", "text": "Wolf Guard Terminators unit only. The unit has +1 Toughness."},
+    {"name": "Prescience", "cost": "25", "detachment": "Librarius Conclave", "text": "Psyker model only (not Terminator). Once per battle, the bearer's unit makes a normal move of D6\" (6\" with Divination active)."},
+    {"name": "Celerity", "cost": "30", "detachment": "Librarius Conclave", "text": "Psyker model only. The bearer's unit can advance and still charge; with Biomancy active it can also fall back and charge."},
+    {"name": "Obfuscation", "cost": "20", "detachment": "Librarius Conclave", "text": "Psyker model only. Enemy units cannot fire overwatch at the bearer's unit; with Telepathy active it cannot be targeted by ranged attacks from more than 18\" away."},
+    {"name": "Fusillade", "cost": "15", "detachment": "Librarius Conclave", "text": "Psyker model only. Ranged weapons in the bearer's unit have [Anti-Monster 5+] and [Anti-Vehicle 5+]; plus [Sustained Hits 1] with Pyromancy or +6\" range with Telekinesis."},
+    {"name": "Imperialis of the Eternal Crusade", "cost": "15", "detachment": "Vindication Task Force", "text": "Ancient model only. Subtract 2 from charge rolls made for enemy units that declare a charge against the bearer's unit."},
+    {"name": "Warden of Honour", "cost": "20", "detachment": "Vindication Task Force", "text": "Ancient model only. The bearer's unit's fight-on-death triggers on a 3+ instead of 4+."},
+    {"name": "Orb of the Emperor's Aegis", "cost": "10", "detachment": "Vindication Task Force", "text": "The bearer's unit has Deep Strike."},
+    {"name": "Consecrating Aura", "cost": "25", "detachment": "Vindication Task Force", "text": "The bearer's unit has a 5+ invulnerable save."}
+   ],
+   "stratagems": [
+    {"name": "Fangs of the Pack", "cp": "1", "type": "Legends of Saga and Song Stratagem", "detachment": "Legends of Saga and Song", "phase": "Fight phase", "turn": "Either player's turn", "text": "WHEN: Fight phase, when a friendly Adeptus Astartes Terminator unit is selected to fight.\nTARGET: That unit.\nEFFECT: Its melee attacks have [Precision]."},
+    {"name": "Chilling Howl", "cp": "1", "type": "Legends of Saga and Song Stratagem", "detachment": "Legends of Saga and Song", "phase": "Command phase", "turn": "Opponent's turn", "text": "WHEN: Your opponent's Command phase.\nTARGET: One friendly Wolf Guard Terminators unit.\nEFFECT: Pick an enemy unit within 6\": it takes a battle-shock test, at -1 if it is below half-strength."},
+    {"name": "Wings of the Blizzard", "cp": "1", "type": "Legends of Saga and Song Stratagem", "detachment": "Legends of Saga and Song", "phase": "Fight phase", "turn": "Opponent's turn", "text": "WHEN: End of your opponent's Fight phase.\nTARGET: One friendly Adeptus Astartes Terminator unit that is not engaged.\nEFFECT: Place it into Strategic Reserves."},
+    {"name": "Sensory Assault", "cp": "1", "type": "Librarius Conclave Stratagem", "detachment": "Librarius Conclave", "phase": "Command phase", "turn": "Your turn", "text": "WHEN: Your Command phase.\nTARGET: One friendly Psyker unit.\nEFFECT: Pick a visible enemy unit within 18\": until your next turn it has -2\" Move and -2 to charge rolls (with Telepathy it also takes a battle-shock test at -1)."},
+    {"name": "Fiery Shield", "cp": "1", "type": "Librarius Conclave Stratagem", "detachment": "Librarius Conclave", "phase": "Shooting or Fight phase", "turn": "Opponent's turn", "text": "WHEN: Your opponent's Shooting or Fight phase, when an enemy unit selects targets.\nTARGET: One friendly Infantry or Mounted unit within 18\" of a friendly Psyker that was selected as a target.\nEFFECT: Each time an attack targets that unit, subtract 1 from the hit roll."},
+    {"name": "Iron Arm", "cp": "1", "type": "Librarius Conclave Stratagem", "detachment": "Librarius Conclave", "phase": "Fight phase", "turn": "Either player's turn", "text": "WHEN: Fight phase.\nTARGET: One friendly Infantry unit within 18\" of a friendly Psyker that has not fought.\nEFFECT: +1 Strength to its melee weapons (+2 with Biomancy)."},
+    {"name": "Assail", "cp": "1", "type": "Librarius Conclave Stratagem", "detachment": "Librarius Conclave", "phase": "Shooting phase", "turn": "Your turn", "text": "WHEN: Your Shooting phase.\nTARGET: One friendly Psyker unit eligible to shoot.\nEFFECT: Pick a visible enemy unit within 18\" (not Lone Operative): roll six D6, each 4+ (3+ with Telekinesis) inflicts one mortal wound."},
+    {"name": "Prescient Precision", "cp": "1", "type": "Librarius Conclave Stratagem", "detachment": "Librarius Conclave", "phase": "Shooting phase", "turn": "Your turn", "text": "WHEN: Your Shooting phase.\nTARGET: One friendly Psyker unit that has not shot.\nEFFECT: Its ranged attacks have [Lethal Hits] (and [Ignores Cover] with Divination)."},
+    {"name": "Litanies of Purgation", "cp": "1", "type": "Vindication Task Force Stratagem", "detachment": "Vindication Task Force", "phase": "Fight phase", "turn": "Either player's turn", "text": "WHEN: Fight phase.\nTARGET: One friendly Adeptus Astartes unit.\nEFFECT: Its melee attacks that target an enemy unit within range of an objective marker get +1 AP."},
+    {"name": "Spoor of the Unholy", "cp": "1", "type": "Vindication Task Force Stratagem", "detachment": "Vindication Task Force", "phase": "Shooting or Fight phase", "turn": "Your turn", "text": "WHEN: Your Shooting phase or the Fight phase.\nTARGET: One friendly Adeptus Astartes unit.\nEFFECT: Its attacks have [Ignores Cover] and ignore modifiers to hit rolls and to Weapon Skill or Ballistic Skill."},
+    {"name": "Recitation of the Revered", "cp": "1", "type": "Vindication Task Force Stratagem", "detachment": "Vindication Task Force", "phase": "Shooting phase", "turn": "Opponent's turn", "text": "WHEN: Your opponent's Shooting phase.\nTARGET: One friendly Ancient unit.\nEFFECT: Each time a ranged attack targets that unit, subtract 1 from the hit roll."},
+    {"name": "Refusal to Yield", "cp": "1", "type": "Vindication Task Force Stratagem", "detachment": "Vindication Task Force", "phase": "Any phase", "turn": "Either player's turn", "text": "WHEN: When a friendly Ancient model is destroyed.\nTARGET: That model.\nEFFECT: At the end of the phase, set it back up with full wounds. Once per model per battle."}
+   ]
+  }
+ }
+}

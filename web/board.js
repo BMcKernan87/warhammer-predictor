@@ -97,12 +97,14 @@ function bdLayout(lay) { const k = Object.keys(typeof GAME !== "undefined" && GA
 
 // what each unit can reach: turn-1 charge and shooting from deployment, Scouts/Infiltrators/Deep Strike, objective timing
 function bdUnitFacts(e, gap, name) {
-  const u = e.unit, m = (u.models || [])[0] || {}, M = parseInt(m.M) || 0, ab = (u.abilities || []).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
+  const u = e.unit, m = (u.models || [])[0] || {}, M = parseInt(m.M) || 0, ab = (typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : (u.abilities || [])).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
   const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = /deep strike/i.test(ab);
   const ranges = (u.weapons || []).filter(w => w.type !== "Melee").map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
   let start = gap, how = "from its deployment zone";
   if (infil) { start = Math.min(start, BOARD.dsGap + 0.01); how = "deployed as Infiltrators (more than 8\" away)"; }
   if (scouts) { const v = Math.max(BOARD.dsGap + 0.01, gap - +scouts); if (v < start) { start = v; how = `after a ${scouts}" Scouts move`; } }
+  if (e.deploy && e.deploy.kind === "reserves") return {name: u.name, M, rng, how: `starts in ${e.deploy.text} (stated)`, start: null, charge1: 0, shoot1: false, dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01 - BOARD.er)) : null};
+  if (e.deploy && e.deploy.kind === "embarked") how = `${e.deploy.text} (stated); ` + how;
   const need = Math.ceil(start - M - BOARD.er);
   const c = {name: u.name, M, rng, how, start: Math.round(start * 10) / 10,
     charge1: M ? bdP2D6(need) : 0, shoot1: rng ? M + rng >= start : false,
@@ -132,6 +134,7 @@ function boardFacts(s) {
   if (GAME !== "40k") return null;
   const name = bdLayout(s.lay); if (!name) return {name: null};
   const L = DEPLOY40K[name], gap = bdGap(name);
+  if (typeof urDeployPlan === "function") { try { urDeployPlan("a"); urDeployPlan("b"); } catch (e) {} }
   const objs = L.obj.map(([n, x, y]) => ({n, a: bdToPoint(name, "A", x, y), d: bdToPoint(name, "D", x, y)}));
   // identical datasheets are listed once with a count
   const side = m => { const out = []; for (const e of (m && m.found ? m.found.filter(e => e.role !== "leader") : [])) { const f = bdUnitFacts(e, gap, name), o = out.find(x => x.name === f.name && x.how === f.how); if (o) o.n++; else out.push({...f, n: 1}); } return out; };
@@ -140,7 +143,7 @@ function boardFacts(s) {
 function boardTextAos(s, B) {
   if (!B.name) return `BOARD: battleplan not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Battleplans this season: ${Object.keys(DEPLOYAOS).join(", ")}.`;
   const pc = v => Math.round(v * 100) + "%";
-  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (Move ${x.M}"${x.rng ? `, ${x.rng}" ranged` : ""}) ${x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)}` : "no turn-1 charge"}${x.shoot1 ? ", can shoot the enemy's front line turn 1" : ""}${x.dsCharge != null ? `, charge after arriving from reserve ${pc(x.dsCharge)}` : ""}`).join("; ") || "nothing reaches the enemy on turn 1"}.`;
+  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null || x.start === null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (Move ${x.M}"${x.rng ? `, ${x.rng}" ranged` : ""}) ${x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)}` : "no turn-1 charge"}${x.shoot1 ? ", can shoot the enemy's front line turn 1" : ""}${x.dsCharge != null ? `, charge after arriving from reserve ${pc(x.dsCharge)}` : ""}`).join("; ") || "nothing reaches the enemy on turn 1"}.`;
   return `BOARD FACTS (${B.name}; ${BOARD_AOS.src}; computed by the page, tag [Maths]): 60" x 44" battlefield. ${B.note} Territories are ${B.tgap}" apart at the closest; because units deploy more than 9" from enemy territory, the two armies start at least ${B.gap}" apart. The players roll off to pick territories, so "territory A/B" is not fixed to either player.
 Objectives, distance from where territory A / territory B can deploy: ${B.objs.map(o => `${o.n} ${o.a}" / ${o.d}"`).join("; ")} (contested within 3").
 Turn-1 threats (open ground, going first, no run; charge is 2D6 and must end within 1/2", so it needs 2D6 >= gap - Move - 0.5; abilities that set a unit up more than 9" from all enemy units need a 9):
@@ -152,7 +155,7 @@ function boardText(s) {
   const B = boardFacts(s); if (!B) return ""; if (B.aos) return boardTextAos(s, B);
   if (!B.name) return `BOARD: deployment not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Deployments in this mission deck: ${Object.keys(DEPLOY40K).join(", ")}.`;
   const pc = v => Math.round(v * 100) + "%";
-  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.rng ? `, ${x.rng}" guns` : ""}) ${x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge"}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
+  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.rng ? `, ${x.rng}" guns` : ""}) ${x.start === null ? x.how : x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge" + (/\(stated\)/.test(x.how) ? ` (${x.how.split(";")[0]})` : "")}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
   return `BOARD FACTS (${B.name}; ${BOARD.src}; computed by the page, tag [Maths]): ${B.note} 44" x 60" table. Closest gap between deployment zones: ${B.gap}".
 Objectives, distance from the attacker's zone / defender's zone: ${B.objs.map(o => `${o.n} ${o.a}" / ${o.d}"`).join("; ")} (control range 3").
 Turn-1 threats (open ground, edge of zone to edge of zone, going first, no advance; 2" engagement range; charge needs 2D6 >= distance - move - 2):
