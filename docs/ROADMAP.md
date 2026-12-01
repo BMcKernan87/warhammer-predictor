@@ -24,6 +24,14 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [ ] Audit historical worldwide aggregates for temporal leakage before describing them as genuinely pregame forecasts.
 - [ ] Expand gold roster and combat fixtures, then implement independent action legality and scoring.
 
+## Combat-integrity batch
+
+- [x] Attack inspector resolves only exact roster references or unambiguous names; no substitute datasheets, partial weapon matching or silently dropped unknown profiles.
+- [x] Reject duplicate or alternate-profile weapons, invalid model counts, loadout overflow and mixed-phase volleys. Loadout inference remains conditional, not a complete wargear legality certificate.
+- [x] Keep pregame event judgement separate from conditional attack probabilities; what-if edits cannot change the locked event forecast.
+- [x] Zone walkthrough rejects known invalid actor/target states, independent attached-leader movement, repeated activations, unsupported actions and unmatched roster input. Full geometry, scoring, split-target attacks and exceptional activations are still unimplemented.
+- [ ] Validate per-model weapon allocation and all conditions against official rules; build full independent battlefield state and mission scoring.
+
 ## Scientific guardrails
 
 Previously analyzed Art of War games and the November 30 25-game validation set are development/regression material; exclude them from future independent holdouts. Store immutable pregame data/rules/prompt versions and outcomes separately. An outcome-free schema reduces direct leakage but does not rule out temporal leakage or model recognition. No claims of win prediction superiority until a preregistered time-forward holdout beats the strongest eligible baseline with uncertainty bounds. Measure coaching quality, legality and calibration independently.

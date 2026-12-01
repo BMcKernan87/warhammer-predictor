@@ -75,16 +75,14 @@ function resolveAttack(S, mv) {
   if (mv.type === "fight" && !mv.engaged && S.turnCharges[att.id] === false) return {...res, note: `${att.name}'s charge failed, so it did not fight.`};
   const ad = datasheet(att), td = datasheet(tgt);
   if (!ad || !td) return {...res, note: "Profile not found for this unit; not resolved."};
-  const n = modelsAlive(att), volley = [], wnames = [];
-  for (const w of mv.weapons || []) {
-    const raw = ad.weapons.find(x => norm(x.name) === norm(w.name)) || ad.weapons.find(x => norm(x.name).includes(norm(w.name)) || norm(w.name).includes(norm(x.name)));
-    if (!raw) continue;
-    const pw = C.parseWeapon(raw, GAME);
-    if (GAME !== "aos" && isNaN(pw.strength)) continue;
-    const firers = Math.max(1, Math.min(+w.models || 1, n));
-    volley.push({weapon: pw, firers}); wnames.push({name: raw.name, models: firers});
+  const n=modelsAlive(att),entry=entryOf(att),volley=[],wnames=[];
+  const checked=WHEngagement.volley({weapons:mv.weapons,profiles:ad.weapons,maxModels:n,loadout:urLoadout(ad,att.models,entry),mode:mv.type});
+  if(checked.error)return {...res,note:checked.error};
+  for(const v of checked.profiles){
+    const pw=C.parseWeapon(v.raw,GAME);
+    if(GAME!=="aos"&&isNaN(pw.strength))return {...res,note:"Non-numeric strength: "+v.raw.name};
+    volley.push({weapon:pw,firers:v.firers});wnames.push({name:v.raw.name,models:v.firers});
   }
-  if (!volley.length) return {...res, note: `None of the named weapons were found on ${att.name}'s datasheet; not resolved.`};
   // an attached leader cannot be picked out while its bodyguard lives, except by Precision attacks
   if (GAME !== "aos" && tgt.attachedTo && alive(S.units[tgt.attachedTo]) && !volley.every(v => v.weapon.precision)) {
     res.redirect = `${tgt.name} is attached to ${S.units[tgt.attachedTo].name}, so the attacks hit the bodyguard first.`; tgt = S.units[tgt.attachedTo];
@@ -98,14 +96,14 @@ function resolveAttack(S, mv) {
   const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl};
   const target=C.parseTarget(td2,GAME,{models:before.models,startingModels:tgt.models,leaders:leaderSheets(S,tgt)});
   if(target.compositionIssue||target.mixedDefense)return {...res,note:"Attack not resolved: "+(target.compositionIssue||"mixed defensive profiles require allocation-group rules not yet implemented")};
-  const r=C.resolve(volley,target,GAME,mods,{woundsRemaining:before.first});
+  let r;try{r=C.resolve(volley,target,GAME,mods,{woundsRemaining:before.first});}catch(e){return {...res,note:"Attack not resolved: "+e.message};}
   const applied = [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))];
   const lost = Math.min(before.wl, pickFromPmf(r.woundsLost, S.mode));
   tgt.wl = before.wl - lost;
   const killed = before.models - modelsAlive(tgt);
   if (tgt.wl <= 0) { tgt.status = "destroyed"; tgt.engaged = []; S.order.forEach(id => { const u = S.units[id]; u.engaged = u.engaged.filter(x => x !== tgt.id); }); (tgt.leaders || []).forEach(l => { if (S.units[l]) S.units[l].attachedTo = null; }); }
   if (mv.type === "fight" && alive(tgt) && !att.engaged.includes(tgt.id)) { att.engaged.push(tgt.id); tgt.engaged.push(att.id); }
-  const spec = {attacker: {army: att.side, unit: att.name, weapons: wnames}, target: {army:tgt.side,unit:tgt.name,models:before.models,starting_models:tgt.models,wounds_remaining:before.first},
+  const spec = {attacker: {army: att.side, unit: att.side+":U"+(att.fi+1), weapons: wnames}, target: {army:tgt.side,unit:tgt.side+":U"+(tgt.fi+1),models:before.models,starting_models:tgt.models,wounds_remaining:before.first},
                 modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange, cover: mods.cover, stationary: mods.stationary, charged: mods.charged, indirect: mods.indirect},
                 outcome: "damage_at_least", threshold: Math.max(1, lost), repeats: 1};
   return {...res, ok: true, target: tgt.id, applied, lost, killed, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: r.pDestroy,
@@ -123,7 +121,14 @@ function resolveCharge(S, mv) {
   if (success) { u.pos = t.pos; (u.leaders || []).forEach(l => { const x = S.units[l]; if (alive(x) && x.attachedTo === u.id) { x.pos = t.pos; S.turnCharges[x.id] = true; } }); if (!u.engaged.includes(t.id)) u.engaged.push(t.id); if (!t.engaged.includes(u.id)) t.engaged.push(u.id); }
   return {kind: "charge", ok: true, success, p, distance: d};
 }
-function applyMove(S, mv) {
+function applyMove(S, mv, activeSide) {
+  const checked=WHEngagement.action(S,mv,activeSide,S.turnUsed);
+  if(checked.error)return {kind:mv.type,ok:false,note:checked.error};
+  const resolved=applyCheckedMove(S,mv);
+  if(resolved.ok)S.turnUsed.add(checked.key);
+  return resolved;
+}
+function applyCheckedMove(S, mv) {
   const u = S.units[mv.unit];
   if (!u) return {kind: mv.type, ok: false, note: `Unknown unit ${mv.unit}.`};
   if (mv.type === "shoot" || mv.type === "fight") return resolveAttack(S, mv);
@@ -228,7 +233,7 @@ Reply with only JSON:
  "objectives":[{"id":"O1","name":"<e.g. A home>","where":"<zone and flank>"}],
  "plans":{"A":"<Army A's game plan in 3-4 sentences, player voice>","B":"..."},
  "deployment":[{"unit":"A1","to":"<zone/flank or 'reserves'>","reserves":false,"thinking":"...","coach":"..."}]}
-Deploy every unit, alternating as the players would; reserves only where the rules allow.`;
+Deploy every unit, alternating as the players would; reserves only where the rules allow. Attached leaders deploy together with their bodyguard.`;
 }
 function turnPrompt(round, side) {
   const prev = SIM.turns.length ? SIM.turns[SIM.turns.length - 1] : null;
@@ -250,7 +255,7 @@ ${historyText()}
 
 NOW: Battle round ${round}, ${SIDE(side)}'s turn.
 1) First score the PREVIOUS turn${prev ? ` (round ${prev.round}, ${SIDE(prev.side)})` : " (none: give zeros)"}: victory points each side earned during it under the missions and battle tactics, from the board state above. Be conservative and explain.
-2) Then play ${SIDE(side)}'s whole turn, phase by phase, every unit that should act, in the order the player would activate them. You decide intentions only: the simulator rolls every charge and attack against the current wounds and tells you the result next turn, so give a fallback target when the first target might die first. Movement does not need dice.
+2) Then play ${SIDE(side)}'s whole turn, phase by phase, every unit that should act, in the order the player would activate them. You decide intentions only: the simulator rolls every charge and attack against the current wounds and tells you the result next turn, so give a fallback target when the first target might die first. Movement does not need dice in this abstract walkthrough. Use exact roster and weapon references, do not repeat an activation, do not target friendly or off-board units, and do not move attached leaders independently. Split-target and extra activations, abilities and stratagems are not adjudicated; describe them as conditional alternatives, not resolved actions.
 
 Reply with only JSON:
 {"score_previous":{"A":<vp>,"B":<vp>,"why":"..."},
@@ -297,7 +302,8 @@ async function runSim() {
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   await refreshMatches();
   if (!MATCH.a.found.length || !MATCH.b.found.length) { st.textContent = "Paste both army lists first: the simulator needs units matched to datasheets."; return; }
-  const s=state();let R;
+  if(MATCH.a.missed.length||MATCH.b.missed.length){st.textContent="Resolve unmatched roster lines before starting the walkthrough.";return;}
+  const s=state(),matchupKey=matchKey(s);let R;
   try{R=buildRoster();}catch(e){st.textContent="Cannot initialise roster: "+e.message;return;}
   if(R.issues.length){st.textContent="Simulation needs unambiguous model composition: "+R.issues.join("; ");return;}
   if(GAME==="40k"&&[MATCH.a,MATCH.b].some(m=>Object.values(m.issues||{}).flat().some(t=>!/not attached/.test(t))||m.found.some(e=>isSupport(e.unit)&&e.group==null))){
@@ -311,6 +317,7 @@ async function runSim() {
   SIM.first = s.ft || (Math.random() < 0.5 ? "A" : "B");
   const total = 12; let call = 0;
   const ask = async (prompt, label) => {
+    if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
     call++; st.textContent = `${label} (step ${call} of ${total}). Each step takes about a minute.`;
     try { return await sample.json(prompt, {modelTier: SIM.tier, cache: false, signal: SIMSTOP.signal}); }
     catch (e) {
@@ -321,6 +328,7 @@ async function runSim() {
   };
   try {
     const dep = await ask(deployPrompt(), "Deploying both armies");
+    if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
     // First turn is fixed independently of the model's preferences.
     SIM.objectives = Array.isArray(dep.objectives) ? dep.objectives : [];
     SIM.plans = dep.plans || {};
@@ -335,13 +343,14 @@ async function runSim() {
     for (let round = 1; round <= 5; round++) {
       for (const side of [SIM.first, second]) {
         const j = await ask(turnPrompt(round, side), `Battle round ${round}: ${SIDE(side)} is playing its turn`);
+        if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
         if (SIM.turns.length) addScore(j.score_previous);
         const turn = {round, side, turn_plan: j.turn_plan || "", opponent_view: j.opponent_view || "", moves: []};
-        SIM.turnCharges = {};
+        SIM.turnCharges = {}; SIM.turnUsed = new Set();
         pushItem({kind: "turn", round, side, title: `${SIDE(side)}: turn plan`, thinking: turn.turn_plan});
         for (const mv of Array.isArray(j.moves) ? j.moves : []) {
           if (!mv || !mv.unit || mv.type === "remain") continue;
-          const r = applyMove(SIM, mv);
+          const r = applyMove(SIM, mv, side);
           const m2 = {...mv, result: r, resultText: resultText(r, mv)};
           turn.moves.push(m2);
           pushItem({kind: "move", round, side, phase: mv.phase, unit: mv.unit, type: mv.type, to: mv.to, target: mv.target, detail: mv.detail,
@@ -352,6 +361,7 @@ async function runSim() {
       }
     }
     const fin = await ask(finalPrompt(), "Scoring the game and writing the post-game review");
+    if(matchupKey!==matchKey(state()))throw Error("Matchup changed; restart the walkthrough.");
     addScore(fin.score_previous);
     SIM.review = fin;
     pushItem({kind: "review", round: "end", side: SIM.vp.A >= SIM.vp.B ? "A" : "B", title: "Post-game review", review: fin});
