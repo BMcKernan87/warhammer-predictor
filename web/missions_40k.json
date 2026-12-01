@@ -1,635 +1,635 @@
 {
- "game": "40k",
- "name": "Mission Deck 2026-27 (Chapter Approved, 11th edition)",
- "source": "Summarised in our own words from Wahapedia's Mission Deck 2026-27 page (wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27); force-disposition pairings cross-checked with game-datamissions.com and cadetcraft.com. Check your printed cards for exact wording.",
- "checked": "2026-11-29",
- "structure": [
-  "Each player secretly picks a Force Disposition; your primary mission is the one your card lists for the opponent's Force Disposition.",
-  "A Deployment card is drawn at random; an optional Twist card is used if both players agree.",
-  "44\" x 60\" table; one central objective, or two (6\" either side of centre) on a roll of 6. Objective points sit in terrain features.",
-  "Secondary missions: each player uses Tactical (drawn during play) or Fixed (two chosen cards).",
-  "Five battle rounds. In round 5, anything scored at the end of the Command phase is scored at the end of your turn instead."
- ],
- "caps": "Primary: 45VP max, 15VP per battle round (end-of-battle VP is not limited by the per-round cap, per the FAQ). Secondary: 45VP max, 15VP per round; each Fixed card at most 20VP. Battle Ready (painted) bonus: 10VP. Most VP wins; equal is a draw.",
- "force_dispositions": [
-  "Take and Hold",
-  "Purge the Foe",
-  "Disruption",
-  "Reconnaissance",
-  "Priority Assets"
- ],
- "matrix": {
-  "Take and Hold": {
-   "Take and Hold": "Battlefield Dominance",
-   "Purge the Foe": "Immovable Object",
-   "Disruption": "Determined Acquisition",
-   "Reconnaissance": "Purge and Secure",
-   "Priority Assets": "Inescapable Dominion"
+  "game": "40k",
+  "name": "Mission Deck 2026-27 (Chapter Approved, 11th edition)",
+  "source": "Summarised in our own words from Wahapedia's Mission Deck 2026-27 page (wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27); force-disposition pairings cross-checked with game-datamissions.com and cadetcraft.com. Check your printed cards for exact wording.",
+  "checked": "2026-12-01",
+  "structure": [
+    "Each player secretly picks a Force Disposition; your primary mission is the one your card lists for the opponent's Force Disposition.",
+    "A Deployment card is drawn at random; an optional Twist card is used if both players agree.",
+    "44\" x 60\" table; one central objective, or two (6\" either side of centre) on a roll of 6. Objective points sit in terrain features.",
+    "Secondary missions: each player uses Tactical (drawn during play) or Fixed (two chosen cards).",
+    "Five battle rounds. In round 5, anything scored at the end of the Command phase is scored at the end of your turn instead."
+  ],
+  "caps": "Primary: 45VP max, 15VP per battle round (end-of-battle VP is not limited by the per-round cap, per the FAQ). Secondary: 45VP max, 15VP per round; each Fixed card at most 20VP. Battle Ready (painted) bonus: 10VP. Most VP wins; equal is a draw.",
+  "force_dispositions": [
+    "Take and Hold",
+    "Purge the Foe",
+    "Disruption",
+    "Reconnaissance",
+    "Priority Assets"
+  ],
+  "matrix": {
+    "Take and Hold": {
+      "Take and Hold": "Battlefield Dominance",
+      "Purge the Foe": "Immovable Object",
+      "Disruption": "Determined Acquisition",
+      "Reconnaissance": "Purge and Secure",
+      "Priority Assets": "Inescapable Dominion"
+    },
+    "Purge the Foe": {
+      "Take and Hold": "Unstoppable Force",
+      "Purge the Foe": "Meatgrinder",
+      "Disruption": "Punishment",
+      "Reconnaissance": "Consecrate",
+      "Priority Assets": "Destroyer's Wrath"
+    },
+    "Disruption": {
+      "Take and Hold": "Death Trap",
+      "Purge the Foe": "Delaying Action",
+      "Disruption": "Outmanoeuvre",
+      "Reconnaissance": "Smoke and Mirrors",
+      "Priority Assets": "Locate and Deny"
+    },
+    "Reconnaissance": {
+      "Take and Hold": "Reconnaissance Sweep",
+      "Purge the Foe": "Triangulation",
+      "Disruption": "Surveil the Foe",
+      "Reconnaissance": "Gather Intel",
+      "Priority Assets": "Search and Scour"
+    },
+    "Priority Assets": {
+      "Take and Hold": "Secure Asset",
+      "Purge the Foe": "Vital Link",
+      "Disruption": "Extract Relic",
+      "Reconnaissance": "Vanguard Operation",
+      "Priority Assets": "Sabotage"
+    }
   },
-  "Purge the Foe": {
-   "Take and Hold": "Unstoppable Force",
-   "Purge the Foe": "Meatgrinder",
-   "Disruption": "Punishment",
-   "Reconnaissance": "Consecrate",
-   "Priority Assets": "Destroyer's Wrath"
+  "primaries": {
+    "Battlefield Dominance": [
+      {
+        "when": "R1-2, end of your turn",
+        "what": "Control more objectives than the opponent",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Each objective you control",
+        "vp": "3"
+      },
+      {
+        "when": "same time, cumulative",
+        "what": "Each of those (not home) if you also control your home objective",
+        "vp": "+2"
+      }
+    ],
+    "Immovable Object": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Control one or more central objectives",
+        "vp": "3"
+      },
+      {
+        "when": "R2-4, end of your Command phase; R5 end of your turn",
+        "what": "Each objective you control (not home)",
+        "vp": "5"
+      }
+    ],
+    "Determined Acquisition": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each objective (not home) you control that you did not control at the start of the turn",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Each objective you control",
+        "vp": "3"
+      },
+      {
+        "when": "same time, cumulative",
+        "what": "Each of those in the opponent's territory",
+        "vp": "+3"
+      }
+    ],
+    "Purge and Secure": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "At least one enemy was destroyed this turn by a friendly unit in objective range OR began the turn in objective range and was destroyed (one award)",
+        "vp": "3"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Each objective you control (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "Control an objective (not home) you did not control at the start of the turn",
+        "vp": "3"
+      }
+    ],
+    "Inescapable Dominion": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Control three or more objectives",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control two or more objectives",
+        "vp": "5"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control more objectives than the opponent",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control the opponent's home objective",
+        "vp": "5"
+      }
+    ],
+    "Unstoppable Force": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "One or more enemy units destroyed this turn",
+        "vp": "3"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Each objective you control (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "Control an objective (not home) you did not control at the start of the turn",
+        "vp": "3"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control one or more central objectives",
+        "vp": "5"
+      }
+    ],
+    "Meatgrinder": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "One or more enemy units destroyed this turn",
+        "vp": "3"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "More enemy units destroyed this turn than friendly units destroyed in the previous turn",
+        "vp": "5"
+      },
+      {
+        "when": "Timing unclear in the source (likely end of battle)",
+        "what": "Control the opponent's home objective",
+        "vp": "5"
+      }
+    ],
+    "Punishment": [
+      {
+        "when": "Start of your turn",
+        "what": "Select 1–3 on-board enemies within objective range or that destroyed friendly units the previous turn; if none qualify, select one on-board enemy. Condemned until your next turn.",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of either player's turn",
+        "what": "A condemned enemy unit left the battlefield this turn",
+        "vp": "5"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control more objectives than the opponent",
+        "vp": "5"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control the opponent's home objective",
+        "vp": "8"
+      }
+    ],
+    "Consecrate": [
+      {
+        "when": "Rule",
+        "what": "A unit that destroys an enemy unit can later consecrate an uncontested non-home objective it is in range of (operation marker)",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "One or two objectives consecrated / three or more",
+        "vp": "3 / 6"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control more objectives than the opponent",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "The opponent's home objective is consecrated",
+        "vp": "5"
+      }
+    ],
+    "Destroyer's Wrath": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "One or more enemy units destroyed this turn",
+        "vp": "3"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control more objectives than the opponent",
+        "vp": "6"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "More enemy units destroyed this turn than friendly units destroyed in the previous turn",
+        "vp": "4"
+      }
+    ],
+    "Death Trap": [
+      {
+        "when": "Action",
+        "what": "Booby Trap (Shooting phase) traps a terrain area",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each terrain area trapped this turn (+3 each if it is an objective)",
+        "vp": "2 (+3)"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit that started the turn in a trapped terrain area destroyed",
+        "vp": "3"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      }
+    ],
+    "Delaying Action": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each enemy unit destroyed this turn",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives excluding both home objectives",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "Control a central and an expansion objective",
+        "vp": "3"
+      }
+    ],
+    "Outmanoeuvre": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Control the opponent's home objective",
+        "vp": "10"
+      },
+      {
+        "when": "R1, end of your turn",
+        "what": "Each objective you control (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2-3, end of your Command phase",
+        "what": "Each objective you control (not home)",
+        "vp": "5"
+      },
+      {
+        "when": "R4+, end of your turn",
+        "what": "Each objective you control (not home)",
+        "vp": "6"
+      }
+    ],
+    "Smoke and Mirrors": [
+      {
+        "when": "Action",
+        "what": "Decoy (Shooting phase) marks an objective",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each objective decoyed (+2 each in the opponent's territory)",
+        "vp": "2 (+2)"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "Four or more objectives decoyed",
+        "vp": "10"
+      }
+    ],
+    "Locate and Deny": [
+      {
+        "when": "Battle start",
+        "what": "Place operation markers in five terrain areas outside your deployment zone",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit that started the turn within range of an objective destroyed",
+        "vp": "4"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Only one of your markers left, with a friendly unit in its terrain area and no enemy there",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "Same single-marker condition",
+        "vp": "5"
+      }
+    ],
+    "Reconnaissance Sweep": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Units wholly in 3 different table quarters / 4 quarters (none within 6\" of centre)",
+        "vp": "3 / 6"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each enemy unit destroyed this turn",
+        "vp": "1"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "3"
+      }
+    ],
+    "Triangulation": [
+      {
+        "when": "Action",
+        "what": "Triangulate, once per turn",
+        "vp": ""
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "One / two / three or more objectives triangulated",
+        "vp": "3 / 6 / 10"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control four or more objectives",
+        "vp": "10"
+      }
+    ],
+    "Surveil the Foe": [
+      {
+        "when": "Passive",
+        "what": "A unit ending a move near an objective with enemy markers removes them",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit surveilled this turn (unless each is within range of an objective with your markers)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control more objectives than the opponent",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "None of the opponent's operation markers on the battlefield",
+        "vp": "5"
+      }
+    ],
+    "Gather Intel": [
+      {
+        "when": "R1, end of your turn",
+        "what": "Control one or more central objectives",
+        "vp": "6"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your turn",
+        "what": "Each unit that completed Extract Intelligence this turn",
+        "vp": "7"
+      },
+      {
+        "when": "End of battle",
+        "what": "Three or more of your operation markers on the battlefield",
+        "vp": "5"
+      },
+      {
+        "when": "End of battle",
+        "what": "One of your markers within range of the opponent's home objective",
+        "vp": "5"
+      }
+    ],
+    "Search and Scour": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Control one or more central objectives",
+        "vp": "3"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit that started the turn in a terrain area destroyed",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Each objective you control (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "No enemy units wholly within your territory",
+        "vp": "5"
+      }
+    ],
+    "Secure Asset": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "A friendly unit secured the asset this turn",
+        "vp": "4"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit that started the turn within range of a central objective destroyed",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control three or more objectives",
+        "vp": "4"
+      }
+    ],
+    "Vital Link": [
+      {
+        "when": "Action",
+        "what": "Maintain Control, once per turn",
+        "vp": ""
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Control a central objective (+1 per your marker in range of it)",
+        "vp": "2 (+1 each)"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home); +4 if one of them is central",
+        "vp": "4 (+4)"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control the opponent's home objective",
+        "vp": "10"
+      }
+    ],
+    "Extract Relic": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "A friendly unit performed a sensor sweep this turn",
+        "vp": "4"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "An enemy unit that started the turn within range of an objective destroyed",
+        "vp": "3"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "Only one of the opponent's markers left, with your unit in its terrain area and no enemy there",
+        "vp": "4"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "Same single-marker condition",
+        "vp": "5"
+      }
+    ],
+    "Vanguard Operation": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "A friendly unit performed a vanguard operation this turn",
+        "vp": "4"
+      },
+      {
+        "when": "Any round, end of your turn",
+        "what": "One or more enemy units destroyed this turn",
+        "vp": "2"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      },
+      {
+        "when": "End of battle",
+        "what": "Control the opponent's home objective",
+        "vp": "10"
+      }
+    ],
+    "Sabotage": [
+      {
+        "when": "Any round, end of your turn",
+        "what": "Each unit that committed sabotage this turn (+2 each if within range of an objective in the opponent's territory)",
+        "vp": "3 (+2)"
+      },
+      {
+        "when": "R2+, end of your Command phase",
+        "what": "Control one or more objectives (not home)",
+        "vp": "4"
+      }
+    ]
   },
-  "Disruption": {
-   "Take and Hold": "Death Trap",
-   "Purge the Foe": "Delaying Action",
-   "Disruption": "Outmanoeuvre",
-   "Reconnaissance": "Smoke and Mirrors",
-   "Priority Assets": "Locate and Deny"
+  "secondaries": {
+    "No Prisoners": "End of any turn: 2VP per enemy unit destroyed that turn (max 5).",
+    "Overwhelming Force": "End of any turn: 3VP per destroyed enemy unit that started the turn within range of an objective (max 5).",
+    "Plunder": "Once per turn a unit in a terrain area outside your territory can plunder it; end of your turn: 5VP if one was plundered.",
+    "Display of Might": "More non-Aircraft, non-battle-shocked units wholly in No Man's Land than the enemy: 2VP at the end of your turn, 5VP at the end of the opponent's turn.",
+    "Outflank": "End of your turn: 3VP for a unit within 6\" of a battlefield edge outside your territory; 5VP for two such units near opposite edges.",
+    "Beacon": "Pick a beacon unit when drawn; at the end of the opponent's turn (or round 5): 3VP if it is outside your deployment zone, 5VP if outside your territory.",
+    "Cleanse": "Shooting-phase action on controlled non-home objectives; end of your turn: 2VP for one cleansed, 5VP for two or more.",
+    "A Grievous Blow": "Each enemy unit with starting strength 13+ destroyed: 4VP Fixed, 5VP Tactical (max 5).",
+    "Defend Stronghold": "From round 2, end of the opponent's turn (or round 5): 3VP for your home objective, +2VP if no enemies in your deployment zone.",
+    "Engage on All Fronts": "End of your turn, presence wholly in table quarters (not within 6\" of centre): 3 quarters 2VP Fixed / 3VP Tactical; 4 quarters 4VP / 5VP.",
+    "Secure No Man's Land": "End of your turn: 5VP for two or more non-home objectives in No Man's Land.",
+    "Forward Position": "End of your turn: 5VP for controlling the opponent's home objective and/or an expansion objective.",
+    "Centre Ground": "End of your turn: 3VP for a unit within 3\" of the centre with no enemies within 3\"; 5VP if no enemies within 6\".",
+    "Assassination": "Fixed: 3VP per enemy Character destroyed (+1 if W4+). Tactical: 5VP if an enemy Character was destroyed that turn or all are dead.",
+    "A Tempting Target": "Opponent picks a non-home objective in No Man's Land; end of your turn: 5VP for controlling it.",
+    "Behind Enemy Lines": "End of your turn: 3VP per unit wholly in the opponent's deployment zone (max 5).",
+    "Bring It Down": "Each enemy model with W10+ destroyed: 4VP Fixed, 5VP Tactical (max 5).",
+    "Burden of Trust": "Assign units to guard objectives; end of the opponent's turn (or round 5): 2VP per guarded objective (max 5)."
   },
-  "Reconnaissance": {
-   "Take and Hold": "Reconnaissance Sweep",
-   "Purge the Foe": "Triangulation",
-   "Disruption": "Surveil the Foe",
-   "Reconnaissance": "Gather Intel",
-   "Priority Assets": "Search and Scour"
+  "twists": {
+    "Nowhere to Hide": "Terrain loses the Solid rule.",
+    "Mirrored World": "Both players use the same primary mission.",
+    "Scrambled Communications": "Players swap primary missions.",
+    "Martial Pride": "Battleline units can start actions after advancing and can shoot in a turn they started an action.",
+    "Ruinscape": "Units gain Mobile while making normal or advance moves.",
+    "Night Fighting": "Units are only visible within 18\"; Indirect Fire only targets units within 18\"."
   },
-  "Priority Assets": {
-   "Take and Hold": "Secure Asset",
-   "Purge the Foe": "Vital Link",
-   "Disruption": "Extract Relic",
-   "Reconnaissance": "Vanguard Operation",
-   "Priority Assets": "Sabotage"
-  }
- },
- "primaries": {
-  "Battlefield Dominance": [
-   {
-    "when": "R1-2, end of your turn",
-    "what": "Control more objectives than the opponent",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Each objective you control",
-    "vp": "3"
-   },
-   {
-    "when": "same time, cumulative",
-    "what": "Each of those (not home) if you also control your home objective",
-    "vp": "+2"
-   }
+  "deployments": [
+    "Tipping Point",
+    "Sweeping Engagement",
+    "Search and Destroy",
+    "Hammer and Anvil",
+    "Dawn of War",
+    "Crucible of Battle"
   ],
-  "Immovable Object": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Control one or more central objectives",
-    "vp": "3"
-   },
-   {
-    "when": "R2-4, end of your Command phase; R5 end of your turn",
-    "what": "Each objective you control (not home)",
-    "vp": "5"
-   }
-  ],
-  "Determined Acquisition": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each objective (not home) you control that you did not control at the start of the turn",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Each objective you control",
-    "vp": "3"
-   },
-   {
-    "when": "same time, cumulative",
-    "what": "Each of those in the opponent's territory",
-    "vp": "+3"
-   }
-  ],
-  "Purge and Secure": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit destroyed this turn by a friendly unit within range of an objective, or an enemy unit that started the turn within range of an objective destroyed",
-    "vp": "3"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Each objective you control (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "Control an objective (not home) you did not control at the start of the turn",
-    "vp": "3"
-   }
-  ],
-  "Inescapable Dominion": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Control three or more objectives",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control two or more objectives",
-    "vp": "5"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control more objectives than the opponent",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control the opponent's home objective",
-    "vp": "5"
-   }
-  ],
-  "Unstoppable Force": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "One or more enemy units destroyed this turn",
-    "vp": "3"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Each objective you control (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "Control an objective (not home) you did not control at the start of the turn",
-    "vp": "3"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control one or more central objectives",
-    "vp": "5"
-   }
-  ],
-  "Meatgrinder": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "One or more enemy units destroyed this turn",
-    "vp": "3"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "More enemy units destroyed this turn than friendly units destroyed in the previous turn",
-    "vp": "5"
-   },
-   {
-    "when": "Timing unclear in the source (likely end of battle)",
-    "what": "Control the opponent's home objective",
-    "vp": "5"
-   }
-  ],
-  "Punishment": [
-   {
-    "when": "Start of your turn",
-    "what": "Mark 1-3 enemy units as condemned until your next turn",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "A condemned enemy unit left the battlefield this turn",
-    "vp": "5"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control more objectives than the opponent",
-    "vp": "5"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control the opponent's home objective",
-    "vp": "8"
-   }
-  ],
-  "Consecrate": [
-   {
-    "when": "Rule",
-    "what": "A unit that destroys an enemy unit can later consecrate an uncontested non-home objective it is in range of (operation marker)",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "One or two objectives consecrated / three or more",
-    "vp": "3 / 6"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control more objectives than the opponent",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "The opponent's home objective is consecrated",
-    "vp": "5"
-   }
-  ],
-  "Destroyer's Wrath": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "One or more enemy units destroyed this turn",
-    "vp": "3"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control more objectives than the opponent",
-    "vp": "6"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "More enemy units destroyed this turn than friendly units destroyed in the previous turn",
-    "vp": "4"
-   }
-  ],
-  "Death Trap": [
-   {
-    "when": "Action",
-    "what": "Booby Trap (Shooting phase) traps a terrain area",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each terrain area trapped this turn (+3 each if it is an objective)",
-    "vp": "2 (+3)"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit that started the turn in a trapped terrain area destroyed",
-    "vp": "3"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   }
-  ],
-  "Delaying Action": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each enemy unit destroyed this turn",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "Control a central and an expansion objective",
-    "vp": "3"
-   }
-  ],
-  "Outmanoeuvre": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Control the opponent's home objective",
-    "vp": "10"
-   },
-   {
-    "when": "R1, end of your turn",
-    "what": "Each objective you control (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2-3, end of your Command phase",
-    "what": "Each objective you control (not home)",
-    "vp": "5"
-   },
-   {
-    "when": "R4+, end of your turn",
-    "what": "Each objective you control (not home)",
-    "vp": "6"
-   }
-  ],
-  "Smoke and Mirrors": [
-   {
-    "when": "Action",
-    "what": "Decoy (Shooting phase) marks an objective",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each objective decoyed (+2 each in the opponent's territory)",
-    "vp": "2 (+2)"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "Four or more objectives decoyed",
-    "vp": "10"
-   }
-  ],
-  "Locate and Deny": [
-   {
-    "when": "Battle start",
-    "what": "Place operation markers in five terrain areas outside your deployment zone",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit that started the turn within range of an objective destroyed",
-    "vp": "4"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Only one of your markers left, with a friendly unit in its terrain area and no enemy there",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "Same single-marker condition",
-    "vp": "5"
-   }
-  ],
-  "Reconnaissance Sweep": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Units wholly in 3 different table quarters / 4 quarters (none within 6\" of centre)",
-    "vp": "3 / 6"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each enemy unit destroyed this turn",
-    "vp": "1"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "3"
-   }
-  ],
-  "Triangulation": [
-   {
-    "when": "Action",
-    "what": "Triangulate, once per turn",
-    "vp": ""
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "One / two / three or more objectives triangulated",
-    "vp": "3 / 6 / 10"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control four or more objectives",
-    "vp": "10"
-   }
-  ],
-  "Surveil the Foe": [
-   {
-    "when": "Passive",
-    "what": "A unit ending a move near an objective with enemy markers removes them",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit surveilled this turn (unless each is within range of an objective with your markers)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control more objectives than the opponent",
-    "vp": "4"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "None of the opponent's operation markers on the battlefield",
-    "vp": "5"
-   }
-  ],
-  "Gather Intel": [
-   {
-    "when": "R1, end of your turn",
-    "what": "Control one or more central objectives",
-    "vp": "6"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your turn",
-    "what": "Each unit that completed Extract Intelligence this turn",
-    "vp": "7"
-   },
-   {
-    "when": "End of battle",
-    "what": "Three or more of your operation markers on the battlefield",
-    "vp": "5"
-   },
-   {
-    "when": "End of battle",
-    "what": "One of your markers within range of the opponent's home objective",
-    "vp": "5"
-   }
-  ],
-  "Search and Scour": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Control one or more central objectives",
-    "vp": "3"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit that started the turn in a terrain area destroyed",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Each objective you control (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "No enemy units wholly within your territory",
-    "vp": "5"
-   }
-  ],
-  "Secure Asset": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "A friendly unit secured the asset this turn",
-    "vp": "4"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit that started the turn within range of a central objective destroyed",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control three or more objectives",
-    "vp": "4"
-   }
-  ],
-  "Vital Link": [
-   {
-    "when": "Action",
-    "what": "Maintain Control, once per turn",
-    "vp": ""
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Control a central objective (+1 per your marker in range of it)",
-    "vp": "2 (+1 each)"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home); +4 if one of them is central",
-    "vp": "4 (+4)"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control the opponent's home objective",
-    "vp": "10"
-   }
-  ],
-  "Extract Relic": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "A friendly unit performed a sensor sweep this turn",
-    "vp": "4"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "An enemy unit that started the turn within range of an objective destroyed",
-    "vp": "3"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "Only one of the opponent's markers left, with your unit in its terrain area and no enemy there",
-    "vp": "4"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "Same single-marker condition",
-    "vp": "5"
-   }
-  ],
-  "Vanguard Operation": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "A friendly unit performed a vanguard operation this turn",
-    "vp": "4"
-   },
-   {
-    "when": "Any round, end of your turn",
-    "what": "One or more enemy units destroyed this turn",
-    "vp": "2"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   },
-   {
-    "when": "End of battle",
-    "what": "Control the opponent's home objective",
-    "vp": "10"
-   }
-  ],
-  "Sabotage": [
-   {
-    "when": "Any round, end of your turn",
-    "what": "Each unit that committed sabotage this turn (+2 each if within range of an objective in the opponent's territory)",
-    "vp": "3 (+2)"
-   },
-   {
-    "when": "R2+, end of your Command phase",
-    "what": "Control one or more objectives (not home)",
-    "vp": "4"
-   }
+  "uncertain": [
+    "Meatgrinder: the source does not state when the opponent's-home-objective line scores (likely end of battle).",
+    "Deployment card shapes and objective positions are only shown as images in the source, so they are not included."
   ]
- },
- "secondaries": {
-  "No Prisoners": "End of any turn: 2VP per enemy unit destroyed that turn (max 5).",
-  "Overwhelming Force": "End of any turn: 3VP per destroyed enemy unit that started the turn within range of an objective (max 5).",
-  "Plunder": "Once per turn a unit in a terrain area outside your territory can plunder it; end of your turn: 5VP if one was plundered.",
-  "Display of Might": "More non-Aircraft, non-battle-shocked units wholly in No Man's Land than the enemy: 2VP at the end of your turn, 5VP at the end of the opponent's turn.",
-  "Outflank": "End of your turn: 3VP for a unit within 6\" of a battlefield edge outside your territory; 5VP for two such units near opposite edges.",
-  "Beacon": "Pick a beacon unit when drawn; at the end of the opponent's turn (or round 5): 3VP if it is outside your deployment zone, 5VP if outside your territory.",
-  "Cleanse": "Shooting-phase action on controlled non-home objectives; end of your turn: 2VP for one cleansed, 5VP for two or more.",
-  "A Grievous Blow": "Each enemy unit with starting strength 13+ destroyed: 4VP Fixed, 5VP Tactical (max 5).",
-  "Defend Stronghold": "From round 2, end of the opponent's turn (or round 5): 3VP for your home objective, +2VP if no enemies in your deployment zone.",
-  "Engage on All Fronts": "End of your turn, presence wholly in table quarters (not within 6\" of centre): 3 quarters 2VP Fixed / 3VP Tactical; 4 quarters 4VP / 5VP.",
-  "Secure No Man's Land": "End of your turn: 5VP for two or more non-home objectives in No Man's Land.",
-  "Forward Position": "End of your turn: 5VP for controlling the opponent's home objective and/or an expansion objective.",
-  "Centre Ground": "End of your turn: 3VP for a unit within 3\" of the centre with no enemies within 3\"; 5VP if no enemies within 6\".",
-  "Assassination": "Fixed: 3VP per enemy Character destroyed (+1 if W4+). Tactical: 5VP if an enemy Character was destroyed that turn or all are dead.",
-  "A Tempting Target": "Opponent picks a non-home objective in No Man's Land; end of your turn: 5VP for controlling it.",
-  "Behind Enemy Lines": "End of your turn: 3VP per unit wholly in the opponent's deployment zone (max 5).",
-  "Bring It Down": "Each enemy model with W10+ destroyed: 4VP Fixed, 5VP Tactical (max 5).",
-  "Burden of Trust": "Assign units to guard objectives; end of the opponent's turn (or round 5): 2VP per guarded objective (max 5)."
- },
- "twists": {
-  "Nowhere to Hide": "Terrain loses the Solid rule.",
-  "Mirrored World": "Both players use the same primary mission.",
-  "Scrambled Communications": "Players swap primary missions.",
-  "Martial Pride": "Battleline units can start actions after advancing and can shoot in a turn they started an action.",
-  "Ruinscape": "Units gain Mobile while making normal or advance moves.",
-  "Night Fighting": "Units are only visible within 18\"; Indirect Fire only targets units within 18\"."
- },
- "deployments": [
-  "Tipping Point",
-  "Sweeping Engagement",
-  "Search and Destroy",
-  "Hammer and Anvil",
-  "Dawn of War",
-  "Crucible of Battle"
- ],
- "uncertain": [
-  "Meatgrinder: the source does not state when the opponent's-home-objective line scores (likely end of battle).",
-  "Deployment card shapes and objective positions are only shown as images in the source, so they are not included."
- ]
 }

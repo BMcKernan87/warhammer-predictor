@@ -101,14 +101,14 @@ function bdUnitFacts(e, gap, name) {
   const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = /deep strike/i.test(ab);
   const ranges = (u.weapons || []).filter(w => w.type !== "Melee").map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
   let start = gap, how = "from its deployment zone";
-  if (infil) { start = Math.min(start, BOARD.dsGap + 0.01); how = "deployed as Infiltrators (more than 8\" away)"; }
-  if (scouts) { const v = Math.max(BOARD.dsGap + 0.01, gap - +scouts); if (v < start) { start = v; how = `after a ${scouts}" Scouts move`; } }
-  if (e.deploy && e.deploy.kind === "reserves") return {name: u.name, M, rng, how: `starts in ${e.deploy.text} (stated)`, start: null, charge1: 0, shoot1: false, dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01 - BOARD.er)) : null};
-  if (e.deploy && e.deploy.kind === "embarked") how = `${e.deploy.text} (stated); ` + how;
-  const need = Math.ceil(start - M - BOARD.er);
+  if (infil) { start = Math.min(start, BOARD.dsGap + 0.01); how = "if legally deployed as Infiltrators"; }
+  if (scouts) { const v = Math.max(BOARD.dsGap + 0.01, gap - +scouts); if (v < start) { start = v; how = `if eligible for a ${scouts}" Scouts move`; } }
+  if (e.deploy && e.deploy.kind === "reserves") return {name: u.name, M, rng, how: `starts in ${e.deploy.text} (stated)`, start: null, charge1: 0, shoot1: false, dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01)) : null};
+  if (e.deploy && e.deploy.kind === "embarked") return {name:u.name,M,rng,how:e.deploy.text+" (stated; disembark path unknown)",start:null,charge1:null,shoot1:null,dsCharge:null};
+  const need = Math.max(3, Math.ceil(start - M));
   const c = {name: u.name, M, rng, how, start: Math.round(start * 10) / 10,
     charge1: M ? bdP2D6(need) : 0, shoot1: rng ? M + rng >= start : false,
-    dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01 - BOARD.er)) : null};
+    dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01)) : null};
   if (name) { const dc = bdToPoint(name, "A", 22, 30); c.centreTurn = M ? Math.max(1, Math.ceil(Math.max(0, dc - 3) / M)) : null; }
   return c;
 }
@@ -158,7 +158,7 @@ function boardText(s) {
   const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.rng ? `, ${x.rng}" guns` : ""}) ${x.start === null ? x.how : x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge" + (/\(stated\)/.test(x.how) ? ` (${x.how.split(";")[0]})` : "")}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
   return `BOARD FACTS (${B.name}; ${BOARD.src}; computed by the page, tag [Maths]): ${B.note} 44" x 60" table. Closest gap between deployment zones: ${B.gap}".
 Objectives, distance from the attacker's zone / defender's zone: ${B.objs.map(o => `${o.n} ${o.a}" / ${o.d}"`).join("; ")} (control range 3").
-Turn-1 threats (open ground, edge of zone to edge of zone, going first, no advance; 2" engagement range; charge needs 2D6 >= distance - move - 2):
+Turn-1 threats (open ground, edge of zone to edge of zone, going first, no advance; 2" engagement range; charge target must be within the rolled distance after movement; no subtraction for engagement range):
 ${line(s.fa, B.a)}
 ${line(s.fb, B.b)}
 Terrain, models' bases and blocking units change these; treat them as the best case.`;
@@ -185,5 +185,5 @@ function boardHtml(s) {
   const tbl = (f, xs) => `<h4>${esc(f)}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Turn-1 charge</th><th>Shoots into zone T1</th><th class="num">Deep Strike charge</th><th class="num">Reaches centre</th></tr></thead><tbody>${xs.map(x => `<tr><td>${esc(x.name)}${x.n > 1 ? ` <b>×${x.n}</b>` : ""} <span class="src">M${x.M}"${x.how !== "from its deployment zone" ? " · " + esc(x.how) : ""}</span></td><td class="num">${x.charge1 ? pc(x.charge1) : "–"}</td><td>${x.shoot1 ? "yes" : "–"}</td><td class="num">${x.dsCharge != null ? pc(x.dsCharge) : "–"}</td><td class="num">${x.centreTurn ? "turn " + x.centreTurn : "–"}</td></tr>`).join("")}</tbody></table></div>`;
   return `<div class="bdwrap"><div>${svg}<p class="src">${esc(B.note)} Red: attacker, blue: defender; circles show each objective's 3" control range.</p></div><div><p><b>Closest gap between zones: ${B.gap}"</b></p><ul class="plan">${B.objs.map(o => `<li>${esc(o.n)}: ${o.a}" from the attacker's zone, ${o.d}" from the defender's</li>`).join("")}</ul></div></div>
     ${tbl(s.fa, B.a)}${tbl(s.fb, B.b)}
-    <p class="src">Open ground, zone edge to zone edge, going first without advancing; 2" engagement range; Deep Strike arrives more than 8" away. Terrain, bases and screens change these, so treat them as best cases. Map from ${esc(BOARD.src)}.</p>`;
+    <p class="src">Open ground, zone edge to zone edge, going first without advancing; 2" engagement range; ordinary Deep Strike is more than 8" away and normally requires a 9+ charge roll. Terrain, bases and screens change these, so treat them as best cases. Map from ${esc(BOARD.src)}.</p>`;
 }
