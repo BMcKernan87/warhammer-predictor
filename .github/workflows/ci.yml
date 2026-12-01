@@ -25,3 +25,9 @@ jobs:
         env:
           NODE_PATH: /tmp/wh-ui/node_modules
         run: for t in tests/js/*.test.js; do node "$t"; done
+
+      - name: Decision-point development replay and prompt freeze
+        run: |
+          node tools/decision_benchmark.js replay --observations data/decision_points/development_replays.json
+          node tools/decision_benchmark.js prepare --packets data/decision_points/development_packets.json --out /tmp/wh-decision-pilot --seed 20261201
+          node tools/decision_benchmark.js summarize --run /tmp/wh-decision-pilot
