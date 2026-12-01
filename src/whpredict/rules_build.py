@@ -10,6 +10,7 @@ Data powered by Wahapedia.
 from __future__ import annotations
 
 import csv
+import hashlib
 import html
 import json
 import re
@@ -61,7 +62,7 @@ def build_40k(src: Path) -> dict[str, dict]:
             continue
         fid = d["faction_id"]
         unit = {
-            "name": d["name"], "role": d.get("role", ""),
+            "id": d["id"], "name": d["name"], "role": d.get("role", ""),
             "source": sources.get(d.get("source_id"), {}).get("name", ""),
             "keywords": sorted({k["keyword"] for k in kws.get(d["id"], []) if k["keyword"]}),
             "models": [{k: m[k] for k in ("name", "M", "T", "Sv", "inv_sv", "W", "Ld", "OC") if m.get(k)} for m in models.get(d["id"], [])],
@@ -146,8 +147,9 @@ def write(dest: Path, compiled: dict[str, dict], game: str, last_update: str) ->
     for fid, data in sorted(compiled.items(), key=lambda kv: kv[1]["faction"]):
         if not data["units"]:
             continue
-        (d / f"{fid}.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        index.append({"id": fid, "faction": data["faction"], "units": len(data["units"]),
+        payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        (d / f"{fid}.json").write_bytes(payload)
+        index.append({"id": fid, "faction": data["faction"], "units": len(data["units"]), "sha256": hashlib.sha256(payload).hexdigest(),
                       "detachments": [x["name"] for x in data.get("detachments", [])]})
     return index
 
@@ -158,6 +160,11 @@ def main(src_root: str, dest: str) -> None:
     idx = {"source": "Wahapedia data export (powered by Wahapedia)",
            "40k": {"edition": "11th", "last_update": lu("wh40k11ed"), "factions": write(dst, build_40k(src / "wh40k11ed"), "40k", lu("wh40k11ed"))},
            "aos": {"edition": "4th", "last_update": lu("aos4"), "factions": write(dst, build_aos(src / "aos4"), "aos", lu("aos4"))}}
+    for game in ("40k", "aos"):
+        hashes = [(f["id"], f["sha256"]) for f in idx[game]["factions"]]
+        idx[game]["snapshot_sha256"] = hashlib.sha256(json.dumps(sorted(hashes), separators=(",", ":")).encode("utf-8")).hexdigest()
+    idx["schema_version"] = 2
+    idx["verification"] = "secondary-source export; official verification not implied"
     (dst / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"40k: {len(idx['40k']['factions'])} factions; aos: {len(idx['aos']['factions'])} factions")
 

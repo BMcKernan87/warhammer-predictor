@@ -893,7 +893,7 @@ function showProvenance() {
   const el = $("#release-provenance"); if (!el) return;
   const snap = IDX && IDX[GAME];
   el.textContent = (RELEASE && RELEASE.commit ? "Build "+RELEASE.commit.slice(0,12)+(RELEASE.dirty?" (dirty source)":"") : "Build unverified (release manifest unavailable)")+
-    " · Rules export "+(snap?.last_update||"unknown")+" · "+(snap?.snapshot_sha256?"compiled snapshot hashed":"snapshot hash unavailable");
+    " · Rules export "+(snap?.last_update||"unknown")+" · "+(snap?.snapshot_sha256||RELEASE?.rules_snapshot_sha256?.[GAME]?"compiled snapshot hashed":"snapshot hash unavailable");
 }
 async function exportEvidence() {
   const status = $("#evidence-status"), btn = $("#export-evidence");

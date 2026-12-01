@@ -45,7 +45,7 @@
     if(release&&release.dirty)issues.push("Deployment source had uncommitted tracked changes");
     return {schema_version:VERSION,prompt_version:PROMPT_VERSION,game,mode:setup.benchmark?"rules-only-benchmark":"coaching",
       provenance:{rules_source:nonempty(index.source),edition:nonempty(snap.edition),export_date:nonempty(snap.last_update),
-        snapshot_hash:nonempty(snap.snapshot_sha256),commit:release?nonempty(release.commit):null,
+        snapshot_hash:nonempty(snap.snapshot_sha256)||nonempty(release?.rules_snapshot_sha256?.[game]),commit:release?nonempty(release.commit):null,
         release_manifest:release?nonempty(release.content_sha256):null,official_verification:"not established by this packet",
         tournament_prior:setup.benchmark?"excluded":"see supplied data; historical snapshot validation required"},
       setup:{first_turn:["A","B"].includes(setup.ft)?setup.ft:null,layout:nonempty(setup.lay),

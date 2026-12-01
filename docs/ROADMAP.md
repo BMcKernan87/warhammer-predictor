@@ -1,0 +1,35 @@
+# Competitive intelligence and coaching roadmap
+
+Objective: accurate opponent scouting, list-specific matchup preparation and actionable counterplay. Winner prediction remains a separate research feature, not the release's primary quality measure. Prioritize 40K first; keep AoS rules and evaluation separate.
+
+| Milestone | Required deliverable | Dependencies |
+|---|---|---|
+| M0 Reproducibility | Staged versioned build, visible provenance, independently testable prompts, browser integration checks | None |
+| M1 Verified knowledge | Source/version/hash manifest, canonical IDs, official-rule verification and explicit support states | M0 |
+| M2 Roster and combat | No silent roster drops; legal loadouts, exact supported mixed defense, shared JS/Python fixtures; unsupported mechanics block exact claims | M1 |
+| M3 State and missions | Legal placement, paths, activations, resources, scoring, replay; AI proposes, engine adjudicates | M2 |
+| M4 Faction intel | Versioned faction/detachment/unit/gotcha coverage and empirical evidence with limitations | M1 |
+| M5 Pip | Structured evidence and response schema, competing scoring paths, activation reliability and counterplay, claim checks | M2, M3, M4 |
+| M6 Validation | Frozen development/holdout split, historical snapshots, model-independent locked evaluations, human coaching grades | Continuous |
+| M7 Product | Import/resolve, scout, plan, practice, export battle card, review and improve | M3–M6 |
+
+## Foundation batch
+
+- [x] Versioned pregame evidence contract, export exact generated prompt and its hash locally, feed limitations and roster refs into both coaching prompts.
+- [x] Staging tool for permitted external rules assets, compiled rules hashes and release file hashes, visible build provenance. Existing artifact releases without the manifest explicitly display unknown provenance.
+- [x] Capture prompt hash/provenance in newly locked forecasts and reject stale matchup results when setup changes mid-analysis.
+- [x] Add regression tests for evidence schema, outcome-field exclusion, reproducible staging and modified rule rejection.
+- [ ] Publish and independently smoke-test a staged release with the complete external rules bundle. This bundle is not in GitHub; stage locally only with permission.
+- [ ] Complete browser integration tests, full prompt extraction and structured response validation.
+- [ ] Audit historical worldwide aggregates for temporal leakage before describing them as genuinely pregame forecasts.
+- [ ] Expand gold roster and combat fixtures, then implement independent action legality and scoring.
+
+## Scientific guardrails
+
+Previously analyzed Art of War games and the November 30 25-game validation set are development/regression material; exclude them from future independent holdouts. Store immutable pregame data/rules/prompt versions and outcomes separately. An outcome-free schema reduces direct leakage but does not rule out temporal leakage or model recognition. No claims of win prediction superiority until a preregistered time-forward holdout beats the strongest eligible baseline with uncertainty bounds. Measure coaching quality, legality and calibration independently.
+
+## Build and evidence
+
+Compile permitted exports using `python -m whpredict.rules_build <export-root> <rules-dir>`, then stage using `python tools/stage_web.py --rules <rules-dir> --out <new-directory>`. Add permitted aggregate data with `--extras <dir>` if needed. Serve the staged directory via `python -m http.server --directory <new-directory>`. Claude-specific persistence is not available outside the artifact; manual AI mode is intended as fallback. `release.json` describes the staged files, not an attestation of official accuracy or proof of live artifact parity. Do not publish rules or private data without authorization.
+
+Export pregame evidence from the matchup page to save the generated prompt, hash, versioned packet, matched units, partial list checks and unresolved assumptions. The packet is explicitly conditional. No claim of full legality is made; the zone walkthrough and model-provided scoring remain experimental until independently adjudicated.
