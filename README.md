@@ -1,11 +1,9 @@
-# whpredict — Warhammer 40K matchup prediction
+# whpredict — Warhammer competitive intelligence and coaching
 
 Predicts the winner of a 40K game from pregame information, and produces a
 per-round outlook (expected VP, goals, priority trades) for each side.
 
-Built in the order of the revised plan: **winner prediction first, tactical
-analysis second**. Nothing in here claims accuracy it hasn't demonstrated —
-every model is compared against frozen baselines on games it never trained on.
+Product priority: **verified matchup coaching and faction intelligence first**. Statistical forecasts are separate research outputs; tactical recommendations must identify assumptions and supported mechanics. See [the implementation roadmap](docs/ROADMAP.md) and [data research log](docs/DATA.md) for validation limitations.
 
 ## What works now
 
@@ -22,14 +20,24 @@ every model is compared against frozen baselines on games it never trained on.
 
 ## Not done yet (and why)
 
-- **Real data.** No real games are included. The model needs a games CSV
-  (see `docs/DATA.md`); its usefulness depends entirely on that.
+- **Reproducible real-data evaluation.** Aggregated results and published reports exist; the raw tournament records and complete rules bundle are external. A clean checkout cannot reproduce historical studies without permitted inputs (see `docs/DATA.md`).
 - **Best-move policy.** Goals are heuristics, labelled as such. A validated
   move-selection policy is a later milestone, gated on simulator accuracy.
-- **Full-game simulation and geometry.** Deliberately deferred per the plan.
+- **Full-game simulation and geometry.** The page has a conditional zone walkthrough and deployment-map analysis, not a complete legality-enforced simulator. Movement, activation eligibility and scoring still require independent adjudication.
 - **11th-edition rules verification.** The wound table defaults to the
   10th-edition chart and Devastating Wounds raises an error until its current
   wording is confirmed. Unit profiles must come from your verified rules.
+
+## Web build and pregame evidence
+
+Stage a local static release from the checked-out web source and an authorized compiled rules bundle:
+
+```bash
+python tools/stage_web.py --rules /path/to/compiled/rules --out /path/to/new-release
+python -m http.server --directory /path/to/new-release
+```
+
+The release manifest records source commit and file hashes. In the matchup view, **Export pregame evidence + exact prompt** downloads the versioned input, limitations and SHA-256 prompt digest. The structured packet has no outcome fields. Missing provenance or unsupported mechanics must not be interpreted as verified data. See [ROADMAP](docs/ROADMAP.md).
 
 ## Quick start
 

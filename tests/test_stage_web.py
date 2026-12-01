@@ -1,0 +1,57 @@
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import pytest
+
+spec = importlib.util.spec_from_file_location("stage_web", Path(__file__).parents[1] / "tools" / "stage_web.py")
+stage_web = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stage_web)
+
+def inputs(tmp_path):
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<title>Coach</title>")
+    rules = tmp_path / "rules"
+    index = {"source": "fixture"}
+    for game, edition in [("40k", "11th"), ("aos", "4th")]:
+        folder = rules / game
+        folder.mkdir(parents=True)
+        path = folder / "T.json"
+        path.write_text("{}")
+        index[game] = {"edition": edition, "last_update": "fixture-date",
+                       "factions": [{"id": "T", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}]}
+    (rules / "index.json").write_text(json.dumps(index))
+    return web, rules
+
+def test_stage_reproducible_and_no_overwrite(tmp_path):
+    web, rules = inputs(tmp_path)
+    first = stage_web.stage(web, rules, tmp_path / "one", commit="abc")
+    second = stage_web.stage(web, rules, tmp_path / "two", commit="abc")
+    assert first == second
+    assert "rules/40k/T.json" in first["files"]
+    assert first["commit"] == "abc"
+    assert set(first["rules_snapshot_sha256"]) == {"40k","aos"}
+    with pytest.raises(ValueError, match="Destination must not exist"):
+        stage_web.stage(web, rules, tmp_path / "one")
+
+def test_stage_rejects_modified_rules(tmp_path):
+    web, rules = inputs(tmp_path)
+    (rules / "40k" / "T.json").write_text('{"changed":true}')
+    with pytest.raises(ValueError, match="hash mismatch"):
+        stage_web.stage(web, rules, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+def test_stage_rejects_path_traversal(tmp_path):
+    web, rules = inputs(tmp_path)
+    idx = json.loads((rules / "index.json").read_text())
+    idx["40k"]["factions"][0]["id"] = "../outside"
+    (rules / "index.json").write_text(json.dumps(idx))
+    with pytest.raises(ValueError, match="Invalid or duplicate"):
+        stage_web.stage(web, rules, tmp_path / "out")
+
+def test_stage_excludes_untracked_web_data(tmp_path):
+    web, rules = inputs(tmp_path)
+    (web / "private.json").write_text('{"private":true}')
+    manifest = stage_web.stage(web, rules, tmp_path / "out", web_files=["index.html"])
+    assert "private.json" not in manifest["files"]

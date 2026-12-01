@@ -12,7 +12,7 @@ for(const [,attrs,body] of scripts){
 const inline=scripts.find(([,attrs])=>!attrs.trim())[2];
 const bootAt=inline.lastIndexOf('window.addEventListener("hashchange", route);');
 assert.ok(bootAt>0);
-const ctx=vm.createContext({console,ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
+const ctx=vm.createContext({console,PipEvidence:require("../../web/evidence.js"),ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
 vm.runInContext(inline.slice(0,bootAt),ctx);
 vm.runInContext('D={factions:{},framework:{principles:[]}}; rulesFor=async()=>({units:[]}); armyRulesBrief=()=>""; referenceExamples=()=>"LEAK_REFERENCE";',ctx);
 const s={fa:"Orks",fb:"Necrons",da:"",db:"",ma:"",mb:"",ft:"",lay:"",la:"Boyz",lb:"Warriors",benchmark:true};
@@ -21,6 +21,7 @@ async function run(){
     ctx.setup=s;
     const blind=await vm.runInContext(method+"(setup)",ctx);
     assert.match(blind,/PIP BENCHMARK MODE:/);
+    assert.match(blind,/PREGAME EVIDENCE CONTRACT pip-evidence-1/);
     assert.doesNotMatch(blind,/LEAK_(REFERENCE|META|SCOUTING)/);
     ctx.setup={...s,benchmark:false};
     const regular=await vm.runInContext(method+"(setup)",ctx);

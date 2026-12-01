@@ -3,7 +3,7 @@
  * predict, features, D, detName; and window.WHCalc from calc.js. */
 "use strict";
 const C = window.WHCalc;
-const DBP = claude.use("db"); // resolves later; null when unavailable
+const DBP = Promise.resolve().then(()=>typeof claude==="undefined"?null:claude.use("db")).catch(()=>null); // standalone builds retain manual AI fallback
 let PLAN = null;        // {setup, forecast, moves, predictions, analysis}
 let STEP = 0;           // index into the stepper list
 let ITEMS = [];         // moves + predictions in stepper order
@@ -253,15 +253,17 @@ function initStepper() {
   $("#lock").addEventListener("click", lockForecast);
 }
 
-async function buildPlan(s, analysis) {
+async function buildPlan(s, analysis, evidence = null) {
+  const key=matchKey(s);
   const sample = await askFor();
   const box = $("#plan-status");
   if (!sample) return;
   box.hidden = false; box.textContent = "Building the step-by-step plan and checking each attack with exact dice maths…";
   try {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
+    if(key!==matchKey(state()))throw Error("Matchup changed while generating plan; analyse again.");
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
-    PLAN = {setup: s, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    PLAN = {setup: s, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
     const priorModel=D.factions[s.fa]&&D.factions[s.fb]&&D.model?predict(features(s)):null;
     const wfc=s.benchmark?null:worldForecast(s.fa,s.fb,priorModel?priorModel.p.draw:0.03);
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
@@ -296,7 +298,8 @@ async function lockForecast() {
             probability: r.p ?? null, prob_source: r.src, judgement: it.probability ?? null, calc: it.calc || null}; });
   const s = PLAN.setup;
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
-    setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
+    setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
+    evidence: PLAN.evidence ? {schema_version: PLAN.evidence.packet.schema_version, prompt_version: PLAN.evidence.packet.prompt_version, provenance: PLAN.evidence.packet.provenance, prompt_sha256: PLAN.evidence.prompt_sha256, limitations: PLAN.evidence.packet.limitations} : null,
     forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
   const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;

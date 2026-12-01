@@ -212,6 +212,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div>
     <h1>Matchup <span>Coach</span></h1>
     <p class="sub" id="meta">Warhammer 40,000 and Age of Sigmar · army vs army</p>
+    <p class="src" id="release-provenance">Build provenance not loaded</p>
   </div>
   <div class="seg" role="group" aria-label="Game">
     <button type="button" id="g40k" aria-pressed="true">40K</button>
@@ -290,6 +291,8 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
+    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
+    <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game the way expert battle-report commentary does. Takes one to two minutes.</span>
   </div>
   <div class="coach" id="coach" hidden aria-live="polite"></div>
@@ -492,6 +495,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="unitreview.js"></script>
 <script src="llm.js"></script>
 <script src="whatif.js"></script>
+<script src="evidence.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -500,7 +504,7 @@ const norm = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(
 const CHAPTERS = ["Black Templars","Blood Angels","Dark Angels","Deathwatch","Imperial Fists","Iron Hands","Raven Guard","Salamanders","Space Wolves","Ultramarines","White Scars"];
 const MISSIONS = {"40k": ["Take and Hold","Priority Assets","Purge the Foe","Reconnaissance","Disruption"], "aos": ["Blazing Onslaught", "Siege of Ashes", "Flanking Firestorm", "Smokescreen", "Burning for Vengeance", "Legend of the Parch"]};
 const LAYOUTS = {"aos": ["Into the Fire", "Bloodstained Coasts", "Avalanche of Ash", "Caverns of Slaughter", "What's Yours Is Ours", "Hidden Under Ash-Clouds", "Warped Ruins", "Curse of the Gnaw", "Seize the Embers", "Treacherous Ground", "Escape from the Coast", "Power of the Realms"]};
-let D, DATA, IDX, GAME = "40k";
+let D, DATA, IDX, GAME = "40k", RELEASE = null;
 const RULES = {};
 
 // AoS armies whose datasheets live in several faction files: Orruk Warclans here means the Big Waaagh! Army of Renown,
@@ -586,7 +590,7 @@ function matchUnits(rules, text, allies = [], side = null) {
     L.group=B.group; L.role=isSupport(L.unit)?"support":"leader"; B.role="bodyguard";
   }
   applyCommonLoadouts(res, side);
-  res.issues = attachIssues(res);
+  res.issues = attachIssues(res, side, rules);
   return res;
 }
 // when a list doesn't name wargear, assume the loadout most real tournament lists use for that unit and size
@@ -613,7 +617,7 @@ function canAttach(m,L,B) {
   return !(!sup&&one&&norm(L.unit.name).includes(norm(one[1]))&&existing.some(e=>!isSupport(e.unit)&&norm(e.unit.name).includes(norm(one[1]))));
 }
 // 11th edition: one Leader and one Support unit per bodyguard, unless its datasheet allows up to two Leaders
-function attachIssues(m) {
+function attachIssues(m, side = null, rules = null) {
   const out = {};
   if (GAME !== "40k") return out;
   const note = (e, t) => (out[e.key] ||= []).push(t);
@@ -627,8 +631,8 @@ function attachIssues(m) {
     for (const L of ls) if (!canLead(L, B)) note(L, `${L.unit.name}'s datasheet can't lead ${B.unit.name}`);
   }
   // enhancements: each one at most once per army, never on an Epic Hero, and only from the army's chosen detachments
-  const side = typeof MATCH !== "undefined" && m === MATCH.b ? "b" : "a", rs = typeof RS !== "undefined" ? RS[side] : null;
-  const dets = String((typeof state === "function" && state()["d" + side]) || "").split(" + ").filter(Boolean);
+  const rs = rules || (side && typeof RS !== "undefined" ? RS[side] : null);
+  const dets = String((side && typeof state === "function" && state()["d" + side]) || "").split(" + ").filter(Boolean);
   const seenEnh = new Map();
   for (const e of m.found.filter(x => x.enh)) {
     const k = norm(e.enh);
@@ -806,7 +810,7 @@ function benchmarkMode(){return !!$("#benchmark-mode")?.checked;}
 function benchmarkNotice(s){return s.benchmark?"PIP BENCHMARK MODE: pregame-only inputs. Do not search for or identify the actual game, use prior conversation knowledge, or reconstruct its outcome from reference material. Disclose any recognition or inability to remain blind. Current rules are supplied, not a historical snapshot. No tournament prior is supplied; any winner probability is unvalidated judgement. Assess coaching separately from winner prediction.":"";}
 function promptMeta(s,f,opts){return s.benchmark?"Excluded in rules-only benchmark mode.":metaBrief(f,META_SYNC[GAME],opts);}
 function promptScouting(s,fs){return s.benchmark?"Excluded in rules-only benchmark mode.":fs.map(kteBrief).filter(Boolean).join("\n");}
-function state() { return {benchmark:benchmarkMode(),fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value, ra: $("#ra").value.trim(), rb: $("#rb").value.trim()}; }
+function state() { return {benchmark:benchmarkMode(),fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value, ra: $("#ra").value.trim(), rb: $("#rb").value.trim(), ska: $("#ska")?.value || "", skb: $("#skb")?.value || ""}; }
 function entryFor(fac) {
   const pb = D.playbooks || {factions: {}, aliases: {}, general: []}; let e = pb.factions[fac], via = null;
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
@@ -841,7 +845,7 @@ async function saveList(side) {
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
-function matchKey(s) { return [GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim()].join("|"); }
+function matchKey(s) { return JSON.stringify([GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim(),s.ra||"",s.rb||"",s.ska||"",s.skb||"",ATTACH]); }
 function renderPlan(el, fac, label, side) {
   const s = state(), g = GP && GP.key === matchKey(s) ? GP[side] : null;
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -877,10 +881,44 @@ function referenceExamples() {
   return Object.entries(pb.factions).map(([k, v]) => `${k} (source games: ${(v.sources || []).map(id => `${id}${src[id] ? " = " + String(src[id]).split(" — ")[0] : ""}`).join("; ") || "none"}): role "${v.role}"; plan: ${(v.game_plan || v.lessons || []).join(" / ")}`).join("\n").slice(0, 9000);
 }
 const GP_SCHEMA = `{"A":{"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
+function evidenceFor(s, composition = "", engagements = "") {
+  const checks = {};
+  for (const side of ["a","b"]) {
+    try { checks[side] = listCheck(MATCH[side],side); } catch (e) { checks[side] = null; }
+  }
+  return PipEvidence.build({game:GAME,setup:s,matches:MATCH,index:IDX||{},release:RELEASE,checks,calculated:{composition,engagements}});
+}
+let LAST_EVIDENCE = null;
+function showProvenance() {
+  const el = $("#release-provenance"); if (!el) return;
+  const snap = IDX && IDX[GAME];
+  el.textContent = (RELEASE && RELEASE.commit ? "Build "+RELEASE.commit.slice(0,12)+(RELEASE.dirty?" (dirty source)":"") : "Build unverified (release manifest unavailable)")+
+    " · Rules export "+(snap?.last_update||"unknown")+" · "+(snap?.snapshot_sha256||RELEASE?.rules_snapshot_sha256?.[GAME]?"compiled snapshot hashed":"snapshot hash unavailable");
+}
+async function exportEvidence() {
+  const status = $("#evidence-status"), btn = $("#export-evidence");
+  btn.disabled=true; status.textContent="Preparing evidence…";
+  try {
+    await refreshMatches();
+    const s=state(), key=matchKey(s), prompt=await coachPrompt(s);
+    if(key!==matchKey(state()))throw Error("Matchup changed while preparing evidence; retry.");
+    const packet=LAST_EVIDENCE;
+    if(!packet)throw Error("No evidence generated");
+    const payload={packet,prompt,prompt_sha256:await sha256(prompt)};
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob), a=document.createElement("a");
+    a.href=url;a.download="pip-pregame-evidence-"+payload.prompt_sha256.slice(0,12)+".json";
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    status.textContent="Evidence exported locally; no outcome fields included.";
+  }catch(e){status.textContent="Export failed: "+e.message;}
+  finally{btn.disabled=false;}
+}
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
 Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
-${benchmarkNotice(s)} Generate from the units actually listed; do not copy any reference game's plan, and never mention or quote real people.
+${benchmarkNotice(s)}
+${PipEvidence.promptBlock(evidenceFor(s))}
+Generate from the units actually listed; do not copy any reference game's plan, and never mention or quote real people.
 
 GAME: ${GAME === "aos" ? "Warhammer Age of Sigmar 4th edition" : "Warhammer 40,000 11th edition"}.
 Army A: ${s.fa}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.da) || "not given"}, mission ${s.ma || "not given"}. List:
@@ -1021,9 +1059,12 @@ async function coachPrompt(s) {
     forecast = `DATA FORECAST (${GAME === "aos" ? "AoS" : "40K"} tournament model, faction + ${GAME === "aos" ? "battle formation" : "detachment"}, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~${pct(D.walk.models.army_only.accuracy)} of winners in walk-forward testing${armyHasSkill() ? ", so this is a weak prior" : " (no better than chance), so treat the data forecast as an even game and do not claim a data-backed edge"}.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
   } else forecast = "NO DATA FORECAST: there are no tournament results for this matchup. You must give your own predicted winner and probability, and label it 'unvalidated judgement'. Keep it modest: between 40% and 65% unless the lists are wildly mismatched.";
   const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
+  LAST_EVIDENCE = evidenceFor(s,comp,maths);
   return `You are Pip, an expert competitive ${gameName} coach. ${PIP_PERSONA} Write the analysis in Pip's voice. Analyse this matchup the way the best expert battle-report commentary does: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
 
 ${benchmarkNotice(s)}
+
+${PipEvidence.promptBlock(LAST_EVIDENCE)}
 
 MATCH SETUP
 Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.da) || "not specified"}; mission: ${s.ma || "not given"}.
@@ -1050,7 +1091,7 @@ WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are real
 ${promptMeta(s,s.fa,{lists:2})}
 ${promptMeta(s,s.fb,{lists:2})}
 
-OFFICIAL RULES FROM WAHAPEDIA (current data export). These are authoritative: use these exact profiles and rules.
+SUPPLIED RULES FROM WAHAPEDIA (edition-matched secondary source; official verification not implied). Use these profiles and rules within the stated limitations.
 == Army A army rules ==
 ${armyRulesBrief(ra, detName(s.da))}
 == Army A unit datasheets ==
@@ -1129,10 +1170,14 @@ async function runCoach() {
   const show = (t, final) => { out.innerHTML = pipSay("Here's how I'd play this one, and why.", "Pip's analysis") + DOMPurify.sanitize(marked.parse(t)) + (final && UR.both ? urPanelsHtml(UR.both, UR.keys) : ""); renderBattleCards(out); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
   try {
     await refreshMatches();
-    const res = await sample(await coachPrompt(state()), {modelTier: "complex", cache: false, onText: ({text}) => show(text)});
+    const s=state(), key=matchKey(s), prompt=await coachPrompt(s);
+    if(key!==matchKey(state()))throw Error("Matchup changed during preparation; analyse again.");
+    const evidence=LAST_EVIDENCE, promptHash=await sha256(prompt);
+    const res = await sample(prompt, {modelTier: "complex", cache: false, onText: ({text}) => {if(key===matchKey(state()))show(text);}});
+    if(key!==matchKey(state()))throw Error("Matchup changed during analysis; analyse again.");
     show(res.text + (res.truncated ? "\n\n_(The answer was cut short. Run it again for a complete version.)_" : ""), true);
     note.textContent = LLM.last === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
-    if (!res.truncated) await buildPlan(state(), res.text);
+    if (!res.truncated) await buildPlan(s, res.text, {packet:evidence,prompt_sha256:promptHash});
   } catch (e) {
     out.textContent = e && e.code === "cancelled" ? "Cancelled. Press Analyse to try again." : e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
@@ -1175,7 +1220,7 @@ async function setGame(g) {
   $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
   document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
-  $("#wupd").textContent = IDX[g].last_update.slice(0, 10);
+  $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10); showProvenance();
   $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   await applyExample(); await refreshMatches(); render();
 }
@@ -1198,6 +1243,7 @@ async function boot() {
   let d40, daos;
   [d40, daos, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("data_aos.json").then(r => r.json()).catch(() => null), fetch("rules/index.json").then(r => r.json())]);
   DATA = {"40k": d40, "aos": daos}; D = d40;
+  RELEASE = await fetch("release.json").then(r=>r.ok?r.json():null).catch(()=>null); showProvenance();
 
   $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
   $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
@@ -1211,6 +1257,7 @@ async function boot() {
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   ["#ra", "#rb"].forEach(id => $(id).addEventListener("change", () => { UR.both = null; UR.keys = null; render(); }));
   $("#go").addEventListener("click", runCoach);
+  $("#export-evidence").addEventListener("click", exportEvidence);
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
