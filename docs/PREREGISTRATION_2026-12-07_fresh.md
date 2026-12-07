@@ -71,3 +71,13 @@ About 10–20 games gives wide intervals. Video games are edited, often between 
 | F24 | Adeptus Custodes v World Eaters | Play On Tabletop | 2026-11-17 | https://www.youtube.com/watch?v=KybP-fRXUHk |
 
 Play On Tabletop's "40k in 40m" games are shortened edits; they stay in, and their results are also reported separately.
+
+
+**Amendment 2 (2026-12-07, after packets were built and before any Pip analysis or grade).**
+- Dropped, no captions on YouTube when collected: F03, F05, F11, F15.
+- Dropped as ineligible: F09 (Play On Tabletop, Kroot v Deathwatch) is a narrative mission from White Dwarf with no primary or secondary scoring.
+- Kept but flagged: F22 and F23 use narrative terrain or house rules (wrecks stay as terrain) alongside standard dispositions and primaries; reported with the other Play On Tabletop "40k in 40m" games as a separate group as well as in the total.
+- The collector template wrongly allowed only three force dispositions; the curator restored Priority Assets and Reconnaissance from the collectors' notes in F01, F04, F08, F13, F14.
+- In F13, F18 and F19 (no chapter markers) the collector's intro cut ran past the start of round 1. The collectors reported building the packets only from text before round 1; Pip's prompts contain only the packet.
+- Prompts were built with the merged `main` web source and the compiled rules bundle copied from the published Coach page (Wahapedia export 2026-11-23), in a headless DOM harness. Scouting reports cached in the page's shared database are not available to the harness, so prompts have none. Every listed unit matched a datasheet in all 18 games.
+- 18 games go forward: F01, F04, F06, F07, F08, F10, F12, F13, F14, F16, F17, F18, F19, F20, F21, F22, F23, F24.
