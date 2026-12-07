@@ -12,7 +12,7 @@ Bryan chose Claude as the grader. The release gate in `docs/DECISION_VALIDATION.
 
 ## Games
 
-- **Eligible:** 40K 11th-edition, 2,000-point matched-play battle reports with both armies identifiable, published on or after 2026-11-01 (2026-11-29 for Tabletop Titans and Art of War, whose earlier games may be in the private validation set), from the channels in the approved candidate list (amendment 1), and not in `data/decision_points/excluded_games.json` or the private Tabletop Titans / Art of War validation catalogue.
+- **Eligible:** 40K 11th-edition, 2,000-point matched-play battle reports with both armies identifiable, published after the 2026-09-30 dataslate (on or after 2026-11-29 for Tabletop Titans and Art of War, whose earlier games may be in the private validation set), from the channels in the approved candidate list (amendment 1), and not in `data/decision_points/excluded_games.json` or the private Tabletop Titans / Art of War validation catalogue.
 - **Excluded before viewing results:** narrative or campaign games, games framed as someone learning the game, multiplayer games, non-standard points, Horus Heresy, Kill Team, Old World, and "War Room" duplicate cuts of the same game.
 - Every eligible game collected is reported. None is dropped for its result, its grade or Pip's answer. A game is dropped only if no pre-game packet can be built (armies or mission unknown), and the reason is recorded.
 - Source selection is by publication date and channel, not by watching. The collector reads only the intro (lists, missions, deployment, first turn) to build the pre-game packet, then hands the rest of the transcript to the grader only.
@@ -42,4 +42,32 @@ About 10–20 games gives wide intervals. Video games are edited, often between 
 
 ## Amendments
 
-(none yet)
+**Amendment 1 (2026-12-07, before any transcript, list or result was read).** Bryan approved 24 candidate games. Publication dates were then checked on each video page (title and date only). The eligibility window was set to "after the 2026-09-30 dataslate" rather than 2026-11-01, so that the approved October games count; the compiled rules bundle is the 2026-11-23 Wahapedia export, so games before later balance or codex changes may be judged against slightly newer rules, which graders will note. F02 (Tabletop Titans, Raven Guard v Necrons, published 2026-11-28) is excluded because it falls inside the private validation set's date range. The frozen list is 23 games:
+
+| ID | Armies (from the title) | Published | Channel | Source |
+|---|---|---|---|---|
+| F01 | T'au Empire v Genestealer Cults | Tabletop Titans | 2026-12-05 | https://www.youtube.com/watch?v=l8tGIisLNiA |
+| F03 | Emperor's Children v Space Wolves | Art of War | 2026-12-02 | https://www.youtube.com/watch?v=Xn4yHXE-Mgw |
+| F04 | Chaos Daemons v Imperial Knights | Art of War | 2026-12-02 | https://www.youtube.com/watch?v=GCvjuyOvmQs |
+| F05 | Aeldari v Adeptus Mechanicus | Art of War | 2026-11-30 | https://www.youtube.com/watch?v=KGieKDoHXZo |
+| F06 | Necrons v Iron Warriors | StrikingScorpion82 | 2026-12-04 | https://www.youtube.com/watch?v=SUjqRnTZELk |
+| F07 | Iron Hands v Chaos Daemons | Tabletop Tactics | 2026-11-28 | https://www.youtube.com/watch?v=c3ifxuBZ1Pk |
+| F08 | Tyranids v Adepta Sororitas | MiniWarGaming | 2026-12-01 | https://www.youtube.com/watch?v=CuwA1zH1lWA |
+| F09 | T'au Empire (Kroot) v Deathwatch | Play On Tabletop | 2026-12-01 | https://www.youtube.com/watch?v=n4RNdy27iqw |
+| F10 | Ultramarines v Tyranids | StrikingScorpion82 | 2026-11-27 | https://www.youtube.com/watch?v=pNqIDgsOFxQ |
+| F11 | Emperor's Children v T'au Empire | StrikingScorpion82 | 2026-11-21 | https://www.youtube.com/watch?v=uTECKbDWSsU |
+| F12 | Iron Warriors v Necrons | StrikingScorpion82 | 2026-11-13 | https://www.youtube.com/watch?v=N-Sle9yQHfQ |
+| F13 | Adepta Sororitas v Tyranids | StrikingScorpion82 | 2026-10-30 | https://www.youtube.com/watch?v=XAVpKun0hzY |
+| F14 | Orks v Tyranids | StrikingScorpion82 | 2026-10-23 | https://www.youtube.com/watch?v=wP5H3L8TY4U |
+| F15 | Astra Militarum v Tyranids | StrikingScorpion82 | 2026-10-16 | https://www.youtube.com/watch?v=W9X7oGylfzo |
+| F16 | Astra Militarum v Aeldari | StrikingScorpion82 | 2026-10-09 | https://www.youtube.com/watch?v=Emstr5R4X-4 |
+| F17 | Word Bearers v Ultramarines | Tabletop Tactics | 2026-11-14 | https://www.youtube.com/watch?v=iOMnnJcfAEQ |
+| F18 | Necrons v Night Lords | Tabletop Tactics | 2026-10-31 | https://www.youtube.com/watch?v=9FysrCdSrv0 |
+| F19 | Leagues of Votann v Raven Guard | Tabletop Tactics | 2026-10-23 | https://www.youtube.com/watch?v=oyyct5_x60M |
+| F20 | Iron Hands v Emperor's Children | Tabletop Tactics | 2026-10-17 | https://www.youtube.com/watch?v=ZhS5ui_B1LE |
+| F21 | Astra Militarum v Orks | Play On Tabletop | 2026-11-26 | https://www.youtube.com/watch?v=G_F2vvVVDn0 |
+| F22 | Astra Militarum v Emperor's Children | Play On Tabletop | 2026-11-24 | https://www.youtube.com/watch?v=IaQhH_qbJX0 |
+| F23 | Astra Militarum v T'au Empire | Play On Tabletop | 2026-11-19 | https://www.youtube.com/watch?v=_FBGox1i7Pg |
+| F24 | Adeptus Custodes v World Eaters | Play On Tabletop | 2026-11-17 | https://www.youtube.com/watch?v=KybP-fRXUHk |
+
+Play On Tabletop's "40k in 40m" games are shortened edits; they stay in, and their results are also reported separately.
