@@ -51,6 +51,12 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [ ] Development check: recategorise the 25 development games' recorded rules errors by the categories these facts cover (needs data/private).
 - [ ] Not yet covered: per-unit Advance, Scouts/Infiltrators reach in the tempo table, terrain and bases in arrival areas, 11e attached-unit Toughness, Precision with Devastating Wounds.
 
+## Army breakdown milestone (M2/M5, 2026-12-07)
+- [x] Exact expected attacks/activations to destroy (`WHCalc.toDestroy`, Python `steps_to_destroy`) with a shared hand-computed fixture; Blast/Cleave refused.
+- [x] Per list against the opponent: unit swap impact, role coverage, points efficiency, key-piece dependency (quantified leader buffs only), durability profile, secondary fit, threat ranges and objectives by round 1–3.
+- [x] Panel on the matchup page, ARMY BREAKDOWN block in the analysis and game-plan prompts, claim checks on Pip's plan.
+- [ ] Not yet covered: auras and conditional leader/detachment abilities, Blast/Cleave durability, Advance and Scouts/Infiltrators reach, transports, firing models lost as the attacker takes casualties, attached units with different Toughness.
+
 ## Decision-point validation milestone (M6)
 - [x] Separate pre-decision packets from later observations with cutoff/source metadata; freeze eight retrospective expert-game decisions.
 - [x] Controlled paired raw versus grounded prompts, identical shared rules and observations, exact engine/prompt hashes, non-overwriting response locks and anonymous grade prompts.

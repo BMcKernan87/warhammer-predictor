@@ -1,0 +1,181 @@
+{
+ "about": "Hand-computed durability cases (expected attacks or activations to destroy a full-strength unit) shared by tests/js/army_breakdown.test.js and tests/test_army_breakdown_parity.py. Exact fractions as [numerator, denominator].",
+ "cases": [
+  {
+   "id": "bolter-vs-two-w1",
+   "why": "BS3+ (2/3), S4 vs T4 (1/2), Sv4+ AP0 (fail 1/2): 1/6 per attack; two W1 models need two unsaved: E = 2 / (1/6) = 12. Damage per attack 1/6, so 2 effective wounds.",
+   "weapon": {
+    "attacks": 1,
+    "skill": 3,
+    "strength": 4,
+    "ap": 0,
+    "damage": 1,
+    "abilities": ""
+   },
+   "target": {
+    "toughness": 4,
+    "save": 4,
+    "invuln": null,
+    "fnp": null,
+    "wounds": 1,
+    "models": 2
+   },
+   "per": "attack",
+   "expected": [
+    12,
+    1
+   ],
+   "effective_wounds": [
+    2,
+    1
+   ]
+  },
+  {
+   "id": "d3-vs-w2",
+   "why": "BS2+ (5/6), S8 vs T4 (5/6), no save: p = 25/36. D3 kills the W2 model outright with 2/3, else leaves 1 wound (then any unsaved kills): E2 = 1/p + (1/3)(1/p) = 36/25 + 12/25 = 48/25. Effective wounds = 48/25 x 25/36 x 2 = 8/3.",
+   "weapon": {
+    "attacks": 1,
+    "skill": 2,
+    "strength": 8,
+    "ap": 0,
+    "damage": "D3",
+    "abilities": ""
+   },
+   "target": {
+    "toughness": 4,
+    "save": 7,
+    "invuln": null,
+    "fnp": null,
+    "wounds": 2,
+    "models": 1
+   },
+   "per": "attack",
+   "expected": [
+    48,
+    25
+   ],
+   "effective_wounds": [
+    8,
+    3
+   ]
+  },
+  {
+   "id": "sustained-vs-w2",
+   "why": "BS4+: normal hit 1/3, critical 1/6 (two hits with Sustained Hits 1); wound 1/2; no save. q1 = 1/3*1/2 + 1/6*2*1/4 = 1/4, q2 = 1/6*1/4 = 1/24, q0 = 17/24. E1 = 1/(q1+q2) = 24/7; (1-q0)E2 = 1 + q1*E1 = 13/7, so E2 = 312/49. Effective wounds = E2 x (q1 + 2 q2) = 312/49 x 1/3 = 104/49.",
+   "weapon": {
+    "attacks": 1,
+    "skill": 4,
+    "strength": 4,
+    "ap": 0,
+    "damage": 1,
+    "abilities": "Sustained Hits 1"
+   },
+   "target": {
+    "toughness": 4,
+    "save": 7,
+    "invuln": null,
+    "fnp": null,
+    "wounds": 2,
+    "models": 1
+   },
+   "per": "attack",
+   "expected": [
+    312,
+    49
+   ],
+   "effective_wounds": [
+    104,
+    49
+   ]
+  },
+  {
+   "id": "fnp-vs-w1",
+   "why": "1/6 unsaved per attack as in the first case; Feel No Pain 5+ ignores 1/3, so 1/9 per attack: E = 9. Effective wounds count damage before Feel No Pain: 9 x 1/6 = 3/2.",
+   "weapon": {
+    "attacks": 1,
+    "skill": 3,
+    "strength": 4,
+    "ap": 0,
+    "damage": 1,
+    "abilities": ""
+   },
+   "target": {
+    "toughness": 4,
+    "save": 4,
+    "invuln": null,
+    "fnp": 5,
+    "wounds": 1,
+    "models": 1
+   },
+   "per": "attack",
+   "expected": [
+    9,
+    1
+   ],
+   "effective_wounds": [
+    3,
+    2
+   ]
+  },
+  {
+   "id": "activation-two-shots",
+   "why": "One volley of two 1/6 attacks kills a W1 model with 1 - (5/6)^2 = 11/36: E = 36/11 activations. Effective wounds = 36/11 x 2/6 = 12/11.",
+   "weapon": {
+    "attacks": 2,
+    "skill": 3,
+    "strength": 4,
+    "ap": 0,
+    "damage": 1,
+    "abilities": ""
+   },
+   "target": {
+    "toughness": 4,
+    "save": 4,
+    "invuln": null,
+    "fnp": null,
+    "wounds": 1,
+    "models": 1
+   },
+   "per": "activation",
+   "firers": 1,
+   "expected": [
+    36,
+    11
+   ],
+   "effective_wounds": [
+    12,
+    11
+   ]
+  },
+  {
+   "id": "choppa-vs-tank",
+   "why": "WS3+ (2/3), S5 vs T10 (6+, 1/6), AP-1 vs Sv3+ (fail 1/2): 1/18 per attack; W12 at D1: E = 12 x 18 = 216; effective wounds 12.",
+   "weapon": {
+    "attacks": 1,
+    "skill": 3,
+    "strength": 5,
+    "ap": 1,
+    "damage": 1,
+    "abilities": "",
+    "melee": true
+   },
+   "target": {
+    "toughness": 10,
+    "save": 3,
+    "invuln": null,
+    "fnp": null,
+    "wounds": 12,
+    "models": 1
+   },
+   "per": "attack",
+   "expected": [
+    216,
+    1
+   ],
+   "effective_wounds": [
+    12,
+    1
+   ]
+  }
+ ]
+}

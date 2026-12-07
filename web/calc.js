@@ -375,9 +375,61 @@
             pAtLeastModels: k => dead.slice(k).reduce((a, b) => a + b, 0)};
   }
 
+  /**
+   * Expected number of attacks (per: "attack") or full activations (per: "activation", with opts.firers)
+   * of one weapon profile needed to destroy a full-strength target, by the same exact kernel as resolve():
+   * a Markov chain over (models destroyed, wounds left on the current model), one step per attack or volley.
+   * E[N] = sum over k >= 0 of P(target still alive after k steps). Each step is independent of the target's
+   * state, so by Wald's identity the expected damage that gets through saves (before Feel No Pain) until it dies
+   * is E[N] x E[damage per step] ("effective wounds", overkill included). Blast/Cleave are refused: their attack count depends on the
+   * target's current size. Stops at opts.maxSteps and then reports a lower bound.
+   */
+  function toDestroy(weapon, target, game, mods = {}, opts = {}) {
+    const per = opts.per === "activation" ? "activation" : "attack";
+    if ((weapon.blast || weapon.cleave) && game !== "aos") return {status: "flagged", reason: "Blast/Cleave: the number of attacks depends on the target's current model count"};
+    const firers = per === "attack" ? 1 : (opts.firers || 1);
+    if (!Number.isSafeInteger(firers) || firers < 1) throw new Error("Invalid number of firing models");
+    const w = per === "attack" ? {...weapon, attacks: "1"} : {...weapon};
+    const M = target.models || 1, caps = target.modelWounds || Array(M).fill(target.wounds);
+    if (caps.length !== M || caps.some(x => !Number.isSafeInteger(x) || x < 1)) throw new Error("Invalid model wound allocation");
+    const W = Math.max(...caps), maxSteps = opts.maxSteps || (per === "attack" ? 20000 : 3000), tol = opts.tol ?? 1e-12;
+    const {dist, pSaveFail} = weaponOutcomes(w, target, game, mods, firers);
+    // effective wounds count damage that gets through saves, before Feel No Pain
+    const dmg = damagePmf(w, target, mods, false), meanDmg = mean(damagePmf(w, {...target, fnp: null}, mods, false));
+    const unsaved = new Map();
+    for (const [k, p] of dist) {
+      const [n, mm] = k.split(",").map(Number);
+      binom(n, pSaveFail).forEach((q, u) => { const kk = u + "," + mm; unsaved.set(kk, (unsaved.get(kk) || 0) + p * q); });
+    }
+    const outcomes = [...unsaved].map(([k, p]) => { const [u, mm] = k.split(",").map(Number); return {u, mm, p}; }).filter(o => o.p > 1e-15);
+    const perStepDamage = outcomes.reduce((t, o) => t + o.p * (o.u + o.mm), 0) * meanDmg;
+    if (!(perStepDamage > 0)) return {status: "impossible", reason: "This weapon cannot damage the target", per, expected: Infinity};
+    const maxU = Math.max(...outcomes.map(o => o.u)), spill = game === "aos";
+    let state = Array.from({length: M + 1}, () => new Array(W + 1).fill(0));
+    state[0][caps[0]] = 1;
+    let expected = 0, alive = 1, steps = 0, median = null;
+    while (alive > tol && steps < maxSteps) {
+      expected += alive;
+      const chain = [state];
+      for (let i = 1; i <= maxU; i++) chain.push(applyWound(chain[i - 1], dmg, caps, W, M, false));
+      const next = state.map(r => r.map(() => 0));
+      for (const o of outcomes) {
+        let s = chain[o.u];
+        for (let j = 0; j < o.mm; j++) s = applyWound(s, dmg, caps, W, M, spill);
+        for (let a = 0; a <= M; a++) for (let b = 0; b <= W; b++) next[a][b] += o.p * s[a][b];
+      }
+      state = next; steps++;
+      alive = 1 - state[M].reduce((x, y) => x + y, 0);
+      if (median == null && alive <= 0.5) median = steps;
+    }
+    const done = alive <= tol;
+    return {status: done ? "exact" : "lower-bound", per, firers, expected, median, steps, aliveAfterCap: done ? 0 : alive,
+            perStepDamage, effectiveWounds: expected * perStepDamage};
+  }
+
   // P(at least one success in n independent attempts)
   const atLeastOnce = (p, n) => 1 - Math.pow(1 - p, n);
 
-  const api = {dicePmf, parseWeapon, parseTarget, resolve, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
+  const api = {dicePmf, parseWeapon, parseTarget, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -19,7 +19,7 @@ other unsupported abilities raise instead of being silently approximated.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Literal
 
 import numpy as np
@@ -288,6 +288,43 @@ def _apply_one_wound(state: np.ndarray, dmg: np.ndarray, W: int, M: int) -> np.n
                     else:
                         out[dead + 1, W] += p * pd
     return out
+
+
+def steps_to_destroy(w: Weapon, target: Target, per: str = "attack", max_steps: int = 6000,
+                     tol: float = 1e-12) -> dict:
+    """Expected attacks (per="attack") or full volleys (per="activation", using w.models firers) of one weapon
+    needed to destroy a full-strength target, by the same exact chain as resolve_volley.
+
+    E[N] = sum over k >= 0 of P(alive after k steps). Each step's outcome does not depend on the target's
+    state, so (Wald's identity) the damage that gets through saves (before Feel No Pain) until it dies is E[N] * E[damage per step].
+    Parity with web/calc.js toDestroy; shared fixture tests/fixtures/army_breakdown/durability_cases.json.
+    """
+    if per == "attack":
+        w = replace(w, attacks=1, models=1)
+    n_pmf = unsaved_wounds_pmf(w, target)
+    dmg = _damage_after_fnp(w, target)
+    raw = _damage_after_fnp(w, replace(target, fnp=None))  # effective wounds count damage before Feel No Pain
+    per_step_damage = float(np.dot(np.arange(len(n_pmf)), n_pmf) * np.dot(np.arange(len(raw)), raw))
+    if per_step_damage <= 0:
+        return {"status": "impossible", "expected": float("inf")}
+    W, M = target.wounds, target.models
+    state = np.zeros((M + 1, W + 1))
+    state[0, W] = 1.0
+    expected, alive, steps = 0.0, 1.0, 0
+    while alive > tol and steps < max_steps:
+        expected += alive
+        new = np.zeros_like(state)
+        cur = state.copy()
+        for n, p_n in enumerate(n_pmf):
+            if n > 0:
+                cur = _apply_one_wound(cur, dmg, W, M)
+            if p_n > 1e-15:
+                new += p_n * cur
+        state = new
+        steps += 1
+        alive = 1.0 - float(state[M].sum())
+    return {"status": "exact" if alive <= tol else "lower-bound", "expected": expected, "steps": steps,
+            "per_step_damage": per_step_damage, "effective_wounds": expected * per_step_damage}
 
 
 # ---------------------------------------------------------------- Monte Carlo (for validation)

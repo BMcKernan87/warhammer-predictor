@@ -12,7 +12,7 @@ for(const [,attrs,body] of scripts){
 const inline=scripts.find(([,attrs])=>!attrs.trim())[2];
 const bootAt=inline.lastIndexOf('window.addEventListener("hashchange", route);');
 assert.ok(bootAt>0);
-const ctx=vm.createContext({console,PipEvidence:require("../../web/evidence.js"),WHTactics:require("../../web/tactics.js"),WHRulesInPlay:require("../../web/rules_in_play.js"),ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
+const ctx=vm.createContext({console,PipEvidence:require("../../web/evidence.js"),WHTactics:require("../../web/tactics.js"),WHRulesInPlay:require("../../web/rules_in_play.js"),WHArmyBreakdown:require("../../web/army_breakdown.js"),ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
 vm.runInContext(inline.slice(0,bootAt),ctx);
 vm.runInContext('D={factions:{},framework:{principles:[]}}; rulesFor=async()=>({units:[]}); armyRulesBrief=()=>""; referenceExamples=()=>"LEAK_REFERENCE";',ctx);
 const s={fa:"Orks",fb:"Necrons",da:"",db:"",ma:"",mb:"",ft:"",lay:"",la:"Boyz",lb:"Warriors",benchmark:true};
@@ -27,6 +27,8 @@ async function run(){
     assert.match(blind,/First-turn branches: A and B/);
     assert.match(blind,/RULES IN PLAY \(computed by the page/,"rules-in-play facts are rules, so they stay in benchmark mode");
     assert.match(blind,/PRECISION EXPOSURE/);assert.match(blind,/OPENING TEMPO: not computed/);
+    assert.match(blind,/ARMY BREAKDOWN \(computed by the page/,"army-breakdown facts are maths from the lists, so they stay in benchmark mode");
+    assert.match(blind,/OBJECTIVES IN REACH: not computed/);
     ctx.setup={...s,benchmark:false};
     const regular=await vm.runInContext(method+"(setup)",ctx);
     assert.match(regular,/LEAK_REFERENCE/);assert.match(regular,/LEAK_META/);assert.match(regular,/LEAK_SCOUTING/);
