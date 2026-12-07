@@ -1,0 +1,90 @@
+{
+ "games": 18,
+ "decided": 18,
+ "draw_or_unclear": [],
+ "data_forecast": {
+  "brier": [
+   0.263,
+   18,
+   [
+    0.235,
+    0.294
+   ]
+  ],
+  "correct": 10,
+  "coin_flip_brier": 0.25
+ },
+ "pip_forecast": {
+  "brier": [
+   0.263,
+   18,
+   [
+    0.231,
+    0.298
+   ]
+  ],
+  "correct": 9
+ },
+ "predictions": {
+  "resolved": 101,
+  "hit": 53,
+  "expected": 51.7,
+  "brier": 0.252
+ },
+ "decisive": {
+  "anticipated": 36,
+  "partly": 49,
+  "missed": 15
+ },
+ "rules_errors": {
+  "total": 5,
+  "per_game": 0.28,
+  "ci": [
+   0.111,
+   0.5
+  ],
+  "by_category": {
+   "precision": 0,
+   "heroic_intervention": 0,
+   "mission_rules": 0,
+   "reserves_turn1": 1,
+   "secondaries": 0,
+   "other_rules": 4
+  },
+  "targeted_per_game": 0.06
+ },
+ "list_errors": 10,
+ "usefulness": {
+  "mean": 3.28,
+  "ci": [
+   3.111,
+   3.5
+  ],
+  "dist": {
+   "1": 0,
+   "2": 0,
+   "3": 13,
+   "4": 5,
+   "5": 0
+  }
+ },
+ "moves": {
+  "decisions": 130,
+  "pip_first": 57,
+  "pip_listed": 113
+ },
+ "short_form_group": {
+  "games": [
+   "F21",
+   "F22",
+   "F23",
+   "F24"
+  ],
+  "usefulness": 3.25,
+  "rules_errors_per_game": 0
+ },
+ "full_length_group": {
+  "usefulness": 3.29,
+  "rules_errors_per_game": 0.36
+ }
+}
