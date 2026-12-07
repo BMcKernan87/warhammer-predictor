@@ -18,6 +18,8 @@ assert.deepEqual(beast.traits.reserve,["Lurk"]);assert.deepEqual(beast.traits.he
   const F=X.formationEffects(R.rulesA,"Night Riders");
   assert.equal(F.effects.length,1);assert.deepEqual(F.effects[0].mods,{wound:1});assert.equal(F.effects[0].charged,true);assert.equal(F.effects[0].kw,"VAMPIRE");
   const G=X.formationEffects(R.rulesA,"Ghost March");assert.equal(G.effects.length,0);assert.equal(G.unquantified.length,1);
+  // an Army of Renown: its battle traits are listed once each, never applied
+  const AR=X.formationEffects(R.rulesB,"Grand Host");assert.equal(AR.renown,true);assert.equal(AR.effects.length,0);assert.equal(AR.unquantified.length,1);
   const H=X.formationEffects(R.rulesA,"Bat Swarm");assert.equal(H.effects[0].mods.critEffect,"mortal");assert.equal(H.effects[0].melee,true);
 }
 
@@ -46,7 +48,19 @@ assert.deepEqual(beast.traits.reserve,["Lurk"]);assert.deepEqual(beast.traits.he
 {
   const sel=X.attack.defaultSelection(archers,spears,"ranged");
   assert.equal(sel["r:Bow: Aimed"],10);assert.equal(sel["r:Bow: Volley"],0);
-  close(X.attack.compute(archers,spears,{mode:"ranged"}).base.expectedDamage,10*2/6*3/6*4/6*5/6,"Shield Wall -1 to hit");
+  // CHAMPION: the champion's weapons have +1 Attacks, so 10 models make 11 aimed shots
+  close(X.attack.compute(archers,spears,{mode:"ranged"}).base.expectedDamage,11*2/6*3/6*4/6*5/6,"Shield Wall -1 to hit, champion");
+}
+// Companion weapons ignore friendly hit-roll modifiers; cover is -1 to hit unless the target charged or has FLY
+{
+  const steed={...R.knights,weapons:[{...R.knights.weapons[1],abilities:"Companion"}]};
+  const K=X.unitFacts({found:[{unit:steed,models:5}]},"A")[0];
+  const r=X.attack.compute(K,spears,{mode:"melee",buffs:{hit:true,wound:true}});
+  close(r.withBuffs.expectedDamage,10*2/6*5/6*3/6*5/6,"Companion: +1 to wound applies, +1 to hit does not");
+  assert.ok(r.withBuffs.applied.some(x=>/Companion/.test(x)));
+  const c=X.attack.compute(lord,beast,{mode:"melee",debuffs:{cover:true}});
+  close(c.full.expectedDamage,6*(1/6*2+2/6*4/6*5/6*2),"cover -1 to hit (a 6 is still a critical hit)");
+  close(X.attack.compute(lord,beast,{mode:"melee",buffs:{targetCharged:true},debuffs:{cover:true}}).full.expectedDamage,6*(1/6*2+3/6*4/6*5/6*2),"no cover for a unit that charged");
 }
 // Army breakdown: kill pieces, durability (effective wounds before wards) and turn-1 charge odds
 {
@@ -78,7 +92,7 @@ assert.deepEqual(beast.traits.reserve,["Lurk"]);assert.deepEqual(beast.traits.he
   const deck={structure:["Seizing the initiative: the player who went second last round wins priority."],battleplans:{"Test Plan":{twist:["Both armies: a twist."],scoring:[{when:"End of your turn",what:"Control at least 1 objective",vp:"3"}]}},battle_tactics:{"Card":{tactics:[["Affray","Hit","Do a thing."]]}}};
   const F=X.rip.compute({ft:"B"},R.A,R.B,{deck,battleplan:"Test Plan",deployGap:14,formation:{A:X.formationEffects(R.rulesA,"Night Riders"),B:null},cards:{A:["Card"],B:[]}});
   const txt=X.rip.factsBlock(F,{A:"Testers",B:"Others"});
-  for(const re of [/STRIKE-FIRST from Blood Lord \(Quickblood\)/,/Crit \(Mortal\) weapons Blood Lord: Cursed Blade/,/enemy wards to get through: Shield Spearmen 6\+/,/redeployment Blood Lord \(Mist Form\)/,/reserves or deep-strike style set-up Bone Beast \(Lurk\)/,/Healing or returning models Bone Beast|healing or returning models Bone Beast/,/battle formation Night Riders: applied in the attack calculator: Thirst/,/Test Plan: Control at least 1 objective 3 VP/,/Card \(Hit: Do a thing\.\)/,/Seizing the initiative/,/First turn: Army B/])
+  for(const re of [/STRIKE-FIRST from Blood Lord \(Quickblood\)/,/Crit \(Mortal\) weapons Blood Lord: Cursed Blade/,/enemy wards to get through: Shield Spearmen 6\+/,/redeployment Blood Lord \(Mist Form\)/,/reserves or deep-strike style set-up Bone Beast \(Lurk\)/,/Healing or returning models Bone Beast|healing or returning models Bone Beast/,/battle formation Night Riders: applied in the attack calculator: Thirst/,/Test Plan: Control at least 1 objective 3 VP/,/Card \(Hit: Do a thing\.\)/,/Seizing the initiative/,/First turn: Army B/,/Counter-charge \(2 CP/])
     assert.match(txt,re);
   const flags=X.rip.checkClaims({analysis:"The Night Knights strike first. Grave Archers deep strike from reserve. The Blood Lord has a ward."},F,{A:R.A,B:R.B});
   assert.equal(flags.length,3);

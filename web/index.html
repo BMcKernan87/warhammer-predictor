@@ -1027,7 +1027,7 @@ const AP_CACHE={a:{key:null,facts:null,kernel:new Map()},b:{key:null,facts:null,
 function apFacts(side){
   if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyProfile==="undefined"))return null;
   const m=MATCH[side];if(!m||!(m.found||[]).length)return null;
-  const c=AP_CACHE[side],key=JSON.stringify(m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]));
+  const c=AP_CACHE[side],key=JSON.stringify([GAME,m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind])]);
   if(c.key===key)return c.facts;
   if(AOS_ON()){try{c.facts=WHAoS.profile.compute(m,{cache:c.kernel});c.key=key;}catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}return c.facts;}
   try{c.facts=WHArmyProfile.compute(m,{loadout:typeof urLoadout==="function"?urLoadout:null,cache:c.kernel});c.key=key;}

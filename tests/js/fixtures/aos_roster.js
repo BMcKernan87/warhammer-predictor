@@ -21,7 +21,9 @@ const rulesA={game:"aos",faction:"Testers",units:[knights,lord,archers],faction_
   {name:"Thirst",kind:"Battle Formations",group:"Night Riders",text:"Effect: Add 1 to wound rolls for combat attacks made by friendly VAMPIRE units that charged in the same turn."},
   {name:"Fog",kind:"Battle Formations",group:"Ghost March",text:"Effect: Add 1 to hit rolls for combat attacks made by friendly VAMPIRE units while they are wholly within 12\" of a terrain feature."},
   {name:"Fangs",kind:"Battle Formations",group:"Bat Swarm",text:"Effect: Melee weapons used by friendly VAMPIRE units have Crit (Mortal)."}]};
-const rulesB={game:"aos",faction:"Others",units:[spearmen,beast],faction_rules:[]};
+const rulesB={game:"aos",faction:"Others",units:[spearmen,beast],faction_rules:[
+  {name:"Rally Cry",kind:"Grand Host",group:"Battle Traits",text:"Declare: Pick a friendly unit. Effect: Add 1 to charge rolls for that unit."},
+  {name:"Rally Cry",kind:"Grand Host",group:"Battle Traits",text:"Declare: Pick a friendly unit. Effect: Add 1 to charge rolls for that unit."}]};
 const A={found:[{unit:knights,models:5},{unit:lord,models:1,warlord:true},{unit:archers,models:10}]};
 const B={found:[{unit:spearmen,models:50},{unit:beast,models:1}]};
 module.exports={knights,lord,archers,spearmen,beast,rulesA,rulesB,A,B};

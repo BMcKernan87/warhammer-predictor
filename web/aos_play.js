@@ -127,6 +127,9 @@
   function formationEffects(rules,name){
     const out={name:name||null,effects:[],unquantified:[],text:[]};
     if(!rules||!name)return out;
+    // an Army of Renown (Big Waaagh!) has no battle formation: its own battle traits are listed, not applied
+    const renown=(rules.faction_rules||[]).filter(x=>x.kind===name&&x.group==="Battle Traits"),seen=new Set();
+    if(renown.length){out.renown=true;for(const r of renown){if(seen.has(r.name))continue;seen.add(r.name);out.text.push(r.name+": "+String(r.text||"").replace(/\s+/g," ").trim());out.unquantified.push(r.name+" (Army of Renown battle trait; tick the matching buff when it applies)");}return out;}
     for(const r of (rules.faction_rules||[]).filter(x=>x.kind==="Battle Formations"&&x.group===name)){
       const txt=String(r.text||"").replace(/\s+/g," ").trim();out.text.push(r.name+": "+txt);
       if(/declare:/i.test(txt)){out.unquantified.push(r.name+" (an ability used during the battle)");continue;}
@@ -166,7 +169,7 @@
 
   // ---------------------------------------------------------------- attack calculator
   const BUFFS=[
-    {key:"hit",label:"+1 to hit (e.g. All-out Attack)",type:"bool"},{key:"wound",label:"+1 to wound",type:"bool"},
+    {key:"hit",label:"+1 to hit (e.g. All-out Attack, which also costs −1 to that unit's saves)",type:"bool"},{key:"wound",label:"+1 to wound",type:"bool"},
     {key:"rerollHits",label:"Re-roll hits",type:"pick",opts:[["","none"],["ones","1s"],["all","all fails"]]},
     {key:"rerollWounds",label:"Re-roll wounds",type:"pick",opts:[["","none"],["ones","1s"],["all","all fails"]]},
     {key:"critHitOn",label:"Critical hits on 5+",type:"bool"},
@@ -177,10 +180,24 @@
   const DEBUFFS=[
     {key:"hit",label:"−1 to be hit",type:"bool"},{key:"wound",label:"−1 to be wounded",type:"bool"},
     {key:"save",label:"+1 to save (e.g. All-out Defence)",type:"bool"},
+    {key:"cover",label:"Cover: −1 to hit (not if the target charged this turn or has FLY)",type:"bool"},
     {key:"ward",label:"Ward",type:"pick",opts:[["","none"],["6","6+"],["5","5+"],["4","4+"]]}];
-  const SCOPE_NOTE="Hit and wound modifiers are capped at +1/−1 in total, after adding them up, so a ticked +1 matters only if nothing else already gives +1. Save modifiers: Rend counts against the save and the net modifier is never better than +1. A ward is rolled for every damage point, mortal damage included; wards do not stack, so the better one is used. Damage points carry over from one model to the next. Crit (Mortal) works on an unmodified hit roll of 6 (or 5+ with critical hits on 5+): mortal damage equal to the weapon's Damage, with no wound or save roll.";
+  const SCOPE_NOTE="Hit and wound modifiers are capped at +1/−1 in total, after adding them up, so a ticked +1 matters only if nothing else already gives +1. Save modifiers: Rend counts against the save and the net modifier is never better than +1. A ward is rolled for every damage point, mortal damage included; wards do not stack, so the better one is used. Damage points carry over from one model to the next. A CHAMPION's weapons get +1 Attack (its Companion weapons only on a BEAST); Companion weapons ignore friendly abilities that modify hit rolls. Cover gives −1 to hit unless the target charged this turn or has FLY. Crit (Mortal) works on an unmodified hit roll of 6 (or 5+ with critical hits on 5+): mortal damage equal to the weapon's Damage, with no wound or save roll.";
   function profiles(U,mode){
     return U.weapons.filter(w=>w.melee===(mode==="melee")).map((w,i)=>({key:(w.melee?"m:":"r:")+w.name,name:w.name,base:w.base,melee:w.melee,max:w.firers,weapon:w.weapon,w}));
+  }
+  /* CHAMPION (core rules glossary): the champion model's weapons have +1 to their Attacks characteristic; its
+   * Companion weapons only on a BEAST. Each selected weapon is split into the other models and the champion. */
+  const plus1=a=>{const t=String(a).trim().toUpperCase();if(/^\d+$/.test(t))return String(+t+1);const m=t.match(/^(\d*D[36])(?:\+(\d+))?$/);return m?m[1]+"+"+((+m[2]||0)+1):t+"+1";};
+  function withChampion(U,list){
+    if(!U.keywords.includes("CHAMPION"))return list;
+    const out=[];
+    for(const x of list){
+      if(x.weapon.companion&&!U.keywords.includes("BEAST")){out.push(x);continue;}
+      if(x.firers>1)out.push({...x,firers:x.firers-1});
+      out.push({...x,weapon:{...x.weapon,attacks:plus1(x.weapon.attacks),name:x.weapon.name+" (champion)"},firers:1,champion:true});
+    }
+    return out;
   }
   // every profile at its model count, except that only the best variant of a weapon is used
   function defaultSelection(U,T,mode,deps={}){
@@ -209,9 +226,11 @@
     }
     return m;
   }
-  function debuffTarget(t,d,melee){
+  function debuffTarget(t,d,melee,buffs={}){
     if(!d)return t;
     const def={...(t.def||{})},x={...t,def};
+    // cover: -1 to hit rolls for attacks that target the unit, unless it charged this turn or has FLY
+    if(d.cover&&!buffs.targetCharged&&!(t.keywords||[]).includes("FLY")){def.hitMelee=(def.hitMelee||0)-1;def.hitRanged=(def.hitRanged||0)-1;}
     if(d.hit){if(melee)def.hitMelee=(def.hitMelee||0)-1;else def.hitRanged=(def.hitRanged||0)-1;}
     if(d.wound)def.wound=(def.wound||0)-1;
     if(d.save)def.save=(def.save||0)+1;
@@ -220,16 +239,21 @@
   }
   const LABEL={hit:"+1 to hit",wound:"+1 to wound",critHitOn:"critical hits on 5+",ap:"+1 Rend",attacks:"+1 Attack per weapon",extraDamage:"+1 Damage",charged:"charged this turn",targetCharged:"target charged this turn"};
   function scenario(volley,target,buffs,debuffs,melee,C,F,U){
-    const user=toMods(buffs),t=debuffTarget(target,debuffs,melee),used=new Set();
+    const user=toMods(buffs),t=debuffTarget(target,debuffs,melee,buffs),used=new Set();let comp=false;
     const v=volley.map(x=>{
       const fm=F?formationModsFor(F,U,x.w,!!buffs.charged):{mods:{},used:[]};
       fm.used.forEach(s=>used.add(s));
+      // Companion: friendly abilities that modify hit rolls do not affect it, unless the ability names Companion weapons
+      let um=user;
+      if(x.weapon.companion&&um.hit){um={...um};delete um.hit;comp=true;}
       // the kernel caps hit and wound modifiers at +1/−1 after adding them up
-      return {weapon:x.weapon,firers:x.firers,mods:addMods(user,fm.mods)};
+      return {weapon:x.weapon,firers:x.firers,mods:addMods(um,fm.mods)};
     });
     const r=C.resolve(v,t,"aos",{});
     const extra=Object.keys(LABEL).filter(k=>buffs[k]).map(k=>LABEL[k]);
     if(buffs.rerollHits)extra.push("re-roll hits"+(buffs.rerollHits==="ones"?" of 1":""));if(buffs.rerollWounds)extra.push("re-roll wounds"+(buffs.rerollWounds==="ones"?" of 1":""));
+    if(comp)extra.push("Companion weapons: friendly hit-roll modifiers not applied");
+    if(debuffs&&debuffs.cover)extra.push(t.def.hitMelee!==(target.def||{}).hitMelee||t.def.hitRanged!==(target.def||{}).hitRanged?"cover −1 to hit":"no cover (target charged or has FLY)");
     if(debuffs){if(debuffs.hit)extra.push("−1 to be hit");if(debuffs.wound)extra.push("−1 to be wounded");if(debuffs.save)extra.push("+1 to save");if(debuffs.ward&&t.fnp!==target.fnp)extra.push("Ward "+t.fnp+"+");}
     const lost=r.woundsLost,total=lost.length-1;
     return {expectedDamage:r.expectedDamage,expectedModels:r.expectedModels,pDestroy:r.pDestroy,
@@ -242,8 +266,9 @@
     const C=CALC(deps),mode=opts.mode==="melee"?"melee":"ranged",melee=mode==="melee";
     if(!T||!T.defence)return {status:"error",reason:"Choose a target."};
     if(T.defence.status==="flagged")return {status:"flagged",reason:"Target not resolved exactly: "+T.defence.reason};
-    const sel=opts.sel||defaultSelection(U,T,mode,deps),volley=[];
+    const sel=opts.sel||defaultSelection(U,T,mode,deps);let volley=[];
     for(const p of profiles(U,mode)){const n=Math.max(0,Math.min(p.max,Math.floor(+sel[p.key]||0)));if(n)volley.push({weapon:p.weapon,firers:n,key:p.key,w:p.w});}
+    volley=withChampion(U,volley);
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
     const F=opts.formation||null,buffs=opts.buffs||{},debuffs=opts.debuffs||{},tgt=T.defence.target;
     try{
@@ -324,7 +349,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
     if(cache&&cache.has(k))return cache.get(k);
     const one=mode=>{
       const ps=profiles(U,mode);if(!ps.length)return 0;
-      const sel=defaultSelection(U,{defence:def},mode,deps),v=ps.filter(p=>sel[p.key]).map(p=>({weapon:p.weapon,firers:sel[p.key]}));
+      const sel=defaultSelection(U,{defence:def},mode,deps),v=withChampion(U,ps.filter(p=>sel[p.key]).map(p=>({weapon:p.weapon,firers:sel[p.key]}))).map(x=>({weapon:x.weapon,firers:x.firers}));
       if(!v.length)return 0;
       try{return C.resolve(v,def.target,"aos",{}).expectedDamage;}catch(e){return 0;}
     };
@@ -374,8 +399,8 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
 
   // ---------------------------------------------------------------- Army breakdown
   function sideFacts(own,opp,deps,cache){
-    const defs=opp.map(T=>({id:T.id,name:T.name,def:{...T.defence,key:"u|"+T.side+"|"+T.id+"|"+T.name+"|"+T.models}}));
-    const output=own.map(U=>({id:U.id,name:U.name,vs:defs.map(d=>{if(d.def.status!=="exact")return {target:d.id,best:null,share:null,mode:null};const v=volleyDamage(U,d.def,deps,cache);return {target:d.id,ranged:r3(v.ranged),melee:r3(v.melee),best:r3(v.best),share:r3(v.share),mode:v.mode};})}));
+    const defs=opp.map(T=>({id:T.id,name:T.name,points:T.points,def:{...T.defence,key:"u|"+T.side+"|"+T.id+"|"+T.name+"|"+T.models}}));
+    const output=own.map(U=>({id:U.id,name:U.name,vs:defs.map(d=>{if(d.def.status!=="exact")return {target:d.id,best:null,share:null,mode:null};const v=volleyDamage(U,d.def,deps,cache);return {target:d.id,ranged:r3(v.ranged),melee:r3(v.melee),best:r3(v.best),share:r3(v.share),mode:v.mode,pts:d.points?r3(Math.min(1,v.share||0)*d.points):null};})}));
     const killPieces=output.map(o=>({id:o.id,name:o.name,kills:o.vs.filter(v=>v.share!=null&&v.share>=SHARE).map(v=>defs.find(d=>d.id===v.target).name)})).filter(k=>k.kills.length);
     // each unit's share of the army's damage, averaged over the enemy units
     const tot=defs.map((d,j)=>sum(output.map(o=>o.vs[j].best||0)));
@@ -404,13 +429,15 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
     for(const s of ["A","B"])for(const u of out[s].units){const U=(s==="A"?UA:UB).find(x=>x.id===u.id);u.turn1=turn1(U);}
     return out;
   }
+  // the most valuable target: the most enemy points removed on average (share of Health, capped at 1, x points)
+  const byValue=(a,b)=>((b.pts??-1)-(a.pts??-1))||(b.share-a.share);
   function abHeadlines(F,names){
     const L=[];
     for(const s of ["A","B"]){
       const X=F[s],n=names[s],T=X.totals;
       L.push(`${n}: ${T.units} units, ${T.models} models${T.points!=null?", "+T.points+" pts":""}, total Control ${T.control}, total Health ${T.health}.`);
       if(X.top.length)L.push(`${poss(n)} damage against this opponent is concentrated in ${X.top.map(t=>t.name+" ("+pct(t.share)+")").join(", ")}: together ${pct(X.topShare)}.`);
-      L.push(`${n} kill pieces (remove 25%+ of an enemy unit's Health in one activation): ${X.killPieces.length?X.killPieces.map(k=>k.name+" vs "+k.kills.slice(0,4).join(", ")+(k.kills.length>4?" and "+(k.kills.length-4)+" more":"")).join("; "):"none"}.`);
+      L.push(`${n} kill pieces (remove 25%+ of an enemy unit's Health in one activation; number of enemy units each can do that to, of ${F.units[s==="A"?"B":"A"].length}): ${X.killPieces.length?X.killPieces.map(k=>k.name+" "+k.kills.length).join(", "):"none"}.`);
       const miss=X.roles.filter(r=>!r.units.length&&r.role!=="caster").map(r=>r.label.toLowerCase());
       if(miss.length)L.push(`${n} has no ${miss.join(", no ")} by the page's warscroll tags.`);
     }
@@ -422,10 +449,10 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
     L.push(...abHeadlines(F,names));
     for(const s of ["A","B"]){
       const X=F[s],O=s==="A"?"B":"A";
-      L.push(`${names[s]} PER UNIT (points; mean damage per activation against ${poss(names[O])} units and per 100 pts; best targets; soaks vs reference attacks; Move, shoot and 50% charge reach; tags):`);
+      L.push(`${names[s]} PER UNIT (points; mean damage per activation against ${poss(names[O])} units and per 100 pts; best targets by points removed; soaks vs reference attacks; Move, shoot and 50% charge reach; tags):`);
       for(const u of X.units){
-        const o=X.output.find(x=>x.id===u.id),best=o.vs.filter(v=>v.best>0).sort((a,b)=>b.share-a.share).slice(0,2).map(v=>F.units[O].find(t=>t.id===v.target).name+" "+f1(v.best)+" ("+pct(v.share)+", "+v.mode+")");
-        L.push(`- ${u.name}: ${u.points??"?"} pts; ${f1(o.meanVs)} (${f1(o.per100)}/100 pts); ${best.join(", ")||"no damage"}; soaks ${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}; M${u.threat.move??"–"}, ${u.threat.shoot!=null?u.threat.shoot+'"':"–"} / ${u.threat.charge50!=null?u.threat.charge50+'"':"–"}${u.turn1&&u.turn1.charge!=null?"; turn-1 charge "+pct(u.turn1.charge):""}${u.tags.length?"; "+u.tags.map(t=>ROLE_RULES[t].label).join(", "):""}${u.threat.notes.length?"; "+u.threat.notes.join(", "):""}.`);
+        const o=X.output.find(x=>x.id===u.id),best=o.vs.filter(v=>v.best>0).sort(byValue).slice(0,2).map(v=>F.units[O].find(t=>t.id===v.target).name+" "+f1(v.best)+" ("+pct(v.share)+", "+v.mode+")");
+        L.push(`- ${u.name}: ${u.points??"?"} pts; ${f1(o.meanVs)} (${f1(o.per100)}/100 pts); ${best.join(", ")||"no damage"}; soaks ${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}; M${u.threat.move??"–"}, ${u.threat.shoot!=null?u.threat.shoot+'"':"–"} / ${u.threat.charge50!=null?u.threat.charge50+'"':"–"}${u.turn1&&u.turn1.charge!=null?"; turn-1 charge "+pct(u.turn1.charge):""}${u.tags.length?"; "+u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label).join(", "):""}${u.threat.notes.length?"; "+u.threat.notes.join(", "):""}.`);
       }
     }
     return L.join("\n");
@@ -434,12 +461,12 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
     if(!F)return "";
     const part=s=>{
       const X=F[s],O=s==="A"?"B":"A";
-      const rows=X.units.map(u=>{const o=X.output.find(x=>x.id===u.id),b=o.vs.filter(v=>v.best>0).sort((a,c)=>c.share-a.share)[0];
-        return `<tr><td>${esc(u.name)}</td><td class="num">${u.points??"?"}</td><td class="num">${f1(o.meanVs)}</td><td class="num">${f1(o.per100)}</td><td>${b?esc(F.units[O].find(t=>t.id===b.target).name)+" "+f1(b.best)+` <span class="src">${pct(b.share)} ${b.mode}</span>`:"–"}</td><td class="num">${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}</td><td>${u.threat.move!=null?u.threat.move+'"':"–"} <span class="src">${u.threat.shoot!=null?u.threat.shoot+'" shoot':""}${u.threat.charge50!=null?(u.threat.shoot!=null?", ":"")+u.threat.charge50+'" charge':""}${u.turn1&&u.turn1.charge!=null?", turn 1 "+pct(u.turn1.charge):""}</span></td><td>${esc([...u.tags.map(t=>ROLE_RULES[t].label),...u.threat.notes].join(", "))}</td></tr>`;}).join("");
-      return `<h4>${esc(names[s])}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Pts</th><th class="num">Damage</th><th class="num">/100 pts</th><th>Best target</th><th class="num">Soaks</th><th>Move / reach</th><th>Tags</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      const rows=X.units.map(u=>{const o=X.output.find(x=>x.id===u.id),b=o.vs.filter(v=>v.best>0).sort(byValue)[0];
+        return `<tr><td>${esc(u.name)}</td><td class="num">${u.points??"?"}</td><td class="num">${f1(o.meanVs)}</td><td class="num">${f1(o.per100)}</td><td>${b?esc(F.units[O].find(t=>t.id===b.target).name)+" "+f1(b.best)+` <span class="src">${pct(b.share)} ${b.mode}</span>`:"–"}</td><td class="num">${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}</td><td>${u.threat.move!=null?u.threat.move+'"':"–"} <span class="src">${u.threat.shoot!=null?u.threat.shoot+'" shoot':""}${u.threat.charge50!=null?(u.threat.shoot!=null?", ":"")+u.threat.charge50+'" charge':""}${u.turn1&&u.turn1.charge!=null?", turn 1 "+pct(u.turn1.charge):""}</span></td><td>${esc([...u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label),...u.threat.notes].join(", "))}</td></tr>`;}).join("");
+      return `<h4>${esc(names[s])}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Pts</th><th class="num">Damage</th><th class="num">/100 pts</th><th>Best target <span class="src">most points removed</span></th><th class="num">Soaks</th><th>Move / reach</th><th>Tags</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
     return `<ul class="plan">${abHeadlines(F,names).map(h=>`<li>${esc(h)}</li>`).join("")}</ul>${part("A")}${part("B")}
-<p class="src">Computed by the page (${esc(F.version)}). Damage: mean expected damage of one activation against each enemy unit. Soaks: effective wounds against the ${esc(F.refs.attacks.map(r=>r.label.toLowerCase()+" ("+r.desc+")").join(" and "))}. Reach: Move + longest range, and Move + 7" charge (2D6 of 7 or more is 58%) ending within 1/2".${F.gap!=null?` Turn 1: the chance to charge across the ${F.gap}" between deployment areas on ${esc(F.battleplan)} after a normal move.`:""} Tags: ${esc(Object.values(ROLE_RULES).map(r=>r.label+" = "+r.rule).join("; "))}. ${esc(F.scope)}</p>`;
+<p class="src">Computed by the page (${esc(F.version)}). Damage: mean expected damage of one activation against each enemy unit. Best target: the enemy unit that loses the most points on average (share of its Health removed, at most all of it, times its points). Soaks: effective wounds against the ${esc(F.refs.attacks.map(r=>r.label.toLowerCase()+" ("+r.desc+")").join(" and "))}. Reach: Move + longest range, and Move + 7" charge (2D6 of 7 or more is 58%) ending within 1/2".${F.gap!=null?` Turn 1: the chance to charge across the ${F.gap}" between deployment areas on ${esc(F.battleplan)} after a normal move.`:""} Tags: ${esc(Object.values(ROLE_RULES).map(r=>r.label+" = "+r.rule).join("; "))}. ${esc(F.scope)}</p>`;
   }
   function swapImpact(setup,A,B,side,change,deps={}){
     const before=deps.before||abCompute(setup,A,B,deps),m=side==="A"?A:B;
@@ -496,6 +523,15 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
   }
 
   // ---------------------------------------------------------------- Rules in play
+  // Core commands every army can use, in our own words from the core rules glossary (checked 2026-12-07).
+  const CORE_COMMANDS=[
+    ["All-out Attack","1 CP, when a unit attacks","+1 to its hit rolls, −1 to its save rolls"],
+    ["All-out Defence","1 CP, when a unit is targeted","+1 to its save rolls"],
+    ["Redeploy","1 CP, enemy movement phase","a unit moves up to D6\""],
+    ["Counter-charge","2 CP, enemy charge phase","a unit charges"],
+    ["Covering Fire","1 CP, enemy shooting phase","a unit shoots the nearest eligible enemy unit at −1 to hit"],
+    ["At the Double","1 CP, when a unit runs","+6\" instead of the run roll"],
+    ["Forward to Victory","1 CP, after a charge roll","re-roll the charge roll"]];
   function ripCompute(setup,A,B,deps={}){
     const UA=unitFacts(A,"A",deps),UB=unitFacts(B,"B",deps);
     if(!UA.length&&!UB.length)return null;
@@ -512,7 +548,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
       return {strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
         mortalAbilities:pick("mortalAbility"),critMortal:crit,enemyWards:wards,shootInCombat:sic,anti,chargeDamage:charge,
         flyers:U.filter(u=>u.fly).map(u=>u.name),casters:U.filter(u=>u.caster).map(u=>u.name),heroes:U.filter(u=>u.hero).map(u=>u.name),
-        formation:F?{name:F.name,effects:F.effects.map(e=>e.rule+": "+e.label+" for "+e.kw),unquantified:F.unquantified,text:F.text}:null,
+        formation:F?{name:F.name,renown:!!F.renown,effects:F.effects.map(e=>e.rule+": "+e.label+" for "+e.kw),unquantified:F.unquantified,text:F.text}:null,
         cards:cards(s)};
     };
     const gap=typeof deps.deployGap==="number"?deps.deployGap:null;
@@ -528,6 +564,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
       L.push(`Battleplan ${F.battleplan}: ${(F.scoring||[]).map(x=>x.what+" "+x.vp+" VP ("+lc(x.when)+")").join("; ")}.`);
       if(F.twists&&F.twists.length)L.push("Twists: "+F.twists.join(" "));
     } else L.push("Battleplan not given: scoring and deployment distances are not applied.");
+    L.push("Core commands for both armies: "+CORE_COMMANDS.map(([n,w,e])=>n+" ("+w+"): "+e).join("; ")+".");
     const pri=(F.structure||[]).filter(x=>/initiative|underdog|battle tactics/i.test(x));
     if(pri.length)L.push("Priority and scoring rules: "+pri.join(" "));
     for(const s of ["A","B"]){
@@ -536,7 +573,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
       L.push(`${n}: Crit (Mortal) weapons ${li(X.critMortal)}; other mortal-damage abilities ${li(X.mortalAbilities)}; enemy wards to get through: ${li(X.enemyWards)}.`);
       L.push(`${n}: Charge (+1 Damage) weapons ${li(X.chargeDamage)}; Anti weapons ${li(X.anti)}; Shoot in Combat: ${li(X.shootInCombat)}.`);
       L.push(`${n}: reserves or deep-strike style set-up ${li(X.reserve)}; redeployment ${li(X.redeploy)}; healing or returning models ${li(X.heal)}; FLY ${li(X.flyers)}; wizards and priests ${li(X.casters)}.`);
-      if(X.formation)L.push(`${n} battle formation ${X.formation.name}: ${X.formation.effects.length?"applied in the attack calculator: "+X.formation.effects.join("; ")+". ":""}${X.formation.unquantified.length?"not quantified: "+X.formation.unquantified.join("; ")+". ":""}Text: ${X.formation.text.join(" ")}`);
+      if(X.formation)L.push(`${n} ${X.formation.renown?"Army of Renown":"battle formation"} ${X.formation.name}: ${X.formation.effects.length?"applied in the attack calculator: "+X.formation.effects.join("; ")+". ":""}${X.formation.unquantified.length?"not quantified: "+X.formation.unquantified.join("; ")+". ":""}Text: ${X.formation.text.join(" ")}`);
       else L.push(`${n}: battle formation not given.`);
       if(X.cards.length)L.push(`${n} battle tactic cards: ${X.cards.map(c=>c.name+" ("+(c.tactics||[]).map(t=>t[1]+": "+t[2]).join(" | ")+")").join("; ")}.`);
       const R=F.reach[s];
@@ -633,7 +670,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
     L.push(...profileHeadlines(P));
     L.push("PER UNIT (points; damage vs "+t.map(r=>r.label.toLowerCase()).join(" / ")+" as best [shooting|combat]; soaks vs "+w.map(r=>r.label.toLowerCase()).join(" / ")+"; Move; shooting and 50% charge reach; tags):");
     for(const u of P.units)L.push(`- ${u.name}: ${u.points??"?"} pts${u.pointsShare!=null?" ("+pct(u.pointsShare)+")":""}; `+t.map(r=>`${f1(u.dmg[r.id].best)} [${f1(u.dmg[r.id].ranged)}|${f1(u.dmg[r.id].melee)}]`).join(" / ")+"; "+
-      w.map(r=>f1(u.absorbs[r.id].value)+(u.absorbs[r.id].lowerBound?"+":"")).join(" / ")+`; M${u.move??"–"}; ${u.shoot!=null?u.shoot+'"':"–"} / ${u.charge50!=null?u.charge50+'"':"–"}${u.tags.length?"; "+u.tags.map(x=>ROLE_RULES[x].label).join(", "):""}${u.notes.length?"; "+u.notes.join(", "):""}.`);
+      w.map(r=>f1(u.absorbs[r.id].value)+(u.absorbs[r.id].lowerBound?"+":"")).join(" / ")+`; M${u.move??"–"}; ${u.shoot!=null?u.shoot+'"':"–"} / ${u.charge50!=null?u.charge50+'"':"–"}${u.tags.length?"; "+u.tags.map(x=>(ROLE_RULES[x]||{label:x}).label).join(", "):""}${u.notes.length?"; "+u.notes.join(", "):""}.`);
     return L.join("\n");
   }
   function profileHtml(P,esc=ESC){
@@ -644,7 +681,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
       ...t.map(r=>{const x=u.dmg[r.id];return `${f1(x.best)} <span class="src">${x.best>0?(x.ranged>=x.melee?"shoot":"fight"):""}</span>`;}),
       ...w.map(r=>f1(u.absorbs[r.id].value)+(u.absorbs[r.id].lowerBound?"+":"")),
       `${u.move!=null?u.move+'"':"–"} <span class="src">${u.shoot!=null?u.shoot+'" shoot':""}${u.charge50!=null?(u.shoot!=null?", ":"")+u.charge50+'" charge':""}</span>`,
-      esc([...u.tags.map(x=>ROLE_RULES[x].label),...u.notes].join(", "))]);
+      esc([...u.tags.map(x=>(ROLE_RULES[x]||{label:x}).label),...u.notes].join(", "))]);
     return `<div class="ap"><ul class="plan">${profileHeadlines(P).map(h=>`<li>${esc(h)}</li>`).join("")}</ul><div class="scroll"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`+
       `<p class="src">Computed by the page from this list alone (${esc(P.version)}). Reference targets: ${esc(t.map(r=>r.label+" ("+r.desc+")").join("; "))}. Reference attacks: ${esc(w.map(r=>r.label+" ("+r.desc+")").join("; "))}. ${esc(P.scope)}</p></div>`;
   }
@@ -715,7 +752,7 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
       "For each materially different deployment, reserve or charge branch, identify the observable trigger, counterplay for BOTH sides, objective control gained or denied, and the fallback. Charges are 2D6 after a normal move and must end within 1/2\" of the target; use the page's charge odds, not guesses. Compare a conservative hold, a limited commitment and an all-in commitment.";
   }
 
-  const api={VERSION,REF_ATTACKS,REF_TARGETS,ROLE_RULES,SHARE,entryPoints,weaponsOf,defenceOf,unitFacts,formationEffects,formationModsFor,chargeChance,volleyDamage,roleTags,threatOf,
+  const api={VERSION,CORE_COMMANDS,REF_ATTACKS,REF_TARGETS,ROLE_RULES,SHARE,entryPoints,weaponsOf,defenceOf,unitFacts,formationEffects,formationModsFor,chargeChance,volleyDamage,roleTags,threatOf,
     attack:{BUFFS,DEBUFFS,profiles,defaultSelection,compute:attackCompute,html:attackHtml,mount:attackMount},
     ab:{compute:abCompute,factsBlock:abFactsBlock,html:abHtml,headlines:abHeadlines,swapImpact,swapHtml,checkClaims:abCheckClaims,claimsHtml:(f,e)=>claimsHtml(f,e,"Army breakdown check")},
     rip:{compute:ripCompute,factsBlock:ripFactsBlock,html:ripHtml,lines:ripLines,checkClaims:ripCheckClaims,claimsHtml:(f,e)=>claimsHtml(f,e,"Rules in play check")},
