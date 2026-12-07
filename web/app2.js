@@ -274,13 +274,19 @@ async function buildPlan(s, analysis, evidence = null) {
   }
 }
 
-// Pip's plan and analysis against the computed rules-in-play facts (Precision, reserves, reactions, secondaries).
+// Pip's plan and analysis against the computed rules-in-play facts (Precision, reserves, reactions, secondaries)
+// and the army breakdown (roles, damage, objective reach, secondary fit).
 function checkPlanClaims(s, analysis, j) {
   const el = $("#rip-claims");
   if (GAME !== "40k" || typeof WHRulesInPlay === "undefined" || typeof ripFacts !== "function") { if (el) el.hidden = true; return; }
   const F = ripFacts(s);
   PLAN.rules_in_play = F ? {version: F.version, flags: WHRulesInPlay.checkClaims({analysis, moves: j.moves, game_plans: j.game_plans || null, predictions: j.predictions || []}, F)} : null;
   if (el) { el.hidden = !PLAN.rules_in_play; el.innerHTML = PLAN.rules_in_play ? WHRulesInPlay.claimsHtml(PLAN.rules_in_play.flags, esc) : ""; }
+  // Army breakdown: roles, damage, objective reach and secondary fit
+  const ab = $("#ab-claims");
+  const B = typeof WHArmyBreakdown !== "undefined" && typeof abFacts === "function" ? abFacts(s) : null;
+  PLAN.army_breakdown = B ? {version: B.version, flags: WHArmyBreakdown.checkClaims({analysis, moves: j.moves, game_plans: j.game_plans || null, predictions: j.predictions || []}, B, {A: s.fa || "Army A", B: s.fb || "Army B"})} : null;
+  if (ab) { ab.hidden = !PLAN.army_breakdown; ab.innerHTML = PLAN.army_breakdown ? WHArmyBreakdown.claimsHtml(PLAN.army_breakdown.flags, esc) : ""; }
 }
 
 // ---------------- hashing, locking ----------------

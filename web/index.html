@@ -266,6 +266,17 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
     <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
     <details class="mdet" id="rip-wrap"><summary><b>Rules in play</b> <span class="src">Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries</span> <span class="gtag t-maths">Maths</span></summary><div id="rip-panel"></div></details>
+    <details class="mdet" id="ab-wrap"><summary><b>Army breakdown</b> <span class="src">roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps</span> <span class="gtag t-maths">Maths</span></summary>
+      <div id="ab-panel"><p class="src">Open to compute (a few seconds for big lists).</p></div>
+      <h4>Unit swap <span class="gtag t-maths">Maths</span></h4>
+      <p class="src">Remove a unit, add a datasheet, or both, and see what changes against the same opponent. The win forecast does not change.</p>
+      <div class="row2"><label for="ab-side">List<select id="ab-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
+        <label for="ab-rem">Remove<select id="ab-rem"><option value="">Nothing</option></select></label>
+        <label for="ab-add">Add<select id="ab-add"><option value="">Nothing</option></select></label>
+        <label for="ab-n">Models in the added unit<input id="ab-n" type="number" min="1" max="100" placeholder="smallest size"></label></div>
+      <div class="coach-bar"><button type="button" class="go sm" id="ab-go">Compare</button><span class="src" id="ab-st" aria-live="polite"></span></div>
+      <div id="ab-swap"></div>
+    </details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text informs coaching; the deterministic planner supports only the standard deck</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
@@ -315,6 +326,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div id="fcline" hidden></div>
   <div id="rip-claims" hidden aria-live="polite"></div>
+  <div id="ab-claims" hidden aria-live="polite"></div>
   <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
 
   <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
@@ -519,6 +531,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="mission_planner.js"></script>
 <script src="tactics.js"></script>
 <script src="rules_in_play.js"></script>
+<script src="army_breakdown.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -944,6 +957,55 @@ function ripFacts(s){
   catch(e){console.warn("rules in play",e);return null;}
 }
 function ripPrompt(s){const F=ripFacts(s);return F?WHRulesInPlay.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+// Army breakdown (army_breakdown.js): per-list measures against the other list, for the panel, Pip and the claim check.
+// Computed on demand (panel opened, prompt built) and cached for the current lists and setup.
+const AB_CACHE={key:null,facts:null,kernel:new Map()};
+function abKey(s){return JSON.stringify([GAME,s.lay,s.ma,s.mb,s.ft,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]))]);}
+function abFacts(s){
+  if(GAME!=="40k"||typeof WHArmyBreakdown==="undefined")return null;
+  const key=abKey(s);if(AB_CACHE.key===key)return AB_CACHE.facts;
+  try{AB_CACHE.facts=WHArmyBreakdown.compute(s,MATCH.a,MATCH.b,{deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});AB_CACHE.key=key;}
+  catch(e){console.warn("army breakdown",e);AB_CACHE.facts=null;AB_CACHE.key=null;}
+  return AB_CACHE.facts;
+}
+function abPrompt(s){const F=abFacts(s);return F?WHArmyBreakdown.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+function abRender(){
+  const w=$("#ab-wrap"),p=$("#ab-panel");if(!w||!p)return;
+  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open)return;
+  const s=state();
+  if(!MATCH.a.found.length||!MATCH.b.found.length){p.innerHTML='<p class="src">Paste and match both lists first.</p>';return;}
+  if(AB_CACHE.key!==abKey(s))p.innerHTML='<p class="src">Computing…</p>';
+  setTimeout(()=>{const F=abFacts(state());p.innerHTML=F?WHArmyBreakdown.html(F,{A:s.fa||"Army A",B:s.fb||"Army B"},esc):'<p class="src">Could not compute the breakdown for these lists.</p>';abFillSwap();},20);
+}
+async function abFillSwap(){
+  const side=$("#ab-side").value,m=side==="A"?MATCH.a:MATCH.b,s=state();
+  $("#ab-side").options[0].text="Army A"+(s.fa?": "+s.fa:"");$("#ab-side").options[1].text="Army B"+(s.fb?": "+s.fb:"");
+  $("#ab-rem").innerHTML='<option value="">Nothing</option>'+(m.found||[]).map((e,i)=>`<option value="${i}">${esc(e.unit.name)}${e.models>1?" ("+e.models+")":""}${e.role==="leader"?" (leader)":""}</option>`).join("");
+  const rules=await rulesFor(side==="A"?s.fa:s.fb).catch(()=>null);
+  $("#ab-add").innerHTML='<option value="">Nothing</option>'+((rules&&rules.units)||[]).map((u,i)=>`<option value="${i}">${esc(u.name)}</option>`).join("");
+}
+async function abSwap(){
+  const st=$("#ab-st"),out=$("#ab-swap"),s=state(),side=$("#ab-side").value;
+  const F=abFacts(s);if(!F){st.textContent="Paste and match both lists first.";return;}
+  const change={remove:$("#ab-rem").value===""?[]:[+$("#ab-rem").value],add:[]};
+  if($("#ab-add").value!==""){
+    const rules=await rulesFor(side==="A"?s.fa:s.fb),u=rules&&rules.units[+$("#ab-add").value];
+    if(u){const n=parseInt($("#ab-n").value)||(typeof urDefaultModels==="function"?urDefaultModels(u):1);change.add.push({unit:u,models:n});}
+  }
+  if(!change.remove.length&&!change.add.length){st.textContent="Choose a unit to remove or add.";return;}
+  st.textContent="Comparing…";
+  setTimeout(()=>{try{const X=WHArmyBreakdown.swapImpact(s,MATCH.a,MATCH.b,side,change,{before:F,deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});
+    out.innerHTML=WHArmyBreakdown.swapHtml(X,{A:s.fa||"Army A",B:s.fb||"Army B"},esc);st.textContent="";
+    // the skill- and matchup-adjusted real-results effect of the same units (tools/unit_impact.py), as in What if; not in benchmark mode
+    if(!s.benchmark&&typeof wiImpactLoad==="function")wiImpactLoad().then(()=>{const m=side==="A"?MATCH.a:MATCH.b;
+      out.insertAdjacentHTML("beforeend",wiImpactHtml({before:{f:side==="A"?s.fa:s.fb}},{add:change.add.map(e=>e.unit.name),rem:change.remove.map(i=>m.found[i].unit.name)}));}).catch(()=>{});
+    }catch(e){st.textContent="Couldn't compare ("+(e.message||e)+").";}},20);
+}
+function initArmyBreakdown(){
+  const w=$("#ab-wrap");if(!w)return;
+  w.addEventListener("toggle",abRender);
+  $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
+}
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):"AoS: compare plausible deployment and turn-order branches; 40K-only tactical checks do not apply.";}
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
@@ -971,6 +1033,8 @@ ${missionBlock(s)}
 ${tacticalPrompt(s)}
 
 ${ripPrompt(s)}
+
+${abPrompt(s)}
 
 WORLDWIDE RESULTS (tag [Data]/[List]):
 ${promptMeta(s,s.fa,{lists:1})}
@@ -1041,6 +1105,7 @@ function render() {
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = GAME !== "40k"; if (rp && GAME === "40k") { const F = ripFacts(s0); rp.innerHTML = F ? WHRulesInPlay.html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
+  try { abRender(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
@@ -1129,6 +1194,8 @@ ${missionBlock(s)}
 ${tacticalPrompt(s)}
 
 ${ripPrompt(s)}
+
+${abPrompt(s)}
 
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
 ${promptMeta(s,s.fa,{lists:2})}
@@ -1305,7 +1372,7 @@ async function boot() {
   $("#g40k").addEventListener("click", () => setGame("40k")); $("#gaos").addEventListener("click", () => setGame("aos"));
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);
-  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm(); WHTacticalUI.init(); if (typeof initWhatIf === "function") initWhatIf();
+  route(); initApp2(); initSim(); initKte(); initMissions(); initUnitReview(); initLlm(); WHTacticalUI.init(); if (typeof initWhatIf === "function") initWhatIf(); if (typeof initArmyBreakdown === "function") initArmyBreakdown();
   $("#kte-legend").innerHTML = TAG_LEGEND();
   ["#coach", "#plan-a", "#plan-b", "#st-card", "#pred-body", "#sim-card", "#kte-body", "#mr-status", "#ur-body"].forEach(watchTags);
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();
