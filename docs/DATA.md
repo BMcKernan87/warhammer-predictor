@@ -434,3 +434,29 @@ added or removed unit's effect and the net, labelled as weak evidence.
 **List checks.** A character enhancement taken twice and an enhancement from a detachment the army isn't using are flagged; unit upgrades ("X unit only") may repeat, and enhancements written for a named Epic Hero are allowed. Ghazghkull and Mozrog's attachment rules were checked against the current codex and are correct (neither is a Leader). Datasheets split by weapon ("Aquilon Terminators with ...") match the bare name.
 
 **Deployment and reserves.** Each side has an optional "Deployment & reserves" box. Placements written there are facts for the analysis and the board maths (a unit stated in Deep Strike gets no turn-1 charge from deployment). Every unit that could start in reserves or a transport but isn't placed, and every unit with wargear options but no wargear in the list, is listed in the prompt as an assumption. Pip's report has a new "Assumptions" section with an alternative plan for the one or two that matter most.
+
+## Weekly refresh (2026-12-06): collected, waiting for download
+
+Collected in the built-in browser and held in its localStorage. Nothing was downloaded: the run was unattended and had
+no way to ask first. The page data is therefore unchanged, and `data/private/` is not in the cloud workspace, so steps
+4 and 6.3 of `docs/REFRESH.md` (rebuild, publish) wait for the next attended run.
+
+- **Herald results** (`__refresh_20261206_40k`, `__refresh_20261206_aos` on tabletop-herald.com): 40K 6 singles
+  events (29 Nov - 6 Dec), 103 players, 168 games; AoS 3 events (28 Nov - 5 Dec), 38 players, 57 games. Every
+  pairing matched a ranked player. Players are stored only as SHA-256 prefixes of event id + name; 12 players show
+  no faction.
+- **Army lists** (`__refresh_20261206_lists`): 110 40K lists from 6 events and 49 AoS lists from 3 events, from the
+  public Lists tab. The header line with the player's name is dropped and the list title becomes "List (N Points)".
+- **Listhammer** (`__lhW_20261206` on listhammer.info): all 54 `/factions` pages (28 40K, 1,758 events, 30 Sep -
+  8 Dec; 26 AoS, 377 events, 23 Sep - 8 Dec), with matchups and top detachment combinations. Player rows are not read.
+- **Tabletop Titans:** the only new battle report is F01 (T'au v Genestealer Cults, 5 Dec), which is in the frozen
+  fresh-game set (`docs/PREREGISTRATION_2026-12-07_fresh.md`), so its transcript was not read.
+
+**Herald changed its site.** URLs are now `/warhammer-40000/de/tournaments/<id>` and `/age-of-sigmar/de/...` (the
+old `/en/warhammer-40k/...` paths return 404), and pages are German ("Punkte:", "Tisch"). Many players have no
+@handle, so `tools/herald_collect.js` misses them. This run's collector reads the `data-testid=playerInfos` cards
+instead and takes faction and detachments from the army block's aria-label. `herald_collect.js` still needs
+updating. AoS list dialogs now start "Grand Alliance <GA> - <Faction>" with no formation, so check `aosEncode`
+before using them.
+
+Checks: `pytest` 37 passed; 12 JS test scripts passed.
