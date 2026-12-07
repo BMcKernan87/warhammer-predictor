@@ -131,7 +131,7 @@ function renderMath(item, el) {
       <td class="num">${fx(s.attacks, 1)}</td>
       <td class="num"><b>${fx(s.hits, 1)}</b><div class="src">${pr.auto ? "auto-hit" : pfmt(pr.hit) + " each"}</div></td>
       <td class="num"><b>${fx(s.wounds, 1)}</b><div class="src">${pr.woundOn ? pr.woundOn + "+, " : ""}${pfmt(pr.wound)}</div></td>
-      <td class="num"><b>${fx(s.unsaved + s.mortal, 2)}</b><div class="src">${pr.saveNeed > 6 ? "no save" : "saves on " + pr.saveNeed + "+"}${s.mortal > .005 ? ", " + fx(s.mortal, 2) + " mortal" : ""}</div></td>
+      <td class="num"><b>${fx(s.unsaved + s.mortal, 2)}</b><div class="src">${pr.mixedSaves ? "saves by allocation group: " + pr.saveNeeds.map(n => n > 6 ? "none" : n + "+").join(" / ") : pr.saveNeed > 6 ? "no save" : "saves on " + pr.saveNeed + "+"}${s.mortal > .005 ? ", " + fx(s.mortal, 2) + " mortal" : ""}</div></td>
       <td class="num"><b>${fx(s.avgDamagePerWound * (s.unsaved + s.mortal), 1)}</b><div class="src">${fx(s.avgDamagePerWound, 2)} each</div></td></tr>`;
   }).join("");
   const dist = t.models > 1 ? b.r.modelsDestroyed : b.r.woundsLost;

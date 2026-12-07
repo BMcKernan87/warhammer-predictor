@@ -70,7 +70,7 @@
     const flags=[];
     if(!weapon||!character)return {status:"invalid",reason:"Weapon and character profile are required"};
     if(!bodyguard)return {status:"not-applicable",reason:"Lone character: any attack may target it directly"};
-    if(bodyguard.compositionIssue||bodyguard.mixedDefense)return {status:"flagged",reason:"Mixed-profile bodyguard: allocation groups with different saves or wounds are not resolved exactly",flags:["mixed bodyguard"]};
+    if(bodyguard.compositionIssue||bodyguard.mixedDefense||bodyguard.perModel)return {status:"flagged",reason:"Mixed-profile bodyguard: allocation groups with different saves or wounds are not resolved exactly",flags:["mixed bodyguard"]};
     if(!Number.isSafeInteger(firers)||firers<1)return {status:"invalid",reason:"Invalid number of firing models"};
     if(weapon.mortal)flags.push("Devastating Wounds with Precision: allocation of the resulting mortal wounds is not verified");
     const dd=defenceDiff(character,bodyguard);

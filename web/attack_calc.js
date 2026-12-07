@@ -26,7 +26,9 @@
     {key:"sustained",label:"Sustained Hits",type:"pick",opts:[["","none"],["1","1"],["2","2"]]},
     {key:"dev",label:"Devastating Wounds",type:"bool"},{key:"ignoresCover",label:"Ignores Cover",type:"bool"},
     {key:"stationary",label:"Remained stationary (Heavy)",type:"bool"},{key:"charged",label:"Charged this turn (Lance)",type:"bool"},
-    {key:"halfRange",label:"Within half range (Melta, Rapid Fire)",type:"bool"}];
+    {key:"halfRange",label:"Within half range (Melta, Rapid Fire)",type:"bool"},
+    {key:"indirect",label:"Indirect shooting (only 6s hit)",type:"bool"},
+    {key:"spotted",label:"…stationary, target spotted (4+)",type:"bool"}];
   const DEBUFFS=[
     {key:"hit",label:"−1 to be hit",type:"bool"},{key:"wound",label:"−1 to be wounded",type:"bool"},
     {key:"cover",label:"Benefit of cover (ranged: BS worse by 1)",type:"bool"},
@@ -34,7 +36,7 @@
     {key:"dr",label:"−1 Damage",type:"bool"},{key:"halve",label:"Halve Damage",type:"bool"},
     {key:"fnp",label:"Feel No Pain",type:"pick",opts:[["","none"],["6","6+"],["5","5+"],["4","4+"]]},
     {key:"invuln",label:"Invulnerable save",type:"pick",opts:[["","none"],["6","6+"],["5","5+"],["4","4+"],["3","3+"]]}];
-  const SCOPE_NOTE="Modifiers to hit and to wound are capped at +1/−1 in total, as in the core rules; a debuff the target already has from its own datasheet changes nothing.";
+  const SCOPE_NOTE="Hit and wound roll modifiers are capped at +1/−1 in total (core rules 02.02.01), after adding them all up, so a ticked −1 on top of the datasheet's matters only against an attacker with +1. Other modifiers are cumulative too: −1 Damage and worsened AP stack with the datasheet's (AP is never worse than 0, Damage never below 1). Feel No Pain and invulnerable saves do not stack: the better one is used.";
 
   // ---------------------------------------------------------------- units and weapons
   function units(match,deps={}){
@@ -46,7 +48,7 @@
     const out=[];
     // a model fights with one melee weapon, so a melee profile is never used by more models than the unit has
     U.weapons.forEach(({e,list},mi)=>list.forEach(w=>out.push({key:mi+":"+w.name+(w.melee?":m":":r"),member:mi,models:e.models||1,unit:e.unit?.name||"",name:w.name,base:w.base,melee:w.melee,
-      max:w.melee?Math.min(w.firers,e.models||1):w.firers,extra:/extra attacks/i.test(w.weapon.notes||""),weapon:w.weapon})));
+      max:w.melee?Math.min(w.firers,e.models||1):w.firers,extra:!!w.extra,weapon:w.weapon})));
     return out;
   }
   /* Default selection for one mode against one target. Shooting: every ranged profile at its loadout count,
@@ -93,18 +95,25 @@
     if(b.critHitOn===5)m.critHitOn=5;
     if(b.strength)m.strength=1;if(b.attacks)m.attacks=1;if(b.extraDamage)m.extraDamage=1;
     if(b.lethal)m.lethal=true;if(b.sustained)m.sustained=b.sustained;if(b.dev)m.dev=true;
+    if(b.indirect)m.indirect=true;if(b.indirect&&b.spotted)m.spotted=true;
     if(b.ignoresCover)m.ignoresCover=true;if(b.stationary)m.stationary=true;if(b.charged)m.charged=true;if(b.halfRange)m.halfRange=true;
     return m;
   }
   function debuffTarget(t,d,melee){
     if(!d)return t;
     const def={...(t.def||{})},x={...t,def};
-    if(d.hit){if(melee)def.hitMelee=-1;else def.hitRanged=-1;}
-    if(d.wound)def.wound=-1;
-    if(d.dr)x.dr=Math.max(x.dr||0,1);
-    if(d.halve)x.halve=true;
-    if(d.fnp)x.fnp=x.fnp?Math.min(x.fnp,+d.fnp):+d.fnp;
-    if(d.invuln)x.invuln=x.invuln?Math.min(x.invuln,+d.invuln):+d.invuln;
+    if(d.hit){if(melee)def.hitMelee=(def.hitMelee||0)-1;else def.hitRanged=(def.hitRanged||0)-1;}
+    if(d.wound)def.wound=(def.wound||0)-1;
+    // 02.02.01: modifiers are cumulative (−1 Damage stacks with the datasheet's); Feel No Pain and
+    // invulnerable saves are not, so the better one is used. Applied to every model of a mixed unit.
+    const one=p=>{const y={...p};
+      if(d.dr)y.dr=(y.dr||0)+1;
+      if(d.halve)y.halve=true;
+      if(d.fnp)y.fnp=y.fnp?Math.min(y.fnp,+d.fnp):+d.fnp;
+      if(d.invuln)y.invuln=y.invuln?Math.min(y.invuln,+d.invuln):+d.invuln;
+      return y;};
+    const y=one(t);for(const k of ["dr","halve","fnp","invuln"])x[k]=y[k];
+    if(t.perModel)x.perModel=t.perModel.map(one);
     return x;
   }
   function scenario(volley,target,buffs,debuffs,melee,C){
@@ -118,17 +127,20 @@
     const extra=Object.keys(LABEL).filter(k=>buffs[k]&&!(k==="critHitOn"&&buffs[k]!==5)).map(k=>LABEL[k]);
     if(buffs.rerollHits)extra.push("re-roll hits"+(buffs.rerollHits==="ones"?" of 1":""));if(buffs.rerollWounds)extra.push("re-roll wounds"+(buffs.rerollWounds==="ones"?" of 1":""));
     if(buffs.sustained)extra.push("Sustained Hits "+buffs.sustained);if(ap)extra.push("AP improved by 1");
-    const v=volley.map(x=>{const before=(x.weapon.ap||0)+ap,worse=debuffs&&debuffs.apWorse&&before>0;if(worse)extra.push("AP worsened by 1 ("+x.weapon.name+")");return {weapon:{...x.weapon,ap:before-(worse?1:0)},firers:x.firers};});
+    // AP: improvements and the target's worsening are cumulative, and AP is never worse than 0 (calc.js)
+    if(ap)mods.ap=1;
+    if(debuffs&&debuffs.apWorse)mods.apWorse=1;
+    const v=volley.map(x=>({weapon:x.weapon,firers:x.firers}));
     const t=debuffTarget(target,debuffs,melee);
     const r=C.resolve(v,t,"40k",mods);
-    if(t.dr&&!target.dr)extra.push("−1 Damage");if(t.halve&&!target.halve)extra.push("Halve Damage");
+    if(t.dr&&t.dr!==(target.dr||0))extra.push("−1 Damage");if(t.halve&&!target.halve)extra.push("Halve Damage");
     if(t.fnp&&t.fnp!==target.fnp)extra.push("Feel No Pain "+t.fnp+"+");if(t.invuln&&t.invuln!==target.invuln)extra.push(t.invuln+"+ invulnerable save");
     const lost=r.woundsLost,total=lost.length-1;
     return {expectedDamage:r.expectedDamage,expectedModels:r.expectedModels,pDestroy:r.pDestroy,
       pHalfModels:r.pAtLeastModels(Math.ceil((t.models||1)/2)),models:t.models||1,wounds:total,
       modelsDestroyed:r.modelsDestroyed,
       steps:r.steps.map(s=>({weapon:s.weapon,firers:s.firers,attacks:s.attacks,hits:s.hits,wounds:s.wounds,unsaved:s.unsaved+s.mortal,saveNeed:s.probs.saveNeed,applied:s.probs.applied||[]})),
-      applied:[...new Set([...extra,...r.steps.flatMap(s=>s.probs.applied||[])])]};
+      applied:[...new Set([...extra,...r.steps.flatMap(s=>s.probs.applied||[])])],allocation:r.allocation||null};
   }
   function compute(U,T,opts={},deps={}){
     const C=dep(deps,"calc","WHCalc");
@@ -157,7 +169,9 @@
       return {status:"ok",version:VERSION,mode,attacker:U.name,target:T.name,scope:T.defence.scope,partial:T.defence.status==="partial",
         volley:volley.map(v=>({key:v.key,name:v.weapon.name,firers:v.firers})),overMelee:over,
         leader:{applied:usesBodyguard?lb.flatMap(b=>b.quantified):[],unquantified:lb.flatMap(b=>b.unquantified),idle:!usesBodyguard&&lb.some(b=>b.quantified.length)},
-        buffs:buffed,debuffs,base,withBuffs,full};
+        buffs:buffed,debuffs,base,withBuffs,full,
+        notModelled:{target:T.defence.notModelled||[],weapons:[...new Set(volley.flatMap(v=>(C.notModelled?C.notModelled(v.weapon):[]).map(x=>v.weapon.name+": "+x)))]},
+        precision:volley.some(v=>v.weapon.precision)&&(tgt.perModel||[]).some(p=>p.character)};
     }catch(e){return {status:"error",reason:String(e.message||e)};}
   }
 
@@ -182,7 +196,10 @@ ${R.leader.applied.length?`<p class="src">Leader buffs read from the datasheets 
 ${R.leader.idle?`<p class="src">The leader's buffs apply only to attacks by models in the unit it leads; none of the selected weapons belong to that unit.</p>`:""}
 ${R.leader.unquantified.length?`<p class="src">Leader abilities not modelled (conditions the page can't check; tick the matching buff if it applies): ${esc(R.leader.unquantified.join("; "))}.</p>`:""}
 ${R.overMelee&&R.overMelee.length?`<p class="warn">More melee weapons are selected than ${esc(R.overMelee.join(", "))} has models. Each model fights with one melee weapon, unless the weapon has Extra Attacks.</p>`:""}
-${R.partial?`<p class="src">The leaders in the target unit have different saves, so only the bodyguard models are counted.</p>`:""}
+${R.full.allocation?`<p class="src">Allocation groups (core rules 05.03), in the order used: ${esc(R.full.allocation.order.join(" → "))}. Order: ${esc(R.full.allocation.chosen)}. Saves are rolled together and applied lowest first, each to the current group; wound rolls use the highest Toughness among the bodyguard models still on the table.</p>`:""}
+${R.precision?`<p class="src">Precision is not applied here: attacks go to the bodyguard first. The Rules in play panel shows the chance to reach the CHARACTER with Precision.</p>`:""}
+${R.notModelled.target.length?`<p class="src">Target abilities not included (a condition, a choice, an aura or wargear the page can't check; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
+${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: ${esc(R.notModelled.weapons.join("; "))}.</p>`:""}
 <p class="src">${SCOPE_NOTE}</p>`;
   }
 

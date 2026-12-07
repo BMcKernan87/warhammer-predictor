@@ -50,17 +50,31 @@
     const C=dep(deps,"calc","WHCalc"),u=e.unit||{},n=memberModels(e);
     let counts=null;
     if(deps.loadout){try{counts=deps.loadout(u,n,e);}catch(x){counts=null;}}
-    const ws=u.weapons||[],out=[];
-    const nonPistol=ws.some(w=>!isMelee(w)&&!/pistol|close-quarters/i.test(w.abilities||""));
+    const ws=(u.weapons||[]).filter(w=>!/^(0|-|)$/.test(String(w.A??"").trim())&&!/^(-|)$/.test(String(w.D??"").trim())),out=[];
+    // 24.07: a model (other than a MONSTER/VEHICLE) shoots either its [CLOSE-QUARTERS] weapons or its other
+    // ranged weapons; the volley uses the other weapons when it has any
+    const cq=w=>/pistol|close-quarters/i.test(w.abilities||"");
+    const nonPistol=!hasKw(u,"MONSTER")&&!hasKw(u,"VEHICLE")&&ws.some(w=>!isMelee(w)&&!cq(w));
     for(const w of ws){
       const melee=isMelee(w);
-      if(!melee&&nonPistol&&/pistol|close-quarters/i.test(w.abilities||""))continue;
+      if(!melee&&nonPistol&&cq(w))continue;
       const firers=counts?counts.get(w.name)||0:n;if(!firers)continue;
       let pw;try{pw=C.parseWeapon(w,"40k");}catch(x){continue;}
       if(!Number.isFinite(pw.strength))continue;
       let meanA=NaN,meanD=NaN;try{const a=C.dicePmf(w.A),d=C.dicePmf(w.D);meanA=a.reduce((t,p,i)=>t+p*i,0);meanD=d.reduce((t,p,i)=>t+p*i,0);}catch(x){}
-      out.push({unit:u.name,name:w.name,base:baseName(w.name),melee,range:melee?0:num(w.range),weapon:pw,firers,meanA,meanD,raw:w});
+      out.push({unit:u.name,name:w.name,base:baseName(w.name),melee,range:melee?0:num(w.range),weapon:pw,firers,meanA,meanD,raw:w,models:n,
+        extra:/extra attacks/i.test(pw.notes||"")});
     }
+    return out;
+  }
+  /* 04.01: while fighting, each model selects one melee weapon; [EXTRA ATTACKS] weapons are used on top
+   * (24.11). Models go to the profiles with the highest score first (the expected damage of one model
+   * against the target), up to each profile's loadout count. Returns [{w, n}]. */
+  function meleePick(list,models,score){
+    const out=[];let left=models;
+    const main=list.filter(w=>!w.extra).map(w=>({w,v:score(w)})).sort((a,b)=>b.v-a.v);
+    for(const {w} of main){const n=Math.min(w.firers,left);if(n>0){out.push({w,n});left-=n;}}
+    for(const w of list.filter(w=>w.extra))out.push({w,n:w.firers});
     return out;
   }
   /* Leader abilities that are a single unconditional attack modifier for the led unit are quantified:
@@ -93,32 +107,29 @@
   const auras=u=>(u?.abilities||[]).filter(a=>/\(aura\)/i.test(a.name||"")).map(a=>u.name+": "+String(a.name).replace(/\s*\(aura\)\s*/i,""));
 
   // ---------------------------------------------------------------- defensive profiles
-  const DEF_KEYS=["hitRanged","hitMelee","wound","woundIfStronger","stealth"];
-  const defDiff=(a,b)=>a.toughness!==b.toughness||DEF_KEYS.some(k=>(a.def||{})[k]!==(b.def||{})[k]);
-  const saveDiff=(a,b)=>["save","invuln","fnp","dr","halve"].some(k=>(a[k]??null)!==(b[k]??null));
-  /* One unit on the table as a target. Exact when every model shares the defensive profile (an attached
-   * unit is one model sequence, CHARACTER models last: 11e allocation); "partial" = bodyguard models only
-   * when the leaders have other saves; "flagged" for mixed-profile units or a Toughness/modifier mismatch. */
+  const DEF_KEYS=["hitRanged","hitMelee","wound","woundIfStronger","apWorseRanged","apWorseMelee","stealth"];
+  /* One unit on the table as a target, by the 11th edition rules: allocation groups (05.03) with their own
+   * saves, Feel No Pain and damage modifiers, the highest Toughness among bodyguard models on the battlefield
+   * (05.02.01) and CHARACTER models last; WHCalc resolves it exactly. "flagged" only when the composition
+   * cannot be matched to the model count, or when a leader's own hit/wound modifiers differ from the
+   * bodyguard's (whether an ability on "this model" applies to attacks on the attached unit is not settled). */
   function defenceOf(G,deps){
     const C=dep(deps,"calc","WHCalc");
     if(!G.bodyguard){
       const e=G.members[0];
       let t;try{t=C.parseTarget(e.unit,"40k",{models:memberModels(e)});}catch(x){return {status:"flagged",reason:String(x.message)};}
-      if(t.compositionIssue||t.mixedDefense)return {status:"flagged",reason:t.compositionIssue||"models with different defensive profiles"};
-      return {status:"exact",scope:"whole unit",target:t,wounds:C.totalWounds(t)};
+      if(t.compositionIssue)return {status:"flagged",reason:t.compositionIssue};
+      return {status:"exact",scope:t.perModel?"whole unit (allocation groups)":"whole unit",target:t,wounds:C.totalWounds(t),notModelled:t.notModelled||[]};
     }
     const leaders=G.characters.map(c=>c.unit);
     let bg;try{bg=C.parseTarget(G.bodyguard.unit,"40k",{models:memberModels(G.bodyguard),leaders});}catch(x){return {status:"flagged",reason:String(x.message)};}
-    if(bg.compositionIssue||bg.mixedDefense)return {status:"flagged",reason:bg.compositionIssue||"bodyguard models with different defensive profiles"};
+    if(bg.compositionIssue)return {status:"flagged",reason:bg.compositionIssue};
     const chars=G.characters.map(c=>C.parseTarget(c.unit,"40k",{models:memberModels(c),leaders}));
-    if(chars.some(c=>c.compositionIssue||c.mixedDefense))return {status:"flagged",reason:"leader with a mixed profile"};
-    if(chars.some(c=>defDiff(c,bg)))return {status:"flagged",reason:"leader and bodyguard differ in Toughness or hit/wound modifiers; which value applies is not verified"};
-    if(chars.every(c=>!saveDiff(c,bg))){
-      const modelWounds=[...bg.modelWounds,...chars.flatMap(c=>c.modelWounds)];
-      const t={...bg,models:modelWounds.length,modelWounds};
-      return {status:"exact",scope:"whole attached unit (leaders last)",target:t,wounds:C.totalWounds(t)};
-    }
-    return {status:"partial",scope:"bodyguard models only (leaders have different saves)",target:bg,wounds:C.totalWounds(bg)};
+    if(chars.some(c=>c.compositionIssue))return {status:"flagged",reason:"leader: "+chars.find(c=>c.compositionIssue).compositionIssue};
+    const own=chars.filter(c=>DEF_KEYS.some(k=>(c.def||{})[k]&&!(bg.def||{})[k]));
+    if(own.length)return {status:"flagged",reason:"a leader has its own hit/wound/AP modifier that the bodyguard does not; whether it applies to attacks on the attached unit is not verified"};
+    const t=C.attachedTarget(bg,chars);
+    return {status:"exact",scope:"whole attached unit (allocation groups, CHARACTER models last)",target:t,wounds:C.totalWounds(t),notModelled:t.notModelled||[]};
   }
 
   // ---------------------------------------------------------------- per-unit facts
@@ -146,7 +157,8 @@
 
   // ---------------------------------------------------------------- output (expected damage)
   /* Expected wounds removed from one full-strength target by one activation of a set of members:
-   * all their ranged weapons in one volley, or all their melee weapons in one volley (whichever is higher;
+   * all their ranged weapons in one volley, or their melee weapons in one volley (one melee weapon per
+   * model, the strongest against this target, plus Extra Attacks weapons; whichever is higher;
    * a unit may not get both). Variants of one weapon: the best against this target. Leader buffs apply
    * only while the subset includes the bodyguard. Capped at the target's wounds by the kernel. */
   function volleyDamage(U,subset,def,deps,cache){
@@ -162,6 +174,8 @@
       const mods=modsFor(melee),volley=[];
       for(const {e,list} of U.weapons){
         if(!subset.includes(e))continue;
+        const one=v=>{try{return C.resolve([{weapon:v.weapon,firers:1}],def.target,"40k",mods).expectedDamage;}catch(er){return -1;}};
+        if(melee){for(const {w,n} of meleePick(list.filter(w=>w.melee),e.models||1,one))volley.push({weapon:w.weapon,firers:n});continue;}
         const byBase=new Map();
         for(const w of list)if(w.melee===melee)(byBase.get(w.base)||byBase.set(w.base,[]).get(w.base)).push(w);
         for(const vs of byBase.values()){
@@ -560,7 +574,7 @@
     return `<div class="warn"><b>Army-breakdown check: ${flags.length} claim${flags.length>1?"s":""} contradict the computed facts</b><ul class="plan">${flags.map(f=>`<li>“${esc(f.text)}” <span class="src">(${esc(f.path)})</span><br>${esc(f.fact)}</li>`).join("")}</ul></div>`;
   }
 
-  const api={VERSION,ROLE_RULES,SHARE,leaderBuffs,weaponsOf,defenceOf,unitFacts,volleyDamage,outputTable,durability,roleCoverage,secondaryFit,threats,
+  const api={VERSION,ROLE_RULES,SHARE,leaderBuffs,weaponsOf,meleePick,defenceOf,unitFacts,volleyDamage,outputTable,durability,roleCoverage,secondaryFit,threats,
     editMatch,compute,swapImpact,factsBlock,checkClaims,html,swapHtml,claimsHtml};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHArmyBreakdown=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

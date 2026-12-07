@@ -92,4 +92,24 @@ assert.ok(gun&&boyz,"attached unit and target found");
   assert.ok(!/know thy enemy/i.test(h));
   assert.match(AC.html({status:"flagged",reason:"Target not resolved exactly: x"},esc),/not resolved/);
 }
+// a target with two allocation groups (05.03): the order used is shown; unmodelled weapon abilities are named;
+// Indirect shooting (10.07): cover (BS 3+ -> 4+) but only unmodified 6s hit, or 4+ when stationary and spotted
+{
+  const mixed=X.unit("Vets",{n:5,W:1,Sv:4,weapons:[]});
+  mixed.models=[{...mixed.models[0],name:"Vet",Sv:"4"},{...mixed.models[0],name:"Vet Sergeant",Sv:"3",W:"2"}];mixed.composition=["4 Vets","1 Vet Sergeant"];
+  const mortar=X.unit("Mortar",{n:1,weapons:[X.wpn("Mortar",{A:1,BS:3,S:4,range:48,ab:"Indirect Fire, Conversion"})]});
+  const UM=AC.units({found:[{unit:mortar,models:1}]},deps)[0],TV=AC.units({found:[{unit:mixed,models:5}]},deps)[0];
+  assert.equal(TV.defence.status,"exact");assert.ok(TV.defence.target.perModel,"two groups");
+  const r=AC.compute(UM,TV,{mode:"ranged",buffs:{indirect:true}},deps);
+  assert.equal(r.status,"ok");assert.ok(r.full.allocation&&r.full.allocation.order.length===2,"allocation order reported");
+  assert.deepEqual(r.notModelled.weapons,["Mortar: conversion"]);
+  // S4 vs T4 wounds on 4+; base: hit 4/6. Indirect: only 6s hit (1/6). First wound goes to whichever group the
+  // defender puts first; one attack, so the expected damage is P(hit) x P(wound) x P(first group's save fails)
+  const p4=4/6*3/6, p6=1/6*3/6;
+  const first=r.full.allocation.order[0].includes("Sergeant")?2/6:3/6;
+  close(r.base.expectedDamage,p4*first,"base");close(r.withBuffs.expectedDamage,p6*first,"indirect: only 6s");
+  const r2=AC.compute(UM,TV,{mode:"ranged",buffs:{indirect:true,spotted:true}},deps);
+  close(r2.withBuffs.expectedDamage,(3/6)*(3/6)*first,"spotted: unmodified 4+ and BS 4+ after cover");
+  const h=AC.html(r,s=>String(s));assert.match(h,/Allocation groups/);assert.match(h,/Weapon abilities not modelled: Mortar: conversion/);
+}
 console.log("Attack calculator: base, buffed and debuffed attacks match hand-worked values");

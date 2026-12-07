@@ -55,11 +55,12 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Exact expected attacks/activations to destroy (`WHCalc.toDestroy`, Python `steps_to_destroy`) with a shared hand-computed fixture; Blast/Cleave refused.
 - [x] Per list against the opponent: unit swap impact, role coverage, points efficiency, key-piece dependency (quantified leader buffs only), durability profile, secondary fit, threat ranges and objectives by round 1–3.
 - [x] Panel on the matchup page, ARMY BREAKDOWN block in the analysis and game-plan prompts, claim checks on Pip's plan.
-- [ ] Not yet covered: auras and conditional leader/detachment abilities, Blast/Cleave durability, Advance and Scouts/Infiltrators reach, transports, firing models lost as the attacker takes casualties, attached units with different Toughness.
+- [ ] Not yet covered: auras and conditional leader/detachment abilities, Blast/Cleave durability, Advance and Scouts/Infiltrators reach, transports, firing models lost as the attacker takes casualties.
 
 ## Attack calculator (2026-12-07)
 - [x] Tactical planner section: any unit into any enemy unit, with three columns for base, with buffs (quantified leader buffs plus user-ticked buffs) and after user-ticked enemy debuffs, all from the exact kernel. One melee weapon per model.
-- [ ] Not yet covered: reading army, detachment and stratagem effects automatically, conditional abilities, auras, wounds already lost or models already removed, and flagged mixed-profile targets.
+- [x] Core rules pass (DATA.md "Core rules in the dice kernel"): exact allocation groups, Toughness, mortal wounds and Lethal Hits choice; datasheet defensive abilities read sentence by sentence; Indirect shooting; unmodelled abilities named.
+- [ ] Not yet covered: reading army, detachment and stratagem effects automatically, conditional abilities, auras, wounds already lost or models already removed, Precision in the calculator, a defender who changes the allocation order between weapons, and the 12 ambiguous compositions.
 
 ## How each list functions (2026-12-07)
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
