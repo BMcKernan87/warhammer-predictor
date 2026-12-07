@@ -1,0 +1,45 @@
+# Pre-registration: fresh-game evaluation of the coach (draft 2026-12-07)
+
+Written before any of these games' transcripts, lists or results were collected. Committed and frozen before collection starts; any later change is a dated amendment below, never an edit.
+
+## Question
+
+How well does the current page (Pip and the data forecast) do on 40K 11th-edition battle reports it has never seen, on the three product goals: winner, how each side should play, and the moves each side makes? This run is the **baseline**. The "Rules in play" milestone, if built, is compared against it on the same frozen packets.
+
+## Grader and what it can support
+
+Bryan chose Claude as the grader. The release gate in `docs/DECISION_VALIDATION.md` requires human expert grades, so **this run cannot pass that gate and cannot support a claim of better coaching**. It produces exploratory, AI-graded measurements. A model grading a model can share its blind spots; graders also only know what the video shows and says. Reported results will say "AI-graded" wherever they appear. A human-graded subset, if Bryan later grades one, is reported separately.
+
+## Games
+
+- **Eligible:** 40K 11th-edition, 2,000-point matched-play battle reports with both armies identifiable, published on or after 2026-11-01 (2026-11-29 for Tabletop Titans and Art of War, whose earlier games may be in the private validation set), from the channels in the approved candidate list (amendment 1), and not in `data/decision_points/excluded_games.json` or the private Tabletop Titans / Art of War validation catalogue.
+- **Excluded before viewing results:** narrative or campaign games, games framed as someone learning the game, multiplayer games, non-standard points, Horus Heresy, Kill Team, Old World, and "War Room" duplicate cuts of the same game.
+- Every eligible game collected is reported. None is dropped for its result, its grade or Pip's answer. A game is dropped only if no pre-game packet can be built (armies or mission unknown), and the reason is recorded.
+- Source selection is by publication date and channel, not by watching. The collector reads only the intro (lists, missions, deployment, first turn) to build the pre-game packet, then hands the rest of the transcript to the grader only.
+
+## Separation
+
+1. **Packet:** armies, lists as shown, detachments, missions, deployment card, first turn if stated before turn 1. No outcome text.
+2. **Prompt:** the page's exact coach prompt for that packet, built with the current `main` commit and the current compiled rules bundle; SHA-256 of prompt and rules recorded.
+3. **Analysis:** a fresh model session that sees only the prompt. One attempt; malformed answers are kept and counted.
+4. **Grade:** a separate fresh session with the prompt, Pip's answer and the full transcript, using the rubric from the 2026-11-30 run plus the decision-point questions below.
+5. Transcripts, lists, prompts, answers and per-game grades stay in `data/private/fresh_2026-12/` (git-ignored). Only aggregates are committed.
+6. Paired comparisons: per-game grades of the baseline are not read during later development. Only the aggregate below is looked at. This is a self-imposed rule, not something the tooling can enforce.
+
+## Measures (per game, then aggregated with a seeded 5,000-sample game-level bootstrap)
+
+- **Winner:** data forecast and Pip's forecast, Brier and picks. With this few games it is descriptive only.
+- **How to play:** rules errors per game (total and in the targeted categories: Precision, Heroic Intervention, mission rules such as Punishment, reserves and turn-1 arrivals, secondaries); list errors; decisive factors anticipated / partly / missed; usefulness 1–5.
+- **Moves:** for each side's deployment and reserve choice and for up to three grader-identified key decisions per game, whether the real choice was Pip's first option or among its listed alternatives (top-1 and top-k coverage).
+
+## Comparison rule for a later version
+
+Run on the same frozen packets with the same grader setup. A later version is reported as "fewer AI-graded rules errors" only if the 95% interval of the paired per-game difference in targeted-category rules errors lies below zero. No claim on usefulness or winner unless its own interval excludes zero, and even then it is labelled AI-graded and exploratory.
+
+## Known limits
+
+About 10–20 games gives wide intervals. Video games are edited, often between well-matched players, and creators' lists may be shown only partly. Auto-captions garble unit names.
+
+## Amendments
+
+(none yet)
