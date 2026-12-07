@@ -123,8 +123,41 @@
     const r=M().condemn(units,units.filter((u,i)=>q("cd-pick-"+i)?.checked).map(u=>u.id));
     q("tp-condemn-result").textContent=r.status.toUpperCase()+": "+r.reason+(r.candidates?.length?" Qualifying enemies: "+r.candidates.join(", "):"");
   }
+  /* Age of Sigmar: branches from the warscrolls, charge odds (2D6, or more dice when a rule adds one) and the
+   * battleplan's objective scoring for two options. WHAoS (aos_play.js) does the maths. */
+  let aosKey=null;
+  function aosCompare(){
+    const X=WHAoS.tactics,bp=typeof aosPlan==="function"?aosPlan(state().lay):null,d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
+    if(!sc){q("tpa-out").textContent="Enter a battleplan in the Battleplan box first; its scoring is used here.";return;}
+    const o=b=>({mine:number("tpa-mine-"+b),theirs:number("tpa-theirs-"+b),tactics:number("tpa-bt-"+b)||0});
+    const r=X.compareScoring(sc,o(1),o(2)),line=(n,x)=>"<li><b>Option "+n+":</b> "+x.vp+" VP"+(x.lines.length?" ("+H(x.lines.join(", "))+")":"")+(x.unresolved.length?". Needs your judgement: "+H(x.unresolved.join("; ")):"")+"</li>";
+    q("tpa-out").innerHTML='<ul class="plan">'+line(1,r.A)+line(2,r.B)+'</ul><p><b>'+H(r.status)+'</b></p><p class="src">'+H(r.scope)+'</p>';
+  }
+  function aosCharge(){
+    const p=WHAoS.tactics.chargeChance(number("tpa-dist"),Number(value("tpa-dice")||2),Number(value("tpa-mod")||0));
+    q("tpa-charge-out").textContent=p==null?"Enter the distance to the target.":"Chance to end within 1/2\" of the target: "+Math.round(p*1000)/10+"%.";
+  }
+  function renderAos(s){
+    const el=q("tp-aos");if(!el)return;
+    const bp=typeof aosPlan==="function"?aosPlan(s.lay):null,k=JSON.stringify([bp,s.ft,MATCH.a.found.map(e=>e.key),MATCH.b.found.map(e=>e.key)]);
+    if(k===aosKey)return;aosKey=k;
+    const p=WHAoS.tactics.branchPlan(s,MATCH),d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
+    el.innerHTML='<p class="note">Age of Sigmar 4th edition · General\'s Handbook 2026–27. Compare alternatives using observed or hypothetical state. No AI required. Battleplan objective scoring and battle tactics only; movement, terrain and faction exceptions are not adjudicated.</p>'+
+      '<details><summary>Deployment and reserve alternatives</summary><p><b>First turn:</b> '+H(p.firstTurns.join(" or "))+'. From round 2 the priority roll decides, so a double turn is possible.</p>'+Object.entries(p.armies).map(([side,a])=>'<h4>Army '+side+'</h4><ul class="plan">'+(a.units.filter(u=>u.branches.length>2).map(u=>'<li>'+H(u.name+": "+u.branches.slice(2).join("; "))+'</li>').join("")||'<li>No reserve, redeployment or FLY units.</li>')+'</ul>').join("")+'<p class="src">'+H(p.scope)+'.</p></details>'+
+      '<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
+      '<h3>Compare two scoring decisions</h3><p class="src">'+(sc?H("Battleplan "+bp+": "+sc.map(x=>x.what+" "+x.vp+" VP").join("; ")+". Battle tactics 5 VP each, at most 1 per card per turn."):"Enter a battleplan in the Battleplan box to score options.")+'</p>'+
+      '<div class="grid2">'+[1,2].map(b=>'<div><h4>Option '+b+'</h4>'+num("tpa-mine-"+b,"Objectives you control at the end of your turn",12)+num("tpa-theirs-"+b,"Objectives your opponent controls",12)+num("tpa-bt-"+b,"Battle tactics completed this turn",2)+'</div>').join("")+'</div>'+
+      '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button><div id="tpa-out" aria-live="polite"></div>'+
+      '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge: 2D6 after a normal move, ending within 1/2" of the target.</p>';
+    ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
+    q("tpa-calc").addEventListener("click",aosCompare);
+  }
   function render(s){
-    const panel=q("tactical-planner");if(!panel)return;panel.hidden=GAME!=="40k";if(panel.hidden){key=null;return;}
+    const panel=q("tactical-planner");if(!panel)return;
+    const aos=GAME==="aos"&&typeof WHAoS!=="undefined";panel.hidden=GAME!=="40k"&&!aos;
+    if(q("tp-40k"))q("tp-40k").hidden=GAME!=="40k";if(q("tp-aos"))q("tp-aos").hidden=!aos;
+    if(aos){key=null;renderAos(s);return;}
+    aosKey=null;if(panel.hidden){key=null;return;}
     branches(s);const p=M().pair(typeof deck==="function"?deck():null,s.ma,s.mb);
     const k=JSON.stringify([p,s.fa,s.fb,s.la,s.lb,MATCH.a.found.map(e=>[e.key,e.group,e.role]),MATCH.b.found.map(e=>[e.key,e.group,e.role])]);
     if(k===key)return;key=k;pairing=p;phaseKey=null;lastComparison=null;
