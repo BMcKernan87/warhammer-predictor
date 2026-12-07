@@ -34,6 +34,8 @@ ${missionBlock(s)}
 
 ${typeof ripPrompt === "function" ? ripPrompt(s) : ""}
 
+${typeof apPrompt === "function" ? apPrompt(s) : ""}
+
 ${UR.both ? urCompositionText(UR.both) : ""}
 
 ${coreRules()}
@@ -62,7 +64,7 @@ RULES
 - "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": omit numerical cumulative scores. The tactical planner requires observed scoring facts, and a hypothetical plan cannot adjudicate them.
-- "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game).
+- "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game). Its "identity" is the exception: how that list functions in any matchup, from its own units and LIST PROFILE, without mentioning the opponent.
 - The page applies the 11th edition rules automatically: Stealth and "cover" give the benefit of cover (attacker's BS worsened by 1 for ranged attacks), "-1 to be hit/wounded" abilities (including attached leaders'), Heavy +1 to hit ("stationary"), Lance +1 to wound ("charged"). Do not also put them in "hit"/"wound".
 - Do not award VP or claim a verified winner from a generated plan. Explain conditional scoring and denial opportunities only.
 - ${GROUND_RULES.replace(/\n/g, " ")} Put the tags inside "reasoning", "purpose", "risk" and game plan strings.

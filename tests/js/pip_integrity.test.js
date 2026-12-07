@@ -12,7 +12,7 @@ for(const [,attrs,body] of scripts){
 const inline=scripts.find(([,attrs])=>!attrs.trim())[2];
 const bootAt=inline.lastIndexOf('window.addEventListener("hashchange", route);');
 assert.ok(bootAt>0);
-const ctx=vm.createContext({console,PipEvidence:require("../../web/evidence.js"),WHTactics:require("../../web/tactics.js"),WHRulesInPlay:require("../../web/rules_in_play.js"),WHArmyBreakdown:require("../../web/army_breakdown.js"),ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
+const ctx=vm.createContext({console,PipEvidence:require("../../web/evidence.js"),WHTactics:require("../../web/tactics.js"),WHRulesInPlay:require("../../web/rules_in_play.js"),WHArmyBreakdown:require("../../web/army_breakdown.js"),WHArmyProfile:require("../../web/army_profile.js"),ListParse:require("../../web/listparse.js"),UR:{},WORLD_CHECK:{},META_SYNC:{},GROUND_RULES:"RULES",document:{querySelector:()=>({checked:true})},worldForecast:()=>null,urBoth:async()=>null,urCompositionText:()=>"",urKeyMaths:()=>null,urMathsText:()=>"",missionBlock:()=>"MISSION",coreRules:()=>"CORE",metaBrief:()=>"LEAK_META",kteBrief:()=>"LEAK_SCOUTING"});
 vm.runInContext(inline.slice(0,bootAt),ctx);
 vm.runInContext('D={factions:{},framework:{principles:[]}}; rulesFor=async()=>({units:[]}); armyRulesBrief=()=>""; referenceExamples=()=>"LEAK_REFERENCE";',ctx);
 const s={fa:"Orks",fb:"Necrons",da:"",db:"",ma:"",mb:"",ft:"",lay:"",la:"Boyz",lb:"Warriors",benchmark:true};
@@ -33,6 +33,16 @@ async function run(){
     const regular=await vm.runInContext(method+"(setup)",ctx);
     assert.match(regular,/LEAK_REFERENCE/);assert.match(regular,/LEAK_META/);assert.match(regular,/LEAK_SCOUTING/);
   }
+  // "How this list functions": the identity field is in the schema, and each list's matchup-independent profile reaches Pip
+  assert.match(vm.runInContext("GP_SCHEMA",ctx),/"identity":\{"summary":/);
+  ctx.FIX=require("./fixtures/ab_roster.js");
+  vm.runInContext('MATCH={a:{found:FIX.A.found.map(e=>({...e,wargear:[]}))},b:{found:[{unit:FIX.boyz,models:20,wargear:[]}]}}; urLoadout=FIX.loadout; unitBrief=()=>"";',ctx);
+  ctx.setup={...s,benchmark:true};
+  const prof=await vm.runInContext("gamePlanPrompt(setup)",ctx);
+  assert.match(prof,/LIST PROFILE: Orks \(Army A\)/);assert.match(prof,/LIST PROFILE: Necrons \(Army B\)/);
+  assert.match(prof,/Do not mention the opponent there/);assert.match(prof,/"identity" is how each list functions in any matchup/);
+  assert.match(vm.runInContext("coachPrompt.toString()",ctx),/\$\{apPrompt\(s\)\}/,"the full analysis gets the same profiles");
+  vm.runInContext('MATCH={a:{found:[]},b:{found:[]}}',ctx);
   assert.equal(vm.runInContext('canLead({unit:{leads:["Meganobz"]}},{unit:{name:"Nobz"}})',ctx),false);
   assert.equal(vm.runInContext('canLead({unit:{leads:["Meganobz"]}},{unit:{name:"Meganobz"}})',ctx),true);
   const slot=vm.runInContext('(()=>{const B={unit:{name:"Boyz"},role:"bodyguard",group:1}; const L={unit:{name:"Warboss",leads:["Boyz"]},role:"leader",group:1}; const L2={unit:{name:"Warboss 2",leads:["Boyz"]}}; const S={unit:{name:"Support",leads:["Boyz"],abilities:[{name:"Support"}]}}; const m={found:[B,L,L2,S]}; return [canAttach(m,L2,B),canAttach(m,S,B),canAttach(m,L,B)];})()',ctx);
