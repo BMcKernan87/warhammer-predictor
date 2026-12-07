@@ -9,6 +9,8 @@
   function dicePmf(spec) {
     const s = String(spec ?? "0").trim().toUpperCase().replace(/\s+/g, "");
     if (/^\d+$/.test(s)) { const v = +s, a = new Array(v + 1).fill(0); a[v] = 1; return a; }
+    // sums of terms, e.g. "2+D3" (Rapid Fire D3 on top of 2 attacks) or "2D6+1"
+    if (/^(?:\d*D[36]|\d+)(?:\+(?:\d*D[36]|\d+))+$/.test(s)) return s.split("+").map(dicePmf).reduce(conv, [1]);
     const m = s.match(/^(\d*)D(3|6)(?:\+(\d+))?$/);
     if (!m) throw new Error("Unsupported dice value: " + spec);
     const n = +(m[1] || 1), sides = +m[2], plus = +(m[3] || 0);
@@ -29,6 +31,14 @@
     return out;
   }
   const mean = pmf => pmf.reduce((t, p, i) => t + p * i, 0);
+  // Sustained Hits as a number or a dice value: its mean, and a mixture of outcome maps over its values
+  const susMean = v => !v ? 0 : typeof v === "number" ? v : mean(dicePmf(v));
+  function susMix(v, f) {
+    if (!v || typeof v === "number") return f(v || 0);
+    const out = new Map();
+    dicePmf(v).forEach((p, k) => { if (p) for (const [key, q] of f(k)) out.set(key, (out.get(key) || 0) + p * q); });
+    return out;
+  }
 
   // ---------- one roll ----------
   // Returns [P(normal success), P(critical success)] for a D6 test with reroll policy.
@@ -57,7 +67,9 @@
     const part = re => parts.find(p => re.test(p.split(":")[0]));
     const anti = [...txt.matchAll(/anti-(non-)?([a-z \-\/]+?)\s+(\d)\+/gi)].map(m => ({neg: !!m[1], kws: m[2].split("/").map(k => k.trim().toUpperCase()), on: +m[3], kw: m[2].trim().toUpperCase()}));
     const lethalP = part(/lethal hits/i), devP = part(/devastating wounds/i), susP = part(/sustained hits/i);
-    const susN = susP ? (susP.match(/sustained hits (\d)/i) ? +susP.match(/sustained hits (\d)/i)[1] : /sustained hits d3/i.test(susP) ? 2 : /sustained hits d6/i.test(susP) ? 3.5 : 1) : 0;
+    // Sustained Hits N, or a dice value (D3, D6) kept as dice and resolved exactly
+    const susN = susP ? (susP.match(/sustained hits (\d+)\b(?!\s*d)/i) ? +susP.match(/sustained hits (\d+)/i)[1] : (susP.match(/sustained hits (\d*d[36](?:\+\d+)?)/i) || [, 1])[1].toUpperCase()) : 0;
+    const rapidM = txt.match(/rapid fire (\d*d[36](?:\+\d+)?|\d+)/i);
     if (game === "aos") {
       return {
         name: w.name, attacks: w.A, hit: parseInt(w.hit) || 7, wound: parseInt(w.wound) || 7,
@@ -72,7 +84,7 @@
       lethal: !!lethalP, lethalCond: lethalP ? condOf(lethalP) : null, sustained: susN, sustainedCond: susP ? condOf(susP) : null, mortal: !!devP, mortalCond: devP ? condOf(devP) : null,
       cleave: num(/cleave (\d)/i, 0), psychic: has(/\bpsychic\b/i),
       twin: has(/twin-linked/i), torrent: has(/torrent/i), anti, blast: has(/blast/i) ? num(/blast (\d)/i, 1) : 0,
-      melta: num(/melta (\d)/i, 0), rapid: num(/rapid fire (\d)/i, 0), notes: txt,
+      melta: num(/melta (\d)/i, 0), rapid: rapidM ? (/d/i.test(rapidM[1]) ? rapidM[1].toUpperCase() : +rapidM[1]) : 0, notes: txt,
       melee: /melee/i.test(w.type || ""), heavy: has(/\bheavy\b/i), lance: has(/\blance\b/i), ignoresCover: has(/ignores cover/i),
       precision: has(/precision/i), indirect: has(/indirect fire/i),
     };
@@ -88,71 +100,174 @@
     const fallback = issue => ({profiles:Array.from({length:n}, () => ms[0] || {W:1}), issue});
     if (!ms.length) return fallback("No model profile");
     if (ms.length === 1) return fallback(null);
-    const key = s => String(s || "").toLowerCase().replace(/[’‘]/g,"'").replace(/\s*[–—-]\s*epic hero\s*$/i,"").replace(/\s+models?$/i,"").replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim().replace(/ies$/,"y").replace(/(?<!s)s$/,"");
+    // names: lower case, "– EPIC HERO" and "model(s)" dropped, each word singular (Guardsmen -> guardsman)
+    const sing = w => w.replace(/men$/, "man").replace(/ies$/, "y").replace(/(?<!s)s$/, "");
+    const key = s => String(s || "").toLowerCase().replace(/[’‘]/g,"'").replace(/\s*[–—-]\s*epic hero\s*$/i,"").replace(/\([^)]*\)/g," ").replace(/\s+models?$/i,"").replace(/[^a-z0-9' ]/g," ").replace(/\s+/g," ").trim().split(" ").map(sing).join(" ");
     const signature = p => [parseInt(p.W)||1,parseInt(p.T)||0,parseInt(p.Sv)||7,parseInt(p.inv_sv)||0,parseInt(p.OC)||0].join("/");
     if (ms.every(p => signature(p) === signature(ms[0]))) return fallback(null);
-    const comp = (unit.composition || []).map(line => {
-      const m = String(line).trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?\s+(.+?)\s*$/);
-      if (!m) return null;
-      const matches = ms.filter(p => key(p.name) === key(m[3]));
-      return matches.length === 1 ? {lo:+m[1],hi:+(m[2]||m[1]),profile:matches[0]} : null;
-    });
-    if (!comp.length || comp.some(x => !x || x.hi < x.lo)) return fallback("Mixed composition could not be matched to named model profiles");
-    const solutions = new Map();
-    function visit(i,left,acc) {
-      if(solutions.size>1)return;
-      if(i===comp.length){
-        if(left===0){
-          const ordered=acc.slice().sort((a,b)=>(parseInt(a.W)||1)-(parseInt(b.W)||1));
-          solutions.set(ordered.map(signature).join("|"),ordered);
-        }
-        return;
+    // a profile can name several models ("Combat Servitors and Gun Servitors", "GARLON SOULEATER, KATAR GARRIX")
+    const alts = ms.map(p => String(p.name || "").split(/\s*(?:,|&|\band\b)\s*/i).map(key).filter(Boolean));
+    const other = ms.findIndex(p => /^other models?$/i.test(String(p.name || "").trim()));
+    const items = text => String(text).split("\n")[0].replace(/:.*$/, "").split(/,\s*(?=\d)|\s+and\s+(?=\d)/).map(x => x.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?\s+(.+?)\s*$/)).filter(Boolean)
+      .filter(m => !/^models? maximum$/i.test(m[3])).map(m => ({lo: +m[1], hi: +(m[2] || m[1]), name: key(m[3])}));
+    function matchAll(list) {
+      const found = list.map(it => {
+        const by = test => ms.map((p, i) => i).filter(i => i !== other && alts[i].some(a => test(a)));
+        for (const t of [a => a === it.name, a => it.name.endsWith(" " + a) || a.endsWith(" " + it.name), a => (" " + it.name + " ").includes(" " + a + " ")]) { const r = by(t); if (r.length === 1) return r[0]; if (r.length > 1) return -2; }
+        return -1;
+      });
+      if (found.includes(-2)) return null;
+      const open = found.map((f, i) => f === -1 ? i : -1).filter(i => i >= 0);
+      if (open.length) {
+        const unused = ms.map((p, i) => i).filter(i => i !== other && !found.includes(i));
+        if (other >= 0) open.forEach(i => { found[i] = other; });
+        else if (open.length === 1 && unused.length === 1) found[open[0]] = unused[0];
+        else return null;
       }
-      const x=comp[i], rest=comp.slice(i+1);
-      const minRest=rest.reduce((s,c)=>s+c.lo,0),maxRest=rest.reduce((s,c)=>s+c.hi,0);
-      for(let k=Math.max(x.lo,left-maxRest);k<=Math.min(x.hi,left-minRest);k++)visit(i+1,left-k,acc.concat(Array(k).fill(x.profile)));
+      return list.map((it, i) => ({lo: it.lo, hi: it.hi, profile: ms[found[i]]}));
     }
-    visit(0,n,[]);
+    // "One of the following:" lists whole alternative compositions, one per line
+    const lines = (unit.composition || []).map(l => String(l).trim()).filter(Boolean);
+    const oneOf = lines.findIndex(l => /one of the following/i.test(l));
+    const comps = (oneOf >= 0 ? lines.slice(oneOf + 1).map(l => [l]) : [lines]).map(ls => matchAll(ls.flatMap(items)));
+    if (!comps.some(Boolean)) return fallback("Mixed composition could not be matched to named model profiles");
+    const solutions = new Map();
+    for (const comp of comps.filter(Boolean)) {
+      if (comp.some(x => x.hi < x.lo)) continue;
+      (function visit(i,left,acc) {
+        if(solutions.size>1)return;
+        if(i===comp.length){
+          if(left===0){
+            const ordered=acc.slice().sort((a,b)=>(parseInt(a.W)||1)-(parseInt(b.W)||1));
+            solutions.set(ordered.map(signature).join("|"),ordered);
+          }
+          return;
+        }
+        const x=comp[i], rest=comp.slice(i+1);
+        const minRest=rest.reduce((s,c)=>s+c.lo,0),maxRest=rest.reduce((s,c)=>s+c.hi,0);
+        for(let k=Math.max(x.lo,left-maxRest);k<=Math.min(x.hi,left-minRest);k++)visit(i+1,left-k,acc.concat(Array(k).fill(x.profile)));
+      })(0,n,[]);
+    }
     if(solutions.size!==1)return fallback("Mixed composition is ambiguous or incompatible with the listed model count");
     return {profiles:solutions.values().next().value,issue:null};
   }
   function totalWounds(t){return t.modelWounds?t.modelWounds.reduce((a,b)=>a+b,0):t.wounds*(t.models||1);}
 
-  // Defensive profile from a Wahapedia unit (40K or AoS).
-  function parseTarget(unit, game, opts = {}) {
-    // Attached leaders: their abilities that affect "this model's unit" / "that unit" apply to the bodyguard too.
-    const leaderAb = (opts.leaders || []).flatMap(l => (l.abilities || []).filter(x => /unit/i.test(x.text || "")).map(x => ({...x, text: String(x.text).replace(/attack targets that unit/gi, "attack targets this unit")})));
-    const abil = [...(unit.abilities || []), ...leaderAb].map(a => (a.name || "") + " " + (a.text || "")).join(" \n ");
-    const fnpM = abil.match(/feel no pain (\d)\+/i);
-    const dr = /subtract 1 from the damage characteristic/i.test(abil) || /-1 d\b/i.test(abil) ? 1 : 0;
-    const halve = /halve the damage/i.test(abil);
-    // Defensive hit/wound penalties written as "each time a (melee/ranged) attack targets this unit/model ... subtract 1 from the Hit/Wound roll".
-    const sentences = abil.split(/(?<=[.:])\s+|\n/);
-    const def = {hitRanged: 0, hitMelee: 0, wound: 0, woundIfStronger: 0, stealth: (unit.abilities || []).some(a => /^stealth$/i.test((a.name || "").trim())), notes: []};
-    for (const t of sentences) {
-      if (!/attack targets (this|that) (unit|model)/i.test(t)) continue;
-      if (/\bif this unit has\b|\bwithin \d|battle-shocked|once per|the first time/i.test(t)) continue;
-      const melee = /melee attack targets/i.test(t), ranged = /ranged attack targets/i.test(t);
-      if (/subtract 1 from the hit roll|-1 to (the )?hit rolls?/i.test(t)) { if (!ranged) def.hitMelee = -1; if (!melee) def.hitRanged = -1; def.notes.push("-1 to be hit" + (melee ? " in melee" : ranged ? " at range" : "")); }
-      if (/subtract 1 from the wound roll|-1 to (the )?wound rolls?/i.test(t)) { if (/strength characteristic of that attack is greater than/i.test(t)) def.woundIfStronger = -1; else def.wound = -1; def.notes.push("-1 to be wounded" + (/greater than/i.test(t) ? " by stronger attacks" : "")); }
+  /* Defensive abilities of one 40K unit (11th edition), read sentence by sentence from its datasheet and the
+   * datasheets of attached leaders. Only unconditional effects are applied: -1 to be hit / wounded (also
+   * "if the Strength ... is greater than ... Toughness"), worsen AP by 1, -1 Damage, halve Damage, Feel No
+   * Pain (also against mortal wounds only). "While this model is leading a unit" and "While a <KEYWORD>
+   * model is leading this unit" are settled from the attached leaders. Any other effect on incoming attacks
+   * (a condition, a choice, once per battle, psychic attacks only, a wargear option, one model only) is
+   * listed in notModelled by name, never approximated. */
+  const COND = /\b(if|unless|while|whilst|until|once per|twice per|the first time|select|roll one d6|battle-shocked|within|instead)\b/i;
+  // sentences about attacks against this unit (its own attacks are the attacker's business)
+  const RELEVANT = /attacks? targets? (this|that|the bearer[’']s|its) (unit|model)|is allocated to (this|that|a) model|feel no pain|benefit of cover|to be (hit|wounded)/i;
+  function parseDefence(unit, opts = {}) {
+    const leaders = opts.leaders || [];
+    const kwOf = u => (u.keywords || []).map(k => String(k).toUpperCase());
+    const ledBy = what => {
+      const words = String(what).toUpperCase().replace(/[’']/g, "'").split(/\s+/).filter(w => w && w !== "MODEL" && w !== "A" && w !== "AN");
+      return leaders.some(l => { const ks = kwOf(l), nm = String(l.name || "").toUpperCase(); return words.every(w => ks.includes(w) || ks.includes(w.replace(/S$/, ""))) || nm.includes(words.join(" ")); });
+    };
+    const def = {hitRanged: 0, hitMelee: 0, wound: 0, woundIfStronger: 0, apWorseRanged: 0, apWorseMelee: 0, stealth: false, notes: []};
+    const out = {fnp: null, fnpMortal: null, dr: 0, halve: false, def, notModelled: []};
+    const skip = (a, why) => { const k = (a.name || "ability") + (why && !String(a.name || "").toLowerCase().includes(why) ? " (" + why + ")" : ""); if (!out.notModelled.includes(k)) out.notModelled.push(k); };
+    const sources = [...(unit.abilities || []).map(a => ({a, leader: false})), ...leaders.filter(l => l !== unit).flatMap(l => (l.abilities || []).map(a => ({a, leader: true})))];
+    for (const {a, leader} of sources) {
+      const name = String(a.name || "").trim(), type = String(a.type || "");
+      if (!leader && /^stealth$/i.test(name)) { def.stealth = true; continue; }
+      const core = name.match(/^feel no pain (\d)\+$/i);
+      if (core && !leader) { out.fnp = out.fnp ? Math.min(out.fnp, +core[1]) : +core[1]; continue; }
+      const text = String(a.text || "").replace(/\s+/g, " ").trim();
+      if (!text || !RELEVANT.test(text)) continue;
+      if (/wargear/i.test(type)) { skip(a, "wargear, only if equipped"); continue; }
+      if (/\(aura\)/i.test(name)) { skip(a, "aura"); continue; }
+      for (let s of text.split(/(?<=[.])\s+/)) {
+        if (!RELEVANT.test(s)) continue;
+        let m;
+        if ((m = s.match(/^while (?:this model|this unit) is leading a unit,\s*/i))) { if (!leaders.length) continue; s = s.slice(m[0].length).replace(/\bthat unit\b/gi, "this unit"); }
+        else if ((m = s.match(/^while an? (.+?) (?:model )?is leading this unit,\s*/i))) { if (!ledBy(m[1])) continue; s = s.slice(m[0].length); }
+        else if (leader && !/(this model[’']s|the bearer[’']s|its) unit|models in (this|that) unit/i.test(s)) continue;
+        const stronger = /if the strength characteristic of that attack is greater than (?:the toughness characteristic of )?this (?:unit|model)(?:[’']s toughness characteristic)?,?\s*/i;
+        const isStronger = stronger.test(s); s = s.replace(stronger, "");
+        if (COND.test(s) || /psychic attack|mortal wounds? (is|are) allocated|character models? in this unit|other character|that character/i.test(s) && !/feel no pain \d\+ ability against mortal wounds\.?$|feel no pain \d\+ against mortal wounds\.?$/i.test(s)) { skip(a); continue; }
+        const melee = /melee attack/i.test(s), ranged = /ranged attack/i.test(s);
+        let used = false;
+        if (/attack targets this (unit|model)/i.test(s)) {
+          if (/subtract 1 from the hit roll|-1 to (the )?hit rolls?/i.test(s)) { if (!ranged) def.hitMelee = -1; if (!melee) def.hitRanged = -1; def.notes.push("-1 to be hit" + (melee ? " in melee" : ranged ? " at range" : "")); used = true; }
+          if (/subtract 1 from the wound roll|-1 to (the )?wound rolls?/i.test(s)) { if (isStronger) def.woundIfStronger = -1; else def.wound = -1; def.notes.push("-1 to be wounded" + (isStronger ? " by stronger attacks" : "")); used = true; }
+          if (/worsen the armou?r penetration characteristic of that attack by 1/i.test(s)) { if (!ranged) def.apWorseMelee = 1; if (!melee) def.apWorseRanged = 1; def.notes.push("AP worsened by 1" + (melee ? " in melee" : ranged ? " at range" : "")); used = true; }
+        }
+        if (/is allocated to/i.test(s) && !melee && !ranged) {
+          if (/subtract 1 from (?:the damage characteristic of that attack|that attack[’']s damage characteristic)/i.test(s)) { out.dr = 1; used = true; }
+          if (/halve the damage characteristic/i.test(s)) { out.halve = true; used = true; }
+        }
+        const f = s.match(/feel no pain (\d)\+/i);
+        if (f && !isStronger) {
+          if (/against mortal wounds\.?$/i.test(s)) { out.fnpMortal = out.fnpMortal ? Math.min(out.fnpMortal, +f[1]) : +f[1]; used = true; }
+          else if (!/against/i.test(s)) { out.fnp = out.fnp ? Math.min(out.fnp, +f[1]) : +f[1]; used = true; }
+        }
+        if (!used) skip(a);
+      }
     }
     if (def.stealth) def.notes.push("Stealth: -1 to be hit at range");
+    return out;
+  }
+
+  // Defensive profile from a Wahapedia unit (40K or AoS).
+  function parseTarget(unit, game, opts = {}) {
     if (game === "aos") {
       const s = unit.stats || {};
+      const def = {hitRanged: 0, hitMelee: 0, wound: 0, woundIfStronger: 0, stealth: false, notes: []};
       return {name: unit.name, toughness: null, save: parseInt(s.Save) || 7, invuln: null, wounds: parseInt(s.Health) || 1,
               models: opts.models || parseInt(s.UnitSize) || 1, fnp: s.Ward ? parseInt(s.Ward) : null, dr: 0, halve: false,
               keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
     }
+    const D = parseDefence(unit, opts);
     const n=opts.models||1,starting=opts.startingModels||n;
     const allocation=modelAllocation(unit,game,starting);
-    const profiles=starting>=n?allocation.profiles.slice(starting-n):allocation.profiles;
+    const keywords=(unit.keywords || []).map(k => k.toUpperCase()), isChar=keywords.includes("CHARACTER");
+    // Keywords are listed per datasheet. In a CHARACTER unit with several model profiles (Saint Celestine and
+    // her Geminae Superia) only the EPIC HERO model, or the model named like the unit, is a CHARACTER model.
+    const nk=x=>String(x||"").toLowerCase().replace(/\s*[–—-]\s*epic hero\s*$/i,"").replace(/[^a-z0-9]/g,"");
+    const heroes=(unit.composition||[]).filter(l=>/epic hero/i.test(l)).map(l=>nk(String(l).replace(/^\s*\d+(?:\s*[-–—]\s*\d+)?\s+/,"")));
+    const named=(unit.models||[]).filter(m=>heroes.includes(nk(m.name))||nk(unit.name).includes(nk(m.name))&&nk(m.name));
+    const charModel=p=>isChar&&((unit.models||[]).length<2||!named.length||named.includes(p));
+    const prof=p=>({W:parseInt(p.W)||1,T:parseInt(p.T)||0,save:parseInt(p.Sv)||7,invuln:p.inv_sv&&parseInt(p.inv_sv)?parseInt(p.inv_sv):null,
+      fnp:D.fnp,fnpMortal:D.fnpMortal,dr:D.dr,halve:D.halve,character:charModel(p),bodyguard:true,label:p.name||unit.name});
+    // 05.03: one allocation group per CHARACTER model, one for all other models with the same W, Sv and InSv
+    let pm=allocation.profiles.map(prof);
+    const gkey=(p,i)=>p.character?"C"+i:p.W+"/"+p.save+"/"+(p.invuln||0);
+    pm.forEach((p,i)=>{p.group=gkey(p,i);});
+    pm=pm.map((p,i)=>[p,i]).sort((a,b)=>(a[0].character-b[0].character)||(a[0].W-b[0].W)||String(a[0].group).localeCompare(String(b[0].group))||(a[0].T-b[0].T)||(a[1]-b[1])).map(x=>x[0]);
+    const profiles=starting>=n?pm.slice(starting-n):pm;
     const m=profiles[0]||{};
-    const defense=p=>[parseInt(p.T)||0,parseInt(p.Sv)||7,parseInt(p.inv_sv)||0].join("/");
-    return {name:unit.name,toughness:parseInt(m.T),save:parseInt(m.Sv)||7,invuln:m.inv_sv?parseInt(m.inv_sv):null,
-            wounds:parseInt(m.W)||1,models:n,modelWounds:profiles.map(p=>parseInt(p.W)||1),
-            compositionIssue:allocation.issue||(starting<n?"Remaining models exceed starting models":null),mixedDefense:profiles.some(p=>defense(p)!==defense(m)),
-            fnp:fnpM?+fnpM[1]:null,dr,halve,
-            keywords: (unit.keywords || []).map(k => k.toUpperCase()), def};
+    const mixed=new Set(profiles.map(p=>p.group)).size>1||profiles.some(p=>p.T!==m.T);
+    const t={name:unit.name,toughness:Math.max(...profiles.map(p=>p.T)),save:m.save||7,invuln:m.invuln||null,
+            wounds:m.W||1,models:n,modelWounds:profiles.map(p=>p.W),
+            compositionIssue:allocation.issue||(starting<n?"Remaining models exceed starting models":null),mixedDefense:false,
+            fnp:D.fnp,fnpMortal:D.fnpMortal,dr:D.dr,halve:D.halve,notModelled:D.notModelled,
+            keywords, def:D.def};
+    if(mixed)t.perModel=profiles;
+    return t;
+  }
+
+  /* An attached unit as one target (19.02, 05.03): bodyguard models first, then one allocation group per
+   * CHARACTER model. Wound rolls use the highest Toughness among bodyguard models still on the battlefield. */
+  function expandProfile(t, extra){
+    if(t.perModel)return t.perModel.map(p=>({...p,bodyguard:extra.bodyguard!==false,group:(extra.prefix||"")+p.group}));
+    const character=(t.keywords||[]).includes("CHARACTER");
+    return (t.modelWounds||Array(t.models||1).fill(t.wounds)).map(W=>({W,T:t.toughness,save:t.save,invuln:t.invuln||null,fnp:t.fnp||null,fnpMortal:t.fnpMortal||null,dr:t.dr||0,halve:!!t.halve,
+      character,bodyguard:extra.bodyguard!==false,label:t.name,group:(extra.prefix||"")+(character?"C":W+"/"+t.save+"/"+(t.invuln||0))}));
+  }
+  function attachedTarget(bodyguard, characters){
+    const bg=expandProfile(bodyguard,{bodyguard:true,prefix:"B:"});
+    const ch=characters.flatMap((c,i)=>expandProfile(c,{bodyguard:false,prefix:"L"+i+":"}).map((p,j)=>({...p,group:p.character?p.group+":"+j:p.group})));
+    // 05.03: CHARACTER groups come last; non-CHARACTER models of a leader unit (Geminae Superia) are ordinary groups
+    const perModel=[...bg,...ch.filter(p=>!p.character),...ch.filter(p=>p.character)];
+    return {...bodyguard,name:bodyguard.name,models:perModel.length,modelWounds:perModel.map(p=>p.W),perModel,
+      toughness:Math.max(...bg.map(p=>p.T)),notModelled:[...new Set([...(bodyguard.notModelled||[]),...characters.flatMap(c=>c.notModelled||[])])]};
   }
 
   function saveFail(save, ap, invuln) {
@@ -174,9 +289,12 @@
     if (mods.strength && game !== "aos") { w.strength = (w.strength || 0) + mods.strength; applied.push(`+${mods.strength} Strength`); }
     if (mods.ignoresCover) w.ignoresCover = true;
     if (mods.lethal && !w.lethal) { w.lethal = true; w.lethalCond = null; applied.push("Lethal Hits"); }
-    if (mods.sustained && (w.sustained || 0) < mods.sustained) { w.sustained = mods.sustained; w.sustainedCond = null; applied.push(`Sustained Hits ${mods.sustained}`); }
+    if (mods.sustained && susMean(w.sustained) < susMean(mods.sustained)) { w.sustained = mods.sustained; w.sustainedCond = null; applied.push(`Sustained Hits ${mods.sustained}`); }
     if (mods.dev && !w.mortal) { w.mortal = true; w.mortalCond = null; applied.push("Devastating Wounds"); }
+    const apWorse = game !== "aos" ? ((t.def || {})[w.melee ? "apWorseMelee" : "apWorseRanged"] || 0) + (mods.apWorse || 0) : 0;
+    if (apWorse && w.ap > 0) { w.ap = Math.max(0, w.ap - apWorse); applied.push(`AP worsened by ${apWorse} (AP cannot be worse than 0)`); }
     if (w.lethal && w.lethalCond && !kwMatch(t, w.lethalCond)) w.lethal = false;
+    if (mods.lethalRoll) w.lethal = false;
     if (w.mortal && w.mortalCond && !kwMatch(t, w.mortalCond)) w.mortal = false;
     if (w.sustained && w.sustainedCond && !kwMatch(t, w.sustainedCond)) w.sustained = 0;
     let hm = mods.hit || 0, wm = mods.wound || 0;
@@ -187,9 +305,9 @@
     if (coverBenefit) { skillAdj += 1; applied.push(d.stealth && !mods.cover ? "Stealth: benefit of cover, BS worsened by 1" : "benefit of cover: BS worsened by 1"); }
     if (game !== "aos" && !w.melee && mods.plunging && w.skill != null) { skillAdj -= 1; applied.push("Plunging Fire: BS improved by 1"); }
     if (game === "aos" && mods.cover) applied.push("cover not modelled for Age of Sigmar");
-    if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push("target -1 to be hit"); }
-    if (w.melee && d.hitMelee) { hm += d.hitMelee; applied.push("target -1 to be hit in melee"); }
-    if (d.wound) { wm += d.wound; applied.push("target -1 to be wounded"); }
+    if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push(`target ${d.hitRanged} to be hit`); }
+    if (w.melee && d.hitMelee) { hm += d.hitMelee; applied.push(`target ${d.hitMelee} to be hit in melee`); }
+    if (d.wound) { wm += d.wound; applied.push(`target ${d.wound} to be wounded`); }
     if (d.woundIfStronger && game !== "aos" && w.strength > t.toughness) { wm += d.woundIfStronger; applied.push("target -1 to be wounded (S>T)"); }
     if (w.heavy && mods.stationary) { hm += 1; applied.push("Heavy +1 hit (stayed still)"); }
     if (w.lance && mods.charged) { wm += 1; applied.push("Lance +1 wound (charged)"); }
@@ -242,11 +360,11 @@
       let critD;
       if (w.lethal) {
         critD = new Map([["1,0", 1]]);
-        const extra = woundRolls(w.sustained);
+        const extra = susMix(w.sustained, k => woundRolls(k));
         const nd = new Map();
         for (const [k1, p1] of critD) for (const [k2, p2] of extra) { const [a, b] = k1.split(",").map(Number), [c, d] = k2.split(",").map(Number); add(nd, p1, a + c, b + d, p2); }
         critD = nd;
-      } else critD = woundRolls(1 + w.sustained);
+      } else critD = susMix(w.sustained, k => woundRolls(1 + k));
       for (const [k, p] of critD) per.set(k, (per.get(k) || 0) + cH * p);
     }
     // attacks distribution
@@ -270,12 +388,13 @@
     const auto = (w.skill == null && game !== "aos");
     const saveNeed = game === "aos" ? coverSave + w.rend : (t.invuln ? Math.min(coverSave + w.ap, t.invuln) : coverSave + w.ap);
     return {dist: total, pSaveFail, probs: {hit: auto ? 1 : pH + cH, critHit: auto ? 0 : cH, wound: pW + cW, critWound: cW,
-      woundOn, critWoundOn: critW, saveNeed, applied, blastBonus, sustained: w.sustained, lethal: !!w.lethal, mortal: !!w.mortal, twin: !!w.twin, auto,
+      woundOn, critWoundOn: critW, saveNeed, ap: game === "aos" ? w.rend : w.ap, toughness: t.toughness, applied, blastBonus, sustained: susMean(w.sustained), sustainedSpec: w.sustained, lethal: !!w.lethal, mortal: !!w.mortal, twin: !!w.twin, auto,
       attacksMean: mean(atk)}};
   }
 
   // Damage pmf of one wound after damage modifiers and FNP / ward.
-  function damagePmf(w, t, mods, ignoreDr) {
+  function damagePmf(w, t, mods, ignoreDr, mortal) {
+    if (mortal && t.fnpMortal && (!t.fnp || t.fnpMortal < t.fnp)) t = {...t, fnp: t.fnpMortal};
     let raw = dicePmf(w.damage);
     if (mods.extraDamage) raw = new Array(mods.extraDamage).fill(0).concat(raw);
     const out = [];
@@ -291,26 +410,159 @@
     return out;
   }
 
-  // Apply damage to the target state matrix [dead][woundsLeftOnCurrent]
-  function applyWound(state, dmg, caps, W, M, spill) {
+  // Apply one damaging attack to the target state matrix [dead][woundsLeftOnCurrent]. dmg is one damage pmf,
+  // or one pmf per model in allocation order; fails(dead) says whether the attack inflicts damage on the
+  // model currently being allocated to (default: always), so a save roll can depend on the allocation group.
+  function applyWound(state, dmg, caps, W, M, spill, fails) {
+    const per = Array.isArray(dmg[0]);
     const out = state.map(r => r.map(() => 0));
     for (let l = 0; l <= W; l++) out[M][l] += state[M][l];
-    for (let dead = 0; dead < M; dead++) for (let left = 1; left <= W; left++) {
-      const p = state[dead][left]; if (!p) continue;
-      dmg.forEach((pd, d) => {
-        if (!pd) return;
-        if (!spill) {
-          const rem = left - d;
-          if (rem > 0) out[dead][rem] += p * pd;
-          else if (dead + 1 === M) out[M][0] += p * pd; else out[dead + 1][caps[dead + 1]] += p * pd;
-        } else { // mortal wounds spill over to the next model
-          let dd = dead, l2 = left, r = d;
-          while (r > 0 && dd < M) { if (r >= l2) { r -= l2; dd++; l2 = caps[dd] || 0; } else { l2 -= r; r = 0; } }
-          if (dd >= M) out[M][0] += p * pd; else out[dd][l2] += p * pd;
-        }
-      });
+    for (let dead = 0; dead < M; dead++) {
+      if (fails && !fails(dead)) { for (let l = 0; l <= W; l++) out[dead][l] += state[dead][l]; continue; }
+      const dm = per ? dmg[dead] : dmg;
+      for (let left = 1; left <= W; left++) {
+        const p = state[dead][left]; if (!p) continue;
+        dm.forEach((pd, d) => {
+          if (!pd) return;
+          if (!spill) {
+            const rem = left - d;
+            if (rem > 0) out[dead][rem] += p * pd;
+            else if (dead + 1 === M) out[M][0] += p * pd; else out[dead + 1][caps[dead + 1]] += p * pd;
+          } else { // mortal wounds spill over to the next model
+            let dd = dead, l2 = left, r = d;
+            while (r > 0 && dd < M) { if (r >= l2) { r -= l2; dd++; l2 = caps[dd] || 0; } else { l2 -= r; r = 0; } }
+            if (dd >= M) out[M][0] += p * pd; else out[dd][l2] += p * pd;
+          }
+        });
+      }
     }
     return out;
+  }
+  const zeroState = (M, W) => Array.from({length: M + 1}, () => new Array(W + 1).fill(0));
+  const addInto = (a, b, k) => { for (let i = 0; i < a.length; i++) for (let j = 0; j < a[i].length; j++) a[i][j] += k * b[i][j]; };
+  const aliveMass = (s, M) => { let t = 0; for (let i = 0; i < M; i++) for (const x of s[i]) t += x; return t; };
+
+  /* ---------- units whose models differ (11th edition 05.02.01, 05.03, 05.04, 06.02) ----------
+   * target.perModel lists every model in allocation order with its W, T, Sv, InSv, Feel No Pain and damage
+   * modifiers, its allocation group and whether it is a CHARACTER or a bodyguard model. Exact rules:
+   * - wound rolls use the highest T among bodyguard models on the battlefield (attached unit), otherwise the
+   *   highest T among the unit's models: each weapon is resolved separately for each Toughness the target
+   *   can have at that moment;
+   * - all save rolls of a weapon are made together and applied from the lowest result to the highest, each to
+   *   the current allocation group (a die fails if it is below that group's InSv and below its Sv after AP);
+   *   the next group becomes current when every model in the current group is destroyed. This is computed by
+   *   going through the faces 1..6 in turn: with r dice left (all showing at least f), the number showing f is
+   *   Binomial(r, 1/(7-f));
+   * - mortal wounds (Devastating Wounds) are applied after the normal damage, to the same model sequence:
+   *   non-CHARACTER models first, CHARACTER models last.
+   * The order of the groups is the defender's choice: resolve() tries every order allowed (wounded group
+   * first, CHARACTER groups last) and keeps the one with the least expected damage, fixed for the activation. */
+  function toughAt(pm) {
+    const out = [];
+    for (let d = 0; d < pm.length; d++) { const alive = pm.slice(d), bg = alive.filter(p => p.bodyguard !== false); out.push(Math.max(...(bg.length ? bg : alive).map(p => p.T))); }
+    return out;
+  }
+  const needOf = (p, ap) => { let n = p.save + ap; if (p.invuln) n = Math.min(n, p.invuln); return Math.min(7, Math.max(2, n)); };
+  function modelProfile(target, M, caps) {
+    const pm = target.perModel;
+    if (!pm) return null;
+    if (pm.length !== M || pm.some((p, i) => p.W !== caps[i])) throw new Error("Per-model profile does not match the model order");
+    // models that differ only in W: one save, Toughness and damage profile, so the single-profile kernel is exact
+    const k = p => [p.T, p.save, p.invuln || 0, p.fnp || 0, p.fnpMortal || 0, p.dr || 0, !!p.halve].join("/");
+    if (pm.every(p => k(p) === k(pm[0]))) return null;
+    return pm;
+  }
+  // Saves for one weapon from state S: dist over (saveable, mortal) counts -> new state and expected failed saves
+  function groupSaves(S, dist, needAt, dmgAt, dmgMAt, caps, W, M) {
+    const lo = Math.min(...needAt), hi = Math.max(...needAt);
+    const byN = new Map();
+    let maxN = 0;
+    for (const [k, p] of dist) { if (p < 1e-15) continue; const [n, mm] = k.split(",").map(Number); maxN = Math.max(maxN, n); const r = byN.get(n) || byN.set(n, new Map()).get(n); r.set(mm, (r.get(mm) || 0) + p); }
+    // faces below every group's need: always damage
+    const chain = [S], fails = [0];
+    for (let c = 1; c <= maxN; c++) { fails.push(fails[c - 1] + aliveMass(chain[c - 1], M)); chain.push(applyWound(chain[c - 1], dmgAt, caps, W, M, false)); }
+    let T = new Map(); // key "r,mm" -> {s, f}
+    const put = (map, r, mm, s, k, f) => { const key = r + "," + mm; let e = map.get(key); if (!e) map.set(key, e = {r, mm, s: zeroState(M, W), f: 0}); addInto(e.s, s, k); e.f += f; };
+    for (const [n, mms] of byN) binom(n, (lo - 1) / 6).forEach((b, c) => { if (b < 1e-15) return; for (const [mm, p] of mms) put(T, n - c, mm, chain[c], p * b, p * b * fails[c]); });
+    for (let f = lo; f < hi; f++) {
+      const N = new Map(), failsOn = d => f < needAt[d];
+      for (const e of T.values()) {
+        const bn = binom(e.r, 1 / (7 - f));
+        let cur = e.s, acc = 0;
+        for (let c = 0; c <= e.r; c++) {
+          if (bn[c] > 1e-15) put(N, e.r - c, e.mm, cur, bn[c], bn[c] * e.f + bn[c] * acc);
+          if (c < e.r) { for (let d = 0; d < M; d++) if (failsOn(d)) for (const x of cur[d]) acc += x; cur = applyWound(cur, dmgAt, caps, W, M, false, failsOn); }
+        }
+      }
+      T = N;
+    }
+    // remaining dice pass; then mortal wounds
+    const out = zeroState(M, W), byMM = new Map();
+    let failed = 0;
+    for (const e of T.values()) { failed += e.f; const s = byMM.get(e.mm) || byMM.set(e.mm, zeroState(M, W)).get(e.mm); addInto(s, e.s, 1); }
+    for (const [mm, s0] of byMM) { let s = s0; for (let j = 0; j < mm; j++) s = applyWound(s, dmgMAt, caps, W, M, false); addInto(out, s, 1); }
+    return {state: out, failed};
+  }
+  // One weapon against a perModel target from state: split by the Toughness in force, saves by group.
+  function mixedStep(state, w, target, game, mods, firers, pm, caps, W, M, cache) {
+    const tAt = cache.tAt || (cache.tAt = toughAt(pm));
+    const next = zeroState(M, W);
+    for (let l = 0; l <= W; l++) next[M][l] = state[M][l];
+    const parts = new Map();
+    for (let d = 0; d < M; d++) { const T = tAt[d]; if (!parts.has(T)) parts.set(T, zeroState(M, W)); parts.get(T)[d] = state[d].slice(); }
+    const total = aliveMass(state, M);
+    let stats = null, failed = 0, mortal = 0, wounds = 0, wsum = 0;
+    for (const [T, S] of parts) {
+      const mass = aliveMass(S, M);
+      let o = cache.out && cache.out.get(T);
+      if (!o) {
+        o = weaponOutcomes(w, {...target, toughness: T}, game, mods, firers);
+        const needAt = pm.map(p => needOf(p, o.probs.ap));
+        const dmgAt = pm.map(p => damagePmf(w, {...target, ...p}, mods, false)), dmgMAt = pm.map(p => damagePmf(w, {...target, ...p}, mods, false, true));
+        o = {...o, needAt, dmgAt, dmgMAt};
+        if (cache.out) cache.out.set(T, o);
+      }
+      if (!stats || T === tAt[0]) stats = o;
+      if (mass < 1e-300) continue;
+      const r = groupSaves(S, o.dist, o.needAt, o.dmgAt, o.dmgMAt, caps, W, M);
+      addInto(next, r.state, 1);
+      const k = total > 0 ? mass / total : 0;
+      failed += r.failed; wsum += k;
+      for (const [key, p] of o.dist) { const [n, mm] = key.split(",").map(Number); wounds += k * (n + mm) * p; mortal += k * mm * p; }
+    }
+    return {state: next, stats, failed, mortal, wounds};
+  }
+  // Allocation orders the defender may choose (05.03): the wounded group first, non-CHARACTER groups before
+  // CHARACTER groups, otherwise any order. Returns index permutations of perModel (at most 120).
+  function allocationOrders(target, firstWounded) {
+    const pm = target.perModel; if (!pm) return null;
+    const segs = [];
+    pm.forEach((p, i) => { const s = segs[segs.length - 1]; if (s && s.group === p.group) s.idx.push(i); else segs.push({group: p.group, character: !!p.character, idx: [i]}); });
+    if (segs.length < 2) return null;
+    const perms = a => a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r]));
+    const fixed = firstWounded ? [segs[0]] : [];
+    const rest = segs.slice(fixed.length), nc = rest.filter(s => !s.character), ch = rest.filter(s => s.character);
+    const fact = k => k <= 1 ? 1 : k * fact(k - 1), count = fact(nc.length) * fact(ch.length);
+    if (count > 120) return {orders: [pm.map((_, i) => i)], limited: true};
+    // orders that differ only by swapping identical groups give the same result: keep one of each
+    const sig = s => s.idx.map(i => { const p = pm[i]; return [p.W, p.T, p.save, p.invuln || 0, p.fnp || 0, p.fnpMortal || 0, p.dr || 0, !!p.halve, p.bodyguard !== false].join("/"); }).join(",");
+    const out = [], seen = new Set();
+    for (const a of perms(nc)) for (const b of perms(ch)) {
+      const segsInOrder = [...fixed, ...a, ...b], k = segsInOrder.map(sig).join("|");
+      if (seen.has(k)) continue; seen.add(k);
+      out.push(segsInOrder.flatMap(s => s.idx));
+    }
+    return {orders: out, limited: false};
+  }
+  function reorderTarget(target, order) {
+    const perModel = order.map(i => target.perModel[i]);
+    return {...target, perModel, modelWounds: perModel.map(p => p.W)};
+  }
+  const groupLabel = p => `${p.label} (W${p.W}, Sv ${p.save}+${p.invuln ? ", " + p.invuln + "++" : ""}${p.character ? ", CHARACTER" : ""})`;
+  function orderSummary(t) {
+    const out = [];
+    t.perModel.forEach(p => { const last = out[out.length - 1]; if (last && last.group === p.group) last.models++; else out.push({group: p.group, label: groupLabel(p), models: 1}); });
+    return out.map(g => g.models + "× " + g.label);
   }
 
   /**
@@ -319,21 +571,37 @@
    * opts: {woundsRemaining} on the first model, {models} alive.
    */
   function resolve(volley, target, game, mods = {}, opts = {}) {
+    const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, opts.woundsRemaining && opts.woundsRemaining < (target.modelWounds || [target.wounds])[0]) : null;
+    if (!A) { const r = resolveFixed(volley, target, game, mods, opts); if (target.perModel) r.allocation = {order: orderSummary(target), chosen: "only one allocation order"}; return r; }
+    let best = null;
+    for (const o of A.orders) {
+      const t = reorderTarget(target, o), r = resolveFixed(volley, t, game, mods, opts);
+      if (!best || r.expectedDamage < best.r.expectedDamage - 1e-12) best = {r, t};
+    }
+    best.r.allocation = {order: orderSummary(best.t), chosen: A.limited ? "listed order (too many groups to compare)" : A.orders.length > 1 ? "defender's order with the least expected damage, of " + A.orders.length : "only one allocation order"};
+    return best.r;
+  }
+  function resolveFixed(volley, target, game, mods = {}, opts = {}) {
     const M=target.models||1,caps=target.modelWounds||Array(M).fill(target.wounds);
     if(caps.length!==M||caps.some(w=>!Number.isSafeInteger(w)||w<1))throw new Error("Invalid model wound allocation");
+    const pm=game==="aos"?null:modelProfile(target,M,caps);
     const W=Math.max(...caps),prefix=[0];
     for(const w of caps)prefix.push(prefix[prefix.length-1]+w);
     let state=Array.from({length:M+1},()=>new Array(W+1).fill(0));
     state[0][Math.min(caps[0],opts.woundsRemaining||caps[0])]=1;
     const steps = [];
-    for (const {weapon: w0, firers, mods: em} of volley) {
-      const w = {...w0};
-      const mods0 = mods; mods = {...mods0, ...(em || {})};
-      if (mods.halfRange && w.rapid) w.attacks = String(w.attacks).match(/^\d+$/) ? String(+w.attacks + w.rapid) : w.attacks + "+" + w.rapid;
-      const m = {...mods, extraDamage: (mods.extraDamage || 0) + ((mods.halfRange && w.melta) ? w.melta : 0)};
+    const lostMean = st => { let e = 0; for (let d = 0; d <= M; d++) for (let l = 0; l <= W; l++) { const p = st[d][l]; if (p) e += p * (d === M ? prefix[M] : prefix[d] + (caps[d] - l)); } return e; };
+    function oneWeapon(state, w, m, firers) {
+      if (pm) {
+        const r = mixedStep(state, w, target, game, m, firers, pm, caps, W, M, {});
+        const probs = r.stats.probs;
+        return {state: r.state, step: {weapon: w.name, attacks: probs.attacksMean, hits: probs.attacksMean * (probs.hit + probs.critHit * probs.sustained), wounds: r.wounds,
+          unsaved: r.failed, mortal: r.mortal, probs: {...probs, saveNeed: Math.min(...r.stats.needAt), saveNeeds: [...new Set(r.stats.needAt)], mixedSaves: new Set(r.stats.needAt).size > 1},
+          firers: firers || 1, avgDamagePerWound: mean(r.stats.dmgAt[0]), mixed: true}};
+      }
       const {dist, pSaveFail, probs} = weaponOutcomes(w, target, game, m, firers);
       // saveable wounds -> unsaved via binomial; mortal wounds unsaveable
-      const dmgN = damagePmf(w, target, m, false), dmgM = damagePmf(w, target, m, false);
+      const dmgN = damagePmf(w, target, m, false), dmgM = damagePmf(w, target, m, false, true);
       const unsaved = new Map();
       for (const [k, p] of dist) {
         const [n, mm] = k.split(",").map(Number);
@@ -344,12 +612,11 @@
       exp.hits = probs.attacksMean * (probs.hit + probs.critHit * probs.sustained);
       for (const [k, p] of unsaved) { const [u, mm] = k.split(",").map(Number); exp.unsaved += u * p; exp.mortal += mm * p; }
       // 40K Devastating Wounds are limited to one model per critical wound; AoS mortal damage spills.
-      const maxU = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[0])), maxM = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[1]));
-      const byU = new Map();
+      const maxU = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[0]));
       let cur = state;
       const statesU = [cur];
       for (let i = 1; i <= maxU; i++) { cur = applyWound(cur, dmgN, caps, W, M, false); statesU.push(cur); }
-      let next = state.map(r => r.map(() => 0));
+      const next = state.map(r => r.map(() => 0));
       for (const [k, p] of unsaved) {
         if (p < 1e-15) continue;
         const [u, mm] = k.split(",").map(Number);
@@ -357,8 +624,22 @@
         for (let j = 0; j < mm; j++) s = applyWound(s, dmgM, caps, W, M, game === "aos");
         for (let a = 0; a <= M; a++) for (let b = 0; b <= W; b++) next[a][b] += p * s[a][b];
       }
-      state = next;
-      steps.push({weapon: w.name, ...exp, avgDamagePerWound: mean(dmgN)});
+      return {state: next, step: {weapon: w.name, ...exp, avgDamagePerWound: mean(dmgN)}};
+    }
+    for (const {weapon: w0, firers, mods: em} of volley) {
+      const w = {...w0};
+      const mods0 = mods; mods = {...mods0, ...(em || {})};
+      if (mods.halfRange && w.rapid) w.attacks = String(w.attacks).match(/^\d+$/) ? String(+w.attacks + w.rapid) : w.attacks + "+" + w.rapid;
+      const m = {...mods, extraDamage: (mods.extraDamage || 0) + ((mods.halfRange && w.melta) ? w.melta : 0)};
+      // [LETHAL HITS] is a choice (24.23): with [DEVASTATING WOUNDS] a rolled wound can become mortal
+      // wounds, so both choices are resolved and the one with more expected damage is kept
+      const lethalChoice = game !== "aos" && w.lethal && w.mortal;
+      let pick = oneWeapon(state, w, m, firers);
+      if (lethalChoice) {
+        const alt = oneWeapon(state, w, {...m, lethalRoll: true}, firers);
+        if (lostMean(alt.state) > lostMean(pick.state) + 1e-12) { alt.step.probs = {...alt.step.probs, applied: [...(alt.step.probs.applied || []), "Lethal Hits not used: rolling to wound for Devastating Wounds does more damage"]}; pick = alt; }
+      }
+      state = pick.state; steps.push(pick.step);
       mods = mods0;
     }
     const dead=new Array(M+1).fill(0),lost=new Array(prefix[M]+1).fill(0);
@@ -385,6 +666,22 @@
    * target's current size. Stops at opts.maxSteps and then reports a lower bound.
    */
   function toDestroy(weapon, target, game, mods = {}, opts = {}) {
+    if (game !== "aos" && weapon.lethal && weapon.mortal && !mods.lethalRoll && !opts.noLethalChoice) {
+      // [LETHAL HITS] is a choice (24.23): keep whichever destroys the target sooner
+      const a = toDestroy(weapon, target, game, mods, {...opts, noLethalChoice: true}), b = toDestroy(weapon, target, game, {...mods, lethalRoll: true}, {...opts, noLethalChoice: true});
+      return b.expected < a.expected - 1e-9 ? {...b, lethalHitsUsed: false} : a;
+    }
+    const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, false) : null;
+    if (!A || A.orders.length < 2) return toDestroyFixed(weapon, target, game, mods, opts);
+    // the defender's order: the one with the least expected damage from one activation of this weapon
+    // (resolve() picks it the same way), kept for every step
+    const r0 = resolve([{weapon, firers: opts.per === "activation" ? (opts.firers || 1) : 1}], target, game, mods, {});
+    const order = A.orders.find(o => orderSummary(reorderTarget(target, o)).join("|") === r0.allocation.order.join("|")) || A.orders[0];
+    const t = reorderTarget(target, order), r = toDestroyFixed(weapon, t, game, mods, opts);
+    r.allocation = {order: orderSummary(t), chosen: "defender's order with the least expected damage from one activation, of " + A.orders.length};
+    return r;
+  }
+  function toDestroyFixed(weapon, target, game, mods = {}, opts = {}) {
     const per = opts.per === "activation" ? "activation" : "attack";
     if ((weapon.blast || weapon.cleave) && game !== "aos") return {status: "flagged", reason: "Blast/Cleave: the number of attacks depends on the target's current model count"};
     const firers = per === "attack" ? 1 : (opts.firers || 1);
@@ -393,6 +690,25 @@
     const M = target.models || 1, caps = target.modelWounds || Array(M).fill(target.wounds);
     if (caps.length !== M || caps.some(x => !Number.isSafeInteger(x) || x < 1)) throw new Error("Invalid model wound allocation");
     const W = Math.max(...caps), maxSteps = opts.maxSteps || (per === "attack" ? 20000 : 3000), tol = opts.tol ?? 1e-12;
+    const pm = game === "aos" ? null : modelProfile(target, M, caps);
+    if (pm) {
+      // mixed profiles: saves and Toughness change as models die, so each step runs the group kernel; the
+      // "effective wounds" shortcut (Wald's identity) needs a constant step, so it is not reported here
+      const cache = {out: new Map()};
+      let state = zeroState(M, W); state[0][caps[0]] = 1;
+      let expected = 0, alive = 1, steps = 0, median = null, any = false;
+      while (alive > tol && steps < maxSteps) {
+        expected += alive;
+        state = mixedStep(state, w, target, game, mods, firers, pm, caps, W, M, cache).state;
+        steps++;
+        const a2 = aliveMass(state, M);
+        if (steps === 1 && a2 > 1 - 1e-15 && state[0][caps[0]] > 1 - 1e-15) return {status: "impossible", reason: "This weapon cannot damage the target", per, expected: Infinity};
+        alive = a2; any = true;
+        if (median == null && alive <= 0.5) median = steps;
+      }
+      const done = alive <= tol;
+      return {status: done ? "exact" : "lower-bound", per, firers, expected, median, steps, aliveAfterCap: done ? 0 : alive, perStepDamage: null, effectiveWounds: null, mixed: any};
+    }
     const {dist, pSaveFail} = weaponOutcomes(w, target, game, mods, firers);
     // effective wounds count damage that gets through saves, before Feel No Pain
     const dmg = damagePmf(w, target, mods, false), meanDmg = mean(damagePmf(w, {...target, fnp: null}, mods, false));
@@ -427,9 +743,26 @@
             perStepDamage, effectiveWounds: expected * perStepDamage};
   }
 
+  /* Weapon abilities (11th edition, section 24) and how the calculators treat them. Anything not listed
+   * here is named in notModelled() so the page can say so; nothing is approximated. */
+  const WEAPON_KNOWN = [/^rapid fire\b/, /^(pistol|close-quarters)$/, /^blast\b/, /^sustained hits\b/, /^twin-linked$/, /^devastating wounds\b/, /^torrent$/, /^ignores cover$/,
+    /^assault$/, /^heavy$/, /^lethal hits\b/, /^psychic$/, /^melta\b/, /^anti-/, /^precision$/, /^extra attacks$/, /^indirect fire$/, /^cleave\b/, /^lance$/];
+  // abilities that do not change the damage of one activation against the target
+  const WEAPON_NO_EFFECT = {hazardous: "hazard rolls hit the attacker after its attacks (06.03)", "one shot": "can be used once per battle"};
+  function notModelled(w) {
+    const out = [];
+    for (const part of String(w.notes || "").split(/,(?![^()]*\))/).map(x => x.trim().toLowerCase()).filter(Boolean)) {
+      const tok = part.replace(/:.*$/, "").trim();
+      if (WEAPON_KNOWN.some(re => re.test(tok))) continue;
+      if (WEAPON_NO_EFFECT[tok]) continue;
+      out.push(tok);
+    }
+    return out;
+  }
+
   // P(at least one success in n independent attempts)
   const atLeastOnce = (p, n) => 1 - Math.pow(1 - p, n);
 
-  const api = {dicePmf, parseWeapon, parseTarget, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
+  const api = {dicePmf, parseWeapon, parseTarget, parseDefence, attachedTarget, notModelled, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

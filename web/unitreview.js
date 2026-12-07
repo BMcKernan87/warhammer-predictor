@@ -88,10 +88,11 @@ function urWeaponFor(ws, name) { // exact base name first, then the closest cont
 function urLoadout(u, n, entry) {
   const ws = u.weapons || [], counts = new Map();
   if (GAME === "aos") { ws.forEach(w => counts.set(w.name, n)); return counts; } // AoS profiles are per model
-  const add = (list, c, max) => (list || []).forEach(w => counts.set(w.name, max ? Math.max(counts.get(w.name) || 0, c) : (counts.get(w.name) || 0) + c));
+  // one count per weapon name: a weapon with a ranged and a melee profile of the same name (Guardian Spear, Talon of Horus) is one item
+  const add = (list, c, max) => [...new Set((list || []).map(w => w.name))].forEach(nm => counts.set(nm, max ? Math.max(counts.get(nm) || 0, c) : (counts.get(nm) || 0) + c));
   // wargear named in the list; anything it doesn't mention keeps the datasheet loadout (merged below)
   const listed = new Map();
-  for (const g of (entry && entry.wargear) || []) { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); for (const w of urWeaponFor(ws, m ? m[2] : g) || []) listed.set(w.name, (listed.get(w.name) || 0) + (m ? +m[1] : 1)); }
+  for (const g of (entry && entry.wargear) || []) { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); for (const nm of new Set((urWeaponFor(ws, m ? m[2] : g) || []).map(w => w.name))) listed.set(nm, (listed.get(nm) || 0) + (m ? +m[1] : 1)); }
   {
     // "1 Nob and 9 Boyz models", "1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"
     const comp = (u.composition || []).map(c => { const m = String(c).replace(/\s*[–—-]\s*(?:EPIC HERO|[A-Z][A-Z ]+)$/, "").match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s+(.+?)(?:\s+models?)?\s*$/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3])} : null; }).filter(Boolean);
@@ -965,7 +966,12 @@ function urApplyWoundGear(t, gear) {
     for (let i = mw.length - 1; i >= 0 && c < g.k; i--) { if (used.has(i)) continue; used.add(i); mw[i] = g.abs != null ? Math.max(mw[i], g.abs) : mw[i] + g.add; c++; }
     notes.push(`${g.k}x ${g.name} (${g.abs != null ? "W" + g.abs : "+" + g.add + " W"})`); }
   // the allocation order is lower-W first, so models with the extra wounds are taken last
-  const order = mw.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]).map(x => x[0]);
+  const idx = mw.map((w, i) => [w, i]).sort((a, b) => a[0] - b[0]).map(x => x[1]), order = idx.map(i => mw[i]);
+  if (t.perModel) { // models with more wounds form their own allocation group (05.03)
+    const pm = idx.map(i => ({...t.perModel[i], W: mw[i], group: t.perModel[i].character ? t.perModel[i].group : mw[i] + "/" + t.perModel[i].save + "/" + (t.perModel[i].invuln || 0)}));
+    pm.sort((a, b) => (a.character - b.character) || (a.W - b.W) || String(a.group).localeCompare(String(b.group)));
+    return {...t, perModel: pm, modelWounds: pm.map(p => p.W), wounds: pm[0].W, woundGear: notes};
+  }
   return {...t, modelWounds: order, wounds: order[0], woundGear: notes};
 }
 function urTargetOf(tgt) {

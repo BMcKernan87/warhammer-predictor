@@ -104,13 +104,16 @@ close(F.A.armyOutput,425/108,"army output: (125 + 300)/108");
   let alive=1,E=0,k=0;for(;k<200&&alive>1e-13;k++){E+=alive;const r=C.resolve(Array(k+1).fill({weapon:ch,firers:20}),g.defence.target,"40k");alive=1-r.pDestroy;}
   close(d["Lascannon Tank"].rows[0].activations,E,"activation chain = repeated resolve()",1e-7);
 }
-{ // attached leader with a different save: bodyguard only, labelled
+{ // attached leader with a different save or Toughness: the whole attached unit, by allocation groups (05.03),
+  // with the bodyguard's highest Toughness while any bodyguard model is on the battlefield (05.02.01)
   const cap={...X.leader,models:[{...X.leader.models[0],inv_sv:"4"}]};
   const m={found:[{unit:X.gunline,models:5,group:1,role:"bodyguard"},{unit:cap,models:1,group:1,role:"leader"}]};
   const U=AB.unitFacts(m,deps)[0];
-  assert.equal(U.defence.status,"partial");assert.equal(U.defence.wounds,10);
+  assert.equal(U.defence.status,"exact");assert.equal(U.defence.wounds,14);
+  assert.deepEqual(U.defence.target.perModel.map(p=>[p.invuln,p.character,p.bodyguard]),[...Array(5).fill([null,false,true]),[4,true,false]]);
   const tough={...X.leader,models:[{...X.leader.models[0],T:"5"}]};
-  assert.equal(AB.unitFacts({found:[{unit:X.gunline,models:5,group:1,role:"bodyguard"},{unit:tough,models:1,group:1,role:"leader"}]},deps)[0].defence.status,"flagged","Toughness mismatch is flagged");
+  const T5=AB.unitFacts({found:[{unit:X.gunline,models:5,group:1,role:"bodyguard"},{unit:tough,models:1,group:1,role:"leader"}]},deps)[0].defence;
+  assert.equal(T5.status,"exact");assert.equal(T5.target.toughness,+X.gunline.models[0].T,"wound rolls use the bodyguard's Toughness");
 }
 
 // ---------------------------------------------------------------- 2 role coverage
@@ -199,5 +202,24 @@ close(F.A.armyOutput,425/108,"army output: (125 + 300)/108");
   assert.equal((h.match(/<div class="scroll"><table>/g)||[]).length,(h.match(/<table>/g)||[]).length);
   const sw=AB.swapHtml(AB.swapImpact(setup,X.A,X.B,"A",{remove:[2]},deps),names);
   assert.match(sw,/Output vs Boyz/);assert.match(sw,/Objective Control/);assert.match(sw,/Precision exposure/);
+}
+{ // 04.01: one melee weapon per model (the strongest against the target), Extra Attacks on top; 24.07 pistols;
+  // placeholder weapons with no attacks are skipped
+  const mob=X.unit("Mob",{n:5,W:1,weapons:[X.wpn("Big choppa",{melee:true,A:2,BS:3,S:6,AP:1,D:2}),X.wpn("Choppa",{melee:true,A:3,BS:3,S:4}),
+    X.wpn("Squig",{melee:true,A:1,BS:4,S:3,ab:"Extra Attacks"}),X.wpn("Slugga",{A:1,BS:5,S:4,range:12,ab:"Pistol"}),X.wpn("Shoota",{A:2,BS:5,S:4,range:18}),
+    {name:"Ammo runt",range:"Melee",A:"0",skill:"-",S:"-",AP:"-",D:"-",type:"Melee",abilities:""}]});
+  const e={unit:mob,models:5},list=AB.weaponsOf(e,deps);
+  assert.deepEqual(list.map(w=>w.name),["Big choppa","Choppa","Squig","Shoota"],"pistol left out (not a VEHICLE/MONSTER), placeholder skipped");
+  const pick=AB.meleePick(list.filter(w=>w.melee),5,w=>w.name==="Big choppa"?2:w.name==="Choppa"?1:0);
+  assert.deepEqual(pick.map(x=>[x.w.name,x.n]),[["Big choppa",5],["Squig",5]],"five models, five melee weapons, plus Extra Attacks");
+  const walker=X.unit("Walker",{kw:["Vehicle"],n:1,weapons:[X.wpn("Flamer",{A:1,BS:3,S:4,range:12,ab:"Pistol"}),X.wpn("Cannon",{A:2,BS:3,S:9})]});
+  assert.deepEqual(AB.weaponsOf({unit:walker,models:1},deps).map(w=>w.name),["Flamer","Cannon"],"a VEHICLE fires its pistols too");
+  // the melee volley against Boyz uses 5 Big choppas, never 5 Big choppas plus 5 Choppas
+  const G={name:"Mob",members:[e],refs:[],characters:[],bodyguard:null};
+  const U={id:"G9",name:"Mob",G,members:[e],weapons:[{e,list}]};
+  const def=AB.unitFacts({found:[{unit:X.boyz,models:20}]},deps)[0].defence;def.key="boyz";
+  const v=AB.volleyDamage(U,[e],def,deps);
+  const bc=C.parseWeapon(mob.weapons[0],"40k"),sq=C.parseWeapon(mob.weapons[2],"40k");
+  close(v.melee,C.resolve([{weapon:bc,firers:5},{weapon:sq,firers:5}],def.target,"40k").expectedDamage,"one melee weapon per model");
 }
 console.log("Army breakdown: all seven metrics match their hand-computed fixtures");
