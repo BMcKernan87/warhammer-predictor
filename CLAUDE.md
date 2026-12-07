@@ -19,11 +19,13 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 ```bash
 pip install -e ".[dev]"
 python -m pytest                                    # 37 tests
-for f in tests/js/*.test.js; do node "$f"; done     # 13 scripts, each exits non-zero on failure
+npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 13 scripts, each exits non-zero on failure
 ```
 
-- `tests/js/tactical_ui.test.js` needs the npm package `jsdom`, which the repo does not declare (there is no `package.json`). Without it that script fails with "Cannot find module 'jsdom'". Ask Bryan before installing it.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; only `tests/js/tactical_ui.test.js` needs it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
+- CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
 
 ## Rules bundle and local preview
 
