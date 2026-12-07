@@ -47,6 +47,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Replay four reported scoring observations in CI, refusing an unsupported score when event facts are missing.
 - [ ] Complete the external known-game source registry and applicable historical rules snapshots; collect fresh independent holdout decisions, model responses and expert grades. Do not claim a coaching improvement until the gate passes.
 
+- [x] Fresh-game, AI-graded baseline on 18 untouched battle reports (preregistered 2026-12-07); exploratory only. See [report](../reports/fresh_validation_2026-12-07/README.md).
+
 See [decision validation protocol](DECISION_VALIDATION.md) and [pilot report](../reports/decision_point_validation_2026-12-01/README.md).
 
 ## Scientific guardrails

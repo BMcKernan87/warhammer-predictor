@@ -460,3 +460,7 @@ updating. AoS list dialogs now start "Grand Alliance <GA> - <Faction>" with no f
 before using them.
 
 Checks: `pytest` 37 passed; 12 JS test scripts passed.
+
+## Fresh-game baseline, AI-graded (2026-12-07)
+
+18 new 40K battle reports from five YouTube channels (Oct 9 to Dec 5 2026; 23 approved, 4 without captions and 1 narrative mission dropped), run under a preregistered protocol (`docs/PREREGISTRATION_2026-12-07_fresh.md`). Pregame packets came from each video's intro; `tools/prompt_capture.js` built the page's exact coach prompt headlessly; fresh sessions answered and separate fresh sessions graded against the transcripts. **Claude was the grader, so this is exploratory and does not meet the human-graded release gate.** Results: data forecast 10 of 18 winners (Brier 0.263), Pip 9 of 18 (0.263), neither better than a coin flip; predictions 53 of 101 (51.7 expected); usefulness 3.28 of 5; 5 rules errors under a stricter rubric that is not comparable with the 2026-11-30 run; Pip's first option matched the real choice in 57 of 130 key decisions. Raw material is private; aggregate in `reports/fresh_validation_2026-12-07/`.
