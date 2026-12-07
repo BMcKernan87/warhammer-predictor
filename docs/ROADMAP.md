@@ -61,6 +61,11 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Tactical planner section: any unit into any enemy unit, with three columns for base, with buffs (quantified leader buffs plus user-ticked buffs) and after user-ticked enemy debuffs, all from the exact kernel. One melee weapon per model.
 - [ ] Not yet covered: reading army, detachment and stratagem effects automatically, conditional abilities, auras, wounds already lost or models already removed, and flagged mixed-profile targets.
 
+## How each list functions (2026-12-07)
+- [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
+- [x] Pip's game-plan cards open with "How this list functions" (identity, each piece's standing job, how to pilot it) from a LIST PROFILE prompt block, then the matchup plan. Claim check: units not in the list, the opponent named, shooting/melee lean against the measured split, a role the list has said to be missing.
+- [ ] Not yet covered: detachment rules and stratagems in the profile, AoS (Pip uses datasheets only), whether the identity text helps a player (no holdout claim).
+
 ## Decision-point validation milestone (M6)
 - [x] Separate pre-decision packets from later observations with cutoff/source metadata; freeze eight retrospective expert-game decisions.
 - [x] Controlled paired raw versus grounded prompts, identical shared rules and observations, exact engine/prompt hashes, non-overwriting response locks and anonymous grade prompts.

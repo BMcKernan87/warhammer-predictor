@@ -179,6 +179,8 @@ pre.listtxt{white-space:pre-wrap;font-size:.78rem;max-height:340px;overflow:auto
 label.lead{display:flex;gap:6px;align-items:center;font-size:.75rem;text-transform:none;letter-spacing:0;font-weight:400;margin-top:2px}
 label.lead select{width:auto;padding:2px 4px;font-size:.78rem}
 .listbar select{width:auto;max-width:100%;padding:5px 8px;font-size:.85rem}
+.gp-h{margin:12px 0 4px;font-size:.95rem}.gp-h .src{font-weight:400}
+.gp-prof{margin:8px 0 4px}.gp-prof summary{cursor:pointer}.gp-prof .ap .plan{margin:6px 0}.ap td{white-space:nowrap}.ap td:first-child{white-space:normal;min-width:9em}
 .pipsay{display:flex;gap:10px;align-items:flex-start;margin:10px 0;max-width:72ch}
 svg.pip{width:40px;height:40px;flex:none;transform:rotate(-6deg)}
 .pipsay .bub{position:relative;background:var(--brass-soft);border-radius:10px;padding:8px 12px;font-size:.92rem;min-width:0}
@@ -392,8 +394,8 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
       <div id="metaline"></div>
     </div>
   </div>
-  <h2 style="margin-top:22px">How each army should play this matchup</h2>
-  <p class="note" style="margin-top:-4px" id="pbnote">Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. Reasoned opinion, not tested predictions.</p>
+  <h2 style="margin-top:22px">How each army functions and should play this matchup</h2>
+  <p class="note" style="margin-top:-4px" id="pbnote">Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup, from what the page measured in that list on its own, then how it should play this one. Reasoned opinion, not tested predictions.</p>
   <div class="coach-bar" style="margin-top:6px"><button type="button" class="go sm" id="gp-go">Ask Pip for both game plans</button><span class="note" id="gp-status" style="margin:0"></span></div>
   <details class="card" style="margin-top:10px"><summary><b>How Pip evaluates a matchup</b> <span class="src">the method, not the answers</span></summary><p class="src" id="fw-about"></p><ul class="plan" id="fw-list"></ul></details>
   <div class="grid2" style="margin-top:10px">
@@ -542,6 +544,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="tactics.js"></script>
 <script src="rules_in_play.js"></script>
 <script src="army_breakdown.js"></script>
+<script src="army_profile.js"></script>
 <script src="attack_calc.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
@@ -899,17 +902,35 @@ function renderPlan(el, fac, label, side) {
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (!g) {
     el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>` + pipSay((side === "A" ? s.la : s.lb).trim()
-      ? "I'll work out this army's plan from your list: each unit's job, how it wants to deploy and push, and what to fear in this matchup. Press <i>Ask Pip</i> or run the full analysis."
-      : "Paste this army's list above and I'll plan around the units you're actually bringing.");
+      ? "I'll work out how this list functions in any matchup, then its plan for this one: each unit's job, how it wants to deploy and push, and what to fear. Press <i>Ask Pip</i> or run the full analysis."
+      : "Paste this army's list above and I'll plan around the units you're actually bringing.") + profileDetails(side);
     return;
   }
   el.innerHTML = `<h3>${label}: ${esc(fac)}</h3>
+    ${identityHtml(g.identity, side, s)}
+    <h4 class="gp-h">In this matchup</h4>
     ${pipSay(esc(g.role || ""), "Pip")}
     <b>Game plan</b>${list(g.game_plan)}
     ${Array.isArray(g.unit_jobs) && g.unit_jobs.length ? `<b>Unit jobs</b><ul class="plan">${g.unit_jobs.map(u => `<li><b>${esc(u.unit)}</b>: ${esc(u.job)}</li>`).join("")}</ul>` : ""}
     ${list(g.strengths) ? `<b>Edges in this matchup</b>${list(g.strengths)}` : ""}${list(g.watch_out) ? `<b>Watch out for</b>${list(g.watch_out)}` : ""}
     ${g.key_question ? `<p style="margin:6px 0 0"><b>The decision that decides it:</b> ${esc(g.key_question)}</p>` : ""}
     <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#scouting" data-kte="${esc(fac)}">Scouting report: ${esc(fac)} →</a></p>`;
+}
+// "How this list functions": Pip's matchup-independent identity, checked against the page's list profile.
+function profileDetails(side, open = false) {
+  const P = apFacts(side.toLowerCase());
+  return P ? `<details class="gp-prof"${open ? " open" : ""}><summary><b>What the page measured in this list</b> <span class="gtag t-maths">Maths</span> <span class="src">any matchup</span></summary>${WHArmyProfile.html(P, esc)}</details>` : "";
+}
+function identityHtml(id, side, s) {
+  const P = apFacts(side.toLowerCase()), opp = side === "A" ? s.fb : s.fa;
+  const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  if (!id || !(id.summary || (id.engine || []).length || (id.principles || []).length)) return `<h4 class="gp-h">How this list functions <span class="src">any matchup</span></h4><p class="src">Pip's answer had no list identity; ask again for it.</p>` + profileDetails(side);
+  const check = P && typeof WHArmyProfile !== "undefined" ? WHArmyProfile.claimsHtml(WHArmyProfile.checkIdentity(id, P, {opponent: opp && opp !== (side === "A" ? s.fa : s.fb) ? opp : null, own: side === "A" ? s.fa : s.fb}), esc) : "";
+  return `<h4 class="gp-h">How this list functions <span class="src">any matchup</span></h4>
+    ${id.summary ? pipSay(esc(id.summary), "Pip") : ""}
+    ${Array.isArray(id.engine) && id.engine.length ? `<b>What each piece does</b><ul class="plan">${id.engine.map(u => `<li><b>${esc(u.unit || "")}</b>: ${esc(u.job || "")}</li>`).join("")}</ul>` : ""}
+    ${list(id.principles) ? `<b>How to pilot it</b>${list(id.principles)}` : ""}
+    ${check}${profileDetails(side)}`;
 }
 function frameworkText() {
   const f=D.framework;
@@ -928,7 +949,7 @@ function referenceExamples() {
   const src = pb._sources || {};
   return Object.entries(pb.factions).map(([k, v]) => `${k} (source games: ${(v.sources || []).map(id => `${id}${src[id] ? " = " + String(src[id]).split(" — ")[0] : ""}`).join("; ") || "none"}): role "${v.role}"; plan: ${(v.game_plan || v.lessons || []).join(" / ")}`).join("\n").slice(0, 9000);
 }
-const GP_SCHEMA = `{"A":{"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
+const GP_SCHEMA = `{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"]},"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
 function evidenceFor(s, composition = "", engagements = "") {
   const checks = {};
   for (const side of ["a","b"]) {
@@ -980,6 +1001,23 @@ function abFacts(s){
   return AB_CACHE.facts;
 }
 function abPrompt(s){const F=abFacts(s);return F?WHArmyBreakdown.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+// List profile (army_profile.js): matchup-independent measures of each list on its own, for Pip's "how this list functions".
+// One kernel cache per side: unit ids repeat across the two lists.
+const AP_CACHE={a:{key:null,facts:null,kernel:new Map()},b:{key:null,facts:null,kernel:new Map()}};
+function apFacts(side){
+  if(GAME!=="40k"||typeof WHArmyProfile==="undefined")return null;
+  const m=MATCH[side];if(!m||!(m.found||[]).length)return null;
+  const c=AP_CACHE[side],key=JSON.stringify(m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]));
+  if(c.key===key)return c.facts;
+  try{c.facts=WHArmyProfile.compute(m,{loadout:typeof urLoadout==="function"?urLoadout:null,cache:c.kernel});c.key=key;}
+  catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}
+  return c.facts;
+}
+function apPrompt(s){
+  if(GAME!=="40k"||typeof WHArmyProfile==="undefined")return "";
+  const b=[["a",s.fa||"Army A","A"],["b",s.fb||"Army B","B"]].map(([k,n,x])=>{const P=apFacts(k);return P?WHArmyProfile.factsBlock(P,n+" (Army "+x+")"):"";}).filter(Boolean);
+  return b.length?b.join("\n\n")+"\nUse each LIST PROFILE for that army's \"identity\": how the list functions whatever it faces. Name its units, say which carry the damage and which hold, screen and score, how it gets onto the board, and what its leaders add. Do not mention the opponent there.":"";
+}
 function abRender(){
   const w=$("#ab-wrap"),p=$("#ab-panel");if(!w||!p)return;
   w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open)return;
@@ -1055,6 +1093,8 @@ ${ripPrompt(s)}
 
 ${abPrompt(s)}
 
+${apPrompt(s)}
+
 WORLDWIDE RESULTS (tag [Data]/[List]):
 ${promptMeta(s,s.fa,{lists:1})}
 ${promptMeta(s,s.fb,{lists:1})}
@@ -1085,7 +1125,8 @@ ${armyRulesBrief(RS.b, detName(s.db))}
 ${[...new Map(MATCH.b.found.map(x => [x.unit.name, x.unit])).values()].map(unitBrief).join("\n\n")}
 
 Reply with only JSON: ${GP_SCHEMA}
-Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets where they decide a job.`;
+Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets where they decide a job.
+"identity" is how each list functions in any matchup, from that list's own units and LIST PROFILE (its datasheets where no profile is given); every other field is about THIS matchup.`;
 }
 async function askPlans() {
   const sample = await askFor(), st = $("#gp-status"), btn = $("#gp-go");
@@ -1217,6 +1258,8 @@ ${ripPrompt(s)}
 
 ${abPrompt(s)}
 
+${apPrompt(s)}
+
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
 ${promptMeta(s,s.fa,{lists:2})}
 ${promptMeta(s,s.fb,{lists:2})}
@@ -1273,7 +1316,7 @@ ${s.benchmark?"Unvalidated A/B/draw judgement, no data forecast and no list adju
 ## Assumptions
 A short table of known placement and unresolved deployment, reserve and wargear branches (Unit reference | Observed or unknown | Feasible alternatives | Decision trigger | Counterplay for A and B). For each material branch give a concrete change in opening plan, scoring access, protected unit and fallback. Do not invent the opponent's actual choice.
 ## Army identities
-For each army: identity in one line, primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
+For each army: identity in one line (how this list functions in any matchup, from its LIST PROFILE where given), primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
 ## Who controls the pace
 ## Mission economics
 Each side's confirmed primary mission, or materially different candidate pairings when unknown, and timing, eligibility and caps. Compare VP consequences of hold/limited/aggressive commitments as conditional scoring opportunities, not an invented VP ledger; give resource and denial implications. Name relevant secondaries, not assumed future draws. Identify the trigger to protect a lead.
@@ -1337,7 +1380,7 @@ async function setGame(g) {
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
   document.querySelectorAll(".detlbl2").forEach(x => x.textContent = g === "aos" ? "Battle formations" : "Detachments");
   document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
-  $("#pbnote").textContent = g === "aos" ? "Summarised by Pip from published faction guides and one tournament report (sources named on each card). Opinion, not tested predictions." : "Summarised by Pip from expert commentary in published battle reports (source games listed). Opinion from a few games, not tested predictions.";
+  $("#pbnote").textContent = "Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup" + (g === "aos" ? ", from its datasheets" : ", from what the page measured in that list on its own") + ", then how it should play this one. Reasoned opinion, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, Jul–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
   loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); if(typeof WHTacticalUI!=="undefined"&&GAME===g)WHTacticalUI.render(state()); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
