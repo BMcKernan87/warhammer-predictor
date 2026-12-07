@@ -265,6 +265,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <p class="note" style="margin-top:4px">Excludes reference games, scouting reports, live tournament results, tournament-derived loadouts, cached AI unit roles and shared mission overrides from coaching prompts. Copy each prompt into a fresh assistant session without transcripts or web research. This isolates inputs; it does not prove a historical holdout or a fresh model session.</p>
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
     <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
+    <details class="mdet" id="rip-wrap"><summary><b>Rules in play</b> <span class="src">Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries</span> <span class="gtag t-maths">Maths</span></summary><div id="rip-panel"></div></details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text informs coaching; the deterministic planner supports only the standard deck</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
@@ -313,6 +314,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   </div>
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div id="fcline" hidden></div>
+  <div id="rip-claims" hidden aria-live="polite"></div>
   <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
 
   <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
@@ -516,6 +518,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="engagement.js"></script>
 <script src="mission_planner.js"></script>
 <script src="tactics.js"></script>
+<script src="rules_in_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -934,6 +937,13 @@ async function exportEvidence() {
   }catch(e){status.textContent="Export failed: "+e.message;}
   finally{btn.disabled=false;}
 }
+// Rules in play (rules_in_play.js): computed matchup facts for Pip, also used to check Pip's plan.
+function ripFacts(s){
+  if(GAME!=="40k"||typeof WHRulesInPlay==="undefined")return null;
+  try{return WHRulesInPlay.compute(s,MATCH.a,MATCH.b,{deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,rulesA:RS.a,rulesB:RS.b});}
+  catch(e){console.warn("rules in play",e);return null;}
+}
+function ripPrompt(s){const F=ripFacts(s);return F?WHRulesInPlay.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):"AoS: compare plausible deployment and turn-order branches; 40K-only tactical checks do not apply.";}
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
@@ -959,6 +969,8 @@ ${typeof urDeployText === "function" ? urDeployText() : ""}
 ${missionBlock(s)}
 
 ${tacticalPrompt(s)}
+
+${ripPrompt(s)}
 
 WORLDWIDE RESULTS (tag [Data]/[List]):
 ${promptMeta(s,s.fa,{lists:1})}
@@ -1028,6 +1040,7 @@ async function refreshMatches() {
 function render() {
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
+  try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = GAME !== "40k"; if (rp && GAME === "40k") { const F = ripFacts(s0); rp.innerHTML = F ? WHRulesInPlay.html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
@@ -1114,6 +1127,8 @@ ${typeof urDeployText === "function" ? urDeployText() : ""}
 ${missionBlock(s)}
 
 ${tacticalPrompt(s)}
+
+${ripPrompt(s)}
 
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
 ${promptMeta(s,s.fa,{lists:2})}
