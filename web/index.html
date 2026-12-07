@@ -276,8 +276,8 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <p class="note" style="margin-top:4px">Excludes reference games, scouting reports, live tournament results, tournament-derived loadouts, cached AI unit roles and shared mission overrides from coaching prompts. Copy each prompt into a fresh assistant session without transcripts or web research. This isolates inputs; it does not prove a historical holdout or a fresh model session.</p>
   <div class="note" id="mr-status" style="margin:8px 0 0"></div>
     <details class="mdet" id="board-wrap"><summary><b>Board and turn-1 threats</b> <span class="gtag t-maths">Maths</span></summary><div id="board-panel"></div></details>
-    <details class="mdet" id="rip-wrap"><summary><b>Rules in play</b> <span class="src">Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries</span> <span class="gtag t-maths">Maths</span></summary><div id="rip-panel"></div></details>
-    <details class="mdet" id="ab-wrap"><summary><b>Army breakdown</b> <span class="src">roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps</span> <span class="gtag t-maths">Maths</span></summary>
+    <details class="mdet" id="rip-wrap"><summary><b>Rules in play</b> <span class="src" id="rip-sub">Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries</span> <span class="gtag t-maths">Maths</span></summary><div id="rip-panel"></div></details>
+    <details class="mdet" id="ab-wrap"><summary><b>Army breakdown</b> <span class="src" id="ab-sub">roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps</span> <span class="gtag t-maths">Maths</span></summary>
       <div id="ab-panel"><p class="src">Open to compute (up to ten seconds for big lists with mixed-profile units).</p></div>
       <h4>Unit swap <span class="gtag t-maths">Maths</span></h4>
       <p class="src">Remove a unit, add a datasheet, or both, and see what changes against the same opponent. The win forecast does not change.</p>
@@ -298,8 +298,10 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 
   <details class="card" id="tactical-planner" style="margin-top:14px">
     <summary><b>Tactical decision planner</b> <span class="gtag t-maths">Conditional maths</span></summary>
-    <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
     <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
+    <div id="tp-aos" hidden></div>
+    <div id="tp-40k">
+    <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
     <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
     <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
     <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
@@ -311,6 +313,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
       <div id="tp-condemn-fields"></div><button type="button" id="tp-condemn-check" class="go sm">Check target selection</button><p id="tp-condemn-result" aria-live="polite"></p>
     </details>
     <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
+    </div>
   </details>
 
   <div class="verdict" aria-live="polite" id="verdict">
@@ -546,6 +549,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
 <script src="attack_calc.js"></script>
+<script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -924,13 +928,13 @@ function renderPlan(el, fac, label, side) {
 // "How this list functions": Pip's matchup-independent identity, checked against the page's list profile.
 function profileDetails(side, open = false) {
   const P = apFacts(side.toLowerCase());
-  return P ? `<details class="gp-prof"${open ? " open" : ""}><summary><b>What the page measured in this list</b> <span class="gtag t-maths">Maths</span> <span class="src">any matchup</span></summary>${WHArmyProfile.html(P, esc)}</details>` : "";
+  return P ? `<details class="gp-prof"${open ? " open" : ""}><summary><b>What the page measured in this list</b> <span class="gtag t-maths">Maths</span> <span class="src">any matchup</span></summary>${AP_API().html(P, esc)}</details>` : "";
 }
 function identityHtml(id, side, s) {
   const P = apFacts(side.toLowerCase()), opp = side === "A" ? s.fb : s.fa;
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   if (!id || !(id.summary || (id.engine || []).length || (id.principles || []).length)) return `<h4 class="gp-h">How this list functions <span class="src">any matchup</span></h4><p class="src">Pip's answer had no list identity; ask again for it.</p>` + profileDetails(side);
-  const check = P && typeof WHArmyProfile !== "undefined" ? WHArmyProfile.claimsHtml(WHArmyProfile.checkIdentity(id, P, {opponent: opp && opp !== (side === "A" ? s.fa : s.fb) ? opp : null, own: side === "A" ? s.fa : s.fb}), esc) : "";
+  const check = P && typeof AP_API() !== "undefined" ? AP_API().claimsHtml(AP_API().checkIdentity(id, P, {opponent: opp && opp !== (side === "A" ? s.fa : s.fb) ? opp : null, own: side === "A" ? s.fa : s.fb}), esc) : "";
   return `<h4 class="gp-h">How this list functions <span class="src">any matchup</span></h4>
     ${id.summary ? pipSay(esc(id.summary), "Pip") : ""}
     ${Array.isArray(id.engine) && id.engine.length ? `<b>What each piece does</b><ul class="plan">${id.engine.map(u => `<li><b>${esc(u.unit || "")}</b>: ${esc(u.job || "")}</li>`).join("")}</ul>` : ""}
@@ -988,48 +992,60 @@ async function exportEvidence() {
   finally{btn.disabled=false;}
 }
 // Rules in play (rules_in_play.js): computed matchup facts for Pip, also used to check Pip's plan.
+// Age of Sigmar: the same panels from aos_play.js (warscrolls, the chosen battle formation, the battleplan summary).
+const AOS_ON=()=>GAME==="aos"&&typeof WHAoS!=="undefined";
+const RIP_API=()=>AOS_ON()?WHAoS.rip:WHRulesInPlay, AB_API=()=>AOS_ON()?WHAoS.ab:WHArmyBreakdown, AP_API=()=>AOS_ON()?WHAoS.profile:WHArmyProfile;
+function aosCtx(s){
+  const lay=typeof aosPlan==="function"?aosPlan(s.lay):null,bd=typeof bdLayout==="function"?bdLayout(s.lay):null;
+  const form=side=>{const r=RS[side],n=detName(s["d"+side]);return r&&n?WHAoS.formationEffects(r,n):null;};
+  return {battleplan:lay,deployGap:bd&&typeof bdDeployGap==="function"?bdDeployGap(bd):null,deck:typeof deck==="function"?deck():null,
+    cards:{A:typeof aosCards==="function"?aosCards(s.ma):[],B:typeof aosCards==="function"?aosCards(s.mb):[]},formation:{A:form("a"),B:form("b")}};
+}
 function ripFacts(s){
+  if(AOS_ON()){try{return WHAoS.rip.compute(s,MATCH.a,MATCH.b,aosCtx(s));}catch(e){console.warn("rules in play",e);return null;}}
   if(GAME!=="40k"||typeof WHRulesInPlay==="undefined")return null;
   try{return WHRulesInPlay.compute(s,MATCH.a,MATCH.b,{deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,rulesA:RS.a,rulesB:RS.b});}
   catch(e){console.warn("rules in play",e);return null;}
 }
-function ripPrompt(s){const F=ripFacts(s);return F?WHRulesInPlay.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+function ripPrompt(s){const F=ripFacts(s);return F?RIP_API().factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
 // Army breakdown (army_breakdown.js): per-list measures against the other list, for the panel, Pip and the claim check.
 // Computed on demand (panel opened, prompt built) and cached for the current lists and setup.
 const AB_CACHE={key:null,facts:null,kernel:new Map()};
 function abKey(s){return JSON.stringify([GAME,s.lay,s.ma,s.mb,s.ft,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]))]);}
 function abFacts(s){
-  if(GAME!=="40k"||typeof WHArmyBreakdown==="undefined")return null;
+  if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyBreakdown==="undefined"))return null;
   const key=abKey(s);if(AB_CACHE.key===key)return AB_CACHE.facts;
+  if(AOS_ON()){try{const c=aosCtx(s);AB_CACHE.facts=WHAoS.ab.compute(s,MATCH.a,MATCH.b,{battleplan:c.battleplan,deployGap:c.deployGap,cache:AB_CACHE.kernel});AB_CACHE.key=key;}catch(e){console.warn("army breakdown",e);AB_CACHE.facts=null;AB_CACHE.key=null;}return AB_CACHE.facts;}
   try{AB_CACHE.facts=WHArmyBreakdown.compute(s,MATCH.a,MATCH.b,{deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});AB_CACHE.key=key;}
   catch(e){console.warn("army breakdown",e);AB_CACHE.facts=null;AB_CACHE.key=null;}
   return AB_CACHE.facts;
 }
-function abPrompt(s){const F=abFacts(s);return F?WHArmyBreakdown.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+function abPrompt(s){const F=abFacts(s);return F?AB_API().factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
 // List profile (army_profile.js): matchup-independent measures of each list on its own, for Pip's "how this list functions".
 // One kernel cache per side: unit ids repeat across the two lists.
 const AP_CACHE={a:{key:null,facts:null,kernel:new Map()},b:{key:null,facts:null,kernel:new Map()}};
 function apFacts(side){
-  if(GAME!=="40k"||typeof WHArmyProfile==="undefined")return null;
+  if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyProfile==="undefined"))return null;
   const m=MATCH[side];if(!m||!(m.found||[]).length)return null;
-  const c=AP_CACHE[side],key=JSON.stringify(m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]));
+  const c=AP_CACHE[side],key=JSON.stringify([GAME,m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind])]);
   if(c.key===key)return c.facts;
+  if(AOS_ON()){try{c.facts=WHAoS.profile.compute(m,{cache:c.kernel});c.key=key;}catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}return c.facts;}
   try{c.facts=WHArmyProfile.compute(m,{loadout:typeof urLoadout==="function"?urLoadout:null,cache:c.kernel});c.key=key;}
   catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}
   return c.facts;
 }
 function apPrompt(s){
-  if(GAME!=="40k"||typeof WHArmyProfile==="undefined")return "";
-  const b=[["a",s.fa||"Army A","A"],["b",s.fb||"Army B","B"]].map(([k,n,x])=>{const P=apFacts(k);return P?WHArmyProfile.factsBlock(P,n+" (Army "+x+")"):"";}).filter(Boolean);
-  return b.length?b.join("\n\n")+"\nUse each LIST PROFILE for that army's \"identity\": how the list functions whatever it faces. Name its units, say which carry the damage and which hold, screen and score, how it gets onto the board, and what its leaders add. Do not mention the opponent there.":"";
+  if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyProfile==="undefined"))return "";
+  const b=[["a",s.fa||"Army A","A"],["b",s.fb||"Army B","B"]].map(([k,n,x])=>{const P=apFacts(k);return P?AP_API().factsBlock(P,n+" (Army "+x+")"):"";}).filter(Boolean);
+  return b.length?b.join("\n\n")+"\nUse each LIST PROFILE for that army's \"identity\": how the list functions whatever it faces. Name its units, say which carry the damage and which hold, screen and score, how it gets onto the board, and what its "+(GAME==="aos"?"heroes, wizards and priests":"leaders")+" add. Do not mention the opponent there.":"";
 }
 function abRender(){
   const w=$("#ab-wrap"),p=$("#ab-panel");if(!w||!p)return;
-  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open)return;
+  const on=GAME==="40k"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
   const s=state();
   if(!MATCH.a.found.length||!MATCH.b.found.length){p.innerHTML='<p class="src">Paste and match both lists first.</p>';return;}
   if(AB_CACHE.key!==abKey(s))p.innerHTML='<p class="src">Computing…</p>';
-  setTimeout(()=>{const F=abFacts(state());p.innerHTML=F?WHArmyBreakdown.html(F,{A:s.fa||"Army A",B:s.fb||"Army B"},esc):'<p class="src">Could not compute the breakdown for these lists.</p>';abFillSwap();},20);
+  setTimeout(()=>{const F=abFacts(state());p.innerHTML=F?AB_API().html(F,{A:s.fa||"Army A",B:s.fb||"Army B"},esc):'<p class="src">Could not compute the breakdown for these lists.</p>';abFillSwap();},20);
 }
 async function abFillSwap(){
   const side=$("#ab-side").value,m=side==="A"?MATCH.a:MATCH.b,s=state();
@@ -1048,17 +1064,20 @@ async function abSwap(){
   }
   if(!change.remove.length&&!change.add.length){st.textContent="Choose a unit to remove or add.";return;}
   st.textContent="Comparing…";
-  setTimeout(()=>{try{const X=WHArmyBreakdown.swapImpact(s,MATCH.a,MATCH.b,side,change,{before:F,deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});
-    out.innerHTML=WHArmyBreakdown.swapHtml(X,{A:s.fa||"Army A",B:s.fb||"Army B"},esc);st.textContent="";
+  setTimeout(()=>{try{const X=AOS_ON()?WHAoS.ab.swapImpact(s,MATCH.a,MATCH.b,side,change,{before:F,battleplan:aosCtx(s).battleplan,deployGap:aosCtx(s).deployGap,cache:AB_CACHE.kernel})
+      :WHArmyBreakdown.swapImpact(s,MATCH.a,MATCH.b,side,change,{before:F,deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});
+    out.innerHTML=AB_API().swapHtml(X,{A:s.fa||"Army A",B:s.fb||"Army B"},esc);st.textContent="";
     // the skill- and matchup-adjusted real-results effect of the same units (tools/unit_impact.py), as in What if; not in benchmark mode
     if(!s.benchmark&&typeof wiImpactLoad==="function")wiImpactLoad().then(()=>{const m=side==="A"?MATCH.a:MATCH.b;
       out.insertAdjacentHTML("beforeend",wiImpactHtml({before:{f:side==="A"?s.fa:s.fb}},{add:change.add.map(e=>e.unit.name),rem:change.remove.map(i=>m.found[i].unit.name)}));}).catch(()=>{});
     }catch(e){st.textContent="Couldn't compare ("+(e.message||e)+").";}},20);
 }
-let AC=null;
+let AC=null,ACG=null;
 function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
-  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open||typeof WHAttackCalc==="undefined")return;
+  const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
+  if(ACG!==GAME){AC=null;ACG=GAME;}
+  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:aosCtx(s).formation,deps:{}};},esc);
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
@@ -1068,7 +1087,7 @@ function initArmyBreakdown(){
   w.addEventListener("toggle",abRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }
-function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):"AoS: compare plausible deployment and turn-order branches; 40K-only tactical checks do not apply.";}
+function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):AOS_ON()?WHAoS.tactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null,typeof aosPlan==="function"?aosPlan(s.lay):null):"";}
 function gamePlanPrompt(s) {
   return `You are Pip. ${PIP_PERSONA}
 Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
@@ -1169,7 +1188,7 @@ async function refreshMatches() {
 function render() {
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
-  try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = GAME !== "40k"; if (rp && GAME === "40k") { const F = ripFacts(s0); rp.innerHTML = F ? WHRulesInPlay.html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
+  try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {}
   try { acRender(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
@@ -1383,9 +1402,12 @@ async function setGame(g) {
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
   const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
+  const sub = (id, a, b) => { const e = $(id); if (e) e.textContent = g === "aos" ? b : a; };
+  sub("#rip-sub", "Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries", "strike order, charges and turn-1 reach, wards and mortal damage, reserves, battle formation, battleplan, battle tactics");
+  sub("#ab-sub", "roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps", "roles, points efficiency, kill pieces, durability, threat ranges, unit swaps");
   document.querySelectorAll(".detlbl2").forEach(x => x.textContent = g === "aos" ? "Battle formations" : "Detachments");
   document.querySelectorAll(".detword").forEach(x => x.textContent = g === "aos" ? "battle formation" : "detachment");
-  $("#pbnote").textContent = "Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup" + (g === "aos" ? ", from its datasheets" : ", from what the page measured in that list on its own") + ", then how it should play this one. Reasoned opinion, not tested predictions.";
+  $("#pbnote").textContent = "Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup" + ", from what the page measured in that list on its own" + ", then how it should play this one. Reasoned opinion, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, Jul–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
   loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); if(typeof WHTacticalUI!=="undefined"&&GAME===g)WHTacticalUI.render(state()); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }

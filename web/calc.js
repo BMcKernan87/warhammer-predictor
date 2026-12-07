@@ -74,7 +74,13 @@
       return {
         name: w.name, attacks: w.A, hit: parseInt(w.hit) || 7, wound: parseInt(w.wound) || 7,
         rend: Math.abs(parseInt(w.rend) || 0), damage: w.D,
-        sustained: has(/crit \(2 hits\)/i) ? 1 : 0, lethal: has(/crit \(auto-wound\)/i), mortal: has(/crit \(mortal\)/i),
+        // Crit (Mortal) works on the hit roll: the attack inflicts mortal damage equal to its Damage and skips
+        // the wound and save rolls (critMortal). 40K's "mortal" (Devastating Wounds) is on the wound roll.
+        sustained: has(/crit \(2 hits\)/i) ? 1 : 0, lethal: has(/crit \(auto-wound\)/i), mortal: false, critMortal: has(/crit \(mortal\)/i),
+        // Anti-KEYWORD (+1 Rend) against a target with that keyword; Anti-charge (+1 Rend) against a unit that charged this turn
+        antiRend: [...txt.matchAll(/anti-\s*([a-z][a-z \-]*?)\s*\(\+1 rend\)/gi)].map(m => m[1].trim().toUpperCase()).filter(k => k !== "CHARGE"),
+        antiCharge: has(/anti-charge\s*\(\+1 rend\)/i), chargeDamage: has(/charge \(\+1 damage\)/i),
+        companion: has(/\bcompanion\b/i), shootInCombat: has(/shoot in combat/i), range: parseInt(w.range) || 0,
         torrent: false, twin: false, anti: [], blast: 0, notes: txt, melee: /melee/i.test(w.type || ""),
       };
     }
@@ -316,7 +322,15 @@
     if (w.psychic && game !== "aos" && (hm < 0 || skillAdj > 0)) { hm = Math.max(hm, 0); skillAdj = Math.min(skillAdj, 0); applied.push("Psychic: negative hit/BS modifiers ignored"); }
     let pW, cW, pH, cH, woundOn = null, critW = 6;
     if (game === "aos") {
-      [pH, cH] = roll(w.hit, hm, mods.rerollHits, 6);
+      for (const k of w.antiRend || []) if (kwMatch(t, {kws: [k]})) { w.rend = (w.rend || 0) + 1; applied.push(`Anti-${k} +1 Rend`); }
+      if (w.antiCharge && mods.targetCharged) { w.rend = (w.rend || 0) + 1; applied.push("Anti-charge +1 Rend (target charged)"); }
+      if (w.chargeDamage && mods.charged) applied.push("Charge +1 Damage (charged)");
+      if (mods.critHitOn && mods.critHitOn < 6) applied.push(`critical hits on ${mods.critHitOn}+`);
+      if (mods.critEffect && !w.sustained && !w.lethal && !w.critMortal) {
+        if (mods.critEffect === "2hits") w.sustained = 1; else if (mods.critEffect === "auto") w.lethal = true; else if (mods.critEffect === "mortal") w.critMortal = true;
+        applied.push({"2hits": "Crit (2 Hits)", auto: "Crit (Auto-wound)", mortal: "Crit (Mortal)"}[mods.critEffect]);
+      }
+      [pH, cH] = roll(w.hit, hm, mods.rerollHits, mods.critHitOn || 6);
       [pW, cW] = roll(w.wound, wm, mods.rerollWounds, 6); woundOn = w.wound;
     } else {
       let wt = woundTarget40k(w.strength, t.toughness); woundOn = wt;
@@ -331,7 +345,11 @@
     }
     const coverSave = t.save;
     if (Math.abs(hm) > 1 || Math.abs(wm) > 1) applied.push("modifiers capped at ±1");
-    const pSaveFail = game === "aos" ? saveFail(coverSave, w.rend, null) : saveFail(coverSave, w.ap, t.invuln);
+    // AoS: Rend and save bonuses are modifiers to the save roll; the net modifier is never better than +1
+    const saveBonus = game === "aos" ? (d.save || 0) + (mods.saveBonus || 0) : 0;
+    const aosSaveMod = game === "aos" ? Math.max(-1, (w.rend || 0) - saveBonus) : 0;
+    if (game === "aos" && saveBonus) applied.push(saveBonus - (w.rend || 0) > 1 ? `+${saveBonus} to save (net save modifier capped at +1)` : `+${saveBonus} to save`);
+    const pSaveFail = game === "aos" ? saveFail(coverSave, aosSaveMod, null) : saveFail(coverSave, w.ap, t.invuln);
     // per wound roll: [fail], normal wound -> saveable, crit wound -> mortal (if dev) or saveable
     const wRoll = {none: 1 - pW - cW, norm: pW, crit: cW};
     const toN = wRoll.norm + (w.mortal ? 0 : wRoll.crit), toM = w.mortal ? wRoll.crit : 0;
@@ -358,7 +376,8 @@
       for (const [k, p] of woundRolls(1)) per.set(k, (per.get(k) || 0) + pH * p);
       // critical hit: lethal => auto-wound (saveable), plus sustained extra hits rolling to wound
       let critD;
-      if (w.lethal) {
+      if (game === "aos" && w.critMortal) critD = new Map([["0,1", 1]]);
+      else if (w.lethal) {
         critD = new Map([["1,0", 1]]);
         const extra = susMix(w.sustained, k => woundRolls(k));
         const nd = new Map();
@@ -386,8 +405,8 @@
       if (atk[a] > 1e-15) for (const [k, p] of cur) total.set(k, (total.get(k) || 0) + p * atk[a]);
     }
     const auto = (w.skill == null && game !== "aos");
-    const saveNeed = game === "aos" ? coverSave + w.rend : (t.invuln ? Math.min(coverSave + w.ap, t.invuln) : coverSave + w.ap);
-    return {dist: total, pSaveFail, probs: {hit: auto ? 1 : pH + cH, critHit: auto ? 0 : cH, wound: pW + cW, critWound: cW,
+    const saveNeed = game === "aos" ? coverSave + aosSaveMod : (t.invuln ? Math.min(coverSave + w.ap, t.invuln) : coverSave + w.ap);
+    return {dist: total, pSaveFail, probs: {critMortal: !!w.critMortal, rend: game === "aos" ? w.rend : undefined, hit: auto ? 1 : pH + cH, critHit: auto ? 0 : cH, wound: pW + cW, critWound: cW,
       woundOn, critWoundOn: critW, saveNeed, ap: game === "aos" ? w.rend : w.ap, toughness: t.toughness, applied, blastBonus, sustained: susMean(w.sustained), sustainedSpec: w.sustained, lethal: !!w.lethal, mortal: !!w.mortal, twin: !!w.twin, auto,
       attacksMean: mean(atk)}};
   }
@@ -615,7 +634,8 @@
       const maxU = Math.max(...[...unsaved.keys()].map(k => +k.split(",")[0]));
       let cur = state;
       const statesU = [cur];
-      for (let i = 1; i <= maxU; i++) { cur = applyWound(cur, dmgN, caps, W, M, false); statesU.push(cur); }
+      // AoS damage points always carry over to the next model; 40K normal damage does not
+      for (let i = 1; i <= maxU; i++) { cur = applyWound(cur, dmgN, caps, W, M, game === "aos"); statesU.push(cur); }
       const next = state.map(r => r.map(() => 0));
       for (const [k, p] of unsaved) {
         if (p < 1e-15) continue;
@@ -630,7 +650,7 @@
       const w = {...w0};
       const mods0 = mods; mods = {...mods0, ...(em || {})};
       if (mods.halfRange && w.rapid) w.attacks = String(w.attacks).match(/^\d+$/) ? String(+w.attacks + w.rapid) : w.attacks + "+" + w.rapid;
-      const m = {...mods, extraDamage: (mods.extraDamage || 0) + ((mods.halfRange && w.melta) ? w.melta : 0)};
+      const m = {...mods, extraDamage: (mods.extraDamage || 0) + ((mods.halfRange && w.melta) ? w.melta : 0) + (game === "aos" && mods.charged && w.chargeDamage ? 1 : 0)};
       // [LETHAL HITS] is a choice (24.23): with [DEVASTATING WOUNDS] a rolled wound can become mortal
       // wounds, so both choices are resolved and the one with more expected damage is kept
       const lethalChoice = game !== "aos" && w.lethal && w.mortal;
@@ -683,6 +703,7 @@
   }
   function toDestroyFixed(weapon, target, game, mods = {}, opts = {}) {
     const per = opts.per === "activation" ? "activation" : "attack";
+    if (game === "aos" && mods.charged && weapon.chargeDamage) mods = {...mods, extraDamage: (mods.extraDamage || 0) + 1};
     if ((weapon.blast || weapon.cleave) && game !== "aos") return {status: "flagged", reason: "Blast/Cleave: the number of attacks depends on the target's current model count"};
     const firers = per === "attack" ? 1 : (opts.firers || 1);
     if (!Number.isSafeInteger(firers) || firers < 1) throw new Error("Invalid number of firing models");
@@ -727,7 +748,7 @@
     while (alive > tol && steps < maxSteps) {
       expected += alive;
       const chain = [state];
-      for (let i = 1; i <= maxU; i++) chain.push(applyWound(chain[i - 1], dmg, caps, W, M, false));
+      for (let i = 1; i <= maxU; i++) chain.push(applyWound(chain[i - 1], dmg, caps, W, M, spill));
       const next = state.map(r => r.map(() => 0));
       for (const o of outcomes) {
         let s = chain[o.u];
