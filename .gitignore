@@ -8,3 +8,6 @@ data/labels/
 data/private/
 data/holdout/
 data/rules/wahapedia/
+# compiled rules bundle (rules_build output) stays local
+/rules/
+web/rules/
