@@ -71,6 +71,14 @@ const {captain,squad,sniper,tank,dread,termies,boyz,A,B,loadout}=require("./fixt
   assert.deepEqual(H.map[0].modes.map(m=>[m.mode,m.cost,m.cap]),[["leap",1,12],["fray",2,6]]);
   assert.ok(H.unverified.some(x=>/Fast Reactions/.test(x.source)&&x.status==="unverified"),"faction rule listed as unverified");
   assert.ok(H.unverified.some(x=>/Counter-offensive/.test(x.source)));
+  // a faction file holds every detachment (SM has every chapter's); only the chosen ones count
+  const many={detachments:[{name:"Ironstorm Spearhead",abilities:[]},{name:"Forgefather’s Seekers",abilities:[{name:"Anvil",text:"Heroic Intervention for 0CP."}]},{name:"Champions of Fenris",abilities:[{name:"Wolf Watches",text:"Heroic Intervention for 0CP."}]}],
+    stratagems:[{name:"Cleansing Sweep",detachment:"Terminator Assault",text:"Heroic Intervention."},{name:"Fire Drill",detachment:"Forgefather’s Seekers",text:"Overwatch."},{name:"Core Counter",text:"Counter-offensive."}]};
+  const src=d=>R.reactionMap(A,many,deps,d).unverified.map(x=>x.source);
+  assert.deepEqual(src("Ironstorm Spearhead + Forgefather's Seekers").filter(x=>!/^Intercessor|^Captain|^Walker/.test(x)),["Detachment Forgefather’s Seekers: Anvil","Stratagem Fire Drill","Stratagem Core Counter"],"only the chosen detachments, typed with either apostrophe");
+  assert.equal(src("").filter(x=>/Fenris|Cleansing/.test(x)).length,2,"no detachment chosen: every one listed");
+  const C=R.compute({da:"Ironstorm Spearhead",db:"Champions of Fenris"},A,A,{...deps,rulesA:many,rulesB:many});
+  assert.ok(!C.reactions.A.unverified.some(x=>/Fenris/.test(x.source))&&C.reactions.B.unverified.some(x=>/Fenris/.test(x.source)),"compute passes each side's detachments");
 }
 
 // ---------------------------------------------------------------- reserves and arrival areas

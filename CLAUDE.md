@@ -18,7 +18,7 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                                    # 45 tests
+python -m pytest                                    # 47 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
 for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 16 scripts, each exits non-zero on failure
 ```
@@ -33,7 +33,7 @@ The page cannot boot without the compiled rules bundle (`rules/index.json` and o
 
 ```bash
 python -m whpredict.rules_build <wahapedia-export> <rules-dir>       # compile a permitted export
-python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / world_*.json aggregates
+python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / meta_world_*.json aggregates
 python -m http.server --directory <new-dir>
 ```
 

@@ -136,7 +136,15 @@
 
   // ---------------------------------------------------------------- Heroic Intervention map
   const REACTION_WORDS=/heroic intervention|overwatch|counter-?offensive|rapid ingress|end of your opponent's (?:movement|charge) phase/i;
-  function reactionMap(match,armyRules,deps={}){
+  // Only the detachments this army uses (setup.da / setup.db, "A + B"); a faction file such as SM holds every chapter's.
+  // With no detachment chosen, every detachment is listed, as before.
+  function detFilter(dets){
+    const want=String(dets||"").split(" + ").map(x=>normName(x)).filter(Boolean);
+    return name=>!want.length||want.includes(normName(name));
+  }
+  function normName(x){return String(x||"").toLowerCase().replace(/[’‘`]/g,"'").replace(/\s+/g," ").trim();}
+  function reactionMap(match,armyRules,deps={},dets=""){
+    const usesDet=detFilter(dets);
     const T=dep(deps,"tactics","WHTactics");
     const map=[],excluded=[],unverified=[];
     for(const G of groups(match)){
@@ -155,9 +163,9 @@
       for(const u of units)for(const a of u.abilities||[])
         if(REACTION_WORDS.test((a.name||"")+" "+(a.text||"")))unverified.push({source:u.name+": "+a.name,status:"unverified"});
     }
-    for(const d of armyRules?.detachments||[])for(const a of d.abilities||[])
+    for(const d of (armyRules?.detachments||[]).filter(d=>usesDet(d.name)))for(const a of d.abilities||[])
       if(REACTION_WORDS.test((a.name||"")+" "+(a.text||"")))unverified.push({source:"Detachment "+d.name+": "+a.name,status:"unverified"});
-    for(const s of armyRules?.stratagems||[])
+    for(const s of (armyRules?.stratagems||[]).filter(s=>!s.detachment||usesDet(s.detachment)))
       if(REACTION_WORDS.test((s.name||"")+" "+(s.text||s.description||"")))unverified.push({source:"Stratagem "+s.name,status:"unverified"});
     return {map,excluded,unverified,scope:"Base Heroic Intervention 15.11: end of the opponent's Charge phase; Leap to Defend 1 CP (roll up to 12\", only enemies that charged); Into the Fray 2 CP (any enemy within 6\", roll capped at 6). On the table each unit must also be unengaged, not battle-shocked, not rapid-disembarked, and within reach."};
   }
@@ -444,7 +452,7 @@
     const deck=dep(deps,"deck",null)||(typeof deps.deckFn==="function"?deps.deckFn():null);
     const out={version:VERSION,deployment:cardOf(setup?.lay,deps)?.name||null,
       precision:precisionTable(matchA,matchB,deps),
-      reactions:{A:reactionMap(matchA,deps.rulesA,deps),B:reactionMap(matchB,deps.rulesB,deps)},
+      reactions:{A:reactionMap(matchA,deps.rulesA,deps,setup?.da),B:reactionMap(matchB,deps.rulesB,deps,setup?.db)},
       reserves:{A:reserveTable(matchA,"A",setup,deps),B:reserveTable(matchB,"B",setup,deps)},
       secondaries:deck?secondaryTable(matchA,matchB,deck,deps):null,tempo:null,secondaryMode:/\bfixed\b/i.test(String(setup?.sec||""))?"fixed":"tactical"};
     const R=reachFromBoard(setup,matchA,matchB,deps);
