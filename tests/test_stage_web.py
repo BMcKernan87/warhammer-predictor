@@ -55,3 +55,24 @@ def test_stage_excludes_untracked_web_data(tmp_path):
     (web / "private.json").write_text('{"private":true}')
     manifest = stage_web.stage(web, rules, tmp_path / "out", web_files=["index.html"])
     assert "private.json" not in manifest["files"]
+
+def test_stage_copies_the_extras_the_page_fetches(tmp_path):
+    # web/ground.js fetches meta_world_<game>.json for the data forecast; staging must pass those through
+    web, rules = inputs(tmp_path)
+    extras = tmp_path / "extras"
+    extras.mkdir()
+    for name in ("meta_40k.json", "meta_world_40k.json", "meta_world_aos.json", "other.json"):
+        (extras / name).write_text("{}")
+    manifest = stage_web.stage(web, rules, tmp_path / "out", web_files=["index.html"], extras=extras)
+    assert {"meta_40k.json", "meta_world_40k.json", "meta_world_aos.json"} <= set(manifest["files"])
+    assert "other.json" not in manifest["files"]
+    fetched = set(__import__("re").findall(r"fetch\(`(meta_world_)\$\{g\}\.json`", (Path(__file__).parents[1] / "web" / "ground.js").read_text(encoding="utf-8")))
+    assert fetched == {"meta_world_"}, "ground.js still fetches meta_world_<game>.json"
+
+def test_page_declares_utf8_and_viewport():
+    # Without these a plain static host serves the page as Latin-1 (curly apostrophes in listparse.js then break
+    # detachment matching) and phones lay it out at desktop width. The Claude artifact host adds them itself.
+    head = (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")[:400].lower()
+    assert head.startswith("<!doctype html>")
+    assert '<meta charset="utf-8">' in head
+    assert 'name="viewport"' in head and "width=device-width" in head
