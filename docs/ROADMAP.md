@@ -48,6 +48,7 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] All 18 secondaries as executable clauses (three with unverified timing); per-list can-score / cannot-be-scored table; Tactical assumed by default.
 - [x] Facts block in the analysis, game-plan and structured-plan prompts; claim checks on Pip's plan shown on the page.
 - [x] Fresh preregistered baseline already frozen (docs/PREREGISTRATION_2026-12-07_fresh.md); the blind before/after comparison is a separate run by a session that has not seen the per-game grades.
+- [x] Paired before/after re-run, AI-graded, version-blind (reports/rules_in_play_paired_2026-12-07): targeted rules errors 1 v 1, no difference; secondary measures lean slightly positive, exploratory only.
 - [ ] Development check: recategorise the 25 development games' recorded rules errors by the categories these facts cover (needs data/private).
 - [ ] Not yet covered: per-unit Advance, Scouts/Infiltrators reach in the tempo table, terrain and bases in arrival areas, 11e attached-unit Toughness, Precision with Devastating Wounds.
 
