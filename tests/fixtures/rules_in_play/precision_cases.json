@@ -1,0 +1,26 @@
+{
+  "about": "Hand-computed Precision cases shared by tests/js/rules_in_play.test.js and tests/test_precision_parity.py. Probabilities are exact fractions written as [numerator, denominator].",
+  "cases": [
+    {
+      "id": "sniper-vs-captain",
+      "why": "2 attacks, BS2+, S5 vs T4 (3+), AP-2 against Sv3+ with a 4++ (fail 1/2): 5/18 unsaved per attack; D3 into W5 needs two unsaved.",
+      "weapon": {"attacks": 1, "skill": 2, "strength": 5, "ap": 2, "damage": 3, "firers": 2},
+      "character": {"toughness": 4, "save": 3, "invuln": 4, "wounds": 5},
+      "bodyguard": {"toughness": 4, "save": 3, "invuln": null, "wounds": 2, "models": 5},
+      "expected": {"status": "exact", "p_character_dies": [25, 324],
+        "character_wounds_lost": [[169, 324], [0, 1], [0, 1], [130, 324], [0, 1], [25, 324]],
+        "after_character": "flagged"}
+    },
+    {
+      "id": "same-profile-sequence",
+      "why": "4 attacks, BS3+, S4 vs T4 (4+), AP-1 against Sv3+ (fail 1/2): 1/6 unsaved per attack; D2 into W4 needs two; each further unsaved kills one W2 bodyguard.",
+      "weapon": {"attacks": 4, "skill": 3, "strength": 4, "ap": 1, "damage": 2, "firers": 1},
+      "character": {"toughness": 4, "save": 3, "invuln": null, "wounds": 4},
+      "bodyguard": {"toughness": 4, "save": 3, "invuln": null, "wounds": 2, "models": 5},
+      "expected": {"status": "exact", "p_character_dies": [171, 1296],
+        "character_wounds_lost": [[625, 1296], [0, 1], [500, 1296], [0, 1], [171, 1296]],
+        "bodyguard_models_lost_after": [[1275, 1296], [20, 1296], [1, 1296]],
+        "without_precision_p_character_dies": [0, 1]}
+    }
+  ]
+}

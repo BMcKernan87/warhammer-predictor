@@ -40,6 +40,17 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Stop AI-assigned scores in the zone walkthrough; restrict known phase sequence and reserve timing; do not resolve exact Precision on attached allocation groups. The manual planner does not pretend to adjudicate geometry or legal actions.
 - [ ] Independent historical rules bundle, objective-action legality, secondary cards, transport and faction exceptions, fully observed decision-point validation and human grading. Full spatial engine remains M3 work.
 
+## Rules in play milestone (M3/M5, 2026-12-07)
+- [x] Precision exposure table: exact character kill chance per Precision weapon × attached character; mixed profiles and unverified cases flagged. Shared JS/Python fixture.
+- [x] Heroic Intervention map from roster keywords via `tactics.heroic`; ineligible vehicles excluded; faction reaction rules listed as unverified.
+- [x] Reserve and turn-1 threat table on all six deployment cards: arrival areas, earliest round, 9+ charge, objectives on arrival, 50% points flag.
+- [x] Opening tempo: rounds 1–2 primary VP ranges per first-turn branch from objective reach; contested control and unknown territory stay ranges/unknown.
+- [x] All 18 secondaries as executable clauses (three with unverified timing); per-list can-score / cannot-be-scored table; Tactical assumed by default.
+- [x] Facts block in the analysis, game-plan and structured-plan prompts; claim checks on Pip's plan shown on the page.
+- [x] Fresh preregistered baseline already frozen (docs/PREREGISTRATION_2026-12-07_fresh.md); the blind before/after comparison is a separate run by a session that has not seen the per-game grades.
+- [ ] Development check: recategorise the 25 development games' recorded rules errors by the categories these facts cover (needs data/private).
+- [ ] Not yet covered: per-unit Advance, Scouts/Infiltrators reach in the tempo table, terrain and bases in arrival areas, 11e attached-unit Toughness, Precision with Devastating Wounds.
+
 ## Decision-point validation milestone (M6)
 - [x] Separate pre-decision packets from later observations with cutoff/source metadata; freeze eight retrospective expert-game decisions.
 - [x] Controlled paired raw versus grounded prompts, identical shared rules and observations, exact engine/prompt hashes, non-overwriting response locks and anonymous grade prompts.

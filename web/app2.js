@@ -32,6 +32,8 @@ ${rosterSummary(MATCH.b)}
 
 ${missionBlock(s)}
 
+${typeof ripPrompt === "function" ? ripPrompt(s) : ""}
+
 ${UR.both ? urCompositionText(UR.both) : ""}
 
 ${coreRules()}
@@ -261,6 +263,7 @@ async function buildPlan(s, analysis, evidence = null) {
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
+    checkPlanClaims(s, analysis, j);
     WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
     renderForecastLine();
@@ -269,6 +272,15 @@ async function buildPlan(s, analysis, evidence = null) {
     box.textContent = e && e.code === "rate_limited" ? "Too many requests just now; the written analysis above is complete. Press Analyse again in a minute for the step-by-step plan."
       : "The step-by-step plan couldn't be built (" + (e && (e.message || e.code) || "unknown error") + "). The written analysis above is complete.";
   }
+}
+
+// Pip's plan and analysis against the computed rules-in-play facts (Precision, reserves, reactions, secondaries).
+function checkPlanClaims(s, analysis, j) {
+  const el = $("#rip-claims");
+  if (GAME !== "40k" || typeof WHRulesInPlay === "undefined" || typeof ripFacts !== "function") { if (el) el.hidden = true; return; }
+  const F = ripFacts(s);
+  PLAN.rules_in_play = F ? {version: F.version, flags: WHRulesInPlay.checkClaims({analysis, moves: j.moves, game_plans: j.game_plans || null, predictions: j.predictions || []}, F)} : null;
+  if (el) { el.hidden = !PLAN.rules_in_play; el.innerHTML = PLAN.rules_in_play ? WHRulesInPlay.claimsHtml(PLAN.rules_in_play.flags, esc) : ""; }
 }
 
 // ---------------- hashing, locking ----------------
