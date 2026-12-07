@@ -69,6 +69,10 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] AoS: attack calculator, Army breakdown, Rules in play, tactical planner checks and list profile (`web/aos_play.js`, DATA.md "Age of Sigmar tools").
 - [ ] Not yet covered: detachment rules and stratagems in the profile, AoS spells, prayers and auras, whether the identity text helps a player (no holdout claim).
 
+## Local copy with Claude and ChatGPT keys (2026-12-07)
+
+Bryan asked for a ChatGPT fallback when Claude hits its limit. The Claude viewer blocks outside requests, so this works only in a local copy: paste Anthropic and OpenAI API keys (kept in that browser only); Claude answers first and ChatGPT takes over on limits, then the paste box. The published artifact is unchanged. See docs/DATA.md "Fallback when Claude is unavailable".
+
 ## Decision-point validation milestone (M6)
 - [x] Separate pre-decision packets from later observations with cutoff/source metadata; freeze eight retrospective expert-game decisions.
 - [x] Controlled paired raw versus grounded prompts, identical shared rules and observations, exact engine/prompt hashes, non-overwriting response locks and anonymous grade prompts.

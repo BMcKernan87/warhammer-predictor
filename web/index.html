@@ -154,6 +154,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .llm-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:grid;place-items:center;padding:16px}
 .llm-box{width:min(760px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);display:grid;gap:8px}
 .llm-box textarea{width:100%;min-height:110px;font-family:var(--f-mono);font-size:.78rem}.llm-box .llm-a{min-height:150px}
+.llmkeys{font-size:.85rem;margin:6px 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px}.llmkeys summary{cursor:pointer;color:var(--muted);min-height:32px;display:flex;align-items:center}.llmkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px 14px;margin:8px 0}.llmkgrid input{width:100%;font-size:16px}
 .llmset{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}.llmset select{font-size:.8rem;padding:2px 6px;width:auto;max-width:100%}.llmset label{margin:0}
 .enggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}.engc h4{margin:2px 0 6px}.engbig{display:flex;align-items:baseline;gap:8px}.engbig b{font-size:1.6rem;font-family:var(--f-mono)}
 .urbar.wide{width:100%;margin:4px 0}.mathpanel{margin-top:18px}
@@ -230,7 +231,17 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
   </div>
 </header>
-<div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, paste an answer from another assistant)</option><option value="manual">Another assistant: copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
+<div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, paste an answer from another assistant)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">Another assistant: copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
+<details class="llmkeys" id="llm-keys" hidden><summary>Local copy: your API keys (<span id="llm-k-sum">no keys saved</span>)</summary>
+  <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first; if Claude hits a limit, ChatGPT answers instead; if both are out, the page asks you to paste an answer. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
+  <div class="llmkgrid">
+    <label>Anthropic API key<input type="password" id="llm-k-anthropic" autocomplete="off" spellcheck="false"></label>
+    <label>Claude model<input type="text" id="llm-m-claude" placeholder="claude-opus-5-5" autocomplete="off" spellcheck="false"></label>
+    <label>OpenAI API key<input type="password" id="llm-k-openai" autocomplete="off" spellcheck="false"></label>
+    <label>ChatGPT model<input type="text" id="llm-m-openai" placeholder="gpt-6.2-astra" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="coach-bar"><button type="button" class="go sm" id="llm-k-save">Save keys</button><button type="button" class="lnk" id="llm-k-forget">Forget keys</button><span class="src" id="llm-k-status" role="status"></span></div>
+</details>
 <nav aria-label="Sections">
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#factions" data-view="factions">Factions</a>
