@@ -1,0 +1,194 @@
+{
+ "protocol": "docs/PREREGISTRATION_2026-12-07_fresh.md (amendment 3)",
+ "grader": "Claude (AI), version-blind, one session per game",
+ "games": 18,
+ "before_commit": "a75b010",
+ "after_commit": "d34318a",
+ "rules_bundle": "Wahapedia export 2026-11-23",
+ "bootstrap": {
+  "samples": 5000,
+  "seed": 20261207,
+  "unit": "game",
+  "stat": "mean per-game difference, after minus before, 95% percentile interval"
+ },
+ "primary_targeted_rules_errors": {
+  "old_total": 1,
+  "new_total": 1,
+  "mean_diff_new_minus_old": [
+   0.0,
+   [
+    -0.167,
+    0.167
+   ]
+  ]
+ },
+ "rules_errors_all": {
+  "old_total": 2,
+  "new_total": 3,
+  "mean_diff_new_minus_old": [
+   0.056,
+   [
+    -0.111,
+    0.222
+   ]
+  ]
+ },
+ "rules_errors_by_category": {
+  "before": {
+   "other_rules": 1,
+   "reserves_turn1": 1
+  },
+  "after": {
+   "other_rules": 2,
+   "reserves_turn1": 1
+  }
+ },
+ "list_errors": {
+  "old_total": 6,
+  "new_total": 3,
+  "mean_diff_new_minus_old": [
+   -0.167,
+   [
+    -0.444,
+    0.0
+   ]
+  ]
+ },
+ "decisive_missed": {
+  "old_total": 17,
+  "new_total": 19,
+  "mean_diff_new_minus_old": [
+   0.111,
+   [
+    -0.111,
+    0.333
+   ]
+  ]
+ },
+ "moves_first_option": {
+  "old_total": 45,
+  "new_total": 51,
+  "mean_diff_new_minus_old": [
+   0.333,
+   [
+    -0.111,
+    0.833
+   ]
+  ]
+ },
+ "moves_listed": {
+  "old_total": 110,
+  "new_total": 116,
+  "mean_diff_new_minus_old": [
+   0.333,
+   [
+    0.0,
+    0.667
+   ]
+  ]
+ },
+ "usefulness": {
+  "old_total": 56.0,
+  "new_total": 58.0,
+  "mean_diff_new_minus_old": [
+   0.111,
+   [
+    0.0,
+    0.278
+   ]
+  ],
+  "old_mean": 3.11,
+  "new_mean": 3.22
+ },
+ "usefulness_dist": {
+  "before": {
+   "2": 1,
+   "3": 14,
+   "4": 3
+  },
+  "after": {
+   "3": 14,
+   "4": 4
+  }
+ },
+ "usefulness_up_down_same": [
+  2,
+  0,
+  16
+ ],
+ "decisive": {
+  "before": {
+   "anticipated": 25,
+   "partly": 45,
+   "missed": 17
+  },
+  "after": {
+   "anticipated": 25,
+   "partly": 43,
+   "missed": 19
+  }
+ },
+ "moves": {
+  "before": {
+   "decisions": 126,
+   "first": 45,
+   "listed": 110
+  },
+  "after": {
+   "decisions": 126,
+   "first": 51,
+   "listed": 116
+  }
+ },
+ "predictions": {
+  "before": {
+   "resolved": 102,
+   "hit": 55,
+   "expected": 52.7,
+   "brier": 0.236
+  },
+  "after": {
+   "resolved": 105,
+   "hit": 68,
+   "expected": 55.3,
+   "brier": 0.222
+  },
+  "hits_per_game_diff": [
+   0.722,
+   [
+    0.278,
+    1.222
+   ]
+  ],
+  "brier_per_game_diff": [
+   -0.013,
+   [
+    -0.03,
+    0.004
+   ]
+  ]
+ },
+ "winner": {
+  "decided": 18,
+  "pip_before": {
+   "decided": 18,
+   "pip_picks": 5,
+   "pip_brier": 0.256
+  },
+  "pip_after": {
+   "decided": 18,
+   "pip_picks": 5,
+   "pip_brier": 0.252
+  },
+  "data_forecast": {
+   "picks": 9,
+   "brier": 0.249
+  },
+  "note": "Pip forecasts all within 0.46-0.53; coin-flip level"
+ },
+ "malformed": {
+  "answers_missing_last_section": 2,
+  "of": 36
+ },
+ "unmatched_units_after_curation": 7
+}
