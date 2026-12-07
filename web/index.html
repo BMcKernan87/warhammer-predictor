@@ -565,6 +565,8 @@ const RULES = {};
 // AoS armies whose datasheets live in several faction files: Orruk Warclans here means the Big Waaagh! Army of Renown,
 // which unites Ironjawz and Kruleboyz units (Battletome: Orruk Warclans treats them as separate armies otherwise)
 const AOS_COMBINED = {"Orruk Warclans": ["IJ", "KB"]};
+// the Army of Renown that lets those factions be fielded together: offered instead of single-faction battle formations
+const AOS_RENOWN = {"Orruk Warclans": "Big Waaagh!"};
 async function rulesFor(army) {
   const g = GAME, list = IDX[g].factions;
   if (g === "aos" && AOS_COMBINED[army]) {
@@ -609,7 +611,7 @@ async function fillDets(box, army, keep) {
   const r = await rulesFor(army);
   let opts = [];
   if (r && GAME === "40k") opts = r.detachments.map(d => [d.name, d.force_disposition]);
-  if (r && GAME === "aos") opts = [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => [g, ""]);
+  if (r && GAME === "aos") opts = AOS_RENOWN[army] ? [[AOS_RENOWN[army], "Army of Renown"]] : [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => [g, ""]);
   if (GAME === "40k") RULES_EXTRA_SYNC = await rulesExtra();
   const want = String(keep || "").split(" + ").map(x => norm(detAlias(detName(x)))).filter(Boolean);
   const type = GAME === "aos" ? "radio" : "checkbox";
@@ -787,6 +789,9 @@ function armyRulesBrief(rules, det) {
   if (!rules) return "(no official rules found for this army)";
   if (GAME === "aos") {
     const traits = rules.faction_rules.filter(x => x.kind === "Battle Traits");
+    // an Army of Renown (Big Waaagh!): its own battle traits, heroic traits, artefacts and lores from the rules data
+    const renown = det && rules.faction_rules.filter(x => x.kind === det);
+    if (renown && renown.length) return `Army of Renown ${det}. Its battle traits:\n${renown.filter(x => x.group === "Battle Traits").map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\nIts other rules: ${renown.filter(x => x.group !== "Battle Traits").map(x => `${x.name} (${x.group})`).join(", ")}.\nFaction battle traits in the data (Ironjawz and Kruleboyz; check which an Army of Renown keeps before relying on them):\n${traits.map(t => `- ${t.name}: ${clip(t.text, 600)}`).join("\n")}\nBattle formation: none (Army of Renown).`;
     const form = rules.faction_rules.filter(x => x.kind === "Battle Formations" && x.group === det);
     return `Battle traits:\n${traits.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\n${det ? `Battle formation ${det}:\n${form.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}` : "Battle formation: not specified"}`;
   }
@@ -1376,13 +1381,13 @@ async function runCoach() {
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
 }
 const EXAMPLES = {
-  "40k": {fa: "Orks", fb: "Necrons", da: "Green Tide + Bully Boyz + Runt Swarm", db: "Cursed Legion + Hand of the Dynasty", ma: "", mb: "", lay: "",
-    la: "Nazdreg\nWarboss\nWeirdboy\nBig Mek with Shokk Attack Gun\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nWartrakk\nWartrakk\nDeff Dread\nTrukk\nTrukk\nBattlewagon",
-    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord\nTechnomancer\nPlasmancer\nHexmark Destroyer\n10 Immortals\n10 Necron Warriors\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
+  "40k": {fa: "Orks", fb: "Necrons", da: "Green Tide + Bully Boyz + Runt Swarm", db: "Awakened Dynasty", ma: "", mb: "", lay: "",
+    la: "Nazdreg\nWarboss (Warlord) leading Boyz\nWeirdboy supporting Boyz\nBig Mek with Shokk Attack Gun\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nWartrakk\nWartrakk\nDeff Dread\nTrukk\nTrukk\nBattlewagon",
+    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Necron Warriors\nTechnomancer supporting Canoptek Wraiths\nPlasmancer supporting Immortals\nHexmark Destroyer\n10 Immortals\n10 Necron Warriors\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
     lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
-  "aos": {fa: "Orruk Warclans", fb: "Soulblight Gravelords", da: "Grunta Stampede", db: "Bacchanal of Blood", ma: "", mb: "", lay: "",
+  "aos": {fa: "Orruk Warclans", fb: "Soulblight Gravelords", da: "Big Waaagh!", db: "Bacchanal of Blood", ma: "", mb: "", lay: "",
     la: "Orruk Warclans — Big Waaagh!\nKragnos Combined Arms — 1,940 points\nRegiment 1\n• Kragnos, the End of Empires (General)\n• Weirdnob Shaman (Headstompa)\n• 6 Gore-gruntas\n• Maw-grunta Gouger\n• 10 Ardboyz\nRegiment 2\n• Snatchaboss on Sludgeraker Beast\n• Swampcalla Shaman with Pot-grot (Mob Wrangler)\n• 6 Man-skewer Boltboyz\n• 10 Hobgrot Slittaz",
     lb: "Soulblight Gravelords\nVhordrai Combined Arms — 2,000 points\nBattle Formation: Bacchanal of Blood\nRegiment 1\n• Prince Vhordrai (General)\n• 10 Blood Knights\n• 5 Blood Knights\n• 20 Deathrattle Skeletons\n• 3 Fell Bats\nRegiment 2\n• Vampire Lord on Nightmare Steed\n• 5 Blood Knights\n• 10 Dire Wolves\n• 3 Vargheists\nFaction Terrain: Cursed Sepulchre"}
 };
