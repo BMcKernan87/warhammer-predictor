@@ -31,4 +31,33 @@ w.WHTacticalUI.render(setup);
 assert.ok(q("tp-condemn-fields").textContent.includes("Bodyguard + Leader"));
 assert.equal(w.document.querySelectorAll("#tp-condemn-fields input[type=checkbox]").length,1);
 w.GAME="aos";w.WHTacticalUI.render(setup);assert.equal(q("tactical-planner").hidden,true);
-console.log("Tactical planner DOM interaction, uncertainty, export and reaction tests passed.");
+// Attack calculator panel inside the planner, driven through its controls at phone and desktop widths
+{
+  const html=read("index.html");
+  assert.ok(html.indexOf('src="attack_calc.js"')>html.indexOf('src="army_breakdown.js"'),"attack_calc.js loads after army_breakdown.js");
+  const X=require("./fixtures/ab_roster.js");
+  for(const width of [400,1280]){
+    const d2=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true}),w2=d2.window;
+    Object.defineProperty(w2,"innerWidth",{value:width});
+    w2.eval("var GAME='40k';");
+    for(const f of ["calc.js","tactics.js","mission_planner.js","board.js","rules_in_play.js","army_breakdown.js","attack_calc.js"])w2.eval(read(f));
+    const doc=w2.document,wrap=doc.getElementById("tp-attack-wrap");
+    assert.ok(wrap&&doc.getElementById("tactical-planner").contains(wrap),"calculator sits in the tactical planner");
+    const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const el=doc.getElementById("tp-attack");
+    const ui=w2.WHAttackCalc.mount(el,()=>({match:{A:X.A,B:X.B},names:{A:"Army A",B:"Army B"},deps:{loadout:X.loadout}}),esc);
+    ui.draw();
+    assert.match(el.textContent,/Base attack/);assert.match(el.textContent,/With buffs and enemy debuffs/);
+    assert.ok(el.querySelector("table.pipe").parentElement.classList.contains("scroll"),"result table scrolls sideways on a phone");
+    const before=el.querySelector(".ac-out").textContent;
+    const box=el.querySelector('[data-d="hit"]');box.checked=true;box.dispatchEvent(new w2.Event("change",{bubbles:true}));
+    assert.notEqual(el.querySelector(".ac-out").textContent,before,"ticking an enemy debuff recomputes");
+    assert.match(el.textContent,/target -1 to be hit/);
+    const mode=el.querySelector('[data-k="mode"]');mode.value="melee";mode.dispatchEvent(new w2.Event("change",{bubbles:true}));
+    assert.match(el.textContent,/Sword/);
+    const side=el.querySelector('[data-k="side"]');side.value="B";side.dispatchEvent(new w2.Event("change",{bubbles:true}));
+    assert.match(el.querySelector('[data-k="att"]').textContent,/Boyz/);
+    assert.ok(!/know thy enemy/i.test(el.textContent));
+  }
+}
+console.log("Tactical planner DOM interaction, uncertainty, export, reaction and attack calculator tests passed.");

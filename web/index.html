@@ -128,6 +128,9 @@ table.pipe td,table.pipe th{padding:5px 6px;font-size:.8rem}
 .whatif{border:1px solid var(--line);border-radius:6px;margin:10px 0 0;padding:8px 10px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end}
 .whatif legend{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 4px}
 .whatif input,.whatif select{padding:4px 6px;font-size:.85rem;background:var(--panel)}
+.whatif label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}
+.whatif label.chk input{width:18px;height:18px;margin:0;flex:none}
+#tp-attack .num input{width:5em}
 .game summary{cursor:pointer} .game h3{margin-top:12px}
 ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var(--a);padding:2px 0 2px 8px;margin:3px 0;font-size:.88rem} ul.ev li.b{border-color:var(--b)}
 .fch{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -294,6 +297,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <details class="card" id="tactical-planner" style="margin-top:14px">
     <summary><b>Tactical decision planner</b> <span class="gtag t-maths">Conditional maths</span></summary>
     <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
+    <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
     <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
     <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
     <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
@@ -538,6 +542,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="tactics.js"></script>
 <script src="rules_in_play.js"></script>
 <script src="army_breakdown.js"></script>
+<script src="attack_calc.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1007,7 +1012,15 @@ async function abSwap(){
       out.insertAdjacentHTML("beforeend",wiImpactHtml({before:{f:side==="A"?s.fa:s.fb}},{add:change.add.map(e=>e.unit.name),rem:change.remove.map(i=>m.found[i].unit.name)}));}).catch(()=>{});
     }catch(e){st.textContent="Couldn't compare ("+(e.message||e)+").";}},20);
 }
+let AC=null;
+function acRender(){
+  const w=$("#tp-attack-wrap");if(!w)return;
+  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open||typeof WHAttackCalc==="undefined")return;
+  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
+  try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
+}
 function initArmyBreakdown(){
+  const aw=$("#tp-attack-wrap");if(aw)aw.addEventListener("toggle",acRender);
   const w=$("#ab-wrap");if(!w)return;
   w.addEventListener("toggle",abRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
@@ -1112,6 +1125,7 @@ function render() {
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = GAME !== "40k"; if (rp && GAME === "40k") { const F = ripFacts(s0); rp.innerHTML = F ? WHRulesInPlay.html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {}
+  try { acRender(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
