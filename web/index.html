@@ -268,6 +268,7 @@ fieldset.ot-pick{display:block}
 </details>
 <nav aria-label="Sections">
   <a href="#predict" data-view="predict">Matchup</a>
+  <a href="#tactics" data-view="tactics">Tactics</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
   <a href="#units" data-view="units">Unit review</a>
@@ -331,26 +332,7 @@ fieldset.ot-pick{display:block}
     <b class="src">Rules added</b><ul class="plan" id="mr-list"></ul>
   </details>
 
-  <details class="card" id="tactical-planner" style="margin-top:14px">
-    <summary><b>Tactical decision planner</b> <span class="gtag t-maths">Conditional maths</span></summary>
-    <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
-    <details id="tp-odds-wrap"><summary><b>Damage odds table</b> — hit, wound and save at a glance, and what each change is worth</summary><div id="tp-odds"></div></details>
-    <div id="tp-aos" hidden></div>
-    <div id="tp-40k">
-    <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
-    <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
-    <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
-    <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
-      <label>Interaction<select id="tp-reaction"><option value="heroic">Heroic Intervention</option><option value="precision">Precision allocation</option><option value="reserves">Reserve arrival</option></select></label>
-      <div class="grid2" id="tp-reaction-fields"></div><button type="button" id="tp-reaction-check" class="go sm">Check supplied conditions</button><p id="tp-reaction-result" aria-live="polite"></p>
-    </details>
-    <details><summary><b>Punishment — validate condemned targets</b></summary>
-      <label>Condemning army<select id="tp-condemn-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
-      <div id="tp-condemn-fields"></div><button type="button" id="tp-condemn-check" class="go sm">Check target selection</button><p id="tp-condemn-result" aria-live="polite"></p>
-    </details>
-    <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
-    </div>
-  </details>
+  <p class="card note" id="tp-pointer" style="margin-top:14px">The tactical decision planner, attack calculator and damage odds table are on the <a href="#tactics">Tactics tab</a>; they use the lists matched here.</p>
 
   <div class="verdict" aria-live="polite" id="verdict">
     <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
@@ -440,6 +422,31 @@ fieldset.ot-pick{display:block}
   <div class="grid2" style="margin-top:10px">
     <div class="card" id="plan-a"></div>
     <div class="card" id="plan-b"></div>
+  </div>
+</section>
+
+<section id="v-tactics" hidden>
+  <h2>Tactics</h2>
+  <p class="note" id="tp-ctx" aria-live="polite"></p>
+  <div class="card" id="tactical-planner">
+    <h3>Tactical decision planner <span class="gtag t-maths">Conditional maths</span></h3>
+    <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
+    <details id="tp-odds-wrap"><summary><b>Damage odds table</b> — hit, wound and save at a glance, and what each change is worth</summary><div id="tp-odds"></div></details>
+    <div id="tp-aos" hidden></div>
+    <div id="tp-40k">
+    <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
+    <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
+    <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
+    <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
+      <label>Interaction<select id="tp-reaction"><option value="heroic">Heroic Intervention</option><option value="precision">Precision allocation</option><option value="reserves">Reserve arrival</option></select></label>
+      <div class="grid2" id="tp-reaction-fields"></div><button type="button" id="tp-reaction-check" class="go sm">Check supplied conditions</button><p id="tp-reaction-result" aria-live="polite"></p>
+    </details>
+    <details><summary><b>Punishment — validate condemned targets</b></summary>
+      <label>Condemning army<select id="tp-condemn-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
+      <div id="tp-condemn-fields"></div><button type="button" id="tp-condemn-check" class="go sm">Check target selection</button><p id="tp-condemn-result" aria-live="polite"></p>
+    </details>
+    <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
+    </div>
   </div>
 </section>
 
@@ -882,7 +889,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "tactics", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -1118,6 +1125,12 @@ function acRender(){
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
+// Tactics tab: which lists the planner and calculator are using (matched on the Matchup tab)
+function tpContext(){
+  const el=$("#tp-ctx");if(!el)return;const s=state(),na=(MATCH.a&&MATCH.a.found||[]).length,nb=(MATCH.b&&MATCH.b.found||[]).length;
+  el.innerHTML=na&&nb?`Using the lists matched on the <a href="#predict">Matchup tab</a>: Army A${s.fa?" ("+esc(s.fa)+")":""}, ${na} unit${na>1?"s":""}, against Army B${s.fb?" ("+esc(s.fb)+")":""}, ${nb} unit${nb>1?"s":""}.`
+    :`Paste and match both lists on the <a href="#predict">Matchup tab</a> to use the attack calculator and the planner with your units. The damage odds table works without lists.`;
+}
 let OT=null;
 function otRender(){
   const w=$("#tp-odds-wrap");if(!w||!w.open||typeof WHOddsTable==="undefined")return;
@@ -1234,7 +1247,7 @@ function render() {
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {}
-  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {}
+  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
