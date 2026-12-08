@@ -26,12 +26,19 @@ for(const width of [400,1280]){
   // default "your numbers": BS3+ S4 into T4 Sv3+ AP0, highlighted
   assert.ok(cell(3,4,3).classList.contains("ot-on"));
   // the change view: +1 to hit on a 3+ is +25%
-  const step=el.querySelector('[data-k="step"]');step.value="hit+";fire(step);
+  const tick=k=>{const b=el.querySelector(`[data-step="${k}"]`);b.checked=!b.checked;fire(b);};
+  tick("hit+");
   assert.match(cell(3,4,5).textContent,/28%\+25%/);assert.match(cell(6,4,7).textContent,/\+100%/);
   // 2+ to hit can't get better: those cells say "max", and the note under the table says why
   assert.equal(cell(2,4,3).textContent,"14%max");assert.ok(cell(2,4,3).classList.contains("ot-cap"));
   assert.match(el.querySelector(".ot-caps").textContent,/unmodified 1 always fails/);
   assert.equal(el.querySelectorAll(".ot-cap").length,30,"all 2+ hit rows");
+  // stacking: +1 to hit and −1 to hit cancel (modifiers capped at ±1), shown as "cancel"
+  tick("hit-");assert.match(cell(3,4,5).textContent,/22%cancel/);assert.match(el.querySelector(".ot-caps").textContent,/cancel out/);
+  tick("hit-");tick("rrh1");assert.match(cell(3,4,5).textContent,/32%\+46%/,"+1 to hit and re-roll 1s: 5/6 x 7/6");
+  // a wasted change in the stack is named in the breakdown
+  cell(2,4,3).click();assert.match(el.querySelector(".ot-detail").textContent,/Adds nothing here: \+1 to hit/);
+  el.querySelector('[data-k="clear"]').click();assert.equal(el.querySelectorAll("[data-step]:checked").length,0);
   // a cell's breakdown lists every change, biggest first
   cell(4,4,4).click();
   assert.match(el.querySelector(".ot-detail").textContent,/3\/6 hit × 3\/6 wound × 3\/6 fail the save = 13%/);
@@ -51,7 +58,9 @@ for(const width of [400,1280]){
   // Age of Sigmar: same table from the AoS kernel, AoS steps and fields, fill from AoS lists
   game="aos";match={A:A.A,B:A.B};deps={};ui.draw();
   assert.match(el.textContent,/Age of Sigmar 4th edition/);
-  assert.ok(el.querySelector('option[value="critM"]'),"AoS Crit steps offered");assert.ok(el.querySelector('[data-f="rend"]'));
+  assert.ok(el.querySelector('[data-step="critM"]'),"AoS Crit steps offered");
+  {const t=k=>{const b=el.querySelector(`[data-step="${k}"]`);b.checked=true;fire(b);};t("crit2");t("critM");
+   assert.equal(el.querySelector('[data-step="crit2"]').checked,false,"one Crit ability per weapon");el.querySelector('[data-k="clear"]').click();}assert.ok(el.querySelector('[data-f="rend"]'));
   const pw2=el.querySelector('select[data-p="w"]');pw2.value=[...pw2.options].find(o=>/Lance/.test(o.textContent)).value;fire(pw2);
   const pt3=el.querySelector('select[data-p="t"]');pt3.value="0";fire(pt3);
   el.querySelector('[data-p="fill"]').click();

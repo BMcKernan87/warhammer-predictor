@@ -87,4 +87,26 @@ for(const game of ["40k","aos"])for(const st of O.STEPS[game])for(const r of O.g
 }
 assert.equal(O.capOf("40k","hit+",2,4,3,0),"best");assert.equal(O.capOf("40k","hit-",6,4,3,0),"worst");
 assert.equal(O.capOf("40k","dev",3,4,7,0),"nosave");assert.equal(O.capOf("40k","sv",3,4,2,0),"best");
+// stacking several changes, as the core rules combine them
+{
+  const v=(h,w,s,k,game="40k")=>O.perAttack(game,h,w,s,k);
+  close(v(3,4,5,["hit+","hit-"]),p(3)*p(4)*fail(5),"+1 and −1 to hit cancel");
+  close(v(3,4,5,["hit+","rrh1"]),(p(2)+p(2)/6)*p(4)*fail(5),"+1 to hit and re-roll 1s");
+  close(v(4,4,3,["hit+","lethal"]),(p(3)-1/6)*p(4)*fail(3)+1/6*fail(3),"+1 to hit and Lethal Hits: crits stay unmodified 6s");
+  close(v(4,4,3,["ap","sv"]),v(4,4,3,null),"AP one better and save one better cancel");
+  close(v(4,4,7,["rrh1","rrh"]),v(4,4,7,"rrh"),"re-rolls don't stack: the better one");
+  close(v(3,3,4,["fnp6","fnp5"]),v(3,3,4,"fnp5"),"Feel No Pain doesn't stack");
+  close(v(4,4,4,["crit2","critM"],"aos"),v(4,4,4,"crit2","aos"),"one Crit ability");
+  close(v(4,5,4,["hit+","wound+","ap","sus1"]),(p(3)+1/6)*p(4)*fail(5),"a full stack");
+  assert.deepEqual(O.capsOf("40k",["hit+","hit-"],3,4,5,0),["cancel"]);
+  assert.deepEqual(O.capsOf("40k",["hit+","wound+"],2,2,5,0),["best"]);
+  assert.deepEqual(O.capsOf("40k",["ap","dev"],3,3,7,0),["nosave"]);
+  assert.deepEqual(O.capsOf("40k",["ap","dev"],3,3,6,0.1),[]);
+  assert.deepEqual(O.idle("40k",["hit+","rrw"],2,4,4).map(x=>[x.key,x.why]),[["hit+","best"]]);
+  assert.deepEqual(O.idle("40k",["ap","dev"],4,4,6).map(x=>[x.key,x.why]),[["dev","nosave"]],"AP takes a 6+ save away, so Devastating Wounds adds nothing");
+  // every zero-change cell under any pair of changes has a reason
+  for(const game of ["40k","aos"]){const K=O.STEPS[game].map(x=>x.key);
+    for(let i=0;i<K.length;i++)for(let j=i+1;j<K.length;j++)for(const r of O.grid(game,[K[i],K[j]]))for(const c of r.cells){
+      const d=c.val/c.base-1;if(Math.abs(d)<0.0005)assert.ok(O.capsOf(game,[K[i],K[j]],r.h,r.w,c.s,d).length,`${game} ${K[i]}+${K[j]} ${r.h}/${r.w}/${c.s}`);}}
+}
 console.log("odds_table: ok");

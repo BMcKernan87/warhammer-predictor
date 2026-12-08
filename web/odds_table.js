@@ -63,20 +63,38 @@
   function refTarget(game,w,s,fnp){
     return {name:"Reference target",toughness:game==="aos"?null:ST[w][1],save:s,invuln:null,wounds:4,models:1,modelWounds:[4],fnp:fnp||null,dr:0,halve:false,keywords:[],def:{}};
   }
+  // a stack of changes: one key, a list of keys, or none; unknown keys dropped, in the STEPS order
+  const keysOf=(game,x)=>{const set=new Set(Array.isArray(x)?x:x?[x]:[]);return (STEPS[game]||STEPS["40k"]).filter(st=>set.has(st.key)).map(st=>st.key);};
+  /* Several changes at once, as the core rules combine them. Hit and wound modifiers are added up and the kernel
+   * caps the total at +1/−1 (so +1 and −1 cancel). Save steps add up (AP one better and a save one better cancel),
+   * the save never better than 2+ nor worse than none. Re-rolls and Feel No Pain/wards don't stack: the better
+   * one is used. A weapon has one Crit ability (AoS): the first ticked is used. */
+  function combine(game,stack){
+    const keys=keysOf(game,stack),mods={},rr={"":0,ones:1,all:2};let save=0,fnp=null;
+    for(const k of keys){const st=stepOf(game,k);save+=st.save||0;if(st.fnp)fnp=fnp?Math.min(fnp,st.fnp):st.fnp;
+      for(const [m,v] of Object.entries(st.mods||{})){
+        if(m==="hit"||m==="wound")mods[m]=(mods[m]||0)+v;
+        else if(m==="rerollHits"||m==="rerollWounds"){if((rr[v]||0)>(rr[mods[m]||""]||0))mods[m]=v;}
+        else if(m==="critEffect"){if(!mods.critEffect)mods.critEffect=v;}
+        else if(m==="sustained")mods[m]=Math.max(mods[m]||0,v);
+        else mods[m]=v;}}
+    return {keys,mods,save,fnp};
+  }
   /* Expected unsaved wounds (after Feel No Pain or ward) from one attack that hits on h+, wounds on w+, against
-   * a save of s+ (7 = none), with an optional one-step change. */
-  function perAttack(game,h,w,s,stepKey,deps){
-    const C=CALC(deps),st=stepKey?stepOf(game,stepKey):null;
-    const save=Math.max(2,Math.min(7,s+(st&&st.save||0)));
-    const r=C.resolve([{weapon:refWeapon(game,h,w,C),firers:1}],refTarget(game,w,save,st&&st.fnp),game==="aos"?"aos":"40k",{...(st&&st.mods||{})});
+   * a save of s+ (7 = none), with a change or a stack of changes. */
+  function perAttack(game,h,w,s,stack,deps){
+    const C=CALC(deps),X=combine(game,stack);
+    const save=Math.max(2,Math.min(7,s+X.save));
+    const r=C.resolve([{weapon:refWeapon(game,h,w,C),firers:1}],refTarget(game,w,save,X.fnp),game==="aos"?"aos":"40k",{...X.mods});
     return r.expectedDamage;
   }
   const memo=new Map();
-  function grid(game,stepKey,deps){
-    const k=game+"|"+(stepKey||"");
+  function grid(game,stack,deps){
+    const stepKey=keysOf(game,stack).join("+"),k=game+"|"+stepKey;
+    stack=keysOf(game,stack);
     if(!deps&&memo.has(k))return memo.get(k);
     const rows=[];
-    for(const h of NEEDS)for(const w of NEEDS)rows.push({h,w,cells:SAVES.map(s=>{const base=perAttack(game,h,w,s,null,deps);return {s,base,val:stepKey?perAttack(game,h,w,s,stepKey,deps):base};})});
+    for(const h of NEEDS)for(const w of NEEDS)rows.push({h,w,cells:SAVES.map(s=>{const base=perAttack(game,h,w,s,null,deps);return {s,base,val:stepKey?perAttack(game,h,w,s,stack,deps):base};})});
     if(!deps)memo.set(k,rows);
     return rows;
   }
@@ -86,13 +104,38 @@
   const CAPS={
     best:{tag:"max",why:"Already the best roll: an unmodified 1 always fails, so a 2+ can't get any better (+1 to hit, +1 to wound or a better save does nothing)."},
     worst:{tag:"min",why:"Already the worst roll: an unmodified 6 always succeeds, so a 6+ can't get any worse (−1 to hit or −1 to wound does nothing)."},
-    nosave:{tag:"no save",why:"There is no save to make worse or to skip, so better AP or Rend, or Devastating Wounds, changes nothing there."}};
-  function capOf(game,stepKey,h,w,s,d){
-    if(!stepKey||d==null||Math.abs(d)>=0.0005)return null;
-    if((stepKey==="hit+"&&h===2)||(stepKey==="wound+"&&w===2)||(stepKey==="sv"&&s===2))return "best";
-    if((stepKey==="hit-"&&h===6)||(stepKey==="wound-"&&w===6))return "worst";
-    if(s>=7&&(stepKey==="ap"||stepKey==="dev"))return "nosave";
+    nosave:{tag:"no save",why:"There is no save to make worse or to skip, so better AP or Rend, or Devastating Wounds, changes nothing there."},
+    cancel:{tag:"cancel",why:"A +1 and a −1 to the same roll (or a better and a worse save) cancel out: modifiers are added up first, and the total is capped at +1/−1."},
+    overlap:{tag:"overlap",why:"Re-rolls of the same roll don't stack, and nor do Feel No Pain or ward rolls: only the better one counts."},
+    balance:{tag:"±0",why:"What one change adds here, another takes away."}};
+  // Why one change in the stack does nothing to a cell: the rules reason, without calling the kernel
+  function idleWhy(game,key,keys,h,w,s){
+    const has=k=>keys.includes(k),net=(p,m)=>(has(p)?1:0)-(has(m)?1:0);
+    if((key==="hit+"||key==="hit-")&&has("hit+")&&has("hit-"))return "cancel";
+    if((key==="wound+"||key==="wound-")&&has("wound+")&&has("wound-"))return "cancel";
+    if((key==="ap"||key==="sv")&&has("ap")&&has("sv"))return "cancel";
+    if((key==="hit+"&&h===2)||(key==="wound+"&&w===2)||(key==="sv"&&s+net("ap","sv")+1<=2))return "best";
+    if((key==="hit-"&&h===6)||(key==="wound-"&&w===6))return "worst";
+    if(key==="ap"&&s>=7)return "nosave";
+    if(key==="dev"&&Math.min(7,s+net("ap","sv"))>=7)return "nosave";
+    if((key==="rrh1"&&has("rrh"))||(key==="rrw1"&&has("rrw"))||(key==="fnp6"&&has("fnp5"))||(key==="ward6"&&has("ward5")))return "overlap";
     return null;
+  }
+  /* The reasons a cell doesn't move under a stack (only where the kernel's change is zero): every ticked change
+   * is explained by a capped roll, a cancelling pair or an overlap, or else the gains and losses balance. */
+  function capsOf(game,stack,h,w,s,d){
+    const keys=keysOf(game,stack);
+    if(!keys.length||d==null||Math.abs(d)>=0.0005)return [];
+    const why=keys.map(k=>idleWhy(game,k,keys,h,w,s));
+    return why.every(Boolean)?[...new Set(why)]:["balance"];
+  }
+  const capOf=(game,stack,h,w,s,d)=>capsOf(game,stack,h,w,s,d)[0]||null;
+  /* For a cell that does move: the ticked changes that add nothing there (their removal leaves the result the same),
+   * with the reason, so a wasted buff is visible. Uses the kernel. */
+  function idle(game,stack,h,w,s,deps){
+    const keys=keysOf(game,stack);if(keys.length<1)return [];
+    const all=perAttack(game,h,w,s,keys,deps);
+    return keys.filter(k=>Math.abs(perAttack(game,h,w,s,keys.filter(x=>x!==k),deps)-all)<1e-9).map(k=>({key:k,why:idleWhy(game,k,keys,h,w,s)}));
   }
 
   // the chance of each roll on its own, read from the kernel's reference attack (hit, wound, save failed)
@@ -183,21 +226,26 @@
   const frac=p=>{const n=Math.round(p*6);return Math.abs(p-n/6)<1e-9?n+"/6":pct(p);};
   const svLabel=s=>s>=7?"none":s+"+";
 
-  function tableHtml(game,stepKey,mark,esc){
-    const rows=grid(game,stepKey),st=stepKey?stepOf(game,stepKey):null,caps=new Set();
+  function tableHtml(game,stack,mark,esc){
+    const keys=keysOf(game,stack),rows=grid(game,keys),st=keys.length?{label:keys.map(k=>stepOf(game,k).label).join(" + ")}:null,caps=new Set();
     const head=`<tr><th scope="col">Hit / wound</th>${SAVES.map(s=>`<th scope="col" class="num">${s>=7?"No save":"Sv "+s+"+"}</th>`).join("")}</tr>`;
     const body=rows.map(r=>`<tr${r.w===2?' class="ot-g"':""}><th scope="row">${r.h}+ / ${r.w}+</th>${r.cells.map(c=>{
       const on=mark&&mark.h===r.h&&mark.w===r.w&&mark.s===c.s,d=st?rel(c.base,c.val):null;
       const heat=Math.round(Math.min(1,c.val/0.75)*100);
-      const cap=capOf(game,stepKey,r.h,r.w,c.s,d);if(cap)caps.add(cap);
-      return `<td class="num"><button type="button" class="ot-c${on?" ot-on":""}${cap?" ot-cap":""}" data-c="${r.h},${r.w},${c.s}" style="--heat:${heat}%" aria-label="Hits on ${r.h}+, wounds on ${r.w}+, save ${svLabel(c.s)}: ${pct(c.val)}${st?", "+(cap?"no change, "+CAPS[cap].why:sgn(d)+" from "+pct(c.base)):""}">${pct(c.val)}${st?`<span class="${cap?"ot-tag":d>0.0005?"pos":d<-0.0005?"neg":"zero"}">${cap?CAPS[cap].tag:sgn(d)}</span>`:""}</button></td>`;}).join("")}</tr>`).join("");
+      const cs=capsOf(game,keys,r.h,r.w,c.s,d),cap=cs[0]||null;cs.forEach(k=>caps.add(k));
+      return `<td class="num"><button type="button" class="ot-c${on?" ot-on":""}${cap?" ot-cap":""}" data-c="${r.h},${r.w},${c.s}" style="--heat:${heat}%" aria-label="Hits on ${r.h}+, wounds on ${r.w}+, save ${svLabel(c.s)}: ${pct(c.val)}${st?", "+(cap?"no change, "+cs.map(k=>CAPS[k].why).join(" "):sgn(d)+" from "+pct(c.base)):""}">${pct(c.val)}${st?`<span class="${cap?"ot-tag":d>0.0005?"pos":d<-0.0005?"neg":"zero"}">${cs.length>1?"±0":cap?CAPS[cap].tag:sgn(d)}</span>`:""}</button></td>`;}).join("")}</tr>`).join("");
     const capNote=caps.size?`<ul class="ot-caps src">${[...caps].map(k=>`<li><span class="ot-tag">${CAPS[k].tag}</span> ${CAPS[k].why}</li>`).join("")}</ul>`:"";
-    return `<div class="scroll"><table class="ot-t"><caption class="src">Share of attacks that become unsaved wounds${st?`, with <b>${esc(st.label)}</b> (small: change from the table without it)`:""}. ${game==="aos"?"Columns: the save after Rend.":"Columns: the save the target rolls, after AP, or its invulnerable save if that is better."} Tap a cell for the breakdown.</caption><thead>${head}</thead><tbody>${body}</tbody></table></div>${capNote}`;
+    return `<div class="scroll"><table class="ot-t"><caption class="src">Share of attacks that become unsaved wounds${st?`, with <b>${esc(st.label)}</b> (small: change from the table without ${keys.length>1?"them":"it"})`:""}. ${game==="aos"?"Columns: the save after Rend.":"Columns: the save the target rolls, after AP, or its invulnerable save if that is better."} Tap a cell for the breakdown.</caption><thead>${head}</thead><tbody>${body}</tbody></table></div>${capNote}`;
   }
-  function detailHtml(game,c,esc){
-    const P=parts(game,c.h,c.w,c.s);
+  function detailHtml(game,c,esc,stack){
+    const P=parts(game,c.h,c.w,c.s),keys=keysOf(game,stack);
     const ranked=(STEPS[game]||STEPS["40k"]).map(st=>{const v=perAttack(game,c.h,c.w,c.s,st.key);const d=rel(P.total,v);return {st,v,d,cap:capOf(game,st.key,c.h,c.w,c.s,d)};}).sort((a,b)=>(b.d??-9)-(a.d??-9));
-    return `<p><b>Hits on ${c.h}+, wounds on ${c.w}+, save ${svLabel(c.s)}:</b> ${frac(P.hit)} hit × ${frac(P.wound)} wound × ${frac(P.saveFail)} ${c.s>=7?"no save":"fail the save"} = <b>${pct(P.total)}</b> of attacks are unsaved wounds, about ${fx(P.total*10)} in every 10 attacks${P.total>0?`, or one for every ${fx(1/P.total)} attacks`:""}.</p>
+    let stackP="";
+    if(keys.length){
+      const v=perAttack(game,c.h,c.w,c.s,keys),d=rel(P.total,v),cs=capsOf(game,keys,c.h,c.w,c.s,d),id=cs.length?[]:idle(game,keys,c.h,c.w,c.s);
+      stackP=`<p><b>With ${esc(keys.map(k=>stepOf(game,k).label).join(" + "))}:</b> ${pct(v)} (${cs.length?"no change":sgn(d)}).${cs.map(k=>" "+CAPS[k].why).join("")}${id.length?` Adds nothing here: ${id.map(x=>esc(stepOf(game,x.key).label)+(x.why&&CAPS[x.why]?" ("+CAPS[x.why].why.replace(/\.$/,"")+")":"")).join("; ")}.`:""}</p>`;
+    }
+    return `<p><b>Hits on ${c.h}+, wounds on ${c.w}+, save ${svLabel(c.s)}:</b> ${frac(P.hit)} hit × ${frac(P.wound)} wound × ${frac(P.saveFail)} ${c.s>=7?"no save":"fail the save"} = <b>${pct(P.total)}</b> of attacks are unsaved wounds, about ${fx(P.total*10)} in every 10 attacks${P.total>0?`, or one for every ${fx(1/P.total)} attacks`:""}.</p>${stackP}
 <div class="scroll"><table class="pipe"><thead><tr><th>One change</th><th class="num">Unsaved</th><th class="num">Change</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.st.label)}</td><td class="num">${pct(x.v)}</td><td class="num ${x.d>0.0005?"pos":x.d<-0.0005?"neg":"zero"}">${x.cap?`<span class="ot-tag">${CAPS[x.cap].tag}</span>`:sgn(x.d)}</td></tr>`).join("")}</tbody></table></div>
 ${[...new Set(ranked.map(x=>x.cap).filter(Boolean))].map(k=>`<p class="src"><span class="ot-tag">${CAPS[k].tag}</span> ${CAPS[k].why}</p>`).join("")}`;
   }
@@ -245,7 +293,7 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
 
   // Panel controller for the page (browser only). ctx(): {game, match:{A,B}, names:{A,B}, deps}
   function mount(el,ctx,esc){
-    const st={game:null,step:"",cell:null,f:null,left:null,pick:{side:"A",w:"",t:""}};
+    const st={game:null,steps:[],cell:null,f:null,left:null,pick:{side:"A",w:"",t:""}};
     let L=null,LK="";
     function lists(c){
       const key=c.game+JSON.stringify([(c.match.A?.found||[]).map(e=>e.unit?.name+e.models),(c.match.B?.found||[]).map(e=>e.unit?.name+e.models)]);
@@ -258,7 +306,7 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
     }
     function draw(){
       const c=ctx(),game=c.game==="aos"?"aos":"40k";
-      if(st.game!==game){st.game=game;st.step="";st.f={...DEFAULTS[game]};st.left=null;st.cell=null;}
+      if(st.game!==game){st.game=game;st.steps=[];st.f={...DEFAULTS[game]};st.left=null;st.cell=null;}
       const n=needs(game,st.f),mark={h:n.hit==null?2:n.hit,w:n.wound,s:n.save};
       const cell=st.cell||mark;
       const R=computeOwn(game,st.f,c.deps);
@@ -270,12 +318,17 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
 <label>Target<select data-p="t"><option value="">choose</option>${opp.map((u,i)=>`<option value="${i}"${String(st.pick.t)===String(i)?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label></div>
 <button type="button" class="go sm" data-p="fill">Fill in</button></fieldset>`:`<p class="src">${Lx.err?"The lists could not be read here ("+esc(Lx.err)+").":"Match both lists on the Matchup tab to fill this in from your units."}</p>`;
       el.innerHTML=`<p class="note">Learn to read damage at a glance. ${game==="aos"?"Age of Sigmar 4th edition: unmodified 1s always fail, unmodified 6s are critical hits; hit and wound modifiers are capped at +1/−1, Rend worsens the save.":"11th edition core rules: the wound roll comes from Strength against Toughness (2+ at double, 3+ above, 4+ equal, 5+ below, 6+ at half or less); AP makes the save worse, an invulnerable save is used instead if it is better; unmodified 1s always fail and unmodified 6s always hit and wound; hit and wound modifiers are capped at +1/−1."} Every number is from the page's exact dice maths, Damage 1 per attack.</p>
-<label class="ot-step">Show the change from<select data-k="step"><option value="">nothing (just the odds)</option>${STEPS[game].map(s=>`<option value="${s.key}"${st.step===s.key?" selected":""}>${esc(s.label)}</option>`).join("")}</select></label>
-${tableHtml(game,st.step,mark,esc)}
-<div class="ot-detail" aria-live="polite">${detailHtml(game,cell,esc)}</div>
+<fieldset class="whatif ot-steps"><legend>Show the change from (tick one or more to stack them)</legend>${STEPS[game].map(s=>`<label class="chk"><input type="checkbox" data-step="${s.key}"${st.steps.includes(s.key)?" checked":""}> ${esc(s.label)}</label>`).join("")}
+${st.steps.length?`<button type="button" class="sm" data-k="clear">Clear all</button>`:""}</fieldset>
+<p class="src">Stacked as the core rules combine them: hit and wound modifiers are added up and capped at +1/−1, so a +1 and a −1 cancel; re-rolls${game==="aos"?", wards and Crit abilities (one per weapon)":" and Feel No Pain"} don't stack, so the better one is used.</p>
+${tableHtml(game,st.steps,mark,esc)}
+<div class="ot-detail" aria-live="polite">${detailHtml(game,cell,esc,st.steps)}</div>
 <details><summary><b>Rules of thumb</b></summary>${thumbsHtml(game)}</details>
 <details open><summary><b>Your numbers</b> — expected damage for one unit into another</summary>${picker}${ownHtml(game,st.f,R,st.left,esc)}</details>`;
-      el.querySelector('[data-k="step"]').addEventListener("change",e=>{st.step=e.target.value;draw();});
+      const CRITS=["crit2","critA","critM"];
+      el.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("change",()=>{const k=b.dataset.step;
+        st.steps=st.steps.filter(x=>x!==k&&!(b.checked&&CRITS.includes(k)&&CRITS.includes(x)));if(b.checked)st.steps.push(k);draw();}));
+      const clr=el.querySelector('[data-k="clear"]');if(clr)clr.addEventListener("click",()=>{st.steps=[];draw();});
       el.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{const [h,w,s]=b.dataset.c.split(",").map(Number);st.cell={h,w,s};draw();}));
       el.querySelectorAll("[data-f]").forEach(i=>i.addEventListener("change",()=>{const k=i.dataset.f;st.f[k]=i.type==="checkbox"?i.checked:i.value;st.cell=null;draw();}));
       el.querySelectorAll("select[data-p]").forEach(s=>s.addEventListener("change",()=>{st.pick[s.dataset.p]=s.value;if(s.dataset.p==="side"){st.pick.w="";st.pick.t="";}draw();}));
@@ -290,6 +343,6 @@ ${tableHtml(game,st.step,mark,esc)}
     return {draw};
   }
 
-  const api={VERSION,NEEDS,SAVES,STEPS,CAPS,capOf,perAttack,grid,parts,thumbs,needs,computeOwn,fromLists,tableHtml,mount};
+  const api={VERSION,NEEDS,SAVES,STEPS,CAPS,capOf,capsOf,idle,combine,perAttack,grid,parts,thumbs,needs,computeOwn,fromLists,tableHtml,mount};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHOddsTable=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
