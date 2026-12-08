@@ -562,3 +562,29 @@ Checks: `pytest` 37 passed; 12 JS test scripts passed.
 ## Tactics tab (2026-12-08)
 
 The Tactical decision planner, with the attack calculator and the damage odds table inside it, moved from the Matchup page to its own **Tactics** tab (`#tactics`, `section#v-tactics`). Element ids are unchanged, and it still uses the lists matched on the Matchup tab; a line at the top says which lists (or asks to match them; the odds table works without). The Matchup page keeps a one-line pointer. `tests/js/odds_table_ui.test.js` checks the tab's contents, the nav link and the route; a Playwright check with real 40K rules data found the tab opens from the link and the URL, with no page overflow at 400px or 1280px.
+
+## Unit share in real lists, and top lists outside Germany (2026-12-08)
+
+**Badges.** Every matched unit on the Matchup tab and in the Reminders tab now shows how often real lists take it:
+- "In N% of M tournament lists": share of the army's Tabletop Herald lists (Germany, `web/unitfreq_40k.json`) that
+  include the unit at least once. Hidden in rules-only benchmark mode and for allied units. Fewer than 20 lists is
+  flagged as a small sample in the tooltip.
+- "n of m top lists worldwide": how many of the army's top-placing lists from major events outside Germany include
+  the unit (`web/unitfreq_world_40k.json`). Kept as a separate count, not mixed into the German share, because these
+  are top finishers only.
+
+**Worldwide source: GrimSlate archive** (`tools/grimslate_collect.js`). 111 lists from 11 events between 8 Aug and
+6 Dec 2026: World Championships Barcelona (1,002 players), WTC Warmaster GT Mechelen, Manchester and Bedfordshire
+Super-Majors, Kempton Park GT, Warhammer Open Atlanta, Ottawa Champs, Utah Cup, Iowaaagh!, Fantasia Fanatic L and
+SAW Must Go On II. Canes Belli War (Germany) was left out because Herald already has it. 27 armies; most have 1 to 4
+lists, so read the count, not a percentage. Only unit names, army, placing and record were read; nothing about
+players is kept. GrimSlate credits Best Coast Pairings and Listhammer as the origin of these lists.
+
+**Sources checked and not used (2026-12-08):**
+- Listhammer: robots.txt now disallows `ClaudeBot`, `anthropic-ai` and `Claude-Web` site-wide and sets
+  `Content-Signal: ai-train=no, use=reference`; `/list/`, `/events/` and `/players/` are disallowed for everyone. The
+  `/factions` win rates behind the worldwide forecast (`meta_world_*.json`) were collected before this was checked;
+  ask Listhammer before the next refresh.
+- war-front.win (Listhammer mirror), Stat Check and Warhammer Community: disallow Claude.
+- Best Coast Pairings: terms forbid automated access (unchanged).
+- Tabletop Herald outside Germany: only a few events (Austria, Switzerland, France); lists need a signed-in account.

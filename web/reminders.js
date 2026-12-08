@@ -1,0 +1,283 @@
+/* Reminders tab: an aosreminders-style turn checklist for a 40K army.
+   Uses the page's own rules files (rulesFor), list parser (matchUnits) and helpers (esc, norm). No AI.
+   The only tournament data is each matched unit's share of real lists (unitShare in index.html). */
+(function () {
+  "use strict";
+  const q = id => document.getElementById(id);
+  const KEY = "rem40k-v1", USED = "rem40k-used-v1";
+  const PH = [["pre", "Before the battle"], ["cmd", "Command phase"], ["mov", "Movement phase"], ["sht", "Shooting phase"], ["chg", "Charge phase"], ["fgt", "Fight phase"], ["end", "End of turn"], ["any", "When triggered"], ["aura", "Always on"]];
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let S = load(KEY, {f: "Orks", d: "", list: "", turn: "your", strats: true, aura: true});
+  let used = load(USED, {});
+  let busy = 0;
+
+  // ---------- classify a rule into phases and whose turn ----------
+  const AP = "[’']";
+  function phasesOf(t) {
+    // "until the end of the turn" is a duration, not an end-of-turn trigger
+    const s = String(t || "").replace(/until the end of (the|that|your|this) (turn|phase|battle round)/gi, ""), out = new Set();
+    if (/declare battle formations|deploy armies|(both|all) (players|armies) (have )?(deployed|deploy)|before the battle|start of the (first )?battle(?![- ]?(round|shock))|redeploy|\bscouts\b|infiltrators/i.test(s)) out.add("pre");
+    if (/command phase|start of (the|each|a|every) battle round/i.test(s)) out.add("cmd");
+    if (/movement phase/i.test(s)) out.add("mov");
+    if (/shooting phase/i.test(s)) out.add("sht");
+    if (/charge phase/i.test(s)) out.add("chg");
+    if (/fight phase/i.test(s)) out.add("fgt");
+    if (new RegExp(`end of (the |your |your opponent${AP}s |each |either player${AP}s |a |the opponent${AP}s )?turn|end of the battle round`, "i").test(s)) out.add("end");
+    if (/\bany phase\b/i.test(s)) out.add("any");
+    if ([...out].some(p => p !== "pre")) return out;
+    // nothing names a phase: infer from what the rule touches. "made a charge move this turn" is a condition, not a trigger.
+    const c = s.replace(/(made|makes|ended) a charge move this turn/gi, "");
+    // defensive rules ("attacks that target this unit…") apply all the time
+    const defensive = /allocated to|\battacks? (that )?targets? (this|that|the bearer|a friendly|your|an? \w+ unit from your army)\b|\bwhen an attack targets\b/i.test(c) && !/\bthis (unit|model)[’']s (\w+ )?attacks\b/i.test(c);
+    if (!defensive && /\b(makes? an attack|makes? attacks|attacks (have|can)|attacks? (made|that target))\b/i.test(c)) {
+      const mel = /melee/i.test(c), rng = /ranged|shoot/i.test(c);
+      if (rng || !mel) out.add("sht"); if (mel || !rng) out.add("fgt");
+    }
+    if (/advance|fall back|normal move|ingress|reserves|deep strike/i.test(c)) out.add("mov");
+    if (/selected to shoot|\bshoots?\b/i.test(c) || (!defensive && /ranged attack|ranged weapon/i.test(c))) out.add("sht");
+    if (/charge (move|roll)|declares? a charge|eligible to charge/i.test(c)) out.add("chg");
+    if (/selected to fight|fights first|pile.in|consolidat/i.test(c) || (!defensive && /melee attack|melee weapon/i.test(c))) out.add("fgt");
+    if (!out.size && /destroyed|battle-shock|mortal wound|stratagem/i.test(s)) out.add("any");
+    if (!out.size) out.add("aura");
+    return out;
+  }
+  function turnOf(t) {
+    const s = String(t || "");
+    const opp = new RegExp(`opponent${AP}s (\\w+ )?(phase|turn)`, "i").test(s);
+    const mine = /\byour (?!opponent)(\w+ )?(phase|turn)\b/i.test(s);
+    return opp && !mine ? "opp" : mine && !opp ? "your" : "either";
+  }
+  const STRAT_PH = {command: "cmd", movement: "mov", shooting: "sht", charge: "chg", fight: "fgt", any: "any"};
+  function stratPhases(p) { const out = new Set(); String(p || "").toLowerCase().replace(/ phase/g, "").split(/ or |,|\//).forEach(x => { const k = STRAT_PH[x.trim()]; if (k) out.add(k); }); return out.size ? out : new Set(["any"]); }
+  // core abilities that come as a bare name
+  const CORE = [[/^deep strike/i, ["mov"], "your"], [/^(infiltrators|scouts)/i, ["pre"], "either"], [/^fights first/i, ["fgt"], "either"],
+    [/^deadly demise/i, ["any"], "either"], [/^firing deck/i, ["sht"], "your"], [/^(feel no pain|stealth|lone operative|hover)/i, ["aura"], "either"]];
+  const SKIP = /^(leader|support|damaged\b|super-heavy walker)/i;
+
+  // ---------- timing: whose turn and which step of the phase ----------
+  const kname = s => String(s || "").replace(/[’‘]/g, "'").replace(/[‐-–]/g, "-").toLowerCase().replace(/\s+/g, " ").trim();
+  const PHN = {cmd: "command", mov: "movement", sht: "shooting", chg: "charge", fgt: "fight"};
+  // a stratagem section; newer cards say TRIGGER where older ones say WHEN
+  const part = (t, k) => { const m = String(t || "").match(new RegExp((k === "WHEN" ? "(?:WHEN|TRIGGER)" : k) + ":\\s*([\\s\\S]*?)(?=\\b(?:WHEN|TRIGGER|TARGET|EFFECT|RESTRICTIONS):|$)", "i")); return m ? m[1] : ""; };
+  // "At the end of your opponent's Movement phase" -> end; anything else -> during
+  function stepOf(t, ph) {
+    const n = PHN[ph]; if (!n) return "during";
+    const s = String(t || "").replace(/until the end of[^.;]*/gi, "");
+    // "Start of your Movement or Charge phase" counts for both; tolerate "opponents" without the apostrophe
+    const who = `(?:the |your |your opponent${AP}?s |the opponent${AP}?s |an? |each |either player${AP}?s |any )?`;
+    const m = s.match(new RegExp(`\\b(?<!\\/)(start|end) of ${who}(?:\\w+ or )?${n}(?: or \\w+)? phase`, "i"));
+    if (m) return m[1].toLowerCase();
+    // the Reinforcements step is marked "start" in the hand-checked data; the Battle-shock step stays "during"
+    if (ph === "mov" && /\bstart of (?:the |your |your opponent[’']?s )?reinforcements step/i.test(s)) return "start";
+    return "during";
+  }
+  // whose turn a WHEN line names for one phase: "Your opponent's Shooting phase or the Fight phase" -> sht: opp, fgt: either
+  function whenTurn(when, ph) {
+    const n = PHN[ph]; if (!n) return "";
+    const m = String(when || "").match(new RegExp(`\\b(your opponent${AP}?s|the opponent${AP}?s|opponent${AP}?s|your|the|either player${AP}?s|each|an?|any)\\s+(?:\\w+${AP}s\\s+)?${n} phase`, "i"));
+    // a bare "Fight phase, just after …" at the start of the line names no player: either turn
+    if (!m) return new RegExp(`^\\s*${n} phase\\b`, "i").test(String(when || "")) ? "either" : "";
+    const w = m[1].toLowerCase();
+    return /opponent/.test(w) ? "opp" : w === "your" ? "your" : "either";
+  }
+  // for "either player's turn" stratagems: is the shooting use defensive (opponent's turn) or offensive (your turn)?
+  function attackSide(t) {
+    const s = part(t, "WHEN") + " " + part(t, "TARGET");
+    if (/selected as the target|has selected its targets|selected (one or more of )?(your|that|this) units? as (the )?targets?|targets? (one|a|that) unit from your army|attack is allocated|allocated to/i.test(s)) return "def";
+    if (/selected to (shoot|fight)|not been selected to (shoot|fight)|has (shot|fought)|makes? (an )?attacks?|selected (its|their) targets?/i.test(s)) return "off";
+    return "";
+  }
+  // which units a stratagem can target: the army's own keywords named in its TARGET line
+  // (or, on TRIGGER cards, the EFFECT sentence that picks "one unit from your army").
+  // "One ORKS INFANTRY or ORKS MOUNTED unit" -> [["orks","infantry"],["orks","mounted"]]; any one group must fit.
+  const VOC = new WeakMap(), vocabOf = rules => VOC.get(rules) || VOC.set(rules, [...new Set(rules.units.flatMap(u => (u.keywords || []).concat(u.name).map(kname)))].sort((a, b) => b.length - a.length)).get(rules);
+  const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  function targetKeys(t, vocab) {
+    let s = part(t, "TARGET");
+    if (!s) { const e = part(t, "EFFECT").split(/(?<=\.)\s/)[0] || ""; if (/from your army/i.test(e)) s = e; }
+    s = s.split(/\b(?:units?|models?)\b/i)[0];  // only the phrase naming the target, not other units it mentions
+    s = s.replace(/\(?\bexcluding\b[^).;]*\)?/gi, "").replace(/\bnon-[\w-]+/gi, "");
+    if (!s.trim() || !vocab) return null;
+    let unknown = false;
+    const groups = s.split(/\bor\b|,|\//i).map(raw => {
+      const got = []; let chunk = kname(raw);
+      for (const k of vocab) { const re = new RegExp(`(^|[^\\w'])${reEsc(k)}(?![\\w'])`); if (re.test(chunk)) { got.push(k); chunk = chunk.replace(re, "$1 "); } }
+      // an ALL-CAPS word that isn't one of the army's keywords (e.g. a typo like "CHAPLIN"): don't guess
+      if (!got.length && /\b[A-Z][A-Z'’-]{2,}\b/.test(raw)) unknown = true;
+      return got;
+    }).filter(g => g.length);
+    return groups.length && !unknown ? groups : null;
+  }
+  const hasKw = (u, k) => (u.keywords || []).some(x => kname(x) === kname(k));
+  const ranged = u => (u.weapons || []).some(w => /ranged/i.test(w.type || ""));
+  const fitsRuns = (u, groups) => { const ks = new Set((u.keywords || []).concat(u.name).map(kname)); return groups.some(g => g.every(k => ks.has(k))); };
+  // core stratagems (11th edition), summaries from the BMcKernan87 reminders repo
+  const CORE_STRATS = [
+    {name: "Command Re-roll", cp: "1", win: {any: ["either", "during"]}, text: "After an eligible Advance, Charge, Damage, Hazard, Hit, Save, Wound or weapon attack-count roll, re-roll one die (all dice for a Charge roll). Never re-roll a die twice. Battle-shock rolls are ineligible."},
+    {name: "Insane Bravery", cp: "1", win: {cmd: ["your", "during"]}, text: "During the Battle-shock step of your Command phase, just before rolling battle-shock, automatically pass the test for a unit that is not already battle-shocked. Once per battle."},
+    {name: "Rapid Ingress", cp: "1", win: {mov: ["opp", "end"]}, need: u => !hasKw(u, "Aircraft"), text: "End of the opposing Movement phase: an eligible non-Aircraft unit in Strategic Reserves makes an ingress move. Not in battle round one."},
+    {name: "Fire Overwatch", cp: "1", win: {mov: ["opp", "end"]}, need: u => !hasKw(u, "Titanic") && ranged(u), text: "End of opponent's Movement phase: select an unengaged non-Titanic unit. Snap shoot one visible legal enemy within 24\". Normally only unmodified 6s hit; these are not critical hits. Hit rolls cannot be re-rolled. The firing unit cannot start an action for the rest of the phase. No Charge-phase Fire Overwatch."},
+    {name: "Smokescreen", cp: "1", win: {sht: ["opp", "start"]}, need: u => hasKw(u, "Smoke"), text: "At the start of the opponent's Shooting phase, select a Smoke unit. It gains cover this phase. A target gains cover against an attacker if models in the Smoke unit stop that target being fully visible to the attacker."},
+    {name: "Explosives", cp: "1", win: {sht: ["your", "during"]}, need: u => hasKw(u, "Explosives") || hasKw(u, "Grenades"), text: "In your Shooting phase choose a friendly unengaged unit eligible to shoot that did not Advance this turn. Choose an Explosives or Grenades model in it and a visible unengaged enemy within 8\" of that model. Roll six dice. Each 4+ inflicts one mortal wound on that enemy."},
+    {name: "Crushing Impact", cp: "1", win: {chg: ["your", "during"]}, need: u => (hasKw(u, "Vehicle") || hasKw(u, "Monster")) && !hasKw(u, "Aircraft") && !hasKw(u, "Fortification"), text: "In your Charge phase, just after a Monster or Vehicle unit ends its charge move, pick an enemy engaged with it. Choose one model in the charging unit engaged with that enemy and roll dice equal to its Toughness: each 1 deals your unit a mortal wound; each 5+ deals the enemy one. Maximum six mortal wounds to either unit."},
+    {name: "Heroic Intervention", cp: "1 (+1)", win: {chg: ["opp", "end"]}, need: u => !hasKw(u, "Aircraft") && !hasKw(u, "Fortification") && (!hasKw(u, "Vehicle") || hasKw(u, "Character") || hasKw(u, "Walker")), text: "At the end of the enemy Charge phase, an unengaged eligible unit within 12\" may charge. Choose the mode before the charge roll. Leap to Defend targets only enemies that charged this phase and are within the charge's maximum distance. Spend 1 more CP for Into the Fray: cap the modified charge roll at 6, then target any eligible enemy within both 6\" and the charge's maximum distance. Vehicles qualify only if Character or Walker."},
+    {name: "Epic Challenge", cp: "1", win: {fgt: ["either", "during"]}, need: u => hasKw(u, "Character"), text: "Just after choosing a Character unit to fight, choose one Character model in it; that model's melee weapons gain Precision for this phase."},
+    {name: "Counteroffensive", cp: "2", win: {fgt: ["opp", "during"]}, text: "In the opposing Fight phase, after an enemy unit resolves its attacks, choose a friendly unit eligible to fight. It gains Fights First for the phase and must be your next unit selected to fight."}
+  ];
+  let TIM = null, timP = null;
+  const timings = () => timP || (timP = fetch("timings_40k.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
+    // unit lists are stored as indexes into one name list per army
+    if (j && j.units) for (const [fac, d] of Object.entries(j.strats || {})) for (const v of Object.values(d)) if (v.units) v.units = v.units.map(i => typeof i === "number" ? j.units[fac][i] : i);
+    return (TIM = j);
+  }));
+
+  // ---------- build the reminder items ----------
+  function build(rules, m, detNames) {
+    const items = [], add = (kind, name, src, text, phases, turn, extra = {}) => {
+      const win = extra.win || Object.fromEntries([...phases].map(p => [p, [turn, stepOf(kind === "Stratagem" ? part(text, "WHEN") || text : text, p)]]));
+      items.push({kind, name, src, text: String(text || ""), once: /once per (battle|game)/i.test(name + " " + text), ...extra, win, phases: Object.keys(win)});
+    };
+    const units = new Map();
+    for (const e of (m ? m.found : [])) { const u = units.get(e.unit.name); if (u) u.n++; else units.set(e.unit.name, {unit: e.unit, n: 1}); }
+    const listed = [...units.values()].map(x => x.unit);
+    // true when a list is loaded and none of its units can use the rule
+    const noUnit = test => listed.length > 0 && !listed.some(test);
+    // hand-checked stratagems: the rules file's army (e.g. Space Marines), then the chosen chapter's own (e.g. Black Templars)
+    // army names are matched loosely ("Emperor’s Children" in the rules data vs "Emperor's Children")
+    const st = Object.fromEntries(Object.entries((TIM && TIM.strats) || {}).map(([a, v]) => [kname(a), v]));
+    const at = a => st[kname(a)] || {};
+    // chapters share the Space Marines rules file (id "SM") and can take every Space Marine detachment
+    const cur = Object.assign({}, rules.id === "SM" ? at("Space Marines") : {}, at(rules.faction), kname(S.f) !== kname(rules.faction) ? at(S.f) : {});
+    // army rule: Faction abilities, once
+    const fac = new Map();
+    for (const u of (units.size ? [...units.values()].map(x => x.unit) : rules.units)) for (const a of u.abilities || []) if (a.type === "Faction" && a.text && !fac.has(a.name)) fac.set(a.name, a.text);
+    for (const [n, t] of fac) add("Army rule", n, rules.faction, t, phasesOf(t), turnOf(t));
+    // detachment rules, stratagems and enhancements
+    for (const dn of detNames) {
+      const d = (rules.detachments || []).find(x => x.name === dn); if (!d) continue;
+      const un = d.source ? " (from " + d.source + ")" : "";
+      for (const a of d.abilities || []) add("Detachment", a.name, d.name + un, a.text, phasesOf(a.text), turnOf(a.text), {unverified: !!d.source});
+      // a few stratagems have no detachment in the data; their type still names it ("Auxiliary Cadre Stratagem")
+      // ("Eradication Cohort – Wargear Stratagem" names it too)
+      for (const s of (rules.stratagems || []).filter(x => (x.detachment || String(x.type || "").replace(/\s+[–-]\s+.*$/, "").replace(/ Stratagem$/i, "")) === d.name)) {
+        const tn = /opponent/i.test(s.turn || "") ? "opp" : /either/i.test(s.turn || "") ? "either" : "your";
+        const c = cur[kname(d.name) + "|" + kname(s.name)], extra = {cp: s.cp};
+        if (c) {
+          extra.win = c.win; extra.checked = true;
+          if (c.units) extra.noUnit = noUnit(u => c.units.some(n => kname(n) === kname(u.name)));
+        } else {
+          const ph = stratPhases(s.phase), when = part(s.text, "WHEN") || s.text;
+          const side = tn === "either" ? attackSide(s.text) : "";
+          // the WHEN line's own wording beats the card's coarse turn field: "Your opponent's Shooting phase or the Fight phase"
+          // is opponent's turn for shooting, and either turn for fighting (both players fight in every Fight phase)
+          extra.win = Object.fromEntries([...ph].map(p => {
+            const wt = whenTurn(when, p);
+            const turn = wt && wt !== "either" ? wt : wt === "either" && p === "fgt" ? "either" : p === "sht" && side ? (side === "def" ? "opp" : "your") : tn;
+            return [p, [turn, stepOf(when, p)]];
+          }));
+          const runs = targetKeys(s.text, vocabOf(rules)); if (runs) extra.noUnit = noUnit(u => fitsRuns(u, runs));
+        }
+        add("Stratagem", s.name, d.name, s.text, [], tn, extra);
+      }
+      const taken = m && m.found.filter(e => e.enh);
+      for (const x of (rules.enhancements || []).filter(z => z.detachment === d.name)) {
+        const on = taken && taken.find(e => norm(e.enh).includes(norm(x.name)) || norm(x.name).includes(norm(e.enh)));
+        if (taken && taken.length && !on) continue;
+        add("Enhancement", x.name, on ? "on " + on.unit.name : d.name + " (pick in your list)", x.text, phasesOf(x.text), turnOf(x.text));
+      }
+    }
+    // core stratagems, for every army
+    // core turn-sequence rules every army uses (Gain Core CP, Battle-shock, Fight sequence...), from the repo's CORE_11TH
+    for (const c of (TIM && TIM.core) || []) add("Core rule", c.name, "Core rules", c.text, [], "either", {win: c.win, checked: true});
+    for (const c of CORE_STRATS) add("Core stratagem", c.name, "Core rules", c.text, [], "either", {cp: c.cp, win: c.win, checked: true, noUnit: c.need ? noUnit(c.need) : false});
+    // unit abilities for the units in the list
+    for (const {unit, n} of units.values()) {
+      const src = unit.name + (n > 1 ? " ×" + n : "");
+      for (const a of unit.abilities || []) {
+        if (a.type === "Faction" || SKIP.test(a.name || "")) continue;
+        if (!a.text) { const c = CORE.find(([re]) => re.test(a.name)); add("Unit", a.name, src, "", c ? c[1] : ["aura"], c ? c[2] : "either", {core: true}); continue; }
+        add("Unit", a.name, src, a.text, phasesOf(a.text), turnOf(a.text));
+      }
+    }
+    return items;
+  }
+
+  // ---------- render ----------
+  function para(t) { return esc(t).replace(/\n/g, "<br>"); }
+  function lead(it) {
+    const t = it.text.replace(/\s+/g, " ").trim();
+    if (it.kind === "Stratagem") { const w = t.match(/(?:WHEN|TRIGGER):\s*(.*?)(TARGET:|EFFECT:|$)/i); return w ? "When: " + w[1].trim() : ""; }
+    return t.length > 150 ? t.slice(0, 147).replace(/\s\S*$/, "") + "…" : t;
+  }
+  function itemHtml(it, ph) {
+    const id = S.f + "|" + it.kind + "|" + it.name;
+    const tag = /stratagem/i.test(it.kind) ? `${esc(it.kind)} · ${esc(it.cp)} CP` : esc(it.kind);
+    const w = it.win[ph] || ["either", "during"];
+    const turn = w[0] === "opp" ? "Opponent's turn" : w[0] === "your" ? "Your turn" : "";
+    const step = PHN[ph] && w[1] !== "during" ? (w[1] === "start" ? "Start of phase" : "End of phase") : "";
+    const done = it.once && used[id];
+    return `<details class="rm-i k-${it.kind.replace(/\W/g, "").toLowerCase()}${done ? " used" : ""}${it.noUnit ? " nounit" : ""}"${S.open ? " open" : ""}><summary><span class="rm-tag">${tag}</span> <b>${esc(it.name)}</b>${step ? ` <span class="chip j rm-step">${step}</span>` : ""}${turn && ph !== "aura" ? ` <span class="chip j">${turn}</span>` : ""}${it.checked && /^(Stratagem|Core rule)$/.test(it.kind) ? ' <span class="gtag rm-chk" title="Timing hand-checked in the BMcKernan87 reminders repo">Checked</span>' : ""}${it.noUnit ? ' <span class="gtag rm-none">No eligible unit found in your list</span>' : ""}${it.unverified ? ' <span class="gtag t-unverified">Faction pack</span>' : ""}<span class="rm-src">${esc(it.src)}</span>${lead(it) ? `<span class="rm-lead">${esc(lead(it))}</span>` : ""}</summary>`
+      + (it.text ? `<p>${para(it.text)}</p>` : `<p class="src">Core rule: see the core rules for its full wording.</p>`)
+      + (it.once ? `<label class="rm-used"><input type="checkbox" data-used="${esc(id)}"${done ? " checked" : ""}> Used this game</label>` : "") + `</details>`;
+  }
+  function render() {
+    const out = q("rm-out"); if (!out) return;
+    if (GAME !== "40k") { q("rm-tools").hidden = true; out.innerHTML = `<p class="warn">Reminders cover 40K for now. Switch to 40K at the top of the page.</p>`; return; }
+    q("rm-tools").hidden = false;
+    const my = ++busy;
+    Promise.all([rulesFor(S.f), timings(), typeof urFreqLoad === "function" ? urFreqLoad() : null, typeof ufwLoad === "function" ? ufwLoad() : null]).then(([rules]) => {
+      if (my !== busy) return;
+      if (!rules) { out.innerHTML = `<p class="empty">No rules data for ${esc(S.f)}.</p>`; return; }
+      const dsel = q("rm-d"), want = S.d;
+      dsel.innerHTML = `<option value="">Choose a detachment…</option>` + [...rules.detachments].sort((a, b) => a.name.localeCompare(b.name)).map(d => `<option${d.name === want ? " selected" : ""}>${esc(d.name)}</option>`).join("");
+      const m = S.list.trim() ? matchUnits(rules, S.list, [], null) : null;
+      let dets = S.d ? [S.d] : [];
+      if (!dets.length && m && m.dets && m.dets.length) { dets = m.dets.map(n => detAlias(n)).filter(n => rules.detachments.some(d => d.name === n)); if (dets[0]) { S.d = dets[0]; dsel.value = dets[0]; save(KEY, S); } }
+      const items = build(rules, m, dets);
+      const show = (it, k) => { const t = (it.win[k] || ["either"])[0]; return (S.strats || !/stratagem/i.test(it.kind)) && (S.turn === "both" || t === "either" || t === S.turn); };
+      const ord = {start: 0, during: 1, end: 2}, rank = (it, k) => (ord[(it.win[k] || [])[1]] ?? 1) + (it.noUnit ? 10 : 0) - (it.kind === "Core rule" ? 0.5 : 0);
+      const groups = PH.map(([k, label]) => [k, label, items.filter(it => it.phases.includes(k) && show(it, k) && (k !== "aura" || S.aura)).map((it, i) => [it, i]).sort((a, b) => rank(a[0], k) - rank(b[0], k) || a[1] - b[1]).map(x => x[0])]).filter(g => g[2].length);
+      const nUnits = m ? new Set(m.found.map(e => e.unit.name)).size : 0;
+      q("rm-units").innerHTML = m ? (m.found.length ? `<b>${nUnits} unit${nUnits === 1 ? "" : "s"} matched:</b> ${[...new Set(m.found.map(e => e.unit.name))].map(n => esc(n) + (typeof unitShareChip === "function" ? " " + unitShareChip(S.f, n, true) : "")).join(", ")}`
+          + (typeof unitShare === "function" && m.found[0] && unitShare(S.f, m.found[0].unit.name) ? `<div class="src">% = share of the ${unitShare(S.f, m.found[0].unit.name).of} ${esc(S.f)} tournament lists in Germany (Tabletop Herald, 11th edition, collected 2026-11-29) that include the unit.${typeof unitShareWorld === "function" && unitShareWorld(S.f, m.found[0].unit.name) ? ` "n/N top" = how many of the ${unitShareWorld(S.f, m.found[0].unit.name).of} top-placing ${esc(S.f)} lists from major events outside Germany include it (GrimSlate archive, collected 2026-12-08).` : ""}</div>` : "") : "No units matched yet.") + (m.missed.length ? `<div class="miss">Not matched: ${esc(m.missed.slice(0, 8).join("; "))}</div>` : "")
+        : `<span class="src">No list yet: showing the army rule${dets.length ? ", detachment rules, stratagems and enhancements" : ""}. Paste a list or type unit names to add their abilities.</span>`;
+      out.innerHTML = (dets.length ? "" : `<p class="warn">Choose a detachment to add its rule, stratagems and enhancements.</p>`)
+        + `<nav class="rm-jump" aria-label="Jump to phase">${groups.map(([k, l, g]) => `<a href="#reminders" data-jump="rm-${k}">${esc(l)} <span>${g.length}</span></a>`).join("")}</nav>`
+        + groups.map(([k, label, g]) => `<section class="rm-ph" id="rm-${k}"><h3>${esc(label)}</h3>${g.map(it => itemHtml(it, k)).join("")}</section>`).join("")
+        + `<p class="src">From the page's rules data (Wahapedia export, updated <span>${esc((IDX && IDX["40k"] && IDX["40k"].last_update) || "")}</span>). Core rules, core stratagems and the stratagems marked <span class="gtag rm-chk">Checked</span> use hand-checked timings from the BMcKernan87/warhammer-40k-reminders repo${TIM && TIM.commit ? " (commit " + esc(TIM.commit.slice(0, 7)) + ", " + esc(String(TIM.commit_date || "").slice(0, 10)) + ")" : ""}. Everything else is sorted automatically from each rule's wording; check the full text when it matters.</p>`;
+    });
+  }
+  function fillArmies() {
+    const sel = q("rm-f"); if (!sel || GAME !== "40k") return;
+    sel.innerHTML = armyList().map(a => `<option${norm(a) === norm(S.f) ? " selected" : ""}>${esc(a)}</option>`).join("");
+    q("rm-list").value = S.list;
+    q("rm-turn").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turn === S.turn)));
+    q("rm-strats").checked = S.strats; q("rm-aura").checked = S.aura; q("rm-open").checked = !!S.open;
+  }
+  function set(p) { Object.assign(S, p); save(KEY, S); render(); }
+  function fromMatchup(side) {
+    const s = state(); S.f = s["f" + side] || S.f; S.list = s["l" + side] || ""; S.d = String(s["d" + side] || "").split(" + ")[0] || "";
+    save(KEY, S); fillArmies(); render();
+  }
+  function init() {
+    if (!q("v-reminders")) return;
+    q("rm-f").addEventListener("change", e => set({f: e.target.value, d: ""}));
+    q("rm-d").addEventListener("change", e => set({d: e.target.value}));
+    let t; q("rm-list").addEventListener("input", e => { clearTimeout(t); t = setTimeout(() => set({list: e.target.value}), 300); });
+    q("rm-turn").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set({turn: b.dataset.turn}); fillArmies(); });
+    q("rm-strats").addEventListener("change", e => set({strats: e.target.checked}));
+    q("rm-aura").addEventListener("change", e => set({aura: e.target.checked}));
+    q("rm-open").addEventListener("change", e => set({open: e.target.checked}));
+    q("rm-a").addEventListener("click", () => fromMatchup("a")); q("rm-b").addEventListener("click", () => fromMatchup("b"));
+    q("rm-reset").addEventListener("click", () => { used = {}; save(USED, used); render(); });
+    q("rm-out").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.used; if (!k) return; if (e.target.checked) used[k] = 1; else delete used[k]; save(USED, used); e.target.closest(".rm-i").classList.toggle("used", e.target.checked); });
+    q("rm-out").addEventListener("click", e => { const a = e.target.closest("[data-jump]"); if (!a) return; e.preventDefault(); const el = q(a.dataset.jump); if (el) el.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); });
+    const show = () => { if (location.hash === "#reminders") { fillArmies(); render(); } };
+    window.addEventListener("hashchange", show);
+    ["g40k", "gaos"].forEach(id => q(id) && q(id).addEventListener("click", () => setTimeout(show, 0)));
+    show();
+  }
+  window.initReminders = init;
+  window.WHReminders = {render, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
+})();

@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warhammer Matchup Coach</title>
+<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Its Reminders tab turns a 40K army list into a phase-by-phase checklist of army rules, detachment rules, stratagems, enhancements and unit abilities, like a turn reminder sheet.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -241,6 +242,30 @@ fieldset.ot-pick{display:block}
 .ot-c.ot-cap{background-image:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--muted) 14%,transparent) 5px 6px)}
 .ot-caps{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:4px;max-width:680px}
 @media (max-width:700px){.ot-thumbs{grid-template-columns:1fr}}
+.rm-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end}
+.rm-top textarea{min-height:110px}
+.rm-from{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;min-height:44px}
+.rm-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0 4px}
+.rm-bar label.chk{display:flex;flex-direction:row;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--ink);font-weight:400;min-height:44px}
+.rm-bar label.chk input{width:18px;height:18px;margin:0}
+.rm-bar .seg button{min-height:44px}
+#rm-units{font-size:.88rem;margin:8px 0 0}
+.rm-jump{position:sticky;top:calc(env(safe-area-inset-top,0px) + 46px);z-index:4;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 0;margin:6px 0 4px;border:0}
+.rm-jump a{flex:none;font-family:var(--f-display);font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:.9rem;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--panel);border-radius:99px;padding:6px 12px;margin:0}
+.rm-jump a span{font-family:var(--f-mono);font-size:.75rem;color:var(--muted);margin-left:2px}
+.rm-ph{margin:18px 0 0;scroll-margin-top:110px}
+.rm-ph h3{font-size:1.25rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:2px solid var(--brass);padding-bottom:4px;margin-bottom:8px}
+.rm-i{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:6px;margin:6px 0;padding:0}
+.rm-i>summary{cursor:pointer;padding:10px 12px;list-style-position:inside}
+.rm-i>p,.rm-i>.rm-used{margin:0;padding:0 12px 10px 16px;max-width:75ch;font-size:.92rem}
+.rm-i.k-armyrule{border-left-color:var(--brass)} .rm-i.k-detachment{border-left-color:var(--good)} .rm-i.k-stratagem{border-left-color:var(--a)} .rm-i.k-enhancement{border-left-color:var(--warn)} .rm-i.k-unit{border-left-color:var(--b)}
+.rm-i.used{opacity:.5}
+.rm-i.k-corestratagem,.rm-i.k-corerule{border-left-color:var(--b)} .rm-i.nounit{opacity:.55} .rm-none{font-size:.7rem} .rm-chk{font-size:.7rem;color:var(--good)} .rm-step{font-weight:600}
+.rm-tag{font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-right:4px}
+.rm-src{display:block;font-size:.8rem;color:var(--muted)}
+.rm-lead{display:block;font-size:.88rem;margin-top:2px;max-width:75ch}
+.rm-used{display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink);font-size:.88rem}
+.rm-used input{width:18px;height:18px;margin:0}
 </style>
 
 <div class="wrap">
@@ -269,6 +294,7 @@ fieldset.ot-pick{display:block}
 <nav aria-label="Sections">
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#tactics" data-view="tactics">Tactics</a>
+  <a href="#reminders" data-view="reminders">Reminders</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
   <a href="#units" data-view="units">Unit review</a>
@@ -450,6 +476,28 @@ fieldset.ot-pick{display:block}
   </div>
 </section>
 
+<section id="v-reminders" hidden>
+  <h2>Reminders</h2>
+  <p class="note" style="margin-top:-4px">Every rule your army has to remember, sorted by phase: army rule, detachment rule, stratagems, enhancements and each unit's abilities. Pick an army and detachment, then paste your list or type unit names one per line.</p>
+  <div class="card" id="rm-tools">
+    <div class="rm-top">
+      <label for="rm-f">Army<select id="rm-f"></select></label>
+      <label for="rm-d">Detachment<select id="rm-d"></select></label>
+      <div class="rm-from"><button type="button" class="lnk" id="rm-a">Use Army A from Matchup</button><button type="button" class="lnk" id="rm-b">Use Army B</button></div>
+    </div>
+    <label for="rm-list" style="margin-top:10px">Army list or unit names<textarea id="rm-list" spellcheck="false" placeholder="Paste a list, or type unit names one per line, e.g.&#10;Warboss&#10;Boyz&#10;Mek Gunz"></textarea></label>
+    <div id="rm-units" aria-live="polite"></div>
+    <div class="rm-bar">
+      <div class="seg" role="group" aria-label="Whose turn" id="rm-turn"><button type="button" data-turn="your">Your turn</button><button type="button" data-turn="opp">Opponent's turn</button><button type="button" data-turn="both">Both</button></div>
+      <label class="chk"><input type="checkbox" id="rm-strats"> Stratagems</label>
+      <label class="chk"><input type="checkbox" id="rm-aura"> Always-on rules</label>
+      <label class="chk"><input type="checkbox" id="rm-open"> Show full text</label>
+      <button type="button" class="lnk" id="rm-reset">Reset "used" ticks</button>
+    </div>
+  </div>
+  <div id="rm-out"></div>
+</section>
+
 <section id="v-factions" hidden>
   <h2>Faction win rates</h2>
   <p class="note" style="margin-top:-4px">Raw rate counts draws as half a win; mirror matches excluded. Skill-adjusted is the expected rate against an average army once the strength of each faction's players is accounted for. The bar shows the 95% range around the raw rate; the line marks 50%.</p>
@@ -595,6 +643,7 @@ fieldset.ot-pick{display:block}
 <script src="odds_table.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
+<script src="reminders.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -807,8 +856,37 @@ function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
   return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: legal as far as the page can tell"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
+// how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
+// Hidden in rules-only benchmark mode (urFreqFor returns null there) and when the army has no list data.
+function unitShare(f, name) {
+  const F = typeof urFreqFor === "function" ? urFreqFor(f) : null; if (!F || !F.lists) return null;
+  const k = Object.keys(F.units || {}).find(x => norm(x) === norm(name)), n = k ? F.units[k] : 0;
+  return {n, of: F.lists, pct: n && n * 100 / F.lists < 1 ? "<1" : String(Math.round(n * 100 / F.lists))};
+}
+// top-placing lists from major events outside Germany (GrimSlate tournament archive; unitfreq_world_40k.json). 40K only.
+let UFW = null, UFW_SYNC = null;
+function ufwLoad() { return UFW || (UFW = fetch("unitfreq_world_40k.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => (UFW_SYNC = j, j))); }
+function unitShareWorld(f, name) {
+  if (GAME !== "40k" || !UFW_SYNC || (typeof benchmarkMode === "function" && benchmarkMode())) return null;
+  const fk = Object.keys(UFW_SYNC.factions).find(x => norm(x) === norm(f)); if (!fk) return null;
+  const F = UFW_SYNC.factions[fk], k = Object.keys(F.units).find(x => norm(x) === norm(name));
+  return {n: k ? F.units[k] : 0, of: F.lists, events: UFW_SYNC.events};
+}
+function unitShareChip(f, name, short) {
+  const s = unitShare(f, name), w = unitShareWorld(f, name);
+  let out = "";
+  if (s) {
+    const tip = `${s.n} of ${s.of} ${f} lists from Tabletop Herald 11th-edition events in Germany include ${name}${s.of < 20 ? " (small sample)" : ""}`;
+    out += `<span class="chip j" title="${esc(tip)}">${short ? s.pct + "%" : `In ${s.pct}% of ${s.of} tournament lists`}</span>`;
+  }
+  if (w) {
+    const tip = `${w.n} of the ${w.of} top-placing ${f} lists from ${w.events} major events outside Germany (GrimSlate archive, collected 2026-12-08) include ${name}. Top finishers only.`;
+    out += `${out ? " " : ""}<span class="chip j" title="${esc(tip)}">${short ? `${w.n}/${w.of} top` : `${w.n} of ${w.of} top lists worldwide`}</span>`;
+  }
+  return out;
+}
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ");
+  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -889,7 +967,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "tactics", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "tactics", "reminders", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -1228,6 +1306,7 @@ let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
 let LASTLIST = {a: null, b: null};
 async function refreshMatches() {
   if (typeof urFreqLoad === "function") await urFreqLoad();
+  if (GAME === "40k") await ufwLoad();
   const s = state(), [ra, rb, aa, ab] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb), alliesFor(s.fa), alliesFor(s.fb)]);
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
@@ -1438,9 +1517,9 @@ async function runCoach() {
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
 }
 const EXAMPLES = {
-  "40k": {fa: "Orks", fb: "Necrons", da: "Green Tide + Bully Boyz + Runt Swarm", db: "Awakened Dynasty", ma: "", mb: "", lay: "",
-    la: "Nazdreg\nWarboss (Warlord) leading Boyz\nWeirdboy supporting Boyz\nBig Mek with Shokk Attack Gun\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nWartrakk\nWartrakk\nDeff Dread\nTrukk\nTrukk\nBattlewagon",
-    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Necron Warriors\nTechnomancer supporting Canoptek Wraiths\nPlasmancer supporting Immortals\nHexmark Destroyer\n10 Immortals\n10 Necron Warriors\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
+  "40k": {fa: "Orks", fb: "Necrons", da: "Brute Bosses + Bully Boyz + Green Tide", db: "Awakened Dynasty", ma: "Take and Hold", mb: "Take and Hold", lay: "",
+    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading 3 Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading 20 Boyz\nBig Mek with Shokk Attack Gun leading 6 Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
+    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading 10 Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading 3 Skorpekh Destroyers\nTechnomancer supporting 6 Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
     lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
@@ -1526,6 +1605,7 @@ async function boot() {
   $("#kte-f").addEventListener("change", renderMetaPanel); renderMetaPanel();
   document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); }); $("#gp-go").addEventListener("click", askPlans);
   await setGame("40k");
+  if (typeof initReminders === "function") initReminders();
 }
 window.addEventListener("hashchange", route);
 boot().catch(e => { document.querySelector("main").innerHTML = `<p class="warn">The page data failed to load (${esc(e.message)}). Reload the page; if it persists, ask Claude to republish it.</p>`; });
