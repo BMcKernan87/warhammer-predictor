@@ -217,6 +217,26 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   .bdA { fill: color-mix(in srgb, #c0392b 45%, transparent); } .bdD { fill: color-mix(in srgb, #2e6da4 45%, transparent); }
   .bdmid { fill: var(--panel); } .bdobj { fill: none; stroke: var(--ink); stroke-dasharray: 4 3; } .bdobjc { fill: var(--brass); }
   .bdsvg.bdaos { max-width: 320px; } .bdlbl { font: 600 11px system-ui, sans-serif; fill: var(--ink); }
+.ot-t{border-collapse:collapse;width:100%;min-width:340px;max-width:680px}
+.ot-t caption{text-align:left;padding:0 0 6px;caption-side:top}
+.ot-t th,.ot-t td{padding:2px 2px;border-bottom:1px solid var(--line)}
+.ot-t th{font-size:.66rem;letter-spacing:.02em;white-space:nowrap}
+.ot-t tr.ot-g>*{border-top:2px solid var(--muted)}
+.ot-c{all:unset;box-sizing:border-box;display:block;width:100%;min-width:40px;min-height:32px;padding:3px 4px;text-align:right;cursor:pointer;border-radius:3px;font-family:var(--f-mono);font-size:.8rem;line-height:1.15;background:color-mix(in srgb,var(--brass) calc(var(--heat,0%) * .45),transparent)}
+.ot-c span{display:block;font-size:.66rem}
+.ot-c:focus-visible{outline:2px solid var(--brass)}
+.ot-c.ot-on{outline:2px solid var(--ink);outline-offset:-2px;font-weight:600}
+.ot-step{margin:10px 0 8px;max-width:420px}
+.ot-detail{margin:10px 0;max-width:680px}
+.ot-thumbs{max-width:900px}
+.ot-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end;margin:10px 0 0}
+.ot-form input,.ot-form select{padding:4px 6px;font-size:.85rem}
+.ot-form label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}
+.ot-form label.chk input{width:18px;height:18px;margin:0;flex:none}
+fieldset.ot-pick{display:block}
+.ot-pick .go{margin-top:8px}
+.ot-res{margin:10px 0 0}
+@media (max-width:700px){.ot-thumbs{grid-template-columns:1fr}}
 </style>
 
 <div class="wrap">
@@ -310,6 +330,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
   <details class="card" id="tactical-planner" style="margin-top:14px">
     <summary><b>Tactical decision planner</b> <span class="gtag t-maths">Conditional maths</span></summary>
     <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
+    <details id="tp-odds-wrap"><summary><b>Damage odds table</b> — hit, wound and save at a glance, and what each change is worth</summary><div id="tp-odds"></div></details>
     <div id="tp-aos" hidden></div>
     <div id="tp-40k">
     <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
@@ -560,6 +581,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
 <script src="attack_calc.js"></script>
+<script src="odds_table.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
@@ -1092,8 +1114,15 @@ function acRender(){
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
+let OT=null;
+function otRender(){
+  const w=$("#tp-odds-wrap");if(!w||!w.open||typeof WHOddsTable==="undefined")return;
+  if(!OT)OT=WHOddsTable.mount($("#tp-odds"),()=>{const s=state();return {game:GAME,match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
+  try{OT.draw();}catch(e){$("#tp-odds").innerHTML=`<p class="miss">The odds table could not run (${esc(e.message)}).</p>`;}
+}
 function initArmyBreakdown(){
   const aw=$("#tp-attack-wrap");if(aw)aw.addEventListener("toggle",acRender);
+  const ow=$("#tp-odds-wrap");if(ow)ow.addEventListener("toggle",otRender);
   const w=$("#ab-wrap");if(!w)return;
   w.addEventListener("toggle",abRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
@@ -1201,7 +1230,7 @@ function render() {
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {}
-  try { acRender(); } catch (e) {}
+  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);

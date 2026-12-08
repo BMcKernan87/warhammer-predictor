@@ -63,6 +63,10 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Core rules pass (DATA.md "Core rules in the dice kernel"): exact allocation groups, Toughness, mortal wounds and Lethal Hits choice; datasheet defensive abilities read sentence by sentence; Indirect shooting; unmodelled abilities named.
 - [ ] Not yet covered: reading army, detachment and stratagem effects automatically, conditional abilities, auras, wounds already lost or models already removed, Precision in the calculator, a defender who changes the allocation order between weapons, and the 12 ambiguous compositions.
 
+## Damage odds table (2026-12-08)
+- [x] Learning reference in the Tactical planner (`web/odds_table.js`): hit × wound × save table from the exact kernel, the change from one step (modifiers, AP/Rend, re-rolls, Lethal/Sustained/Devastating, Crit abilities, Feel No Pain/ward), a per-cell breakdown, rules of thumb, and expected damage for typed or picked units. 40K and AoS.
+- [ ] Not yet covered: Damage above 1 in the table itself (the "your numbers" form handles it), two changes at once in the change view.
+
 ## How each list functions (2026-12-07)
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
 - [x] Pip's game-plan cards open with "How this list functions" (identity, each piece's standing job, how to pilot it) from a LIST PROFILE prompt block, then the matchup plan. Claim check: units not in the list, the opponent named, shooting/melee lean against the measured split, a role the list has said to be missing.
