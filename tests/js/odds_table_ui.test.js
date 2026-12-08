@@ -58,6 +58,15 @@ for(const width of [400,1280]){
   assert.equal(el.querySelector('[data-f="hit"]').value,"3");assert.match(el.querySelector(".warn").textContent,/Anti-X/);
   assert.match(el.querySelector(".ot-res").textContent,/damage/);
 }
-// page wiring
+// page wiring: the planner, calculator and odds table have their own Tactics tab, not the Matchup page
+{
+  const doc=new JSDOM(html).window.document,tab=doc.getElementById("v-tactics");
+  assert.ok(tab&&tab.contains(doc.getElementById("tactical-planner")),"planner is in the Tactics tab");
+  for(const id of ["tp-attack-wrap","tp-odds-wrap","tp-40k","tp-aos"])assert.ok(tab.contains(doc.getElementById(id)),id+" in the Tactics tab");
+  assert.ok(!doc.getElementById("v-predict").contains(doc.getElementById("tactical-planner")),"no longer on the Matchup page");
+  assert.ok(doc.querySelector('#v-predict a[href="#tactics"]'),"Matchup page points to the tab");
+  assert.ok(doc.querySelector('nav a[data-view="tactics"]'),"nav link");
+  assert.match(html,/const view = \["predict", "tactics",/);
+}
 assert.match(html,/WHOddsTable\.mount/);assert.match(html,/otRender\(\)/);
 console.log("odds_table_ui: ok");
