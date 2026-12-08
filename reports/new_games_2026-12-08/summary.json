@@ -1,0 +1,24 @@
+{
+ "status": "AI-graded, exploratory, development material (not preregistered, not a holdout)",
+ "source_commit": "3bfc63b",
+ "rules_bundle": "Wahapedia export 2026-11-23 (compiled, not in git)",
+ "games": 2,
+ "winner": {
+  "pip_forecast_pA": [0.50, 0.49],
+  "data_forecast_pA": [0.49, 0.48],
+  "outcome_A_won": [0, 0],
+  "data_forecast_correct": 1,
+  "pip_forecast_correct": 1,
+  "pip_no_pick": 1
+ },
+ "predictions": {"resolved": 12, "hit": 5, "expected": 6.04},
+ "decisive": {"anticipated": 3, "partly": 7, "missed": 1},
+ "moves": {"decisions": 20, "pip_first": 8, "pip_listed": 17},
+ "rules_errors": {"total": 0},
+ "list_errors": 0,
+ "usefulness": {"mean": 3.0, "dist": {"3": 2}},
+ "gaps_found": [
+  "missions_40k.json scores the Vanguard Operation primary (Priority Assets v Reconnaissance) but does not define the action, so Pip could not plan around it",
+  "a caption-garbled unit name was left unmatched in the packet; the grader identified it from later play as a key Ork character, so Pip gave no plan for it"
+ ]
+}
