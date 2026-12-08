@@ -79,4 +79,12 @@ for(const game of ["40k","aos"]){
   close(r.expectedDamage,AC.compute(gun,boyz,{mode:"ranged"},deps).base.expectedDamage,"matches the Attack calculator's base column");
   assert.ok(Array.isArray(left));
 }
+// a change that does nothing is explained: every zero-change cell, in every change view, has a capped-roll reason,
+// and the reasons appear only where the kernel's change is zero
+for(const game of ["40k","aos"])for(const st of O.STEPS[game])for(const r of O.grid(game,st.key))for(const c of r.cells){
+  const d=c.val/c.base-1,cap=O.capOf(game,st.key,r.h,r.w,c.s,d);
+  if(Math.abs(d)<0.0005)assert.ok(cap,`${game} ${st.key} ${r.h}/${r.w}/${c.s}: no change, needs a reason`);else assert.equal(cap,null);
+}
+assert.equal(O.capOf("40k","hit+",2,4,3,0),"best");assert.equal(O.capOf("40k","hit-",6,4,3,0),"worst");
+assert.equal(O.capOf("40k","dev",3,4,7,0),"nosave");assert.equal(O.capOf("40k","sv",3,4,2,0),"best");
 console.log("odds_table: ok");

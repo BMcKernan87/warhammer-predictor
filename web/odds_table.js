@@ -81,6 +81,19 @@
     return rows;
   }
   const rel=(base,val)=>base>1e-12?val/base-1:null;
+  /* Why a change does nothing to a cell: the roll is already as good (or as bad) as it can get. Only asked
+   * for cells where the kernel's change is zero; the reasons are the core rules the kernel applies. */
+  const CAPS={
+    best:{tag:"max",why:"Already the best roll: an unmodified 1 always fails, so a 2+ can't get any better (+1 to hit, +1 to wound or a better save does nothing)."},
+    worst:{tag:"min",why:"Already the worst roll: an unmodified 6 always succeeds, so a 6+ can't get any worse (−1 to hit or −1 to wound does nothing)."},
+    nosave:{tag:"no save",why:"There is no save to make worse or to skip, so better AP or Rend, or Devastating Wounds, changes nothing there."}};
+  function capOf(game,stepKey,h,w,s,d){
+    if(!stepKey||d==null||Math.abs(d)>=0.0005)return null;
+    if((stepKey==="hit+"&&h===2)||(stepKey==="wound+"&&w===2)||(stepKey==="sv"&&s===2))return "best";
+    if((stepKey==="hit-"&&h===6)||(stepKey==="wound-"&&w===6))return "worst";
+    if(s>=7&&(stepKey==="ap"||stepKey==="dev"))return "nosave";
+    return null;
+  }
 
   // the chance of each roll on its own, read from the kernel's reference attack (hit, wound, save failed)
   function parts(game,h,w,s,deps){
@@ -171,19 +184,22 @@
   const svLabel=s=>s>=7?"none":s+"+";
 
   function tableHtml(game,stepKey,mark,esc){
-    const rows=grid(game,stepKey),st=stepKey?stepOf(game,stepKey):null;
+    const rows=grid(game,stepKey),st=stepKey?stepOf(game,stepKey):null,caps=new Set();
     const head=`<tr><th scope="col">Hit / wound</th>${SAVES.map(s=>`<th scope="col" class="num">${s>=7?"No save":"Sv "+s+"+"}</th>`).join("")}</tr>`;
     const body=rows.map(r=>`<tr${r.w===2?' class="ot-g"':""}><th scope="row">${r.h}+ / ${r.w}+</th>${r.cells.map(c=>{
       const on=mark&&mark.h===r.h&&mark.w===r.w&&mark.s===c.s,d=st?rel(c.base,c.val):null;
       const heat=Math.round(Math.min(1,c.val/0.75)*100);
-      return `<td class="num"><button type="button" class="ot-c${on?" ot-on":""}" data-c="${r.h},${r.w},${c.s}" style="--heat:${heat}%" aria-label="Hits on ${r.h}+, wounds on ${r.w}+, save ${svLabel(c.s)}: ${pct(c.val)}${st?", "+sgn(d)+" from "+pct(c.base):""}">${pct(c.val)}${st?`<span class="${d>0.0005?"pos":d<-0.0005?"neg":"zero"}">${sgn(d)}</span>`:""}</button></td>`;}).join("")}</tr>`).join("");
-    return `<div class="scroll"><table class="ot-t"><caption class="src">Share of attacks that become unsaved wounds${st?`, with <b>${esc(st.label)}</b> (small: change from the table without it)`:""}. ${game==="aos"?"Columns: the save after Rend.":"Columns: the save the target rolls, after AP, or its invulnerable save if that is better."} Tap a cell for the breakdown.</caption><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+      const cap=capOf(game,stepKey,r.h,r.w,c.s,d);if(cap)caps.add(cap);
+      return `<td class="num"><button type="button" class="ot-c${on?" ot-on":""}${cap?" ot-cap":""}" data-c="${r.h},${r.w},${c.s}" style="--heat:${heat}%" aria-label="Hits on ${r.h}+, wounds on ${r.w}+, save ${svLabel(c.s)}: ${pct(c.val)}${st?", "+(cap?"no change, "+CAPS[cap].why:sgn(d)+" from "+pct(c.base)):""}">${pct(c.val)}${st?`<span class="${cap?"ot-tag":d>0.0005?"pos":d<-0.0005?"neg":"zero"}">${cap?CAPS[cap].tag:sgn(d)}</span>`:""}</button></td>`;}).join("")}</tr>`).join("");
+    const capNote=caps.size?`<ul class="ot-caps src">${[...caps].map(k=>`<li><span class="ot-tag">${CAPS[k].tag}</span> ${CAPS[k].why}</li>`).join("")}</ul>`:"";
+    return `<div class="scroll"><table class="ot-t"><caption class="src">Share of attacks that become unsaved wounds${st?`, with <b>${esc(st.label)}</b> (small: change from the table without it)`:""}. ${game==="aos"?"Columns: the save after Rend.":"Columns: the save the target rolls, after AP, or its invulnerable save if that is better."} Tap a cell for the breakdown.</caption><thead>${head}</thead><tbody>${body}</tbody></table></div>${capNote}`;
   }
   function detailHtml(game,c,esc){
     const P=parts(game,c.h,c.w,c.s);
-    const ranked=(STEPS[game]||STEPS["40k"]).map(st=>{const v=perAttack(game,c.h,c.w,c.s,st.key);return {st,v,d:rel(P.total,v)};}).sort((a,b)=>(b.d??-9)-(a.d??-9));
+    const ranked=(STEPS[game]||STEPS["40k"]).map(st=>{const v=perAttack(game,c.h,c.w,c.s,st.key);const d=rel(P.total,v);return {st,v,d,cap:capOf(game,st.key,c.h,c.w,c.s,d)};}).sort((a,b)=>(b.d??-9)-(a.d??-9));
     return `<p><b>Hits on ${c.h}+, wounds on ${c.w}+, save ${svLabel(c.s)}:</b> ${frac(P.hit)} hit × ${frac(P.wound)} wound × ${frac(P.saveFail)} ${c.s>=7?"no save":"fail the save"} = <b>${pct(P.total)}</b> of attacks are unsaved wounds, about ${fx(P.total*10)} in every 10 attacks${P.total>0?`, or one for every ${fx(1/P.total)} attacks`:""}.</p>
-<div class="scroll"><table class="pipe"><thead><tr><th>One change</th><th class="num">Unsaved</th><th class="num">Change</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.st.label)}</td><td class="num">${pct(x.v)}</td><td class="num ${x.d>0.0005?"pos":x.d<-0.0005?"neg":"zero"}">${sgn(x.d)}</td></tr>`).join("")}</tbody></table></div>`;
+<div class="scroll"><table class="pipe"><thead><tr><th>One change</th><th class="num">Unsaved</th><th class="num">Change</th></tr></thead><tbody>${ranked.map(x=>`<tr><td>${esc(x.st.label)}</td><td class="num">${pct(x.v)}</td><td class="num ${x.d>0.0005?"pos":x.d<-0.0005?"neg":"zero"}">${x.cap?`<span class="ot-tag">${CAPS[x.cap].tag}</span>`:sgn(x.d)}</td></tr>`).join("")}</tbody></table></div>
+${[...new Set(ranked.map(x=>x.cap).filter(Boolean))].map(k=>`<p class="src"><span class="ot-tag">${CAPS[k].tag}</span> ${CAPS[k].why}</p>`).join("")}`;
   }
   function thumbsHtml(game){
     const T=thumbs(game);
@@ -274,6 +290,6 @@ ${tableHtml(game,st.step,mark,esc)}
     return {draw};
   }
 
-  const api={VERSION,NEEDS,SAVES,STEPS,perAttack,grid,parts,thumbs,needs,computeOwn,fromLists,tableHtml,mount};
+  const api={VERSION,NEEDS,SAVES,STEPS,CAPS,capOf,perAttack,grid,parts,thumbs,needs,computeOwn,fromLists,tableHtml,mount};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHOddsTable=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
