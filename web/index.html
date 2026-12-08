@@ -231,7 +231,7 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
     <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
   </div>
 </header>
-<div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, paste an answer from another assistant)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">Another assistant: copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
+<div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, copy the prompt to ChatGPT and paste its answer)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">ChatGPT (or another assistant): copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
 <details class="llmkeys" id="llm-keys" hidden><summary>Local copy: your API keys (<span id="llm-k-sum">no keys saved</span>)</summary>
   <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first; if Claude hits a limit, ChatGPT answers instead; if both are out, the page asks you to paste an answer. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
   <div class="llmkgrid">
