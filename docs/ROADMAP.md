@@ -65,7 +65,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 
 ## Damage odds table (2026-12-08)
 - [x] Learning reference in the Tactical planner (`web/odds_table.js`): hit × wound × save table from the exact kernel, the change from one step (modifiers, AP/Rend, re-rolls, Lethal/Sustained/Devastating, Crit abilities, Feel No Pain/ward), a per-cell breakdown, rules of thumb, and expected damage for typed or picked units. 40K and AoS.
-- [ ] Not yet covered: Damage above 1 in the table itself (the "your numbers" form handles it), two changes at once in the change view.
+- [x] Stacked changes in the change view (2026-12-08), combined with the core rules' caps and non-stacking rules.
+- [ ] Not yet covered: Damage above 1 in the table itself (the "your numbers" form handles it).
 
 ## How each list functions (2026-12-07)
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
