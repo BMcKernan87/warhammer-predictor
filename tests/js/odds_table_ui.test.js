@@ -28,6 +28,10 @@ for(const width of [400,1280]){
   // the change view: +1 to hit on a 3+ is +25%
   const step=el.querySelector('[data-k="step"]');step.value="hit+";fire(step);
   assert.match(cell(3,4,5).textContent,/28%\+25%/);assert.match(cell(6,4,7).textContent,/\+100%/);
+  // 2+ to hit can't get better: those cells say "max", and the note under the table says why
+  assert.equal(cell(2,4,3).textContent,"14%max");assert.ok(cell(2,4,3).classList.contains("ot-cap"));
+  assert.match(el.querySelector(".ot-caps").textContent,/unmodified 1 always fails/);
+  assert.equal(el.querySelectorAll(".ot-cap").length,30,"all 2+ hit rows");
   // a cell's breakdown lists every change, biggest first
   cell(4,4,4).click();
   assert.match(el.querySelector(".ot-detail").textContent,/3\/6 hit × 3\/6 wound × 3\/6 fail the save = 13%/);
