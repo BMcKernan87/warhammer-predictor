@@ -105,9 +105,9 @@ function llmModal(prompt, wantJson, reason, signal) {
     const wrap = document.createElement("div");
     wrap.className = "llm-wrap";
     wrap.innerHTML = `<div class="llm-box card" role="dialog" aria-modal="true" aria-labelledby="llm-h">
-      <h3 id="llm-h">Use another assistant for this step</h3>
-      <p class="note">${esc(reason)} Copy the prompt below into ChatGPT (or any assistant), then paste its whole answer here.${wantJson ? " This step needs the answer as JSON: if the assistant adds text around it, that's fine; the page picks out the JSON." : ""}</p>
-      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy prompt</button><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" data-cs></span></div>
+      <h3 id="llm-h">Ask ChatGPT for this step</h3>
+      <p class="note">${esc(reason)} Copy the prompt below, which holds Pip's full instructions, facts and rules for this step, into a new ChatGPT chat (or any assistant), then paste its whole answer here.${wantJson ? " This step needs the answer as JSON: if the assistant adds text around it, that's fine; the page picks out the JSON." : ""}</p>
+      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy for ChatGPT</button><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" data-cs></span></div>
       <textarea class="llm-p" readonly aria-label="Prompt to copy"></textarea>
       <label>Paste the answer<textarea class="llm-a" placeholder="Paste the other assistant's full answer"></textarea></label>
       <p class="miss" data-err hidden></p>
@@ -120,7 +120,10 @@ function llmModal(prompt, wantJson, reason, signal) {
     signal && signal.addEventListener("abort", onAbort);
     wrap.querySelector("[data-c]").addEventListener("click", () => {
       const cs = wrap.querySelector("[data-cs]");
-      navigator.clipboard.writeText(prompt).then(() => cs.textContent = "Copied.").catch(() => { P.focus(); P.select(); cs.textContent = "Press Ctrl+C (Cmd+C) to copy the selected prompt."; });
+      const manual = () => { P.focus(); P.select(); P.setSelectionRange(0, P.value.length);
+        let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+        cs.textContent = ok ? "Copied." : "The prompt is selected: press Ctrl+C (Cmd+C) to copy it."; };
+      try { navigator.clipboard.writeText(prompt).then(() => cs.textContent = "Copied.").catch(manual); } catch (e) { manual(); }
     });
     wrap.querySelector("[data-x]").addEventListener("click", () => { done(); reject({code: "cancelled", message: "cancelled"}); });
     wrap.querySelector("[data-ok]").addEventListener("click", () => {
