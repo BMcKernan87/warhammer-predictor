@@ -175,6 +175,11 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .dopt input{width:auto;margin:0}
 .wi-up{color:var(--good)} .wi-down{color:var(--b)} .wi-t td:first-child{max-width:28rem} #wi-text{min-height:12rem;font-family:var(--f-mono);font-size:.8rem;width:100%}
 .anslvl{font-family:var(--f-mono);font-size:.72rem;text-transform:uppercase}.anslvl.ok{color:#2f6f4f}.anslvl.mid{color:#8a5a12}.anslvl.no{color:var(--b);font-weight:700}
+.mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}.mc-col{min-width:0;border-top:3px solid var(--a);padding-top:4px}.mc-col.b{border-color:var(--b)}.mc-col h5{margin:2px 0 4px;font-size:.9rem}
+.mc-list,.rk-list{margin:0;padding-left:1.3em;display:grid;gap:8px}.mc-list li,.rk-list li{overflow-wrap:anywhere}.mc-pts{font-family:var(--f-mono);font-size:.75rem;color:var(--muted)}.mc-why summary{font-size:.75rem;color:var(--muted);cursor:pointer}.mc-why ul{margin:2px 0;padding-left:1.1em;font-size:.8rem}
+.mc-dec{margin:6px 0 4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}.mc-id{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.rk-pick .rk-head b::before{content:"★ ";color:var(--brass)}.rk-bar{position:relative;height:14px;background:var(--line);border-radius:3px;margin:3px 0;max-width:260px}.rk-bar span{display:block;height:100%;background:var(--brass);border-radius:3px}.rk-bar i{position:absolute;right:4px;top:-1px;font-style:normal;font-family:var(--f-mono);font-size:.72rem}
+@media (max-width:620px){.mc-grid{grid-template-columns:1fr}}
 .mcard table td{padding:3px 6px;vertical-align:top}.mcard h3{margin:2px 0 6px}details.mdet>summary{cursor:pointer;color:var(--muted);display:inline}
 .llm-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:grid;place-items:center;padding:16px}
 .llm-box{width:min(760px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);display:grid;gap:8px}
@@ -374,6 +379,7 @@ fieldset.ot-pick{display:block}
       <div class="coach-bar"><button type="button" class="go sm" id="ab-go">Compare</button><span class="src" id="ab-st" aria-live="polite"></span></div>
       <div id="ab-swap"></div>
     </details>
+    <details class="mdet" id="mc-wrap"><summary><b>Move candidates</b> <span class="src">options for each side, round by round, with the facts behind them</span> <span class="gtag t-maths">Maths</span></summary><div id="mc-panel"><p class="src">Open to compute.</p></div></details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text informs coaching; the deterministic planner supports only the standard deck</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
@@ -427,6 +433,14 @@ fieldset.ot-pick{display:block}
     <h3 style="margin-top:16px">Graded predictions</h3>
     <p class="note" style="margin-top:0">Where a prediction is decided by an attack, the page computes its probability exactly from the official profiles and uses that instead of Claude's estimate.</p>
     <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
+  </section>
+
+  <section class="stepper" id="ranked" hidden aria-label="Ranked moves for each side, round by round">
+    <div class="st-top"><h2>Likeliest moves, round by round</h2></div>
+    <p class="note" style="margin-top:4px">Pip ranks the moves each side is likeliest to make at its key decision, with a chance for each and the reason. ★ marks the move Pip recommends. Chances are Pip's judgement, built on the page's move candidates; they have not been checked against real games yet.</p>
+    <div class="st-rounds" id="rk-rounds" role="group" aria-label="Choose round"></div>
+    <div id="rk-body" aria-live="polite"></div>
+    <div id="rk-check"></div>
   </section>
 
   <section class="stepper simsec" aria-label="Game simulation">
@@ -688,6 +702,7 @@ fieldset.ot-pick{display:block}
 <script src="rules_in_play.js"></script>
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
+<script src="move_candidates.js"></script>
 <script src="shared_buffs.js"></script>
 <script src="saved_units.js"></script>
 <script src="attack_calc.js"></script>
@@ -1132,6 +1147,8 @@ function referenceExamples() {
   const src = pb._sources || {};
   return Object.entries(pb.factions).map(([k, v]) => `${k} (source games: ${(v.sources || []).map(id => `${id}${src[id] ? " = " + String(src[id]).split(" — ")[0] : ""}`).join("; ") || "none"}): role "${v.role}"; plan: ${(v.game_plan || v.lessons || []).join(" / ")}`).join("\n").slice(0, 9000);
 }
+// Ranked moves: what Pip writes for every side and round (coach answer) and converts to JSON (plan).
+const RANKED_MOVES_SPEC = `For each side, the key decision at Deployment, Reserves, and rounds 1 to 5: the 2 to 4 moves a strong player of that army is likeliest to make there, ranked from likeliest to least likely. One table per round: Side | Rank | Move (name units, with their A:U# / B:U# references) | Chance | Why (one sentence, citing a page fact or rule, tagged). Chances are [Judgement]: how likely that player is to choose it, adding to at most 100% per decision so the rest is "something else". Spread them honestly: the top option is usually 35-60%, and only higher when the lists leave one sensible choice. Mark Pip's recommended move with ★; it need not be the likeliest, and when it isn't, say why in its Why. Start from MOVE CANDIDATES and give the page id (e.g. A-r2-1) after the move when it matches; add moves the page didn't list where the lists call for them. Respect timing rules (Deep Strike and strategic reserves arrive from round 2 unless a listed rule says otherwise). Rounds 3 to 5 depend on what has happened: state the assumed situation in a few words ("if A leads on primary") and rank for that.`;
 const GP_SCHEMA = `{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"]},"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
 function evidenceFor(s, composition = "", engagements = "") {
   const checks = {};
@@ -1195,6 +1212,22 @@ function abFacts(s){
   return AB_CACHE.facts;
 }
 function abPrompt(s){const F=abFacts(s);return F?AB_API().factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+// Move candidates (move_candidates.js): ranked options per side and round from the breakdown and rules-in-play facts.
+function mcFacts(s){
+  if(typeof WHMoves==="undefined"||!(GAME==="40k"||AOS_ON()))return null;
+  const ab=abFacts(s);if(!ab)return null;
+  try{return WHMoves.compute(s,{game:AOS_ON()?"aos":"40k",ab,rip:ripFacts(s)},{deployments:typeof DEPLOY40K!=="undefined"?DEPLOY40K:null,rip:typeof WHRulesInPlay!=="undefined"?WHRulesInPlay:null});}
+  catch(e){console.warn("move candidates",e);return null;}
+}
+function mcPrompt(s){const F=mcFacts(s);return F?WHMoves.factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+function mcRender(){
+  const w=$("#mc-wrap"),p=$("#mc-panel");if(!w||!p)return;
+  const on=GAME==="40k"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
+  const s=state();
+  if(!MATCH.a.found.length||!MATCH.b.found.length){p.innerHTML='<p class="src">Paste and match both lists first.</p>';return;}
+  if(AB_CACHE.key!==abKey(s))p.innerHTML='<p class="src">Computing…</p>';
+  setTimeout(()=>{const F=mcFacts(state());p.innerHTML=F?WHMoves.html(F,{A:s.fa||"Army A",B:s.fb||"Army B"},esc):'<p class="src">Could not compute move candidates for these lists.</p>';},20);
+}
 // List profile (army_profile.js): matchup-independent measures of each list on its own, for Pip's "how this list functions".
 // One kernel cache per side: unit ids repeat across the two lists.
 const AP_CACHE={a:{key:null,facts:null,kernel:new Map()},b:{key:null,facts:null,kernel:new Map()}};
@@ -1295,6 +1328,7 @@ function initArmyBreakdown(){
   initTpTabs();
   const w=$("#ab-wrap");if(!w)return;
   w.addEventListener("toggle",abRender);
+  const mw=$("#mc-wrap");if(mw)mw.addEventListener("toggle",mcRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):AOS_ON()?WHAoS.tactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null,typeof aosPlan==="function"?aosPlan(s.lay):null):"";}
@@ -1400,7 +1434,7 @@ function render() {
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
-  try { abRender(); } catch (e) {}
+  try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {}
   try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
@@ -1495,6 +1529,8 @@ ${abPrompt(s)}
 
 ${apPrompt(s)}
 
+${mcPrompt(s)}
+
 WORLDWIDE RESULTS AND REAL WINNING LISTS (use to judge how these armies are really played; tag [Data] / [List]):
 ${promptMeta(s,s.fa,{lists:2})}
 ${promptMeta(s,s.fb,{lists:2})}
@@ -1563,6 +1599,8 @@ One table per army: Unit | Role (hammer, ranged threat, anvil, screen, skirmishe
 Both first-turn cases if unknown. Separate protected, forward and feasible off-board branches. Explain the opponent's strongest alternative and a concrete response to each branch.
 ## Round by round
 Decision checkpoints rather than a predicted script. Compare hold, limited commitment and aggressive commitment at the relevant opening, midgame and endgame windows. For both sides name accessible targets, activation reliability, conditional mission conversion, reaction risks, remaining scoring resources, counterplay and abort trigger. No invented card draws or exact geometry.
+## Ranked moves
+${RANKED_MOVES_SPEC}
 ## Battle cards
 One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
 ## Graded predictions
