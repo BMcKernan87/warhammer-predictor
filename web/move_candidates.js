@@ -228,7 +228,7 @@
       }
       L.push(cand(s,win,{kind:"hold-back",label:"Hold back, screen and let the enemy come",units:me.units.filter(u=>u.screen).map(u=>u.name).slice(0,2),
         factors:[{label:`${enemyReach.length} enemy kill piece${enemyReach.length===1?"":"s"} threaten your zone in round 1`,pts:reachPts(0.7)},second===false?{label:"you go first: holding gives the opponent the first real strike",pts:-1}:null,{label:"base",pts:W.base*0.5}],
-        reason:enemyReach.length?`Denies ${reachTxt} an easy round-1 target and sets up the counter-punch.`:"Cheap if the enemy cannot reach you yet, but gives up early tempo."}));
+        reason:enemyReach.length?`Denies ${reachTxt} an easy round-1 target and sets up the counter-punch.`:M.gap==null?"Keeps your units safe while the enemy commits; round-1 reach is not counted because the deployment card is not given.":"Cheap if the enemy cannot reach you yet, but gives up early tempo."}));
     }
     if(win.key==="r2"||win.key==="r3"){
       const usedTarget=new Set();
