@@ -68,6 +68,13 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Stacked changes in the change view (2026-12-08), combined with the core rules' caps and non-stacking rules.
 - [ ] Not yet covered: Damage above 1 in the table itself (the "your numbers" form handles it).
 
+## Tactics sub-tabs, shared buffs, saved units and drill (2026-12-09)
+- [x] Tactics tab split into sub-tabs: Attack calc, Odds table, Drill, Scoring (planner and deployment branches), Rule checks (40K reactive checks and Punishment; AoS charge odds). Last choice remembered in the browser; tabs wrap at phone width.
+- [x] Buffs shared between the odds table and the attack calculator (`web/shared_buffs.js`), both directions, per game; calculator values with no table row are listed under the table, not shown as a different step.
+- [x] Saved units (`web/saved_units.js`, localStorage only): pinned attack-calculator matchups (applied when both units are in the loaded lists), and saved attacks and usual targets that fill either half of the odds table's "Your numbers" with one tap.
+- [x] Drill mode (`web/drill.js`): three levels per game (rolls only, read the profile, plus one rule), four choices with common slips as the wrong ones, score, streak, best streak and time per question. Answers come from the odds table's kernel.
+- [ ] Proposed, not approved yet: Vanguard Operation action and caption handling from grading; a wider mobile pass of the wide tables.
+
 ## How each list functions (2026-12-07)
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
 - [x] Pip's game-plan cards open with "How this list functions" (identity, each piece's standing job, how to pilot it) from a LIST PROFILE prompt block, then the matchup plan. Claim check: units not in the list, the opponent named, shooting/melee lean against the measured split, a role the list has said to be missing.

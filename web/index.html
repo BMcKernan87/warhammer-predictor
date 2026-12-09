@@ -131,6 +131,30 @@ table.pipe td,table.pipe th{padding:5px 6px;font-size:.8rem}
 .whatif label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}
 .whatif label.chk input{width:18px;height:18px;margin:0;flex:none}
 #tp-attack .num input{width:5em}
+.subtabs{display:flex;flex-wrap:wrap;gap:0 4px;border-bottom:1px solid var(--line);margin:-4px 0 12px;scrollbar-width:thin}
+.subtabs button{font-family:var(--f-display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:.9rem;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--muted);padding:8px 10px;white-space:nowrap;cursor:pointer;min-height:40px}
+.subtabs button[aria-selected="true"]{color:var(--ink);border-color:var(--brass)}
+.subpanel>h3:first-child{margin-top:0}
+.pins{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.pins-h{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-right:2px}
+.pin{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--bg);max-width:100%}
+.pin button{font:inherit;font-size:.82rem;border:0;background:none;color:var(--ink);cursor:pointer;padding:5px 10px;min-height:32px}
+.pin .pin-use{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(70vw,320px)}
+.pin .pin-use[aria-disabled="true"]{color:var(--muted)}
+.pin .pin-del{border-left:1px solid var(--line);color:var(--muted);padding:5px 9px}
+.pin-acts{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+fieldset.ot-saved{display:block}
+.dr-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end}
+.dr-bar label{max-width:280px}
+.dr-score{margin:0 0 4px;font-size:.9rem}
+.dr-q{background:var(--bg);border-radius:6px;padding:12px;margin:8px 0;max-width:680px}
+.dr-attack{font-family:var(--f-mono);font-size:1.05rem;margin:0 0 10px}
+.dr-opts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.dr-opt{font-family:var(--f-mono);font-size:1.1rem;padding:12px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;min-height:48px}
+.dr-opt.ok{border-color:#2e7d32;background:color-mix(in srgb,#2e7d32 16%,var(--panel));font-weight:600}
+.dr-opt.bad{border-color:#c0392b;background:color-mix(in srgb,#c0392b 14%,var(--panel))}
+.dr-explain{max-width:680px}
+@media (max-width:480px){.dr-opts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .game summary{cursor:pointer} .game h3{margin-top:12px}
 ul.ev{list-style:none;padding:0;margin:4px 0} ul.ev li{border-left:3px solid var(--a);padding:2px 0 2px 8px;margin:3px 0;font-size:.88rem} ul.ev li.b{border-color:var(--b)}
 .fch{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-start}
@@ -332,7 +356,7 @@ fieldset.ot-pick{display:block}
     <b class="src">Rules added</b><ul class="plan" id="mr-list"></ul>
   </details>
 
-  <p class="card note" id="tp-pointer" style="margin-top:14px">The tactical decision planner, attack calculator and damage odds table are on the <a href="#tactics">Tactics tab</a>; they use the lists matched here.</p>
+  <p class="card note" id="tp-pointer" style="margin-top:14px">The attack calculator, damage odds table, drill, scoring planner and rule checks are on the <a href="#tactics">Tactics tab</a>; they use the lists matched here.</p>
 
   <div class="verdict" aria-live="polite" id="verdict">
     <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
@@ -429,23 +453,48 @@ fieldset.ot-pick{display:block}
   <h2>Tactics</h2>
   <p class="note" id="tp-ctx" aria-live="polite"></p>
   <div class="card" id="tactical-planner">
+    <div class="subtabs" role="tablist" aria-label="Tactics tools" id="tp-tabs">
+      <button type="button" role="tab" id="tpt-attack" data-sub="attack" aria-controls="tp-attack-wrap" aria-selected="true">Attack calc</button>
+      <button type="button" role="tab" id="tpt-odds" data-sub="odds" aria-controls="tp-odds-wrap" aria-selected="false" tabindex="-1">Odds table</button>
+      <button type="button" role="tab" id="tpt-drill" data-sub="drill" aria-controls="tp-drill-wrap" aria-selected="false" tabindex="-1">Drill</button>
+      <button type="button" role="tab" id="tpt-scoring" data-sub="scoring" aria-controls="tp-scoring-wrap" aria-selected="false" tabindex="-1">Scoring</button>
+      <button type="button" role="tab" id="tpt-checks" data-sub="checks" aria-controls="tp-checks-wrap" aria-selected="false" tabindex="-1">Rule checks</button>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-attack-wrap" data-sub="attack" aria-labelledby="tpt-attack">
+      <h3>Attack calculator <span class="gtag t-maths">Exact dice maths</span></h3>
+      <p class="src">One unit attacks another: the base attack, with buffs, and after enemy debuffs. Pin a unit and its usual target to come back with one tap.</p>
+      <div id="tp-attack" aria-live="polite"></div>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-odds-wrap" data-sub="odds" aria-labelledby="tpt-odds" hidden>
+      <h3>Damage odds table <span class="gtag t-maths">Exact dice maths</span></h3>
+      <p class="src">Hit, wound and save at a glance, and what each change is worth. Changes ticked here carry over to the attack calculator.</p>
+      <div id="tp-odds"></div>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-drill-wrap" data-sub="drill" aria-labelledby="tpt-drill" hidden>
+      <h3>Drill <span class="gtag t-maths">Exact dice maths</span></h3>
+      <div id="tp-drill"></div>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-scoring-wrap" data-sub="scoring" aria-labelledby="tpt-scoring" hidden>
     <h3>Tactical decision planner <span class="gtag t-maths">Conditional maths</span></h3>
-    <details id="tp-attack-wrap"><summary><b>Attack calculator</b> — base attack, with buffs, and after enemy debuffs</summary><div id="tp-attack" aria-live="polite"></div></details>
-    <details id="tp-odds-wrap"><summary><b>Damage odds table</b> — hit, wound and save at a glance, and what each change is worth</summary><div id="tp-odds"></div></details>
     <div id="tp-aos" hidden></div>
     <div id="tp-40k">
     <p class="note">11th edition · Chapter Approved 2026–27. Compare alternatives using observed or explicitly hypothetical state. No AI required. Primary scoring only; full movement, secondary actions and faction exceptions are not adjudicated.</p>
     <details><summary>Deployment and reserve alternatives</summary><div id="tp-branches"></div></details>
     <h3>Compare two scoring decisions</h3><div id="tp-form"></div>
-    <details><summary><b>Reactive rule checks</b> — Precision, Heroic Intervention, ingress</summary>
+    <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
+    </div>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-checks-wrap" data-sub="checks" aria-labelledby="tpt-checks" hidden>
+    <div id="tp-aos-checks" hidden></div>
+    <div id="tp-40k-checks">
+    <h3>Reactive rule checks</h3><p class="src">Precision, Heroic Intervention and reserve arrival: enter what you observed and the page checks the conditions.</p>
       <label>Interaction<select id="tp-reaction"><option value="heroic">Heroic Intervention</option><option value="precision">Precision allocation</option><option value="reserves">Reserve arrival</option></select></label>
       <div class="grid2" id="tp-reaction-fields"></div><button type="button" id="tp-reaction-check" class="go sm">Check supplied conditions</button><p id="tp-reaction-result" aria-live="polite"></p>
-    </details>
-    <details><summary><b>Punishment — validate condemned targets</b></summary>
+    <h3>Punishment: validate condemned targets</h3>
       <label>Condemning army<select id="tp-condemn-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
       <div id="tp-condemn-fields"></div><button type="button" id="tp-condemn-check" class="go sm">Check target selection</button><p id="tp-condemn-result" aria-live="polite"></p>
-    </details>
-    <p class="src">Sources: <a href="https://wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27/" target="_blank" rel="noopener">mission cards and FAQ</a>; <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a>; <a href="https://www.warhammer-community.com/en-gb/articles/m3son4il/new40k-combat-changes-shake-up-fighting-in-the-new-edition/" target="_blank" rel="noopener">official combat changes</a>. Checked 2026-12-01; not a historical rules snapshot.</p>
+    <p class="src">Source: <a href="https://wahapedia.ru/wh40k11ed/the-rules/core-rules/" target="_blank" rel="noopener">core rules</a> and the mission deck. Checked 2026-12-01.</p>
+    </div>
     </div>
   </div>
 </section>
@@ -591,8 +640,11 @@ fieldset.ot-pick{display:block}
 <script src="rules_in_play.js"></script>
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
+<script src="shared_buffs.js"></script>
+<script src="saved_units.js"></script>
 <script src="attack_calc.js"></script>
 <script src="odds_table.js"></script>
+<script src="drill.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script>
@@ -1119,7 +1171,7 @@ async function abSwap(){
 let AC=null,ACG=null;
 function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
-  const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
+  const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();if(!on){$("#tp-attack").innerHTML='<p class="src">The attack calculator needs the rules data for this game.</p>';return;}if(w.hidden)return;
   if(ACG!==GAME){AC=null;ACG=GAME;}
   if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:aosCtx(s).formation,deps:{}};},esc);
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
@@ -1129,17 +1181,40 @@ function acRender(){
 function tpContext(){
   const el=$("#tp-ctx");if(!el)return;const s=state(),na=(MATCH.a&&MATCH.a.found||[]).length,nb=(MATCH.b&&MATCH.b.found||[]).length;
   el.innerHTML=na&&nb?`Using the lists matched on the <a href="#predict">Matchup tab</a>: Army A${s.fa?" ("+esc(s.fa)+")":""}, ${na} unit${na>1?"s":""}, against Army B${s.fb?" ("+esc(s.fb)+")":""}, ${nb} unit${nb>1?"s":""}.`
-    :`Paste and match both lists on the <a href="#predict">Matchup tab</a> to use the attack calculator and the planner with your units. The damage odds table works without lists.`;
+    :`Paste and match both lists on the <a href="#predict">Matchup tab</a> to use the attack calculator, the planner and the rule checks with your units. The damage odds table and the drill work without lists.`;
 }
 let OT=null;
 function otRender(){
-  const w=$("#tp-odds-wrap");if(!w||!w.open||typeof WHOddsTable==="undefined")return;
+  const w=$("#tp-odds-wrap");if(!w||w.hidden||typeof WHOddsTable==="undefined")return;
   if(!OT)OT=WHOddsTable.mount($("#tp-odds"),()=>{const s=state();return {game:GAME,match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{OT.draw();}catch(e){$("#tp-odds").innerHTML=`<p class="miss">The odds table could not run (${esc(e.message)}).</p>`;}
 }
+let DR=null;
+function drRender(){
+  const w=$("#tp-drill-wrap");if(!w||w.hidden||typeof WHDrill==="undefined")return;
+  if(!DR)DR=WHDrill.mount($("#tp-drill"),()=>({game:GAME}),esc);
+  try{DR.draw();}catch(e){$("#tp-drill").innerHTML=`<p class="miss">The drill could not run (${esc(e.message)}).</p>`;}
+}
+// Tactics sub-tabs: one panel at a time; the choice is remembered in this browser
+const TP_SUBS=["attack","odds","drill","scoring","checks"];
+function tpSub(name,focus){
+  if(!TP_SUBS.includes(name))name="attack";
+  document.querySelectorAll("#tp-tabs [role=tab]").forEach(b=>{const on=b.dataset.sub===name;b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1;if(on&&focus)b.focus();});
+  document.querySelectorAll("#tactical-planner .subpanel").forEach(p=>p.hidden=p.dataset.sub!==name);
+  try{localStorage.setItem("tp-sub",name);}catch(e){}
+  if(name==="attack")acRender();else if(name==="odds")otRender();else if(name==="drill")drRender();
+}
+function initTpTabs(){
+  const bar=$("#tp-tabs");if(!bar)return;
+  bar.addEventListener("click",e=>{const b=e.target.closest("[role=tab]");if(b)tpSub(b.dataset.sub);});
+  bar.addEventListener("keydown",e=>{const i=TP_SUBS.indexOf((document.activeElement||{}).dataset?.sub);if(i<0)return;
+    const j=e.key==="ArrowRight"?(i+1)%TP_SUBS.length:e.key==="ArrowLeft"?(i+TP_SUBS.length-1)%TP_SUBS.length:e.key==="Home"?0:e.key==="End"?TP_SUBS.length-1:-1;
+    if(j>=0){e.preventDefault();tpSub(TP_SUBS[j],true);}});
+  let saved="attack";try{saved=localStorage.getItem("tp-sub")||"attack";}catch(e){}
+  tpSub(saved);
+}
 function initArmyBreakdown(){
-  const aw=$("#tp-attack-wrap");if(aw)aw.addEventListener("toggle",acRender);
-  const ow=$("#tp-odds-wrap");if(ow)ow.addEventListener("toggle",otRender);
+  initTpTabs();
   const w=$("#ab-wrap");if(!w)return;
   w.addEventListener("toggle",abRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
@@ -1247,7 +1322,7 @@ function render() {
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {}
-  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { tpContext(); } catch (e) {}
+  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);

@@ -142,13 +142,15 @@
     const bp=typeof aosPlan==="function"?aosPlan(s.lay):null,k=JSON.stringify([bp,s.ft,MATCH.a.found.map(e=>e.key),MATCH.b.found.map(e=>e.key)]);
     if(k===aosKey)return;aosKey=k;
     const p=WHAoS.tactics.branchPlan(s,MATCH),d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
+    const ck=q("tp-aos-checks");
+    if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
+      '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules).</p>';
     el.innerHTML='<p class="note">Age of Sigmar 4th edition · General\'s Handbook 2026–27. Compare alternatives using observed or hypothetical state. No AI required. Battleplan objective scoring and battle tactics only; movement, terrain and faction exceptions are not adjudicated.</p>'+
       '<details><summary>Deployment and reserve alternatives</summary><p><b>First turn:</b> '+H(p.firstTurns.join(" or "))+'. From round 2 the priority roll decides, so a double turn is possible.</p>'+Object.entries(p.armies).map(([side,a])=>'<h4>Army '+side+'</h4><ul class="plan">'+(a.units.filter(u=>u.branches.length>2).map(u=>'<li>'+H(u.name+": "+u.branches.slice(2).join("; "))+'</li>').join("")||'<li>No reserve, redeployment or FLY units.</li>')+'</ul>').join("")+'<p class="src">'+H(p.scope)+'.</p></details>'+
-      '<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
       '<h3>Compare two scoring decisions</h3><p class="src">'+(sc?H("Battleplan "+bp+": "+sc.map(x=>x.what+" "+x.vp+" VP").join("; ")+". Battle tactics 5 VP each, at most 1 per card per turn."):"Enter a battleplan in the Battleplan box to score options.")+'</p>'+
       '<div class="grid2">'+[1,2].map(b=>'<div><h4>Option '+b+'</h4>'+num("tpa-mine-"+b,"Objectives you control at the end of your turn",12)+num("tpa-theirs-"+b,"Objectives your opponent controls",12)+num("tpa-bt-"+b,"Battle tactics completed this turn",2)+'</div>').join("")+'</div>'+
       '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button><div id="tpa-out" aria-live="polite"></div>'+
-      '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge: 2D6 after a normal move, ending within 1/2" of the target.</p>';
+      '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge odds are under Rule checks.</p>';
     ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
     q("tpa-calc").addEventListener("click",aosCompare);
   }
@@ -156,6 +158,7 @@
     const panel=q("tactical-planner");if(!panel)return;
     const aos=GAME==="aos"&&typeof WHAoS!=="undefined";panel.hidden=GAME!=="40k"&&!aos;
     if(q("tp-40k"))q("tp-40k").hidden=GAME!=="40k";if(q("tp-aos"))q("tp-aos").hidden=!aos;
+    if(q("tp-40k-checks"))q("tp-40k-checks").hidden=GAME!=="40k";if(q("tp-aos-checks"))q("tp-aos-checks").hidden=!aos;
     if(aos){key=null;renderAos(s);return;}
     aosKey=null;if(panel.hidden){key=null;return;}
     branches(s);const p=M().pair(typeof deck==="function"?deck():null,s.ma,s.mb);
