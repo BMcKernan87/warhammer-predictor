@@ -312,10 +312,12 @@
     if (w.sustained && w.sustainedCond && !kwMatch(t, w.sustainedCond)) w.sustained = 0;
     let hm = mods.hit || 0, wm = mods.wound || 0;
     const d = t.def || {};
-    // 11th edition: cover and Stealth both give the "benefit of cover", which worsens the attacker's BS by 1 (not a save bonus; not cumulative)
+    // 11th edition: cover and Stealth both give the "benefit of cover", which worsens the attacker's BS by 1 (not a save bonus; not cumulative).
+    // December 2026 balance update: Ignores Cover no longer removes the benefit of cover that Stealth gives; it still removes terrain and Indirect Fire cover.
     let skillAdj = 0;
-    const coverBenefit = game !== "aos" && !w.melee && !w.ignoresCover && w.skill != null && (d.stealth || mods.cover || (w.indirect && mods.indirect));
-    if (coverBenefit) { skillAdj += 1; applied.push(d.stealth && !mods.cover ? "Stealth: benefit of cover, BS worsened by 1" : "benefit of cover: BS worsened by 1"); }
+    const terrainCover = !w.ignoresCover && (mods.cover || (w.indirect && mods.indirect));
+    const coverBenefit = game !== "aos" && !w.melee && w.skill != null && (d.stealth || terrainCover);
+    if (coverBenefit) { skillAdj += 1; applied.push(d.stealth && !terrainCover ? (w.ignoresCover ? "Stealth: benefit of cover, BS worsened by 1 (Ignores Cover no longer removes it)" : "Stealth: benefit of cover, BS worsened by 1") : "benefit of cover: BS worsened by 1"); }
     if (game !== "aos" && !w.melee && mods.plunging && w.skill != null) { skillAdj -= 1; applied.push("Plunging Fire: BS improved by 1"); }
     if (game === "aos" && mods.cover) applied.push("cover not modelled for Age of Sigmar");
     if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push(`target ${d.hitRanged} to be hit`); }
