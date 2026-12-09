@@ -75,6 +75,14 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Drill mode (`web/drill.js`): three levels per game (rolls only, read the profile, plus one rule), four choices with common slips as the wrong ones, score, streak, best streak and time per question. Answers come from the odds table's kernel.
 - [ ] Proposed, not approved yet: Vanguard Operation action and caption handling from grading; a wider mobile pass of the wide tables.
 
+## Ranked move suggestions (goal 2, 2026-12-09)
+- [x] Page move candidates (`web/move_candidates.js`, panel "Move candidates"): for each side at Deployment, Reserves and rounds 1, 2, 3 and 4-5, up to five options built from Army breakdown and Rules in play (round-1 reach across the deployment gap, kills of 25%+, opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision, secondary fit, objective holders), each with its factors. Page order is a stated heuristic, not fitted. 40K and AoS.
+- [x] MOVE CANDIDATES block in the analysis and plan prompts; Pip writes a "Ranked moves" section (2-4 options per side per decision, a chance for each, a reason, ★ for its recommendation) and the plan carries `ranked_moves`, shown as "Likeliest moves, round by round" and kept in locked forecasts. Prompt version `pip-tactical-3`.
+- [x] Checks on Pip's ranking: chances over 100%, order, more than one pick, unit references, page ids, Deep Strike or reserves in round 1 (40K), rounds missing.
+- [x] Top-k scoring helper (`WHMoves.coverage`) for graded games: top-1/2/3 coverage, mean chance given to the real choice, Brier score of the top pick.
+- [ ] Measure it: graders record "rank1..rank4" (with Pip's chance) instead of first/listed on fresh, preregistered games. Baseline to beat: first-option match about 4 in 10 (dev material). No accuracy claim until then.
+- [ ] Not yet covered: board state after round 1 (positions, losses, score), transports, stratagems, AoS spells/prayers, and the opponent's earlier choice changing the next ranking.
+
 ## How each list functions (2026-12-07)
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
 - [x] Pip's game-plan cards open with "How this list functions" (identity, each piece's standing job, how to pilot it) from a LIST PROFILE prompt block, then the matchup plan. Claim check: units not in the list, the opponent named, shooting/melee lean against the measured split, a role the list has said to be missing.

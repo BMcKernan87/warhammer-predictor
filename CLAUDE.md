@@ -20,10 +20,10 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 pip install -e ".[dev]"
 python -m pytest                                    # 47 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 31 scripts, each exits non-zero on failure
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 33 scripts, each exits non-zero on failure
 ```
 
-- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; only `tests/js/tactical_ui.test.js`, `tests/js/rules_in_play_ui.test.js`, `tests/js/army_breakdown_ui.test.js`, `tests/js/army_profile_ui.test.js`, `tests/js/aos_ui.test.js`, `tests/js/odds_table_ui.test.js` and `tests/js/tactics_tabs_ui.test.js` need it. Keep the local pin in step with CI.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; only `tests/js/tactical_ui.test.js`, `tests/js/rules_in_play_ui.test.js`, `tests/js/army_breakdown_ui.test.js`, `tests/js/army_profile_ui.test.js`, `tests/js/aos_ui.test.js`, `tests/js/odds_table_ui.test.js`, `tests/js/tactics_tabs_ui.test.js` and `tests/js/ranked_moves_ui.test.js` need it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
 - CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
 
