@@ -293,8 +293,27 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
 
   // Panel controller for the page (browser only). ctx(): {game, match:{A,B}, names:{A,B}, deps}
   function mount(el,ctx,esc){
-    const st={game:null,steps:[],cell:null,f:null,left:null,pick:{side:"A",w:"",t:""}};
+    const st={game:null,steps:[],cell:null,f:null,left:null,pick:{side:"A",w:"",t:""},names:{att:"",tgt:""},svMsg:""};
     let L=null,LK="";
+    // the stack is shared with the Attack calculator (WHSharedBuffs); saved attacks and targets (WHSaved)
+    const SB=c=>c.store||(root.WHSharedBuffs&&root.WHSharedBuffs.shared)||null,SVm=()=>root.WHSaved||near("./saved_units.js","WHSaved"),
+      SV=c=>{const m=SVm();return c.saved||(m&&m.shared)||null;};
+    // the Attack calculator's own settings that this table has no step for, in words
+    function extrasText(game,sb){
+      const defs=game==="aos"?root.WHAoS&&root.WHAoS.attack:root.WHAttackCalc;if(!sb||!defs)return [];
+      return sb.extras(game).map(x=>{const f=(x.side==="b"?defs.BUFFS:defs.DEBUFFS).find(d=>d.key===x.field);if(!f)return null;
+        if(f.type==="bool")return f.label;const o=(f.opts||[]).find(([v])=>String(v)===String(x.value));return f.label+": "+(o?o[1]:x.value);}).filter(Boolean);
+    }
+    function savedHtml(game,sv,M){
+      if(!sv||!M)return "";
+      const att=sv.list(game,"attacker"),tgt=sv.list(game,"target");
+      return `<fieldset class="whatif ot-saved"><legend>Saved units (kept in this browser)</legend>
+<div class="pins"><b class="pins-h">My units</b>${M.chipsHtml(att,esc,{empty:"none yet"})}</div>
+<div class="pins"><b class="pins-h">Usual targets</b>${M.chipsHtml(tgt,esc,{empty:"none yet"})}</div>
+<div class="ot-form"><label>Name to save as<input type="text" data-sv="name" maxlength="60" placeholder="${esc(st.names.att||st.names.tgt||"e.g. Immortals, or Terminators")}"></label></div>
+<div class="pin-acts"><button type="button" class="sm" data-sv="att">Save the attack</button> <button type="button" class="sm" data-sv="tgt">Save the target</button></div>
+${st.svMsg?`<p class="src" aria-live="polite">${esc(st.svMsg)}</p>`:""}<p class="src">Tap a saved unit to fill in its half of the form: your attack, or the target.</p></fieldset>`;
+    }
     function lists(c){
       const key=c.game+JSON.stringify([(c.match.A?.found||[]).map(e=>e.unit?.name+e.models),(c.match.B?.found||[]).map(e=>e.unit?.name+e.models)]);
       if(key===LK&&L)return L;LK=key;L={A:[],B:[]};
@@ -306,7 +325,11 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
     }
     function draw(){
       const c=ctx(),game=c.game==="aos"?"aos":"40k";
-      if(st.game!==game){st.game=game;st.steps=[];st.f={...DEFAULTS[game]};st.left=null;st.cell=null;}
+      const sb=SB(c),sv=SV(c),M=SVm();
+      if(st.game!==game){st.game=game;st.steps=[];st.f={...DEFAULTS[game]};st.left=null;st.cell=null;st.names={att:"",tgt:""};st.svMsg="";}
+      if(sb)st.steps=sb.keys(game);
+      const setSteps=list=>{if(sb)sb.setKeys(game,list);else st.steps=list;};
+      const ex=extrasText(game,sb);
       const n=needs(game,st.f),mark={h:n.hit==null?2:n.hit,w:n.wound,s:n.save};
       const cell=st.cell||mark;
       const R=computeOwn(game,st.f,c.deps);
@@ -320,15 +343,25 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
       el.innerHTML=`<p class="note">Learn to read damage at a glance. ${game==="aos"?"Age of Sigmar 4th edition: unmodified 1s always fail, unmodified 6s are critical hits; hit and wound modifiers are capped at +1/−1, Rend worsens the save.":"11th edition core rules: the wound roll comes from Strength against Toughness (2+ at double, 3+ above, 4+ equal, 5+ below, 6+ at half or less); AP makes the save worse, an invulnerable save is used instead if it is better; unmodified 1s always fail and unmodified 6s always hit and wound; hit and wound modifiers are capped at +1/−1."} Every number is from the page's exact dice maths, Damage 1 per attack.</p>
 <fieldset class="whatif ot-steps"><legend>Show the change from (tick one or more to stack them)</legend>${STEPS[game].map(s=>`<label class="chk"><input type="checkbox" data-step="${s.key}"${st.steps.includes(s.key)?" checked":""}> ${esc(s.label)}</label>`).join("")}
 ${st.steps.length?`<button type="button" class="sm" data-k="clear">Clear all</button>`:""}</fieldset>
+${sb?`<p class="src">Shared with the Attack calculator: a change ticked here is ticked there too, and back.${ex.length?" Also set in the calculator, with no row here: "+esc(ex.join("; "))+".":""}</p>`:""}
 <p class="src">Stacked as the core rules combine them: hit and wound modifiers are added up and capped at +1/−1, so a +1 and a −1 cancel; re-rolls${game==="aos"?", wards and Crit abilities (one per weapon)":" and Feel No Pain"} don't stack, so the better one is used.</p>
 ${tableHtml(game,st.steps,mark,esc)}
 <div class="ot-detail" aria-live="polite">${detailHtml(game,cell,esc,st.steps)}</div>
 <details><summary><b>Rules of thumb</b></summary>${thumbsHtml(game)}</details>
-<details open><summary><b>Your numbers</b> — expected damage for one unit into another</summary>${picker}${ownHtml(game,st.f,R,st.left,esc)}</details>`;
+<details open><summary><b>Your numbers</b> — expected damage for one unit into another</summary>${savedHtml(game,sv,M)}${picker}${ownHtml(game,st.f,R,st.left,esc)}</details>`;
       const CRITS=["crit2","critA","critM"];
       el.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("change",()=>{const k=b.dataset.step;
-        st.steps=st.steps.filter(x=>x!==k&&!(b.checked&&CRITS.includes(k)&&CRITS.includes(x)));if(b.checked)st.steps.push(k);draw();}));
-      const clr=el.querySelector('[data-k="clear"]');if(clr)clr.addEventListener("click",()=>{st.steps=[];draw();});
+        const next=st.steps.filter(x=>x!==k&&!(b.checked&&CRITS.includes(k)&&CRITS.includes(x)));if(b.checked)next.push(k);setSteps(next);draw();}));
+      const clr=el.querySelector('[data-k="clear"]');if(clr)clr.addEventListener("click",()=>{setSteps([]);draw();});
+      if(sv&&M){
+        el.querySelectorAll("[data-pin-use]").forEach(b=>b.addEventListener("click",()=>{const it=sv.get(b.dataset.pinUse);if(!it)return;
+          st.f={...st.f,...it.data};st.left=null;st.cell=null;st.names[it.kind==="target"?"tgt":"att"]=it.label;st.svMsg=(it.kind==="target"?"Target":"Attack")+" filled in from "+it.label+".";draw();}));
+        el.querySelectorAll("[data-pin-del]").forEach(b=>b.addEventListener("click",()=>{sv.remove(b.dataset.pinDel);st.svMsg="";draw();}));
+        el.querySelectorAll('button[data-sv]').forEach(b=>b.addEventListener("click",()=>{
+          const kind=b.dataset.sv==="tgt"?"target":"attacker",typed=(el.querySelector('[data-sv="name"]')||{}).value||"";
+          const n=sv.list(game,kind).length+1,label=typed.trim()||(kind==="target"?st.names.tgt||"Target "+n:st.names.att||"My unit "+n);
+          const it=sv.add(game,kind,label,st.f);st.svMsg=it?"Saved "+(kind==="target"?"target":"attack")+" "+it.label+".":"Could not save in this browser.";draw();}));
+      }
       el.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{const [h,w,s]=b.dataset.c.split(",").map(Number);st.cell={h,w,s};draw();}));
       el.querySelectorAll("[data-f]").forEach(i=>i.addEventListener("change",()=>{const k=i.dataset.f;st.f[k]=i.type==="checkbox"?i.checked:i.value;st.cell=null;draw();}));
       el.querySelectorAll("select[data-p]").forEach(s=>s.addEventListener("change",()=>{st.pick[s.dataset.p]=s.value;if(s.dataset.p==="side"){st.pick.w="";st.pick.t="";}draw();}));
@@ -337,7 +370,7 @@ ${tableHtml(game,st.steps,mark,esc)}
         if(!st.pick.w||st.pick.t==="")return;
         const [i,j]=st.pick.w.split(":").map(Number),u=own[i],p=u&&u.ps[j],t=opp[+st.pick.t];if(!p||!t)return;
         const X=fromLists(game,p,p.max||1,t.t);
-        st.f={...DEFAULTS[game],...X.fields};st.left=X.left;st.cell=null;draw();
+        st.f={...DEFAULTS[game],...X.fields};st.left=X.left;st.cell=null;st.names={att:u.name+" — "+p.name,tgt:t.name};draw();
       });
     }
     return {draw};
