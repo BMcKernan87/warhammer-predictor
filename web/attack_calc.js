@@ -205,8 +205,11 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
 
   // Panel controller for the page (browser only). ctx(): {match:{A,B}, names:{A,B}, deps}
   function mount(el,ctx,esc){
-    const st={side:"A",att:0,tgt:0,mode:"ranged",sel:null,selKey:"",buffs:{},debuffs:{},key:""};
-    let U=null,TT=null;
+    const st={side:"A",att:0,tgt:0,mode:"ranged",sel:null,selKey:"",buffs:{},debuffs:{},key:"",pinMsg:""};
+    let U=null;
+    // buffs shared with the odds table, and saved pins (when the page has them)
+    const SB=()=>{const c=ctx();return c.store||(root.WHSharedBuffs&&root.WHSharedBuffs.shared)||null;},SVm=()=>root.WHSaved||near("./saved_units.js","WHSaved"),
+      SV=()=>{const c=ctx(),m=SVm();return c.saved||(m&&m.shared)||null;};
     const field=(prefix,f,val)=>f.type==="bool"
       ?`<label class="chk"><input type="checkbox" data-${prefix}="${f.key}"${val?" checked":""}> ${esc(f.label)}</label>`
       :`<label>${esc(f.label)}<select data-${prefix}="${f.key}">${f.opts.map(([v,l])=>`<option value="${v}"${String(val??"")===v?" selected":""}>${l}</option>`).join("")}</select></label>`;
@@ -221,10 +224,14 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       st.att=Math.min(st.att,own.length-1);st.tgt=Math.min(st.tgt,opp.length-1);
       const A=own[st.att],T=opp[st.tgt],ps=profiles(A).filter(p=>p.melee===(st.mode==="melee"));
       const selKey=st.side+"|"+st.att+"|"+st.tgt+"|"+st.mode;
+      // a pinned weapon choice applies only if it still names this unit's weapons
+      if(st.pinSel){st.pinSel=false;if(!ps.some(p=>(+st.sel[p.key]||0)>0))st.sel=null;}
       if(!st.sel||st.selKey!==selKey){st.sel=defaultSelection(A,T,st.mode,c.deps);st.selKey=selKey;}
+      const sb=SB();if(sb){const v=sb.view("40k");st.buffs=v.buffs;st.debuffs=v.debuffs;}
+      const sv=SV(),M=SVm();
       const R=compute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs},c.deps);
       const other=st.side==="A"?"B":"A";
-      el.innerHTML=`<div class="grid2">
+      el.innerHTML=`${sv&&M?M.pinBar(sv,"40k",U,esc,st.pinMsg):""}<div class="grid2">
 <label>Attacking army<select data-k="side"><option value="A"${st.side==="A"?" selected":""}>Army A${c.names.A?": "+esc(c.names.A):""}</option><option value="B"${st.side==="B"?" selected":""}>Army B${c.names.B?": "+esc(c.names.B):""}</option></select></label>
 <label>Attack<select data-k="mode"><option value="ranged"${st.mode==="ranged"?" selected":""}>Shooting</option><option value="melee"${st.mode==="melee"?" selected":""}>Melee</option></select></label>
 <label>Attacking unit<select data-k="att">${own.map((u,i)=>`<option value="${i}"${i===st.att?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label>
@@ -232,10 +239,14 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
 ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num">Models using it</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.name)}${A.members.length>1?` <span class="src">${esc(p.unit)}</span>`:""}</td><td class="num"><input type="number" min="0" max="${p.max}" value="${st.sel[p.key]??0}" data-w="${esc(p.key)}" aria-label="${esc(p.name)} models"></td></tr>`).join("")}</tbody></table></div>`:`<p class="src">This unit has no ${st.mode==="melee"?"melee":"ranged"} weapons.</p>`}
 <fieldset class="whatif"><legend>Buffs (army, detachment, stratagems, auras)</legend>${BUFFS.map(f=>field("b",f,st.buffs[f.key])).join("")}</fieldset>
 <fieldset class="whatif"><legend>Enemy debuffs</legend>${DEBUFFS.map(f=>field("d",f,st.debuffs[f.key])).join("")}</fieldset>
+${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: one ticked there is ticked here, and back.</p>`:""}
 <div class="ac-out">${ps.length?html(R,esc):""}</div>`;
-      el.querySelectorAll("[data-k]").forEach(s=>s.addEventListener("change",()=>{const k=s.dataset.k;st[k]=k==="att"||k==="tgt"?+s.value:s.value;if(k==="side"){st.att=0;st.tgt=0;}draw();}));
+      el.querySelectorAll("[data-k]").forEach(s=>s.addEventListener("change",()=>{const k=s.dataset.k;st[k]=k==="att"||k==="tgt"?+s.value:s.value;if(k==="side"){st.att=0;st.tgt=0;}st.pinMsg="";draw();}));
       el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,+s.value||0);draw();}));
-      el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d;into[k]=s.type==="checkbox"?s.checked:s.value;draw();}));
+      el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;
+        if(sb)sb.setCalc("40k",side,k,v);else into[k]=v;draw();}));
+      if(sv&&M)M.wire(el,{use:id=>{st.pinMsg=M.applyPin(sv,id,U,st);draw();},del:id=>{sv.remove(id);st.pinMsg="";draw();},
+        add:()=>{const d=M.pinData(st,A,T);sv.add("40k","matchup",M.pinLabel(d,"melee"),d);st.pinMsg="Pinned. Tap it to come back to this attack.";draw();}});
     }
     return {draw};
   }
