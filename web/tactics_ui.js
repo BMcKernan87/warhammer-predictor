@@ -144,14 +144,21 @@
     const p=WHAoS.tactics.branchPlan(s,MATCH),d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
     const ck=q("tp-aos-checks");
     if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
-      '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules).</p>';
+      '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules).</p>'+
+      (typeof WHMagic!=="undefined"?'<h3>Casting and chanting odds</h3><div class="grid2">'+select("tpm-kind",[["spell","Spell (2D6)"],["prayer","Prayer (D6)"]],"Spell or prayer")+num("tpm-cv","Casting or chanting value",12)+
+        select("tpm-mod",[["0","No modifier"],["1","+1"],["2","+2"],["-1","−1 (e.g. Magical Intervention)"]],"Modifier to the roll")+
+        select("tpm-unbind",[["","No enemy WIZARD within 30\""],["0","One unbind attempt"],["1","Unbind attempt at +1"],["-1","Unbind attempt at −1"]],"Unbinding (spells)")+
+        num("tpm-rp","Ritual points banked (prayers)",30)+num("tpm-turns","Turns to try (prayers)",5)+'</div><p id="tpm-out" aria-live="polite" class="src">Enter the casting or chanting value.</p>'+
+        '<details><summary>Table: casting values 5–10 and chanting values 3–8</summary>'+WHMagic.oddsHtml(H)+'</details>':"");
     el.innerHTML='<p class="note">Age of Sigmar 4th edition · General\'s Handbook 2026–27. Compare alternatives using observed or hypothetical state. No AI required. Battleplan objective scoring and battle tactics only; movement, terrain and faction exceptions are not adjudicated.</p>'+
       '<details><summary>Deployment and reserve alternatives</summary><p><b>First turn:</b> '+H(p.firstTurns.join(" or "))+'. From round 2 the priority roll decides, so a double turn is possible.</p>'+Object.entries(p.armies).map(([side,a])=>'<h4>Army '+side+'</h4><ul class="plan">'+(a.units.filter(u=>u.branches.length>2).map(u=>'<li>'+H(u.name+": "+u.branches.slice(2).join("; "))+'</li>').join("")||'<li>No reserve, redeployment or FLY units.</li>')+'</ul>').join("")+'<p class="src">'+H(p.scope)+'.</p></details>'+
       '<h3>Compare two scoring decisions</h3><p class="src">'+(sc?H("Battleplan "+bp+": "+sc.map(x=>x.what+" "+x.vp+" VP").join("; ")+". Battle tactics 5 VP each, at most 1 per card per turn."):"Enter a battleplan in the Battleplan box to score options.")+'</p>'+
       '<div class="grid2">'+[1,2].map(b=>'<div><h4>Option '+b+'</h4>'+num("tpa-mine-"+b,"Objectives you control at the end of your turn",12)+num("tpa-theirs-"+b,"Objectives your opponent controls",12)+num("tpa-bt-"+b,"Battle tactics completed this turn",2)+'</div>').join("")+'</div>'+
       '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button><div id="tpa-out" aria-live="polite"></div>'+
       '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge odds are under Rule checks.</p>';
-    ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
+    ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));
+    if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns")});};
+      ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
     q("tpa-calc").addEventListener("click",aosCompare);
   }
   function render(s){

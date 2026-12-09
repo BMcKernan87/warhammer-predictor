@@ -11,7 +11,7 @@ for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true}),w=dom.window;
   Object.defineProperty(w,"innerWidth",{value:width});
   w.eval("var GAME='40k';");
-  for(const f of ["calc.js","tactics.js","mission_planner.js","rules_in_play.js","army_breakdown.js","attack_calc.js","aos_play.js","odds_table.js"])w.eval(read(f));
+  for(const f of ["calc.js","tactics.js","mission_planner.js","rules_in_play.js","army_breakdown.js","attack_calc.js","aos_magic.js","aos_play.js","odds_table.js"])w.eval(read(f));
   const doc=w.document,wrap=doc.getElementById("tp-odds-wrap"),el=doc.getElementById("tp-odds");
   assert.ok(wrap&&doc.getElementById("tactical-planner").contains(wrap),"odds table sits in the tactical planner");
   const fire=(e,ev="change")=>e.dispatchEvent(new w.Event(ev,{bubbles:true}));
@@ -56,8 +56,11 @@ for(const width of [400,1280]){
   assert.match(el.textContent,/6\+ to 5\+ doubles the damage/);
   assert.ok(!/know thy enemy/i.test(el.textContent));
   // Age of Sigmar: same table from the AoS kernel, AoS steps and fields, fill from AoS lists
+  assert.ok(!/Casting and chanting/.test(el.textContent),"no casting table in 40K");
   game="aos";match={A:A.A,B:A.B};deps={};ui.draw();
   assert.match(el.textContent,/Age of Sigmar 4th edition/);
+  assert.match(el.textContent,/Casting and chanting/);assert.match(el.textContent,/Casting value/);
+  assert.ok(el.querySelector("details .ot-t").parentElement.classList.contains("scroll"),"casting table scrolls sideways on a phone");
   assert.ok(el.querySelector('[data-step="critM"]'),"AoS Crit steps offered");
   {const t=k=>{const b=el.querySelector(`[data-step="${k}"]`);b.checked=true;fire(b);};t("crit2");t("critM");
    assert.equal(el.querySelector('[data-step="crit2"]').checked,false,"one Crit ability per weapon");el.querySelector('[data-k="clear"]').click();}assert.ok(el.querySelector('[data-f="rend"]'));

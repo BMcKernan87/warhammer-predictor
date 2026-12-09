@@ -13,7 +13,7 @@ for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true}),w=dom.window;
   Object.defineProperty(w,"innerWidth",{value:width});
   w.eval("var GAME='aos';");w.esc=esc;
-  for(const f of ["calc.js","mission_planner.js","tactics.js","aos_play.js","tactics_ui.js"])w.eval(read(f));
+  for(const f of ["calc.js","mission_planner.js","tactics.js","aos_magic.js","aos_play.js","tactics_ui.js"])w.eval(read(f));
   const doc=w.document,q=id=>{const e=doc.getElementById(id);assert.ok(e,id);return e;};
   const fire=(el,ev="change")=>el.dispatchEvent(new w.Event(ev,{bubbles:true}));
   // attack calculator
@@ -29,6 +29,21 @@ for(const width of [400,1280]){
   assert.match(el.textContent,/Thirst: \+1 to wound/);assert.match(el.textContent,/Charge \+1 Damage/);
   const ward=el.querySelector('[data-d="ward"]');ward.value="5";fire(ward);assert.match(el.textContent,/Ward 5\+/);
   const tgt=el.querySelector('[data-k="tgt"]');tgt.value="1";fire(tgt);assert.match(el.textContent,/Bone Beast/);
+  // spells, prayers, auras and battle traits (aos_magic.js): a lore spell for the attacker, ticked and weighted
+  {
+    const lore={name:"Blood Rage",kind:"Spell Lore",group:"Night Lore",points:"6",text:"Declare: Pick a friendly VAMPIRE WIZARD to cast this spell, pick a visible friendly VAMPIRE unit wholly within 12\" of them to be the target, then make a casting roll of 2D6.\nEffect: Add 1 to wound rolls for the target's combat attacks for the rest of the turn."};
+    const rA={...R.rulesA,faction_rules:[...R.rulesA.faction_rules,lore]};
+    const MG=w.WHMagic.compute({A:{rules:rA,match:R.A,lores:{"Spell Lore":"Night Lore"},formation:F.A},B:{rules:R.rulesB,match:R.B,lores:{}}},{A:w.WHAoS.unitFacts(R.A,"A"),B:w.WHAoS.unitFacts(R.B,"B")});
+    const el2=doc.createElement("div");doc.body.appendChild(el2);
+    const ui2=w.WHAoS.attack.mount(el2,()=>({match:{A:R.A,B:R.B},names:{A:"Testers",B:"Others"},formation:F,magic:MG,deps:{}}),esc);ui2.draw();
+    assert.match(el2.textContent,/Spells, prayers, auras and battle traits/);assert.match(el2.textContent,/Blood Rage/);assert.match(el2.textContent,/goes off 72%/);
+    const box=el2.querySelector('[data-m]');assert.ok(box&&!box.checked,"spells start unticked");box.checked=true;fire(box);
+    assert.match(el2.textContent,/Weighted by the chance the ticked spells and prayers go off/);
+    // a warscroll spell has no casting value in the data until the user types one
+    const at=el2.querySelector('[data-k="att"]');at.value="1";fire(at);
+    const cv=el2.querySelector('[data-cv]');if(cv){cv.value="7";fire(cv);}
+    el2.remove();
+  }
   const side=el.querySelector('[data-k="side"]');side.value="B";fire(side);assert.match(el.querySelector('[data-k="att"]').textContent,/Shield Spearmen/);
   // tactical planner, AoS section
   w.MATCH={a:{found:R.A.found.map((e,i)=>({...e,key:"a"+i}))},b:{found:R.B.found.map((e,i)=>({...e,key:"b"+i}))}};
@@ -40,6 +55,11 @@ for(const width of [400,1280]){
   assert.match(q("tp-aos").textContent,/Bone Beast: in reserve \(Lurk\)/);
   q("tpa-dist").value="7.5";fire(q("tpa-dist"),"input");assert.match(q("tpa-charge-out").textContent,/58\.3%/);
   q("tpa-dice").value="3";fire(q("tpa-dice"));assert.match(q("tpa-charge-out").textContent,/90\.7%/);
+  // casting and chanting odds under Rule checks
+  q("tpm-cv").value="7";fire(q("tpm-cv"),"input");assert.match(q("tpm-out").textContent,/Cast: 58%/);
+  q("tpm-unbind").value="0";fire(q("tpm-unbind"));assert.match(q("tpm-out").textContent,/goes off after the unbind attempt: 45%/);
+  q("tpm-kind").value="prayer";q("tpm-cv").value="4";fire(q("tpm-kind"));assert.match(q("tpm-out").textContent,/Answered this turn: 50%/);
+  assert.match(q("tp-aos-checks").textContent,/Chanting value/);
   for(const [id,v] of [["tpa-mine-1",1],["tpa-theirs-1",2],["tpa-bt-1",1],["tpa-mine-2",3],["tpa-theirs-2",2],["tpa-bt-2",0]])q(id).value=String(v);
   q("tpa-calc").click();assert.match(q("tpa-out").textContent,/Option 1: 8 VP/);assert.match(q("tpa-out").textContent,/Option 2: 10 VP/);
   // back to 40K: the 40K section returns and the AoS one hides
@@ -50,4 +70,6 @@ for(const width of [400,1280]){
 // page wiring: the AoS panels use aos_play.js
 for(const re of [/RIP_API\(\)\.factsBlock/,/AB_API\(\)\.html/,/AP_API\(\)\.html/,/WHAoS\.attack\.mount/,/WHAoS\.tactics\.promptBlock/,/id="rip-sub"/,/id="ab-sub"/])assert.match(html,re);
 assert.match(read("app2.js"),/WHAoS\.rip/);
+assert.ok(html.indexOf('src="aos_magic.js"')<html.indexOf('src="aos_play.js"'),"aos_magic.js loads before aos_play.js");
+assert.match(html,/magic:c\.magic/);
 console.log("aos_ui: ok");

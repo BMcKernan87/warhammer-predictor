@@ -42,6 +42,13 @@
 
   // ---------- one roll ----------
   // Returns [P(normal success), P(critical success)] for a D6 test with reroll policy.
+  // shift a pmf down by k (k < 0), keeping every non-zero value at 1 or more (AoS: characteristics can't go below 1)
+  function floorShift(pmf, k) {
+    const out = [];
+    pmf.forEach((p, i) => { if (!p) return; const j = i > 0 ? Math.max(1, i + k) : 0; out[j] = (out[j] || 0) + p; });
+    for (let i = 0; i < out.length; i++) out[i] = out[i] || 0;
+    return out;
+  }
   function roll(target, mod, reroll, critOn = 6) {
     mod = Math.max(-1, Math.min(1, mod || 0));
     const crit = (7 - critOn) / 6;
@@ -291,7 +298,7 @@
     w = {...w};
     // weapon buffs passed as modifiers (stratagems, leader and detachment abilities)
     if (mods.ap && game !== "aos") { w.ap = (w.ap || 0) + mods.ap; applied.push(`AP improved by ${mods.ap}`); }
-    if (mods.ap && game === "aos") { w.rend = (w.rend || 0) + mods.ap; applied.push(`Rend +${mods.ap}`); }
+    if (mods.ap && game === "aos") { const r0 = w.rend || 0; w.rend = Math.max(0, r0 + mods.ap); applied.push(mods.ap > 0 ? `Rend +${mods.ap}` : `Rend ${mods.ap}${r0 + mods.ap < 0 ? " (Rend cannot go below 0)" : ""}`); }
     if (mods.strength && game !== "aos") { w.strength = (w.strength || 0) + mods.strength; applied.push(`+${mods.strength} Strength`); }
     if (mods.ignoresCover) w.ignoresCover = true;
     if (mods.lethal && !w.lethal) { w.lethal = true; w.lethalCond = null; applied.push("Lethal Hits"); }
@@ -391,7 +398,8 @@
     const one = dicePmf(w.attacks);
     const blastBonus = (w.blast || w.cleave) ? Math.floor((t.models || 1) / 5) * ((w.blast || 0) + (w.cleave || 0)) : 0;
     const bonusA = blastBonus + (mods.attacks || 0);
-    const shotsEach = bonusA ? conv(one, (() => { const a = new Array(bonusA + 1).fill(0); a[bonusA] = 1; return a; })()) : one;
+    // a negative modifier (AoS spells): characteristics cannot be modified below 1
+    const shotsEach = bonusA > 0 ? conv(one, (() => { const a = new Array(bonusA + 1).fill(0); a[bonusA] = 1; return a; })()) : bonusA < 0 ? floorShift(one, bonusA) : one;
     for (let i = 0; i < (firers || 1); i++) atk = conv(atk, shotsEach);
     // combine: for each number of attacks, convolve per-attack outcome
     const total = new Map();
@@ -415,7 +423,8 @@
   function damagePmf(w, t, mods, ignoreDr, mortal) {
     if (mortal && t.fnpMortal && (!t.fnp || t.fnpMortal < t.fnp)) t = {...t, fnp: t.fnpMortal};
     let raw = dicePmf(w.damage);
-    if (mods.extraDamage) raw = new Array(mods.extraDamage).fill(0).concat(raw);
+    if (mods.extraDamage > 0) raw = new Array(mods.extraDamage).fill(0).concat(raw);
+    else if (mods.extraDamage < 0) raw = floorShift(raw, mods.extraDamage);
     const out = [];
     raw.forEach((p, d) => {
       if (!p) return;
