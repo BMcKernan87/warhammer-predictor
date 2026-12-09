@@ -48,4 +48,9 @@ for(const m of M.rules)for(let r=1;r<=5;r++)for(const w of ["command","own-end",
   const keys=M.required(m,r,w), facts=Object.fromEntries(keys.map(k=>[k,0]));
   assert.notEqual(score(m,r,w,facts).status,"invalid",m+" "+r+" "+w);
 }
+// Every primary that scores an action defines it: phase, who, and when it completes (2026-12-09).
+for(const m of ["Triangulation","Gather Intel","Vital Link","Extract Relic","Vanguard Operation","Sabotage"]){
+  const a=deck.primaries[m].find(l=>l.when==="Action");
+  assert.ok(a&&/Shooting phase/.test(a.what)&&/one unit/.test(a.what)&&/Completes at the end of your turn/.test(a.what),m+" action defined");
+}
 console.log("25 primary cards, timing, caps, observation gaps, and Punishment target selection passed");

@@ -2,7 +2,7 @@
   "game": "40k",
   "name": "Mission Deck 2026-27 (Chapter Approved, 11th edition)",
   "source": "Summarised in our own words from Wahapedia's Mission Deck 2026-27 page (wahapedia.ru/wh40k11ed/the-rules/mission-deck-2026-27); force-disposition pairings cross-checked with game-datamissions.com and cadetcraft.com. Check your printed cards for exact wording.",
-  "checked": "2026-12-01",
+  "checked": "2026-12-09",
   "structure": [
     "Each player secretly picks a Force Disposition; your primary mission is the one your card lists for the opponent's Force Disposition.",
     "A Deployment card is drawn at random; an optional Twist card is used if both players agree.",
@@ -391,7 +391,7 @@
     "Triangulation": [
       {
         "when": "Action",
-        "what": "Triangulate, once per turn",
+        "what": "Triangulate (Shooting phase, R2+, once per turn): one unit in range of an objective (not your home). Completes at the end of your turn if that unit controls it; the objective is triangulated and you place one of your operation markers in range of it",
         "vp": ""
       },
       {
@@ -438,6 +438,11 @@
       }
     ],
     "Gather Intel": [
+      {
+        "when": "Action",
+        "what": "Extract intelligence (Shooting phase, R2+): one unit in range of an objective (not your home) that has none of your operation markers in range. Any number of units, each at a different objective. Completes at the end of your turn if that unit controls it; place one of your operation markers in range of it",
+        "vp": ""
+      },
       {
         "when": "R1, end of your turn",
         "what": "Control one or more central objectives",
@@ -511,7 +516,7 @@
     "Vital Link": [
       {
         "when": "Action",
-        "what": "Maintain Control, once per turn",
+        "what": "Maintain control (Shooting phase, once per turn): one unit in range of a central objective. Completes at the end of your turn if that unit controls it; place one of your operation markers in range of it",
         "vp": ""
       },
       {
@@ -531,6 +536,11 @@
       }
     ],
     "Extract Relic": [
+      {
+        "when": "Action",
+        "what": "Sensor sweep (Shooting phase, once per turn): one unit in range of a central objective. Completes at the end of your turn if that unit controls it; remove one operation marker from the battlefield. Cannot be started while only one operation marker is on the battlefield. (In this pairing the opponent's card, Locate and Deny, places the markers.)",
+        "vp": ""
+      },
       {
         "when": "Any round, end of your turn",
         "what": "A friendly unit performed a sensor sweep this turn",
@@ -559,6 +569,11 @@
     ],
     "Vanguard Operation": [
       {
+        "when": "Action",
+        "what": "Vanguard operation (Shooting phase, once per turn): one unit in a terrain area in the opponent's territory. Completes at the end of your turn only if no enemy units are in that terrain area",
+        "vp": ""
+      },
+      {
         "when": "Any round, end of your turn",
         "what": "A friendly unit performed a vanguard operation this turn",
         "vp": "4"
@@ -580,6 +595,11 @@
       }
     ],
     "Sabotage": [
+      {
+        "when": "Action",
+        "what": "Commit sabotage (Shooting phase): one unit in range of an objective (not your home). Any number of units, each at a different objective. Completes at the end of your turn if that unit controls it",
+        "vp": ""
+      },
       {
         "when": "Any round, end of your turn",
         "what": "Each unit that committed sabotage this turn (+2 each if within range of an objective in the opponent's territory)",
