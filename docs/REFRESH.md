@@ -40,7 +40,14 @@ them so `app/` matches `main`. The list tools read `app/rules` and `app/listpars
   `node tools/unitfreq.js data/private/herald_lists_<date>.json` (run from the folder holding `app/`, see the script) and
   copy the result to `web/unitfreq_40k.json`.
 
+- **40K, outside Germany:** on grimslate.com, run `tools/grimslate_collect.js` (see its header) for any newly archived
+  events outside Germany, then save `gsAggregate()` with `source` and `collected` as `web/unitfreq_world_40k.json`.
+  Nothing personal leaves the browser, so no download is needed: copy the JSON out of the console.
+
 ## 3. Worldwide results (Listhammer)
+
+**Check first:** since 2026-12-08 Listhammer's robots.txt disallows Claude's crawlers site-wide and reserves AI use. Don't
+run this step until Listhammer has agreed to it.
 
 Re-read the 28 40K and 26 AoS `/factions` pages for the current balance window and save them as
 `data/private/listhammer/listhammer_world_<date>.json` (download, ask first). Rerun `python tools/world_check.py` and
