@@ -1,0 +1,147 @@
+// Ranked move candidates (web/move_candidates.js): page options per side and window, the checks on
+// Pip's ranked moves, and top-k scoring against graded games. Synthetic fixtures only; no rules bundle.
+// Run: node tests/js/move_candidates.test.js
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const web=p=>path.join(__dirname,"../../web",p);
+const MC=require(web("move_candidates.js")),AB=require(web("army_breakdown.js")),C=require(web("calc.js")),T=require(web("tactics.js")),R=require(web("rules_in_play.js")),AOS=require(web("aos_play.js"));
+const board=new Function("GAME",fs.readFileSync(web("board.js"),"utf8")+";return {DEPLOY40K,BOARD};")("40k");
+const deck=JSON.parse(fs.readFileSync(web("missions_40k.json"),"utf8"));
+const close=(a,b,msg,eps=0.051)=>assert.ok(Math.abs(a-b)<=eps,`${msg}: got ${a}, expected ${b}`);
+const geo={deployments:board.DEPLOY40K,rip:R};
+const all=F=>F.windows.flatMap(w=>[...w.A,...w.B]);
+const find=(F,id)=>all(F).find(c=>c.id===id);
+const byLabel=(F,win,side,re)=>F.windows.find(w=>w.key===win)[side].find(c=>re.test(c.label));
+
+// ---------------------------------------------------------------- deployment-zone gap
+// Hammer and Anvil: zones 0-18" and 42-60" along the long axis -> 24"; Search and Destroy (quarters) is closer.
+assert.equal(MC.deployGap("Hammer and Anvil",geo),24);
+assert.ok(MC.deployGap("Search and Destroy",geo)<24);
+assert.equal(MC.deployGap("Not a card",geo),null);
+assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
+
+// ---------------------------------------------------------------- 40K: ab_roster (Space Marines v Orks)
+{
+  const X=require("./fixtures/ab_roster.js");
+  const deps={calc:C,tactics:T,rip:R,deployments:board.DEPLOY40K,deck,loadout:X.loadout};
+  const setup={lay:"Hammer and Anvil",ma:deck.force_dispositions[0],mb:deck.force_dispositions[1],ft:"A"};
+  const F=MC.compute(setup,{game:"40k",ab:AB.compute(setup,X.A,X.B,deps),rip:R.compute(setup,X.A,X.B,deps)},geo);
+  assert.equal(F.version,"move-candidates.v1");assert.equal(F.gap,24);assert.equal(F.firstTurn,"A");
+  assert.deepEqual(F.windows.map(w=>w.key),["deploy","reserves","r1","r2","r3","late"]);
+  // every candidate: score = sum of its shown factors, unique id, ranked by score within its window
+  const ids=new Set();
+  for(const w of F.windows)for(const s of ["A","B"]){
+    const L=w[s];assert.ok(L.length<=5);
+    L.forEach((c,i)=>{assert.equal(c.rank,i+1);assert.equal(c.id,`${s}-${w.key}-${i+1}`);assert.ok(!ids.has(c.id));ids.add(c.id);
+      close(c.score,c.factors.reduce((t,f)=>t+f.pts,0),c.id+" score is the sum of its factors");assert.ok(c.reason.length>10);
+      if(i)assert.ok(L[i-1].score>=c.score,"descending page order");});
+  }
+  // Orks going second: both Marine units reach the Ork zone in round 1 (tank 10"+48", gunline 6"+24" >= 24"), 2 x 1.5 + 2 + 1 = 6
+  const hb=byLabel(F,"deploy","B",/Deploy back/);
+  assert.equal(hb.score,6);assert.match(hb.reason,/Lascannon Tank/);assert.match(hb.reason,/24" gap/);
+  // the Boyz (20 W1, 3 attacks...) remove 88% of the Gunline + Leader; that group carries 29% of the Marines' damage
+  const tr=byLabel(F,"r2","B",/Boyz kills Gunline/);
+  assert.ok(tr);assert.deepEqual(tr.refs,["B:U1"]);
+  const share=tr.factors.find(f=>/of its wounds/.test(f.label));close(share.pts,0.88*5,"kill share x 5",0.11);
+  // a target that deals no damage gets no key-piece factor and no claim about its damage share
+  const tank=byLabel(F,"r2","A",/Lascannon Tank kills Battlewagon/);
+  assert.ok(tank);assert.ok(!tank.factors.some(f=>/carries/.test(f.label)));assert.doesNotMatch(tank.reason,/0%/);
+  // late game: protect the Marines' main damage piece (71% of output) from the Boyz
+  const pv=byLabel(F,"late","A",/Keep Lascannon Tank alive/);assert.ok(pv);assert.equal(pv.refs[0],"A:U3");
+  // reserves: neither list has Deep Strike
+  assert.ok(F.windows[1].A.every(c=>c.kind!=="deep-strike"));
+  // opening tempo is the known first-turn branch
+  assert.match(byLabel(F,"r1","A",/Take the objectives/).reason,/going first/);
+  // prompt block carries ids, scores and factors
+  const block=MC.factsBlock(F,{A:"Space Marines",B:"Orks"});
+  assert.match(block,/^MOVE CANDIDATES/);assert.match(block,/B-r2-\d Boyz kills Gunline \+ Leader \[B:U1\]/);assert.match(block,/not validated against real games/);
+  assert.match(block,/Deployment, Orks \(Army B\):/);
+}
+
+// ---------------------------------------------------------------- 40K: rip_roster (Deep Strike, Scouts/Infiltrators)
+{
+  const Y=require("./fixtures/rip_roster.js");
+  const deps={calc:C,tactics:T,rip:R,deployments:board.DEPLOY40K,deck,loadout:Y.loadout};
+  const setup={lay:"Search and Destroy",ma:"Take and Hold",mb:"Purge the Foe"};
+  const F=MC.compute(setup,{game:"40k",ab:AB.compute(setup,Y.A,Y.B,deps),rip:R.compute(setup,Y.A,Y.B,deps)},geo);
+  // Terminators (Deep Strike, +1 charge text) are a reserve option and a round-2 arrival, never a round-1 one
+  const ds=byLabel(F,"reserves","A",/Deep Strike Terminators/);
+  assert.ok(ds);assert.equal(ds.kind,"deep-strike");assert.equal(ds.tag,"Rule");assert.ok(ds.objectives.length>0);
+  close(ds.factors.find(f=>/objective/.test(f.label)).pts,ds.objectives.length*MC.WEIGHTS.objective,"2 points per objective in range on arrival");
+  const ch=ds.factors.find(f=>/first charge/.test(f.label));close(ch.pts,MC.WEIGHTS.chargeP*T.chargeChance(8.01),"base 9+ charge on arrival");
+  assert.ok(byLabel(F,"r2","A",/Bring in Terminators/));
+  assert.ok(!F.windows.find(w=>w.key==="r1").A.some(c=>/Terminators/.test(c.label)&&c.kind!=="strike"));
+  // Eliminators (Infiltrators) give B a forward-deployment option
+  assert.ok(byLabel(F,"deploy","B",/Scouts and Infiltrators/).units.includes("Eliminator Squad"));
+  // first turn not entered: tempo says which branch it used
+  assert.match(byLabel(F,"r1","A",/Take the objectives/).reason,/first turn not entered/);
+}
+
+// ---------------------------------------------------------------- Age of Sigmar: aos_roster
+{
+  const Z=require("./fixtures/aos_roster.js");
+  const ab=AOS.ab.compute({},Z.A,Z.B,{deployGap:14,battleplan:"Test Plan"}),rip=AOS.rip.compute({ft:"B"},Z.A,Z.B,{deployGap:14,battleplan:"Test Plan"});
+  const F=MC.compute({ft:"B"},{game:"aos",ab,rip});
+  assert.equal(F.game,"aos");assert.equal(F.gap,14);
+  // turn-1 charge odds come from the AoS breakdown and are a factor of the strike
+  const st=byLabel(F,"r1","A",/Night Knights into Bone Beast/);
+  assert.ok(st);assert.deepEqual(st.refs,["A:U1"]);
+  const knights=ab.A.units.find(u=>u.name==="Night Knights");
+  close(st.factors.find(f=>/round-1 charge/.test(f.label)).pts,knights.turn1.charge*MC.WEIGHTS.chargeP,"charge chance x 4");
+  // reserve rules (Lurk, Mist Form) give a hold-in-reserve option with no fixed timing claim
+  const rv=byLabel(F,"reserves","B",/Bone Beast/);assert.ok(rv);assert.match(rv.reason,/read the warscroll/);
+  // Control factors are capped
+  for(const c of all(F))for(const f of c.factors)if(/Control/.test(f.label))assert.ok(f.pts<=MC.WEIGHTS.holderCap);
+  assert.match(MC.factsBlock(F),/turn-1 charge odds/);
+}
+
+// ---------------------------------------------------------------- Pip's ranked moves: normalise and check
+{
+  const opt=(move,p,extra={})=>({move,units:[],p,why:"because [Judgement]",...extra});
+  const full=[];
+  for(const side of ["A","B"])for(let round=0;round<=5;round++)full.push({round,side,decision:round===0?"Deployment":"Round "+round,options:[opt("Hold the centre with A:U1",0.5,{recommended:true}),opt("Push the flank",0.3)]});
+  const N=MC.normalise(full);
+  assert.equal(N.length,12);
+  // a clean ranking against A:U1 (Army A has it) passes, apart from B naming A:U1 without saying it is a target
+  let flags=MC.check(N.filter(d=>d.side==="A").concat(N.filter(d=>d.side==="B").map(d=>({...d,options:d.options.map(o=>({...o,move:o.move.replace("A:U1","B:U1")}))}))),{sizes:{A:3,B:3}});
+  assert.deepEqual(flags,[],"clean ranked moves give no flags");
+  // probabilities over 100%, out of order, two picks, unknown unit, unknown candidate, round-1 Deep Strike, missing rounds
+  const bad=MC.normalise([
+    {round:1,side:"A",options:[opt("Deep Strike the Terminators onto the centre",0.3,{recommended:true}),opt("Shoot with A:U9",0.5,{recommended:true,candidate:"A-r1-9"}),opt("Hold",0.4)]},
+    {round:1,side:"B",options:[opt("Infiltrate and arrive from reserves",0.4,{why:"Infiltrators set up pre-battle"})]},
+    {round:"x",side:"C",options:[opt("nothing",0.5)]},{round:2,side:"A",options:[]}]);
+  assert.equal(bad.length,2,"bad side and empty options dropped");
+  const cands=MC.compute({ft:"B"},{game:"aos",ab:AOS.ab.compute({},require("./fixtures/aos_roster.js").A,require("./fixtures/aos_roster.js").B,{deployGap:14}),rip:null});
+  flags=MC.check(bad,{sizes:{A:3,B:2},candidates:cands,game:"40k"});
+  const kinds=k=>flags.filter(f=>f.kind===k);
+  assert.match(kinds("probability")[0].text,/120%/);
+  assert.equal(kinds("order").length,1);assert.equal(kinds("recommended").length,1);
+  assert.match(kinds("unit")[0].text,/A:U9 is not a unit/);
+  assert.match(kinds("candidate")[0].text,/A-r1-9/);
+  assert.equal(kinds("reserves").length,1,"round-1 Deep Strike flagged; the Infiltrators exception is not");
+  assert.equal(kinds("missing").length,10,"rounds 0 and 2-5 for both sides");
+  // AoS has no fixed round-2 arrival rule here
+  assert.equal(MC.check(bad,{sizes:{A:3,B:2},game:"aos"}).filter(f=>f.kind==="reserves").length,0);
+}
+
+// ---------------------------------------------------------------- top-k coverage on graded games
+{
+  const g=[{moves:[{match:"rank1",p:0.5,p1:0.5},{match:"rank2",p:0.3,p1:0.6},{match:"rank3",p:0.1,p1:0.4},{match:"no",p:0,p1:0.7}]},
+           {moves:[{match:"first"},{match:"listed"},{match:"no"},{match:""}]}];
+  const r=MC.coverage(g);
+  assert.equal(r.n,7);close(r.top1,2/7,"top1",1e-12);close(r.top2,3/7,"top2",1e-12);close(r.top3,4/7,"top3",1e-12);
+  assert.equal(r.listedRankUnknown,1);
+  close(r.meanChanceOfRealChoice,0.9/4,"mean chance",1e-12);
+  // Brier of the top pick: (0.5-1)^2 + 0.6^2 + 0.4^2 + 0.7^2 over 4
+  close(r.brierTop1,(0.25+0.36+0.16+0.49)/4,"brier",1e-12);
+  assert.equal(MC.coverage([]).top1,null);
+}
+
+// ---------------------------------------------------------------- page HTML
+{
+  const N=MC.normalise([{round:2,side:"A",decision:"Round 2",options:[{move:"Knights <b>charge</b>",p:0.55,why:"x",recommended:true,candidate:"A-r2-1"},{move:"Hold",p:0.3,why:"y"}]}]);
+  const h=MC.rankedHtml(N,2,{A:"Soulblight",B:"Cities"});
+  assert.match(h,/rk-pick/);assert.match(h,/55%/);assert.match(h,/page option A-r2-1/);assert.doesNotMatch(h,/<b>charge<\/b>/,"Pip's text is escaped");
+  assert.match(MC.rankedHtml(N,3),/no ranked options for round 3/);
+  assert.match(MC.flagsHtml([]),/consistent/);assert.match(MC.flagsHtml([{where:"Round 1, Army A",text:"t"}]),/1 thing/);
+}
+console.log("move candidates: page options, Pip ranking checks and top-k scoring pass");

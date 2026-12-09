@@ -36,6 +36,8 @@ ${typeof ripPrompt === "function" ? ripPrompt(s) : ""}
 
 ${typeof apPrompt === "function" ? apPrompt(s) : ""}
 
+${typeof mcPrompt === "function" ? mcPrompt(s) : ""}
+
 ${UR.both ? urCompositionText(UR.both) : ""}
 
 ${coreRules()}
@@ -51,6 +53,7 @@ Reply with only one JSON object of this shape:
    "opponent_response":"<opponent's best reply>","risk":"<what goes wrong>","success_signal":"<what tells you it worked>","abort_if":"<when to switch plans>",
    "calc":null,"score_after":{"a":0,"b":0}}],
  "game_plans":GAMEPLANS,
+ "ranked_moves":[{"round":0,"side":"A","decision":"Deployment|Reserves|<the key decision that round>","options":[{"move":"<the move, one line, naming units>","units":["A:U1"],"p":0.45,"why":"<one sentence with tag>","recommended":true,"candidate":"<page id such as A-deploy-1, or empty>"}]}],
  "predictions":[{"id":"P01","statement":"...","probability":0.6,"success":"<success criterion>","failure":"<failure criterion>","deadline":"<battle round / end of game>","type":"deployment|control|engagement|reserve|scoring|winner|other","calc":null}]}
 
 RULES
@@ -64,6 +67,7 @@ RULES
 - "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
 - Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
 - "score_after": omit numerical cumulative scores. The tactical planner requires observed scoring facts, and a hypothetical plan cannot adjudicate them.
+- "ranked_moves": copy the analysis's "Ranked moves" section: for each side, round 0 twice (decision "Deployment" and "Reserves") and rounds 1-5 once each, 2-4 options per decision from likeliest to least likely. "p" is the chance that player chooses it (judgement; at most 1.0 in total per decision). Exactly one option per decision has "recommended": true (Pip's pick, the one marked ★). "units": roster references from the list above. "candidate": the MOVE CANDIDATES id the analysis gave, or "".
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game). Its "identity" is the exception: how that list functions in any matchup, from its own units and LIST PROFILE, without mentioning the opponent.
 - The page applies the 11th edition rules automatically: Stealth and "cover" give the benefit of cover (attacker's BS worsened by 1 for ranged attacks), "-1 to be hit/wounded" abilities (including attached leaders'), Heavy +1 to hit ("stationary"), Lance +1 to wound ("charged"). Do not also put them in "hit"/"wound".
 - Do not award VP or claim a verified winner from a generated plan. Explain conditional scoring and denial opportunities only.
@@ -182,7 +186,7 @@ function buildItems() {
 function sideName(sd) { const s = PLAN.setup || {}; return sd === "B" ? (s.fb || "Army B") : (s.fa || "Army A"); }
 function renderStepper() {
   const box = $("#stepper");
-  if (!PLAN || !ITEMS.length) { box.hidden = true; return; }
+  if (!PLAN || !ITEMS.length) { box.hidden = true; renderRanked(); return; }
   box.hidden = false;
   STEP = Math.max(0, Math.min(ITEMS.length - 1, STEP));
   const it = ITEMS[STEP];
@@ -234,6 +238,22 @@ function refreshPredTable() {
   tb.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => { STEP = +b.dataset.step; renderStepper(); $("#stepper").scrollIntoView({behavior: "smooth", block: "start"}); }));
 }
 function go(i) { STEP = i; renderStepper(); }
+// ---------------- ranked moves (Pip's likeliest moves per side and round, with chances) ----------------
+let RK_ROUND = 0;
+function renderRanked() {
+  const box = $("#ranked"); if (!box) return;
+  const R = PLAN && PLAN.ranked_moves;
+  if (!R || !R.length || typeof WHMoves === "undefined") { box.hidden = true; return; }
+  box.hidden = false;
+  const rounds = [0, 1, 2, 3, 4, 5];
+  $("#rk-rounds").innerHTML = rounds.map(r => `<button type="button" data-rk="${r}" aria-pressed="${r === RK_ROUND}">${r === 0 ? "Deploy" : "R" + r}</button>`).join("");
+  $("#rk-body").innerHTML = WHMoves.rankedHtml(R, RK_ROUND, {A: sideName("A"), B: sideName("B")}, esc);
+  $("#rk-check").innerHTML = PLAN.ranked_check ? WHMoves.flagsHtml(PLAN.ranked_check.flags, esc) : "";
+}
+function initRanked() {
+  const r = $("#rk-rounds"); if (!r) return;
+  r.addEventListener("click", e => { const b = e.target.closest("[data-rk]"); if (!b) return; RK_ROUND = +b.dataset.rk; renderRanked(); });
+}
 function initStepper() {
   $("#st-prev").addEventListener("click", () => go(STEP - 1));
   $("#st-next").addEventListener("click", () => go(STEP + 1));
@@ -244,6 +264,7 @@ function initStepper() {
     if (e.key === "ArrowRight") { e.preventDefault(); go(STEP + 1); } else if (e.key === "ArrowLeft") { e.preventDefault(); go(STEP - 1); }
   });
   $("#lock").addEventListener("click", lockForecast);
+  initRanked();
 }
 
 async function buildPlan(s, analysis, evidence = null) {
@@ -257,6 +278,11 @@ async function buildPlan(s, analysis, evidence = null) {
     if(key!==matchKey(state()))throw Error("Matchup changed while generating plan; analyse again.");
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
     PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    if (typeof WHMoves !== "undefined") {
+      PLAN.ranked_moves = WHMoves.normalise(j.ranked_moves);
+      const mc = typeof mcFacts === "function" ? mcFacts(s) : null;
+      PLAN.ranked_check = {version: WHMoves.VERSION, candidates: mc ? mc.version : null, flags: WHMoves.check(PLAN.ranked_moves, {sizes: {A: MATCH.a.found.length, B: MATCH.b.found.length}, candidates: mc, game: GAME})};
+    }
     const priorModel=D.factions[s.fa]&&D.factions[s.fb]&&D.model?predict(features(s)):null;
     const wfc=s.benchmark?null:worldForecast(s.fa,s.fb,priorModel?priorModel.p.draw:0.03);
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
@@ -266,7 +292,7 @@ async function buildPlan(s, analysis, evidence = null) {
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
     checkPlanClaims(s, analysis, j);
-    WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
+    WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable(); RK_ROUND = 0; renderRanked();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
     renderForecastLine();
     $("#lock").hidden = false; $("#lock").disabled = false; $("#lock").textContent = "Lock forecast for grading";
@@ -312,7 +338,7 @@ async function lockForecast() {
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
     setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
     evidence: PLAN.evidence ? {schema_version: PLAN.evidence.packet.schema_version, prompt_version: PLAN.evidence.packet.prompt_version, provenance: PLAN.evidence.packet.provenance, prompt_sha256: PLAN.evidence.prompt_sha256, limitations: PLAN.evidence.packet.limitations} : null,
-    forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
+    forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, ranked_moves: PLAN.ranked_moves || [], predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
   const id = `${new Date().toISOString().slice(0, 10)}-${slug(s.fa)}-vs-${slug(s.fb)}-${hash.slice(0, 6)}`;
   try {
