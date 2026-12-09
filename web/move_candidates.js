@@ -26,7 +26,8 @@
     {key:"late",round:4,label:"Rounds 4-5"}];
   // The weights of the page order. They are a stated heuristic, not fitted to games.
   const W={
-    enemyReach:1.5,       // per enemy unit that can reach your deployment zone in round 1
+    enemyReach:1.5,       // per enemy kill piece (25%+ off one of your units) that can reach your deployment zone in round 1
+    reachCap:6,           // most points the round-1 reach factor can add
     goingSecond:2,        // you take the first hit
     forwardUnit:2,        // per Scouts/Infiltrators unit
     vp:1,                 // per primary VP the opening-tempo table allows in that round (upper bound)
@@ -154,16 +155,19 @@
   function windowCandidates(M,s,win){
     const me=M[s],them=M[other(s)],o=other(s),L=[];
     const second=M.firstTurn?M.firstTurn!==s:null;
-    const enemyReach=M.gap!=null?them.units.filter(u=>reachesZone(u,M.gap)):[];
+    // enemy units that reach your zone in round 1 AND can take 25%+ off one of your units
+    const killers=new Set(them.kills.map(k=>k.attackerId));
+    const enemyReach=M.gap!=null?them.units.filter(u=>killers.has(u.id)&&reachesZone(u,M.gap)):[];
+    const reachPts=f=>Math.min(W.reachCap,enemyReach.length*W.enemyReach*f);
     const reachTxt=enemyReach.slice(0,4).map(u=>u.name).join(", ");
     const holders=me.units.filter(u=>u.holder).sort((a,b)=>(b.control||0)-(a.control||0));
     if(win.key==="deploy"){
       L.push(cand(s,win,{kind:"hold-back",label:"Deploy back, out of the enemy's round-1 reach",units:me.units.filter(u=>(u.keyShare||0)>=0.15).map(u=>u.name).slice(0,3),
-        factors:[{label:`${enemyReach.length} enemy unit${enemyReach.length===1?"":"s"} can reach your deployment zone in round 1`,pts:enemyReach.length*W.enemyReach},
+        factors:[{label:`${enemyReach.length} enemy kill piece${enemyReach.length===1?"":"s"} can reach your deployment zone in round 1`,pts:reachPts(1)},
           second?{label:"you go second",pts:W.goingSecond}:null,{label:"base",pts:W.base}],
         reason:M.gap==null?"Keeps the key pieces safe; the gap between the zones is not known here, so round-1 reach is not counted."
           :enemyReach.length?`${reachTxt}${enemyReach.length>4?" and others":""} can reach your zone in round 1 (move plus range, or move plus a 50% charge, against a ${M.gap}" gap).`
-          :`No enemy unit reaches your zone in round 1 on move plus range or a 50% charge (${M.gap}" gap), so hiding costs tempo for little safety.`}));
+          :`No enemy kill piece reaches your zone in round 1 on move plus range or a 50% charge (${M.gap}" gap), so hiding costs tempo for little safety.`}));
       const fwd=me.units.filter(u=>u.forward);
       if(fwd.length)L.push(cand(s,win,{kind:"forward",label:"Push forward with Scouts and Infiltrators",units:fwd.map(u=>u.name),refs:fwd.map(u=>u.ref).filter(Boolean),
         factors:[{label:`${fwd.length} unit${fwd.length>1?"s":""} with Scouts or Infiltrators`,pts:fwd.length*W.forwardUnit},second?{label:"you go second: forward units take the first hit",pts:-W.goingSecond}:null],
@@ -180,7 +184,7 @@
       }
       const bait=me.units.filter(u=>u.screen).slice(0,2);
       if(bait.length&&enemyReach.length)L.push(cand(s,win,{kind:"screen",label:"Screen the front so round-1 threats hit cheap units",units:bait.map(u=>u.name),refs:bait.map(u=>u.ref).filter(Boolean),
-        factors:[{label:"enemy round-1 reach",pts:enemyReach.length*W.enemyReach*0.6},{label:`${bait.length} screening unit${bait.length>1?"s":""}`,pts:bait.length}],
+        factors:[{label:"enemy round-1 reach",pts:reachPts(0.6)},{label:`${bait.length} screening unit${bait.length>1?"s":""}`,pts:bait.length}],
         reason:`${bait.map(u=>u.name).join(", ")} can take the first charge or shots from ${reachTxt}.`}));
     }
     if(win.key==="reserves"){
@@ -223,7 +227,7 @@
           reason:`${k.attacker} reaches the enemy zone in round 1${u&&u.turn1Charge!=null?` (charge ${pct(u.turn1Charge)})`:""} and removes ${pct(k.share)} of ${k.target} per activation on average, if ${k.target} is deployed in reach.`}));
       }
       L.push(cand(s,win,{kind:"hold-back",label:"Hold back, screen and let the enemy come",units:me.units.filter(u=>u.screen).map(u=>u.name).slice(0,2),
-        factors:[{label:`${enemyReach.length} enemy units threaten your zone in round 1`,pts:enemyReach.length*W.enemyReach*0.7},second===false?{label:"you go first: holding gives the opponent the first real strike",pts:-1}:null,{label:"base",pts:W.base*0.5}],
+        factors:[{label:`${enemyReach.length} enemy kill piece${enemyReach.length===1?"":"s"} threaten your zone in round 1`,pts:reachPts(0.7)},second===false?{label:"you go first: holding gives the opponent the first real strike",pts:-1}:null,{label:"base",pts:W.base*0.5}],
         reason:enemyReach.length?`Denies ${reachTxt} an easy round-1 target and sets up the counter-punch.`:"Cheap if the enemy cannot reach you yet, but gives up early tempo."}));
     }
     if(win.key==="r2"||win.key==="r3"){

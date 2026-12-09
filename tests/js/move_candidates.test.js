@@ -35,9 +35,10 @@ assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
       close(c.score,c.factors.reduce((t,f)=>t+f.pts,0),c.id+" score is the sum of its factors");assert.ok(c.reason.length>10);
       if(i)assert.ok(L[i-1].score>=c.score,"descending page order");});
   }
-  // Orks going second: both Marine units reach the Ork zone in round 1 (tank 10"+48", gunline 6"+24" >= 24"), 2 x 1.5 + 2 + 1 = 6
+  // Orks going second: both Marine units reach the Ork zone in round 1 (tank 10"+48", gunline 6"+24" >= 24"), but only the
+  // tank takes 25%+ off an Ork unit (37% of the Battlewagon), so it alone counts: 1 x 1.5 + 2 (going second) + 1 = 4.5
   const hb=byLabel(F,"deploy","B",/Deploy back/);
-  assert.equal(hb.score,6);assert.match(hb.reason,/Lascannon Tank/);assert.match(hb.reason,/24" gap/);
+  assert.equal(hb.score,4.5);assert.match(hb.reason,/Lascannon Tank/);assert.doesNotMatch(hb.reason,/Gunline/);assert.match(hb.reason,/24" gap/);
   // the Boyz (20 W1, 3 attacks...) remove 88% of the Gunline + Leader; that group carries 29% of the Marines' damage
   const tr=byLabel(F,"r2","B",/Boyz kills Gunline/);
   assert.ok(tr);assert.deepEqual(tr.refs,["B:U1"]);
