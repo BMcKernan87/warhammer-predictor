@@ -87,7 +87,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Matchup-independent list profile (`web/army_profile.js`): damage against three stated reference targets, shooting/melee split, damage concentration, kill pieces, durability against two reference weapons, reach (Scouts/Infiltrators, Deep Strike, Move 10"+), board units (action-doers, screens, OC 8+ holders), attached leaders and auras.
 - [x] Pip's game-plan cards open with "How this list functions" (identity, each piece's standing job, how to pilot it) from a LIST PROFILE prompt block, then the matchup plan. Claim check: units not in the list, the opponent named, shooting/melee lean against the measured split, a role the list has said to be missing.
 - [x] AoS: attack calculator, Army breakdown, Rules in play, tactical planner checks and list profile (`web/aos_play.js`, DATA.md "Age of Sigmar tools").
-- [ ] Not yet covered: detachment rules and stratagems in the profile, AoS spells, prayers and auras, whether the identity text helps a player (no holdout claim).
+- [x] AoS spells, prayers, auras and battle traits (`web/aos_magic.js`, DATA.md "Age of Sigmar magic"): casting, unbinding and chanting odds, read effects in the attack calculator with a cast-chance weighted figure, Rules in play lines for Pip, casting table in the odds table and Rule checks.
+- [ ] Not yet covered: detachment rules and stratagems in the profile, casting values of warscroll spells and WIZARD/PRIEST power levels (not in the compiled data), manifestation warscrolls, spell and aura effects other than the read shapes, whether the identity text helps a player (no holdout claim).
 
 ## Local copy with Claude and ChatGPT keys (2026-12-07)
 

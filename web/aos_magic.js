@@ -1,0 +1,485 @@
+/* Age of Sigmar (4th edition) magic: spells, prayers, auras and conditional battle traits.
+ *   castOdds / chantOdds / banishOdds - exact dice maths from the core rules ("Magic 2026-27"):
+ *     a spell is cast on 2D6 >= its casting value; an unmodified roll with two 1s is a miscast (fails, D3 mortal
+ *     damage to the caster); one enemy WIZARD within 30" can try to unbind once per casting roll and needs to
+ *     beat (exceed) the casting roll on 2D6. A prayer is chanted on D6: an unmodified 1 fails and loses D3 ritual
+ *     points; otherwise the priest either banks ritual points equal to the roll or adds the banked points to the
+ *     roll and the prayer is answered if the total reaches the chanting value (then the points reset to 0).
+ *   readEffect - reads an ability's Effect text sentence by sentence into clauses the attack calculator can
+ *     apply (hit/wound/save modifiers, Attacks/Rend/Damage, wards, Crit abilities, re-rolls), mortal damage the
+ *     page can average, strike order and healing. A sentence that is not one of the stated shapes is returned in
+ *     "unread" and shown as not modelled; nothing is approximated.
+ *   known / auras / options / weighted - which spells and prayers each army knows (warscrolls plus the lores
+ *     named in the list), which aura abilities its units have, and which of them can change one attack.
+ * Casting values of warscroll spells and WIZARD/PRIEST power levels are not in the compiled rules data; the page
+ * says so and lets the user type a casting value. Lore spells carry their value in the data ("points").
+ * No tournament or player data is used. Exposed as window.WHMagic (module.exports in Node).
+ */
+(function(root){
+  "use strict";
+  const VERSION="aos-magic.v1";
+  const up=s=>String(s||"").toUpperCase();
+  const clean=s=>String(s||"").replace(/<[^>]*>/g,"").replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g," ").trim();
+  const num=x=>{const v=parseInt(String(x??"").replace(/[^\d-]/g,""));return Number.isFinite(v)?v:null;};
+  const pct=p=>p==null||!Number.isFinite(p)?"?":p>=.9995&&p<1?">99.9%":p>0&&p<.0005?"<0.1%":Math.round(p*100)+"%";
+  const DIE=[1,2,3,4,5,6];
+  const diceMean=s=>{const t=up(s).trim();if(/^\d+$/.test(t))return +t;const m=t.match(/^(\d*)D(3|6)(?:\+(\d+))?$/);return m?(+(m[1]||1))*(m[2]==="3"?2:3.5)+(+m[3]||0):null;};
+
+  // ---------------------------------------------------------------- dice
+  /* One casting roll. cv: casting value; mod: total modifier to the casting roll (no cap in the core rules);
+   * unbind: null (no enemy WIZARD within 30") or {mod} for the one unbinding roll allowed per casting roll. */
+  function castOdds(cv,mod=0,unbind=null){
+    cv=num(cv);if(cv==null)return null;mod=+mod||0;
+    let cast=0,unbound=0;const roll=new Map();
+    for(const a of DIE)for(const b of DIE){
+      const p=1/36;if(a===1&&b===1)continue; // two unmodified 1s: miscast, fails whatever the modifiers
+      const tot=a+b+mod;if(tot<cv)continue;
+      cast+=p;
+      let pu=0;
+      if(unbind)for(const c of DIE)for(const d of DIE)if(c+d+(+unbind.mod||0)>tot)pu+=1/36;
+      unbound+=p*pu;roll.set(tot,(roll.get(tot)||0)+p*(1-pu));
+    }
+    return {cv,mod,cast,miscast:1/36,unbound,goesOff:cast-unbound,unbind:!!unbind,roll};
+  }
+  /* Chanting over one or more turns with the policy "answer when the roll plus the banked points reaches the
+   * value, otherwise bank". cv: chanting value; mod: modifier to chanting rolls; rp: ritual points already
+   * banked. Returns the chance the prayer is answered in the first turn and by each later turn, and the
+   * distribution of the chanting roll (with ritual points added) when it is answered in the first turn. */
+  function chantOdds(cv,mod=0,rp=0,turns=1){
+    cv=num(cv);if(cv==null)return null;mod=+mod||0;
+    let st=new Map([[Math.max(0,+rp||0),1]]),done=0;const by=[],roll=new Map();
+    for(let t=0;t<Math.max(1,turns);t++){
+      const nx=new Map(),add=(k,p)=>nx.set(k,(nx.get(k)||0)+p);
+      for(const [pts,p] of st)for(const d of DIE){
+        const q=p/6;
+        if(d===1){for(const l of [1,2,3])add(Math.max(0,pts-l),q/3);continue;}
+        const r=d+mod;
+        if(r+pts>=cv){done+=q;if(t===0)roll.set(r+pts,(roll.get(r+pts)||0)+q);}
+        else add(pts+Math.max(0,r),q);
+      }
+      st=nx;by.push(done);
+    }
+    return {cv,mod,rp:Math.max(0,+rp||0),thisTurn:by[0],byTurn:by,failOne:1/6,roll};
+  }
+  // Banish Manifestation: 2D6 + 1 for each enemy manifestation after the first, equal to or above the banishment value
+  function banishOdds(bv,extra=0){bv=num(bv);if(bv==null)return null;let p=0;for(const a of DIE)for(const b of DIE)if(a+b+(+extra||0)>=bv)p+=1/36;return p;}
+  // chance a roll distribution (Map total -> probability, unnormalised) is at least n, as a share of its mass
+  function atLeast(roll,n){let a=0,t=0;for(const [k,p] of roll||[]){t+=p;if(k>=n)a+=p;}return t?a/t:0;}
+
+  // ---------------------------------------------------------------- reading effects
+  const KW="[A-Z][A-Za-z\\-' ]*?";
+  // a unit the sentence talks about
+  const SUBJ=`(the targets?|each target|that unit|that friendly unit|that enemy unit|the target unit|this unit|it|the caster|the chanter|(?:other )?(?:visible )?friendly (?:non-${KW} )?(?:${KW} )?(?:units|unit|HEROES)|enemy (?:${KW} )?units)`;
+  function who(s){
+    s=String(s||"").trim();
+    if(/^(the targets?|each target|that unit|the target unit|it|that friendly unit|that enemy unit)$/i.test(s))return {ref:"target"};
+    if(/^(this unit|the caster|the chanter)$/i.test(s))return {ref:"self"};
+    let m=s.match(new RegExp(`^(?:other )?(?:visible )?friendly (?:non-(${KW}) )?(?:(${KW}) )?(?:units|unit|HEROES)$`));
+    if(m){const kw=m[2]?up(m[2]).trim():null,heroes=/HEROES$/.test(s);return {ref:"friendly",kw:heroes?(kw?[kw,"HERO"]:["HERO"]):kw?[kw]:null,not:m[1]?up(m[1]).trim():null};}
+    m=s.match(new RegExp(`^enemy (?:(${KW}) )?units$`));
+    if(m)return {ref:"enemy",kw:m[1]?[up(m[1]).trim()]:null};
+    return null;
+  }
+  const SCOPE=s=>/combat|melee/i.test(s||"")?"melee":/shooting|ranged/i.test(s||"")?"ranged":null;
+  const SIGN=s=>/^subtract/i.test(s)?-1:1;
+  const CRIT={"2 hits":"2hits","auto-wound":"auto",mortal:"mortal"};
+  /* Split "Declare: ... Effect: ..." and read the declare step: spell or prayer, the target's side, keywords and
+   * range, and the caster's keywords. */
+  function readDeclare(text){
+    const t=clean(text),dec=(t.match(/Declare:\s*(.*?)(?=Effect:|$)/i)||[])[1]||"",eff=(t.match(/Effect:\s*(.*)$/i)||[])[1]||(dec?"":t);
+    const kind=/casting roll/i.test(dec)?"spell":/chanting roll/i.test(dec)?"prayer":null;
+    let target=null,m=dec.match(new RegExp(`[Pp]ick (?:another |up to \\d+ )?(?:a |an )?(?:visible )?(friendly|enemy)(?: visible)? (?:non-(${KW}) )?(?:(${KW}) )?units?(?: or (${KW}) units?)?(?: that is)?(?: (wholly within|within) (\\d+)")?`));
+    if(m)target={side:m[1],not:m[2]?up(m[2]).trim():null,kw:m[3]?[up(m[3]).trim(),...(m[4]?[up(m[4]).trim()]:[])]:null,range:m[6]?+m[6]:null,wholly:/wholly/.test(m[5]||"")};
+    else if((m=dec.match(/pick a (?:visible )?unit (?:wholly )?within (\d+)"/i)))target={side:"any",kw:null,range:+m[1]};
+    else if((m=dec.match(new RegExp(`[Pp]ick (?:a |an )?(?:visible )?(friendly|enemy)(?: visible)? (${KW}) (?:wholly )?within (\\d+)"`))))target={side:m[1],kw:[up(m[2]).trim()],range:+m[3]};
+    const caster=(dec.match(new RegExp(`pick a friendly (${KW}) to (?:cast|chant)`))||[])[1]||null;
+    const summon=/set up an? |summon/i.test(eff)&&/manifestation|set up an? [A-Z]/i.test(eff)&&!target;
+    return {kind,target,caster:caster?up(caster).trim():null,declare:dec,effect:eff,summon,
+      limits:[...(/once per battle/i.test(t)?["once per battle"]:[]),...(/not in combat/i.test(dec)?["target not in combat"]:[]),...(/more than once per phase/i.test(dec)?["can be cast more than once per phase"]:[])]};
+  }
+  /* Strip conditions and durations off one sentence. Returns {core, cond[], dur, range, rangeOf, companion, side, kw} */
+  function strip(s){
+    const o={cond:[],dur:null,range:null,companion:false,side:null,kw:null,rollAt:null};let m,again=true;
+    s=s.replace(/\.$/,"").trim();
+    while(again){again=false;
+      if((m=s.match(/^(In addition|Then|Otherwise),\s*/i))){s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/^(For the rest of the (?:turn|phase|battle)|Until the start of your next turn|Until the end of the (?:turn|phase)|This (?:turn|phase))[,:]?\s*/i))){o.dur=m[1].toLowerCase();s=s.slice(m[0].length);again=true;}
+      if((m=s.match(new RegExp(`^If the target is an? (friendly|enemy) (?:(${KW}) )?(?:or (${KW}) )?unit,\\s*`)))){o.side=m[1];o.kw=m[2]?[up(m[2]).trim(),...(m[3]?[up(m[3]).trim()]:[])]:null;s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/^If the (casting|chanting) roll(?: for this (?:spell|prayer))? was (\d+)\+,\s*/i))){o.rollAt={roll:m[1].toLowerCase(),at:+m[2]};s=s.slice(m[0].length);again=true;continue;}
+      if((m=s.match(/^(If|While) ([^,]{3,160}),\s*/i))){o.cond.push(m[0].replace(/,\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/,? (for the rest of the (?:turn|phase|battle)|until the start of your next turn|until the end of the (?:turn|phase)|this (?:turn|phase))$/i))){o.dur=m[1].toLowerCase();s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/,? including (?:those made with |attacks made with )?Companion weapons$/i))){o.companion=true;s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/,? while (?:they are|it is|those friendly units are|that unit is) (wholly )?within (\d+)" of (this unit|the caster|the chanter|them)$/i))){o.range=+m[2];o.wholly=!!m[1];s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/,? while (?:they are|it is) (.{3,120})$/i))&&!/within \d+" of this unit/.test(m[1])){o.cond.push("while "+m[1]);s=s.slice(0,-m[0].length);again=true;}
+    }
+    return {...o,core:s.trim()};
+  }
+  /* One clause: {kind, role, who, scope, mods, ...}. kind: "attack" (changes the attacker), "defence" (changes
+   * the unit attacked), "mortal", "mortalDice", "order", "heal", "upgrade". */
+  function readCore(core){
+    core=core.charAt(0).toLowerCase()+core.slice(1);
+    let m;const R=(re)=>core.match(new RegExp(re,"i")),RS=(re)=>core.match(new RegExp(re));
+    // hit / wound / save modifiers
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) (hit|wound|save) rolls(?: and (hit|wound) rolls)? for (combat |shooting |melee |ranged )?attacks made by ${SUBJ}$`))||
+       (m=RS(`^(add|subtract) (\\d) (?:to|from) (hit|wound|save) rolls(?: and (hit|wound) rolls)? for ()${SUBJ.replace(/\)$/,"")})'s? (?:(combat |shooting )?attacks)$`))){
+      const W=who(m[6]);if(!W)return null;const v=SIGN(m[1])*+m[2],mods={};for(const k of [m[3],m[4]].filter(Boolean))mods[k.toLowerCase()]=v;
+      if(mods.save!=null)return null;
+      return {kind:"attack",who:W,scope:SCOPE(m[5]||m[7]),mods};
+    }
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) (hit|wound|save) rolls(?: and (hit|wound) rolls)? for (combat |shooting |melee |ranged )?attacks that target ${SUBJ}$`))){
+      const W=who(m[6]);if(!W)return null;const v=SIGN(m[1])*+m[2],mods={};for(const k of [m[3],m[4]].filter(Boolean))mods[k.toLowerCase()]=v;
+      return {kind:"defence",who:W,scope:SCOPE(m[5]),mods};
+    }
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) save rolls for ${SUBJ}$`))){const W=who(m[3]);return W?{kind:"defence",who:W,scope:null,mods:{save:SIGN(m[1])*+m[2]}}:null;}
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) (hit|wound) rolls(?: and (hit|wound) rolls)? for (combat |shooting )?(?:attacks made by )?${SUBJ}$`))){
+      const W=who(m[6]);if(!W)return null;const v=SIGN(m[1])*+m[2],mods={};for(const k of [m[3],m[4]].filter(Boolean))mods[k.toLowerCase()]=v;
+      return {kind:"attack",who:W,scope:SCOPE(m[5]),mods};
+    }
+    // Attacks / Rend / Damage characteristics
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) the (Attacks|Rend|Damage) characteristics? of (?:${SUBJ.replace(/\)$/,"")})'s? |each target's |)(melee |ranged |Companion )?weapons(?: used by ${SUBJ})?$`))){
+      const sub=m[4]||m[6]||"the target";const W=who(sub);if(!W)return null;
+      const k={attacks:"attacks",rend:"ap",damage:"extraDamage"}[m[3].toLowerCase()];
+      return {kind:"attack",who:W,scope:SCOPE(m[5]),companionOnly:/companion/i.test(m[5]||""),mods:{[k]:SIGN(m[1])*+m[2]}};
+    }
+    // wards
+    if((m=RS(`^${SUBJ} (?:has|have) WARD \\((\\d)\\+\\)$`))){const W=who(m[1]);return W?{kind:"defence",who:W,scope:null,mods:{ward:+m[2]}}:null;}
+    // Crit abilities
+    if((m=RS(`^(?:${SUBJ.replace(/\)$/,"")})'s? )?(melee |ranged |Companion )?weapons(?: used by ${SUBJ})? have Crit \\((2 Hits|Auto-wound|Mortal)\\)$`))){
+      const W=who(m[1]||m[3]||"the target");if(!W)return null;
+      return {kind:"attack",who:W,scope:SCOPE(m[2]),companionOnly:/companion/i.test(m[2]||""),mods:{critEffect:CRIT[m[4].toLowerCase()]}};
+    }
+    // re-rolls
+    if((m=RS(`^you can re-roll (hit|wound) rolls( of 1)? for (combat |shooting )?attacks made by ${SUBJ}$`))){
+      const W=who(m[4]);return W?{kind:"attack",who:W,scope:SCOPE(m[3]),mods:{[m[1]==="hit"?"rerollHits":"rerollWounds"]:m[2]?"ones":"all"}}:null;
+    }
+    // strike order
+    if((m=RS(`^${SUBJ} (?:has|have) (STRIKE-FIRST|STRIKE-LAST)$`))){const W=who(m[1]);return W?{kind:"order",who:W,order:m[2]}:null;}
+    // mortal damage
+    if((m=R(`^inflict (\\d+|D3|D6) mortal damage on (?:the target|it|each target|that unit|the target unit)$`)))return {kind:"mortal",who:{ref:"target"},amount:m[1].toUpperCase()};
+    if((m=R(`^roll (?:a number of dice equal to the number of models in the target unit|a dice for each model in the target unit)$`)))return {kind:"dice",count:"models"};
+    if((m=R(`^roll a number of dice equal to the target's Health characteristic(?:, to a maximum of (\\d+))?$`)))return {kind:"dice",count:"health",max:m[1]?+m[1]:null};
+    if((m=R(`^roll (\\d+|a) dice$|^roll a dice$`)))return {kind:"dice",count:m[1]&&m[1]!=="a"?+m[1]:1};
+    if((m=R(`^for each (?:roll of )?(\\d)(\\+)?, inflict (\\d|D3) mortal damage on (?:the target|that unit|it|each target)$`)))return {kind:"each",need:+m[1],orMore:!!m[2],amount:m[3].toUpperCase()};
+    if((m=R(`^on a (\\d)\\+, inflict (\\d+|D3|D6) mortal damage on (?:the target|that unit|it)$`)))return {kind:"each",need:+m[1],orMore:true,amount:m[2].toUpperCase(),single:true};
+    if((m=R(`^inflict (\\d+|D3|D6) mortal damage(?: on the target)? instead(?: of (?:\\d+|D3|D6))?$`)))return {kind:"upgrade",amount:m[1].toUpperCase()};
+    if((m=R(`^you can pick (?:another|an additional|a second) eligible unit to be (?:a |the )?(?:second|another) target$`)))return {kind:"extra",what:"a second target"};
+    if((m=R(`^roll a number of dice equal to the unmodified (casting|chanting) roll$`)))return {kind:"dice",count:"roll"};
+    if((m=R(`^on a (\\d)\\+, inflict an amount of mortal damage on the target equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
+    // healing
+    if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
+    return null;
+  }
+  // splits an Effect into sentences and reads each one
+  function readEffect(text){
+    const D=readDeclare(text),body=D.effect||"";
+    // "Until the start of your next turn: A.B." lists carry the lead-in to each item; "X and subtract 1 ..." is two clauses
+    let lead="";const parts=[];
+    for(let s of body.replace(/\.(?=[A-Z])/g,". ").split(/(?<=[.!])\s+(?=[A-Z'])/).map(s=>s.trim()).filter(Boolean)){
+      const m=s.match(/^((?:For the rest of the (?:turn|phase)|Until the start of your next turn)):\s*(.*)$/i);
+      if(m){lead=m[1]+", ";s=m[2];} else if(lead&&/^(Add|Subtract|The target|Each target|You can)/.test(s))s=lead+s.charAt(0).toLowerCase()+s.slice(1); else lead="";
+      const dur=(s.match(/^(For the rest of the (?:turn|phase)|Until the start of your next turn),\s*/i)||[])[0]||"";
+      const bits=s.split(/ and (?=(?:add|subtract|inflict) )/i);
+      bits.forEach((x,i)=>parts.push(i&&dur&&!x.startsWith(dur)?dur+x:x));
+    }
+    const sentences=parts;
+    const clauses=[],unread=[];let pend=null;
+    for(const raw of sentences){
+      const S=strip(raw),c=readCore(S.core);
+      if(!c){unread.push(raw);pend=null;continue;}
+      if(c.kind==="dice"){pend=c;continue;}
+      if(c.kind==="each"){
+        if(c.single&&pend&&pend.count===1){clauses.push({kind:"mortalDice",who:{ref:"target"},count:1,need:c.need,orMore:true,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;}
+        if(!pend){unread.push(raw);continue;}
+        clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;
+      }
+      if(pend){unread.push("(dice roll with no stated result)");pend=null;}
+      if(c.kind==="upgrade"){const last=[...clauses].reverse().find(x=>x.kind==="mortal");if(last&&S.rollAt){last.upgrade={roll:S.rollAt.roll,at:S.rollAt.at,amount:c.amount};continue;}unread.push(raw);continue;}
+      clauses.push({...c,cond:S.cond,dur:S.dur,range:S.range,wholly:!!S.wholly,companion:S.companion,side:S.side,kw:S.kw,rollAt:S.rollAt});
+    }
+    if(pend)unread.push("(dice roll with no stated result)");
+    return {declare:D,clauses,unread,sentences:sentences.length};
+  }
+  // plain words for one clause
+  const MODW={hit:"hit rolls",wound:"wound rolls",save:"save rolls",ap:"Rend",attacks:"Attacks",extraDamage:"Damage"};
+  function clauseText(c){
+    const sg=v=>(v>0?"+":"−")+Math.abs(v);
+    const tgt=c.who?c.who.ref==="target"?"the target":c.who.ref==="self"?"this unit":c.who.ref==="friendly"?"friendly "+(c.who.kw?c.who.kw.join(" ")+" ":"")+"units":"enemy "+(c.who.kw?c.who.kw.join(" ")+" ":"")+"units":"the target";
+    const sc=c.scope==="melee"?"combat ":c.scope==="ranged"?"shooting ":"",ws=c.scope==="melee"?"melee ":c.scope==="ranged"?"ranged ":"";
+    let s;
+    if(c.kind==="attack")s=Object.entries(c.mods).map(([k,v])=>k==="critEffect"?`Crit (${{"2hits":"2 Hits",auto:"Auto-wound",mortal:"Mortal"}[v]}) on ${ws}weapons of ${tgt}`:
+      k==="rerollHits"||k==="rerollWounds"?`re-roll ${k==="rerollHits"?"hit":"wound"} rolls${v==="ones"?" of 1":""} for ${sc}attacks by ${tgt}`:
+      k==="hit"||k==="wound"?`${sg(v)} to ${k} rolls for ${sc}attacks by ${tgt}`:`${sg(v)} ${MODW[k]} on ${ws}weapons of ${tgt}`).join(", ");
+    else if(c.kind==="defence")s=Object.entries(c.mods).map(([k,v])=>k==="ward"?`${tgt} has Ward ${v}+`:k==="save"?`${sg(v)} to save rolls for ${tgt}`:`${sg(v)} to ${k} rolls for ${sc}attacks that target ${tgt}`).join(", ");
+    else if(c.kind==="mortal")s=c.amount+" mortal damage"+(c.upgrade?" ("+c.upgrade.amount+" on a "+c.upgrade.roll+" roll of "+c.upgrade.at+"+)":"");
+    else if(c.kind==="mortalDice")s=(c.count==="models"?"a dice per model in the target":c.count==="health"?"dice equal to the target's Health"+(c.max?" (max "+c.max+")":""):c.count==="roll"?"dice equal to the unmodified roll":c.count+" dice")+", "+(c.amount==="ROLL"?"mortal damage equal to the roll":c.amount+" mortal damage")+" on each "+c.need+(c.orMore?"+":"");
+    else if(c.kind==="order")s=tgt+" has "+c.order;
+    else if(c.kind==="heal")s="Heal ("+c.amount+") "+tgt;
+    else if(c.kind==="extra")s=c.what;
+    else s=c.kind;
+    return s+(c.range?" (within "+c.range+"\")":"")+(c.rollAt?" (on a "+c.rollAt.roll+" roll of "+c.rollAt.at+"+)":"")+(c.cond&&c.cond.length?" ["+c.cond.join("; ")+"]":"");
+  }
+
+  // ---------------------------------------------------------------- what each army knows
+  const LORES=["Spell Lore","Prayer Lore","Manifestation Lore"];
+  function loresOf(rules){const o={};for(const r of (rules&&rules.faction_rules)||[])if(LORES.includes(r.kind))(o[r.kind]||(o[r.kind]=new Set())).add(r.group);return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,[...v]]));}
+  /* Lores named in a list ("Spell Lore - Lore of Undeath", "Prayer Lore: X", or the lore's name on its own line). */
+  function loresInList(rules,text){
+    const norm=s=>String(s||"").toLowerCase().replace(/[’‘`]/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+    const all=loresOf(rules),out={};
+    for(const raw of String(text||"").replace(/\r/g,"").split("\n")){
+      const line=raw.replace(/^\s*[•◦\-–*·▪]\s*/,"").replace(/\s*[\(\[]?\s*\+?\s*\d{1,4}\s*(points|pts)\s*[\)\]]?\s*$/i,"").trim();
+      const pre=line.match(/^(spell|prayer|manifestation) lore\s*[:\-–—]\s*(.+)$/i),name=norm(pre?pre[2]:line);
+      for(const [kind,groups] of Object.entries(all)){
+        if(pre&&kind.toLowerCase()!==pre[1].toLowerCase()+" lore")continue;
+        const g=groups.find(x=>norm(x)===name);if(g)out[kind]=g;
+      }
+    }
+    return out;
+  }
+  const power=u=>{for(const k of (u&&u.keywords)||[]){const m=up(k).match(/^(WIZARD|PRIEST) \((\d)\)$/);if(m)return +m[2];}return null;};
+  const isWizard=u=>((u&&u.keywords)||[]).some(k=>/^WIZARD\b/.test(up(k))),isPriest=u=>((u&&u.keywords)||[]).some(k=>/^PRIEST\b/.test(up(k)));
+  const hasKw=(u,k)=>((u&&u.keywords)||[]).some(x=>{const X=up(x).replace(/ \(\d\)$/,"");return X===k||X.replace(/S$/,"")===String(k).replace(/S$/,"");});
+  /* "BLOODBOUND INFANTRY" or "FLESH-EATER COURTS HERO" names several keywords at once: the unit must have all of
+   * them. Multi-word keywords ("DAUGHTERS OF KHAINE") are matched whole first. */
+  function kwPhrase(u,k){
+    if(hasKw(u,k)||up(u&&u.name)===up(k))return true;
+    let rest=" "+up(k).trim()+" ";
+    const own=((u&&u.keywords)||[]).map(x=>up(x).replace(/ \(\d\)$/,"")).sort((a,b)=>b.length-a.length);
+    for(const x of own){for(const v of [x,x+"S",x.replace(/S$/,"")]){const i=rest.indexOf(" "+v+" ");if(i>=0){rest=rest.slice(0,i)+" "+rest.slice(i+v.length+1);break;}}}
+    return !rest.trim();
+  }
+  const fitsKw=(u,kw,not)=>(!kw||kw.some(k=>kwPhrase(u,k)))&&(!not||!kwPhrase(u,not));
+  /* Everything one army can cast or chant: warscroll spells/prayers of its WIZARDS and PRIESTS, and every spell
+   * and prayer in the lores named in its list. lores: {"Spell Lore": name, ...} (from loresInList or picked). */
+  function known(rules,match,lores={},renown=null){
+    const units=((match&&match.found)||[]).filter(e=>e&&e.unit).map(e=>e.unit);
+    const casters=units.filter(u=>isWizard(u)||isPriest(u)).map(u=>({name:u.name,wizard:isWizard(u),priest:isPriest(u),power:power(u)}));
+    const out=[],seen=new Set();
+    for(const u of units)for(const a of u.abilities||[]){
+      const D=readDeclare(a.text);if(!D.kind||seen.has(u.name+"|"+a.name))continue;seen.add(u.name+"|"+a.name);
+      out.push(entry(a.name,D.kind,"warscroll",u.name,num(a.cv??a.points),a.text,[u.name]));
+    }
+    // an Army of Renown has its own lores in the data (kind = its name, group = "Spell Lore" etc.)
+    for(const r of (rules&&rules.faction_rules)||[]){
+      const aor=renown&&r.kind===renown&&LORES.includes(r.group),lk=aor?r.group:r.kind;
+      if(!aor&&(!LORES.includes(r.kind)||lores[r.kind]!==r.group))continue;
+      const D=readDeclare(r.text),kind=D.kind||(lk==="Prayer Lore"?"prayer":"spell"),
+        typed=casters.filter(c=>kind==="prayer"?c.priest:c.wizard),
+        fit=typed.filter(c=>!D.caster||kwPhrase(units.find(u=>u.name===c.name),D.caster.replace(/ (WIZARD|PRIEST)$/,""))),
+        can=(fit.length?fit:typed).map(c=>c.name); // a keyword the army gains (an Army of Renown's) is not on the warscrolls
+      out.push(entry(r.name,kind,lk,aor?renown+" "+lk.toLowerCase():r.group,num(r.points),r.text,can,lk==="Manifestation Lore"));
+    }
+    return {casters,spells:out,lores};
+  }
+  function entry(name,kind,source,from,cv,text,casters,summon=false){
+    const E=readEffect(text);
+    return {id:(source==="warscroll"?"w:":"l:")+from+"|"+name,name,kind,source,from,cv,casters,summon:summon||E.declare.summon,
+      target:E.declare.target,limits:E.declare.limits,clauses:E.clauses,unread:E.unread,text:clean(text)};
+  }
+  /* Aura abilities on the army's warscrolls: an ability that affects friendly or enemy units within a range of
+   * this unit, with no Declare step, or an Effect that reads as such. Each one carries its clauses. */
+  function auras(match){
+    const out=[];
+    for(const e of ((match&&match.found)||[])){const u=e&&e.unit;if(!u)continue;
+      for(const a of u.abilities||[]){
+        const t=clean(a.text);if(!/(within|wholly within) \d+" of this unit/.test(t)||/Declare:/i.test(t))continue;
+        if(!/(friendly|enemy) [^.]*units?/i.test(t))continue;
+        const E=readEffect(t),cl=E.clauses.filter(c=>c.who&&(c.who.ref==="friendly"||c.who.ref==="enemy"));
+        out.push({id:"a:"+u.name+"|"+a.name,unit:u.name,name:a.name,clauses:cl,unread:E.unread,range:cl.find(c=>c.range)?.range??(+(t.match(/within (\d+)" of this unit/)||[])[1]||null),text:t});
+      }
+    }
+    return out;
+  }
+  /* Battle traits, the chosen formation and Army of Renown traits that the page did not already apply. */
+  function traitEffects(rules,formation){
+    const out=[],applied=new Set(((formation&&formation.effects)||[]).map(x=>x.rule));
+    const name=formation&&formation.name,renown=!!(formation&&formation.renown);
+    for(const r of (rules&&rules.faction_rules)||[]){
+      const isTrait=r.kind==="Battle Traits"&&!renown,isForm=r.kind==="Battle Formations"&&r.group===name,isRen=renown&&r.kind===name&&r.group==="Battle Traits";
+      if(!(isTrait||isForm||isRen)||applied.has(r.name))continue;
+      const E=readEffect(r.text),cl=E.clauses.filter(c=>c.kind==="attack"||c.kind==="defence");
+      if(!cl.length)continue;
+      out.push({id:"t:"+r.kind+"|"+r.name,name:r.name,source:isForm?"battle formation "+name:isRen?"Army of Renown "+name:"battle trait",declared:!!E.declare.declare,
+        target:E.declare.target,clauses:cl,unread:E.unread,text:clean(r.text)});
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- one attack
+  // tgt: the declared target of the ability that carries the clause (traits), if any
+  const affects=(c,unit,isOwnSide,tgt=null)=>{
+    const W=c.who||{ref:"target"};
+    if(W.ref==="target"||W.ref==="self"){
+      const side=c.side||(tgt&&tgt.side)||"friendly";
+      if(side!=="any"&&(side==="friendly")!==isOwnSide)return false;
+      return (!tgt||fitsKw(unit,tgt.kw,tgt.not))&&(!c.kw||fitsKw(unit,c.kw));
+    }
+    if(W.ref==="friendly"){if(!isOwnSide)return false;return fitsKw(unit,W.kw,W.not)&&(!c.kw||fitsKw(unit,c.kw));}
+    if(W.ref==="enemy"){if(isOwnSide)return false;return fitsKw(unit,W.kw);}
+    return true;
+  };
+  /* The spells, prayers, auras and traits that can change one attack by U (army s) on T (army o).
+   * sides: {A:{known, auras, traits}, B:{...}}; returns [{id, label, side, role, kind, p, mods, scope, ...}] */
+  function options(U,T,s,sides,opts={}){
+    const o=s==="A"?"B":"A",S=sides[s]||{},O=sides[o]||{},out=[];
+    const unbinders=x=>(x.known&&x.known.casters||[]).filter(c=>c.wizard).length;
+    const add=(src,c,affectsAttacker,castSide,extra)=>{
+      if(c.kind!=="attack"&&c.kind!=="defence")return;
+      if((c.kind==="attack")!==affectsAttacker)return;
+      out.push({id:src.id+"#"+out.length,src:src.id,name:src.name,side:castSide,role:c.kind,scope:c.scope,companionOnly:!!c.companionOnly,mods:c.mods,
+        label:clauseText(c),cond:c.cond||[],range:c.range||null,...extra});
+    };
+    for(const [side,X,own] of [[s,S,true],[o,O,false]]){
+      const otherX=side===s?O:S;
+      for(const sp of (X.known&&X.known.spells)||[]){
+        if(sp.summon)continue;
+        const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=unbinders(otherX)>0;
+        const p=sp.kind==="prayer"?chantOdds(cv,0,0,1):castOdds(cv,0,unb?{mod:0}:null);
+        const pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
+        for(const c of sp.clauses){
+          // the unit the spell lands on: a friendly target is on the caster's side, an enemy target on the other
+          const tSide=c.side||(sp.target&&sp.target.side)||(c.who&&c.who.ref==="self"?"friendly":null);
+          if(c.who&&c.who.ref!=="target"&&c.who.ref!=="self")continue;
+          const onAtt=own?tSide==="friendly"||tSide==="any":tSide==="enemy"||tSide==="any",onTgt=own?tSide==="enemy"||tSide==="any":tSide==="friendly"||tSide==="any";
+          const kwOk=u=>(!sp.target||fitsKw(u,sp.target.kw,sp.target.not))&&(!c.kw||fitsKw(u,c.kw));
+          const self=c.who&&c.who.ref==="self";
+          if(c.kind==="attack"&&onAtt&&kwOk(U)&&(!self||sp.casters.includes(U.name)))add(sp,c,true,side,{kind:sp.kind,p:pr,cv,unbind:sp.kind==="spell"&&unb,source:sp.source,from:sp.from});
+          if(c.kind==="defence"&&onTgt&&kwOk(T)&&(!self||sp.casters.includes(T.name)))add(sp,c,false,side,{kind:sp.kind,p:pr,cv,unbind:sp.kind==="spell"&&unb,source:sp.source,from:sp.from});
+        }
+      }
+      for(const a of X.auras||[])for(const c of a.clauses){
+        if(c.kind==="attack"&&affects(c,U,own))add(a,c,true,side,{kind:"aura",p:1,from:a.unit,name:a.name});
+        if(c.kind==="defence"&&affects(c,T,!own))add(a,c,false,side,{kind:"aura",p:1,from:a.unit,name:a.name});
+      }
+      for(const t of X.traits||[])for(const c of t.clauses){
+        const always=!t.declared&&!(c.cond||[]).length&&!c.range&&c.who&&c.who.ref==="friendly";
+        if(c.kind==="attack"&&affects(c,U,own,t.target))add(t,c,true,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
+        if(c.kind==="defence"&&affects(c,T,own?false:true,t.target))add(t,c,false,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
+      }
+    }
+    return out;
+  }
+  /* Turn ticked options into calculator inputs. melee: the attack's type; companion: weapon is Companion. */
+  function modsFor(list,melee){
+    const att={},def={};let ward=null;const used=[];
+    for(const x of list){
+      if(x.scope&&(x.scope==="melee")!==melee)continue;
+      for(const [k,v] of Object.entries(x.mods)){
+        if(x.role==="attack"){
+          if(k==="critEffect"){att.critEffect=att.critEffect||v;continue;}
+          if(k==="rerollHits"||k==="rerollWounds"){att[k]=att[k]==="all"?"all":v;continue;}
+          att[k]=(att[k]||0)+v;
+        } else {
+          if(k==="ward"){ward=ward?Math.min(ward,v):v;continue;}
+          if(k==="hit"){def[melee?"hitMelee":"hitRanged"]=(def[melee?"hitMelee":"hitRanged"]||0)+v;continue;}
+          def[k]=(def[k]||0)+v;
+        }
+      }
+      used.push(x);
+    }
+    return {att,def,ward,used};
+  }
+  /* Exact mixture over whether each ticked spell or prayer goes off (independent rolls): returns the scenarios
+   * [{p, on:[ids]}]; auras and traits are always on. At most 6 chance-based options. */
+  function scenarios(list){
+    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer")).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
+    const out=[];
+    for(let mask=0;mask<1<<ch.length;mask++){
+      let p=1;const on=[...fixed];
+      ch.forEach((x,i)=>{if(mask>>i&1){p*=x.p;on.push(x);}else p*=1-x.p;});
+      if(p>0)out.push({p,on});
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- mortal-damage spells
+  function mortalExpected(c,T){
+    // expected mortal damage before wards on unit T (models, health per model)
+    if(c.rollAt)return null; // only on a high roll: listed, not averaged
+    if(c.kind==="mortal")return diceMean(c.amount);
+    if(c.kind!=="mortalDice"||c.count==="roll")return null;
+    const n=c.count==="models"?T.models:c.count==="health"?Math.min(c.max||Infinity,T.health||0):+c.count;
+    if(c.amount==="ROLL"){let e=0;for(let r=c.need;r<=6;r++)e+=r/6;return n*e;}
+    const A=diceMean(c.amount);if(A==null)return null;
+    const p=c.orMore?(7-c.need)/6:1/6;
+    return n*p*A;
+  }
+  function mortalFor(sp,T){
+    let e=0,any=false;
+    for(const c of sp.clauses){const v=mortalExpected(c,T);if(v!=null){e+=v;any=true;}}
+    if(!any)return null;
+    const ward=T.ward?(T.ward-1)/6:1; // each damage point is negated on the ward roll
+    return e*ward;
+  }
+
+  // ---------------------------------------------------------------- facts for Rules in play and Pip
+  /* sides: {A:{rules, match, lores, formation}, B:{...}}; unitFacts: {A:[...],B:[...]} from aos_play.unitFacts */
+  function compute(sides,unitFacts={}){
+    const res={version:VERSION};
+    const K={},AU={},TR={};
+    for(const s of ["A","B"]){const X=sides[s]||{};K[s]=known(X.rules,X.match,X.lores||{},X.formation&&X.formation.renown?X.formation.name:null);AU[s]=auras(X.match);TR[s]=traitEffects(X.rules,X.formation);}
+    for(const s of ["A","B"]){
+      const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[];
+      const spells=K[s].spells.map(sp=>{
+        const p=sp.kind==="prayer"?chantOdds(sp.cv,0,0,3):castOdds(sp.cv,0,null),pu=sp.kind==="spell"&&unb.length?castOdds(sp.cv,0,{mod:0}):null;
+        const calc=sp.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),mort=sp.clauses.filter(c=>c.kind==="mortal"||c.kind==="mortalDice");
+        let best=null;
+        if(mort.length&&sp.target&&sp.target.side!=="friendly")for(const T of enemyUnits){if(T.static)continue;const v=mortalFor(sp,T);if(v!=null&&(!best||v>best.v))best={unit:T.name,v};}
+        return {...sp,odds:p?sp.kind==="prayer"?{thisTurn:p.thisTurn,within3:p.byTurn[2]}:{cast:p.cast,miscast:p.miscast}:null,vsUnbind:pu?pu.goesOff:null,
+          inCalc:calc.map(clauseText),mortal:best,order:sp.clauses.filter(c=>c.kind==="order").map(clauseText),heal:sp.clauses.filter(c=>c.kind==="heal").map(clauseText)};
+      });
+      res[s]={lores:K[s].lores,casters:K[s].casters,spells,unbinders:unb.length,auras:AU[s].map(a=>({unit:a.unit,name:a.name,range:a.range,inCalc:a.clauses.filter(c=>c.kind==="attack"||c.kind==="defence").map(clauseText),unread:a.unread.length})),
+        traits:TR[s].map(t=>({name:t.name,source:t.source,inCalc:t.clauses.map(clauseText),declared:t.declared}))};
+    }
+    res.sides={A:{known:K.A,auras:AU.A,traits:TR.A},B:{known:K.B,auras:AU.B,traits:TR.B}};
+    return res;
+  }
+  function lines(M,names={A:"Army A",B:"Army B"}){
+    if(!M)return [];
+    const L=[],li=(a,max=8)=>a.length?a.slice(0,max).join("; ")+(a.length>max?" and "+(a.length-max)+" more":""):"none";
+    L.push("Magic (core rules): a spell is cast on 2D6 equal to or above its casting value; two unmodified 1s are a miscast (1 in 36: fails, D3 mortal damage to the caster, no more spells that phase). One enemy WIZARD within 30\" can try to unbind it once, needing 2D6 above the casting roll. A prayer is chanted on D6: an unmodified 1 fails and loses D3 ritual points; otherwise bank points equal to the roll, or add the banked points and the prayer is answered at or above its chanting value. Each WIZARD or PRIEST uses as many spells or prayers per phase as its power level; each spell or prayer once per turn per army.");
+    for(const s of ["A","B"]){
+      const X=M[s],n=names[s];if(!X)continue;
+      const lore=[...Object.entries(X.lores||{}).map(([k,v])=>k+" "+v),...[...new Set(X.spells.filter(x=>/ (spell|prayer|manifestation) lore$/.test(x.from)).map(x=>x.from))]];
+      L.push(`${n}: wizards and priests ${li(X.casters.map(c=>c.name+" ("+[c.wizard?"WIZARD":"",c.priest?"PRIEST":""].filter(Boolean).join("/")+(c.power?" "+c.power:"")+")"))}${X.casters.some(c=>!c.power)?" (power level not in the rules data: most are 1)":""}; lores ${lore.length?lore.join(", "):"not named in the list (warscroll spells and prayers only)"}; enemy unbinders ${M[s==="A"?"B":"A"].casters.filter(c=>c.wizard).length}.`);
+      const sp=X.spells.filter(x=>!x.summon);
+      if(sp.length)L.push(`${n} spells and prayers: `+sp.map(x=>{
+        const odds=x.cv==null?"casting value not in the rules data":x.kind==="prayer"?`chanting value ${x.cv}: answered ${pct(x.odds.thisTurn)} this turn with no banked points, ${pct(x.odds.within3)} within 3 turns if banking`:`casting value ${x.cv}: cast ${pct(x.odds.cast)}${x.vsUnbind!=null?", "+pct(x.vsUnbind)+" if the enemy tries to unbind":""}`;
+        const eff=[...(x.inCalc.length?["attack calculator: "+x.inCalc.join(", ")]:[]),...(x.mortal?[`about ${(Math.round(x.mortal.v*10)/10)} mortal damage after wards on ${x.mortal.unit} if it goes off`]:[]),...x.order,...x.heal,...(x.unread.length?[x.unread.length+" sentence"+(x.unread.length>1?"s":"")+" not modelled"]:[])];
+        return `${x.name} (${x.kind}, ${x.source==="warscroll"?x.from:x.from}; ${odds}${eff.length?"; "+eff.join("; "):""})`;}).join("; ")+".");
+      const sm=X.spells.filter(x=>x.summon);
+      if(sm.length)L.push(`${n} manifestations it can summon: ${li(sm.map(x=>x.name+(x.cv!=null?" (casting value "+x.cv+", cast "+pct(x.odds&&x.odds.cast)+")":"")))} (manifestation warscrolls are not modelled).`);
+      if(X.auras.length)L.push(`${n} auras: ${li(X.auras.map(a=>a.unit+": "+a.name+(a.range?" ("+a.range+"\")":"")+(a.inCalc.length?" [attack calculator: "+a.inCalc.join(", ")+"]":" [listed, not modelled]")),10)}.`);
+      if(X.traits.length)L.push(`${n} battle traits and formation clauses offered in the attack calculator: ${li(X.traits.map(t=>t.name+" ("+t.source+"): "+t.inCalc.join(", ")))}.`);
+    }
+    return L;
+  }
+
+  // ---------------------------------------------------------------- reference tables (odds table, rule checks)
+  function oddsRows(){
+    const cast=[5,6,7,8,9,10].map(cv=>({cv,cast:castOdds(cv).cast,plus1:castOdds(cv,1).cast,unbind:castOdds(cv,0,{mod:0}).goesOff,unbindPlus1:castOdds(cv,1,{mod:0}).goesOff}));
+    const chant=[3,4,5,6,7,8].map(cv=>{const a=chantOdds(cv,0,0,3),b=chantOdds(cv,1,0,1);return {cv,turn1:a.byTurn[0],plus1:b.thisTurn,turn2:a.byTurn[1],turn3:a.byTurn[2]};});
+    return {cast,chant};
+  }
+  function oddsHtml(esc=s=>String(s)){
+    const R=oddsRows(),td=v=>`<td class="num">${pct(v)}</td>`;
+    return `<div class="scroll"><table class="ot-t"><caption class="src">Spells: chance the casting roll (2D6) reaches the casting value, and the chance the spell goes off when one enemy WIZARD tries to unbind it (2D6 that must beat your roll). Two unmodified 1s are a miscast.</caption>
+<thead><tr><th>Casting value</th><th class="num">Cast</th><th class="num">Cast, +1</th><th class="num">Goes off, unbind tried</th><th class="num">Same, your +1</th></tr></thead><tbody>
+${R.cast.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.cast)}${td(r.plus1)}${td(r.unbind)}${td(r.unbindPlus1)}</tr>`).join("")}</tbody></table></div>
+<div class="scroll"><table class="ot-t"><caption class="src">Prayers: chance it is answered, starting with no ritual points. Each turn the priest answers if the chanting roll (D6) plus banked points reaches the value, otherwise banks the roll; an unmodified 1 fails and loses D3 points.</caption>
+<thead><tr><th>Chanting value</th><th class="num">This turn</th><th class="num">This turn, +1</th><th class="num">Within 2 turns</th><th class="num">Within 3 turns</th></tr></thead><tbody>
+${R.chant.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.turn1)}${td(r.plus1)}${td(r.turn2)}${td(r.turn3)}</tr>`).join("")}</tbody></table></div>
+<p class="src">Exact dice maths from the core rules' Magic section. Casting and chanting modifiers have no cap in the core rules. A priest that chants another prayer, or uses Sacred Rites, changes the banking; that is not shown here.</p>`;
+  }
+  // one casting or chanting check from typed values (Rule checks)
+  function checkText(f){
+    const cv=num(f.cv),mod=+f.mod||0;if(cv==null)return "Enter the casting or chanting value.";
+    if(f.kind==="prayer"){const turns=Math.max(1,Math.min(5,num(f.turns)||1)),r=chantOdds(cv,mod,num(f.rp)||0,turns);
+      return `Answered this turn: ${pct(r.thisTurn)}${turns>1?"; within "+turns+" turns, banking when it falls short: "+pct(r.byTurn[turns-1]):""}. An unmodified 1 (1 in 6) fails and loses D3 ritual points.`;}
+    const r=castOdds(cv,mod,f.unbind===""||f.unbind==null?null:{mod:+f.unbind||0});
+    return `Cast: ${pct(r.cast)} (miscast 1 in 36)${r.unbind?"; goes off after the unbind attempt: "+pct(r.goesOff)+" (unbound "+pct(r.unbound)+")":""}.`;
+  }
+
+  const api={VERSION,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHMagic=api;
+})(typeof globalThis!=="undefined"?globalThis:this);

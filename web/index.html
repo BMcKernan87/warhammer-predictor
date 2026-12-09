@@ -131,6 +131,12 @@ table.pipe td,table.pipe th{padding:5px 6px;font-size:.8rem}
 .whatif input,.whatif select{padding:4px 6px;font-size:.85rem;background:var(--panel)}
 .whatif label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}
 .whatif label.chk input{width:18px;height:18px;margin:0;flex:none}
+.whatif.mg{display:block}
+.whatif.mg label.chk{align-items:flex-start;margin:0 0 10px;font-weight:400}
+.whatif.mg label.chk input{margin-top:2px}
+.whatif.mg .mg-t{display:block;min-width:0}
+.whatif.mg .mg-t .src{display:block}
+.whatif.mg input[type=number]{width:5em;margin-top:4px}
 #tp-attack .num input{width:5em}
 .subtabs{display:flex;flex-wrap:wrap;gap:0 4px;border-bottom:1px solid var(--line);margin:-4px 0 12px;scrollbar-width:thin}
 .subtabs button{font-family:var(--f-display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:.9rem;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--muted);padding:8px 10px;white-space:nowrap;cursor:pointer;min-height:40px}
@@ -708,6 +714,7 @@ fieldset.ot-pick{display:block}
 <script src="attack_calc.js"></script>
 <script src="odds_table.js"></script>
 <script src="drill.js"></script>
+<script src="aos_magic.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script src="reminders.js"></script>
@@ -1189,8 +1196,22 @@ const RIP_API=()=>AOS_ON()?WHAoS.rip:WHRulesInPlay, AB_API=()=>AOS_ON()?WHAoS.ab
 function aosCtx(s){
   const lay=typeof aosPlan==="function"?aosPlan(s.lay):null,bd=typeof bdLayout==="function"?bdLayout(s.lay):null;
   const form=side=>{const r=RS[side],n=detName(s["d"+side]);return r&&n?WHAoS.formationEffects(r,n):null;};
+  const formation={A:form("a"),B:form("b")};
   return {battleplan:lay,deployGap:bd&&typeof bdDeployGap==="function"?bdDeployGap(bd):null,deck:typeof deck==="function"?deck():null,
-    cards:{A:typeof aosCards==="function"?aosCards(s.ma):[],B:typeof aosCards==="function"?aosCards(s.mb):[]},formation:{A:form("a"),B:form("b")}};
+    cards:{A:typeof aosCards==="function"?aosCards(s.ma):[],B:typeof aosCards==="function"?aosCards(s.mb):[]},formation,magic:aosMagic(s,formation)};
+}
+// Spells, prayers, auras and battle traits (aos_magic.js): what each army knows, from the warscrolls, the lores
+// named in its list and its battle traits. Cached for the current lists.
+const MAGIC_CACHE={key:null,facts:null};
+function aosMagic(s,formation){
+  if(typeof WHMagic==="undefined")return null;
+  const key=JSON.stringify([s.fa,s.fb,s.da,s.db,s.la,s.lb,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models]))]);
+  if(MAGIC_CACHE.key===key)return MAGIC_CACHE.facts;
+  try{
+    const side=(k,X)=>({rules:RS[k],match:MATCH[k],lores:WHMagic.loresInList(RS[k],s["l"+k]),formation:formation[X]});
+    MAGIC_CACHE.facts=WHMagic.compute({A:side("a","A"),B:side("b","B")},{A:WHAoS.unitFacts(MATCH.a,"A"),B:WHAoS.unitFacts(MATCH.b,"B")});
+  }catch(e){console.warn("magic",e);MAGIC_CACHE.facts=null;}
+  MAGIC_CACHE.key=key;return MAGIC_CACHE.facts;
 }
 function ripFacts(s){
   if(AOS_ON()){try{return WHAoS.rip.compute(s,MATCH.a,MATCH.b,aosCtx(s));}catch(e){console.warn("rules in play",e);return null;}}
@@ -1284,7 +1305,7 @@ function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
   const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();if(!on){$("#tp-attack").innerHTML='<p class="src">The attack calculator needs the rules data for this game.</p>';return;}if(w.hidden)return;
   if(ACG!==GAME){AC=null;ACG=GAME;}
-  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:aosCtx(s).formation,deps:{}};},esc);
+  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{}};},esc);
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }

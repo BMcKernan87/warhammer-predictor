@@ -292,6 +292,7 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
   }
 
   // Panel controller for the page (browser only). ctx(): {game, match:{A,B}, names:{A,B}, deps}
+  const MAGIC=()=>root.WHMagic||(()=>{try{return typeof module!=="undefined"&&typeof require==="function"?require("./aos_magic.js"):null;}catch(e){return null;}})();
   function mount(el,ctx,esc){
     const st={game:null,steps:[],cell:null,f:null,left:null,pick:{side:"A",w:"",t:""},names:{att:"",tgt:""},svMsg:""};
     let L=null,LK="";
@@ -348,6 +349,7 @@ ${sb?`<p class="src">Shared with the Attack calculator: a change ticked here is 
 ${tableHtml(game,st.steps,mark,esc)}
 <div class="ot-detail" aria-live="polite">${detailHtml(game,cell,esc,st.steps)}</div>
 <details><summary><b>Rules of thumb</b></summary>${thumbsHtml(game)}</details>
+${game==="aos"&&MAGIC()?`<details><summary><b>Casting and chanting</b>: spells and prayers</summary>${MAGIC().oddsHtml(esc)}</details>`:""}
 <details open><summary><b>Your numbers</b> — expected damage for one unit into another</summary>${savedHtml(game,sv,M)}${picker}${ownHtml(game,st.f,R,st.left,esc)}</details>`;
       const CRITS=["crit2","critA","critM"];
       el.querySelectorAll("[data-step]").forEach(b=>b.addEventListener("change",()=>{const k=b.dataset.step;
