@@ -13,4 +13,13 @@ near(r({lethal: true}), 10 * (1 / 2 * 1 / 2 + 1 / 6) * 1 / 3, "Lethal Hits");
 near(r({critHitOn: 5, lethal: true}), 10 * (1 / 3 * 1 / 2 + 1 / 3) * 1 / 3, "crit 5+ with Lethal");
 near(r({rerollWounds: "ones"}), 10 * 2 / 3 * 1 / 2 * (1 + 1 / 6) * 1 / 3, "re-roll wound 1s");
 near(r({}, {...t, dr: 1}, {...w, damage: "2"}), 10 * 2 / 3 * 1 / 2 * 1 / 3, "-1 Damage vs D2");
+// December 2026 balance update: Ignores Cover no longer removes the benefit of cover from Stealth; it still removes terrain cover.
+const ic = {...w, ignoresCover: true}, sneaky = {...t, def: {stealth: true}};
+near(r({}, sneaky), 10 * 1 / 2 * 1 / 2 * 1 / 3, "Stealth: BS 3+ becomes 4+");
+near(r({}, sneaky, ic), 10 * 1 / 2 * 1 / 2 * 1 / 3, "Ignores Cover does not remove Stealth's cover");
+near(r({cover: true}, t, ic), 10 * 2 / 3 * 1 / 2 * 1 / 3, "Ignores Cover still removes terrain cover");
+near(r({cover: true}, sneaky, ic), 10 * 1 / 2 * 1 / 2 * 1 / 3, "terrain cover plus Stealth vs Ignores Cover: one step, from Stealth");
+near(r({cover: true}, sneaky), 10 * 1 / 2 * 1 / 2 * 1 / 3, "cover and Stealth do not stack");
+const why = C.resolve([{weapon: ic, firers: 10}], sneaky, "40k", {}, {});
+assert(JSON.stringify(why).includes("Ignores Cover no longer removes it"), "explains why Ignores Cover did not help");
 console.log("calc modifiers: all checks passed");
