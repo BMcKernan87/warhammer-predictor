@@ -125,13 +125,27 @@
   }
   /* Age of Sigmar: branches from the warscrolls, charge odds (2D6, or more dice when a rule adds one) and the
    * battleplan's objective scoring for two options. WHAoS (aos_play.js) does the maths. */
-  let aosKey=null;
+  let aosKey=null,aosLast=null;
   function aosCompare(){
+    aosLast=null;if(q("tpa-copy"))q("tpa-copy").disabled=true;
     const X=WHAoS.tactics,bp=typeof aosPlan==="function"?aosPlan(state().lay):null,d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
     if(!sc){q("tpa-out").textContent="Enter a battleplan in the Battleplan box first; its scoring is used here.";return;}
     const o=b=>({mine:number("tpa-mine-"+b),theirs:number("tpa-theirs-"+b),tactics:number("tpa-bt-"+b)||0});
     const r=X.compareScoring(sc,o(1),o(2)),line=(n,x)=>"<li><b>Option "+n+":</b> "+x.vp+" VP"+(x.lines.length?" ("+H(x.lines.join(", "))+")":"")+(x.unresolved.length?". Needs your judgement: "+H(x.unresolved.join("; ")):"")+"</li>";
     q("tpa-out").innerHTML='<ul class="plan">'+line(1,r.A)+line(2,r.B)+'</ul><p><b>'+H(r.status)+'</b></p><p class="src">'+H(r.scope)+'</p>';
+    const roster=Object.fromEntries(["a","b"].map(side=>[side.toUpperCase(),(MATCH[side]?.found||[]).map((e,i)=>({ref:side.toUpperCase()+":U"+(i+1),name:e.unit.name,models:e.models||null}))]));
+    aosLast={kind:"conditional_decision_point",game:"aos",battleplan:bp,perspective:value("tpa-perspective")||"A",observedContext:value("tpa-context"),roster,
+      options:[1,2].map(b=>({description:value("tpa-option-"+b),...o(b),vp:r[b===1?"A":"B"].vp,lines:r[b===1?"A":"B"].lines,unresolved:r[b===1?"A":"B"].unresolved})),
+      comparison:{status:r.status,difference:r.difference,scope:r.scope}};
+    q("tpa-copy").disabled=false;
+  }
+  async function aosCopy(){
+    if(!aosLast)return;
+    // the free-text fields are read when copying, so they can be filled in after comparing
+    aosLast.observedContext=value("tpa-context");aosLast.options.forEach((o,i)=>o.description=value("tpa-option-"+(i+1)));
+    const prompt=WHAoS.tactics.decisionPrompt(aosLast);if(!prompt)return;
+    q("tpa-decision-prompt").value=prompt;q("tpa-export").hidden=false;
+    try{await navigator.clipboard.writeText(prompt);q("tpa-copy-status").textContent="Decision prompt copied.";}catch{q("tpa-copy-status").textContent="Select and copy the prompt below.";}
   }
   function aosCharge(){
     const p=WHAoS.tactics.chargeChance(number("tpa-dist"),Number(value("tpa-dice")||2),Number(value("tpa-mod")||0));
@@ -154,12 +168,16 @@
       '<details><summary>Deployment and reserve alternatives</summary><p><b>First turn:</b> '+H(p.firstTurns.join(" or "))+'. From round 2 the priority roll decides, so a double turn is possible.</p>'+Object.entries(p.armies).map(([side,a])=>'<h4>Army '+side+'</h4><ul class="plan">'+(a.units.filter(u=>u.branches.length>2).map(u=>'<li>'+H(u.name+": "+u.branches.slice(2).join("; "))+'</li>').join("")||'<li>No reserve, redeployment or FLY units.</li>')+'</ul>').join("")+'<p class="src">'+H(p.scope)+'.</p></details>'+
       '<h3>Compare two scoring decisions</h3><p class="src">'+(sc?H("Battleplan "+bp+": "+sc.map(x=>x.what+" "+x.vp+" VP").join("; ")+". Battle tactics 5 VP each, at most 1 per card per turn."):"Enter a battleplan in the Battleplan box to score options.")+'</p>'+
       '<div class="grid2">'+[1,2].map(b=>'<div><h4>Option '+b+'</h4>'+num("tpa-mine-"+b,"Objectives you control at the end of your turn",12)+num("tpa-theirs-"+b,"Objectives your opponent controls",12)+num("tpa-bt-"+b,"Battle tactics completed this turn",2)+'</div>').join("")+'</div>'+
-      '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button><div id="tpa-out" aria-live="polite"></div>'+
+      select("tpa-perspective",[["A","Army A"],["B","Army B"]],"Decision perspective")+
+      '<label>Observed battlefield context (optional)<textarea id="tpa-context" rows="3" placeholder="Positions, CP, priority roll, threats, rules or unknowns"></textarea></label><div class="grid2"><label>Option 1 action<textarea id="tpa-option-1" rows="2" placeholder="Hold, screen, trade…"></textarea></label><label>Option 2 action<textarea id="tpa-option-2" rows="2" placeholder="Charge, counter-charge…"></textarea></label></div>'+
+      '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button> <button type="button" id="tpa-copy" disabled>Copy decision prompt for Pip</button><div id="tpa-export" hidden><p id="tpa-copy-status" class="src"></p><textarea id="tpa-decision-prompt" rows="8" readonly aria-label="Decision prompt"></textarea></div><div id="tpa-out" aria-live="polite"></div>'+
       '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge odds are under Rule checks.</p>';
     ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));
     if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns")});};
       ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
-    q("tpa-calc").addEventListener("click",aosCompare);
+    q("tpa-calc").addEventListener("click",aosCompare);q("tpa-copy").addEventListener("click",aosCopy);
+    // any change to the inputs makes the copied comparison stale
+    el.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"||!aosLast)return;aosLast=null;q("tpa-copy").disabled=true;q("tpa-out").textContent="Inputs changed; compare again.";});
   }
   function render(s){
     const panel=q("tactical-planner");if(!panel)return;

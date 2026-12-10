@@ -75,6 +75,12 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Drill mode (`web/drill.js`): three levels per game (rolls only, read the profile, plus one rule), four choices with common slips as the wrong ones, score, streak, best streak and time per question. Answers come from the odds table's kernel.
 - [ ] Proposed, not approved yet: Vanguard Operation action and caption handling from grading; a wider mobile pass of the wide tables.
 
+## Matchup scenarios and AoS Tactics parity (2026-12-10)
+- [x] Scenario sub-tab (`web/scenario.js`, DATA.md "Matchup scenarios"): any unit of any army at a chosen model count attacks any other unit (charge and fight, fight, or shoot), and the target replies with whatever survives. 40K and AoS, exact over the first strike's casualties. Who strikes first is the user's choice when both fight; STRIKE-FIRST / Fights First abilities are pointed out, not applied.
+- [x] AoS Scoring sub-tab: "Copy decision prompt for Pip", as on the 40K side.
+- [ ] AoS command checks (Redeploy, Counter-charge, Covering Fire and the rest) in Rule checks: the 2026-27 command text could not be read from the source the page uses, so they are not built rather than approximated.
+- [ ] Scenario: optional buffs (as in the attack calculator), damaged 40K profiles, a chosen casualty order.
+
 ## Ranked move suggestions (goal 2, 2026-12-09)
 - [x] Page move candidates (`web/move_candidates.js`, panel "Move candidates"): for each side at Deployment, Reserves and rounds 1, 2, 3 and 4-5, up to five options built from Army breakdown and Rules in play (round-1 reach across the deployment gap, kills of 25%+, opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision, secondary fit, objective holders), each with its factors. Page order is a stated heuristic, not fitted. 40K and AoS.
 - [x] MOVE CANDIDATES block in the analysis and plan prompts; Pip writes a "Ranked moves" section (2-4 options per side per decision, a chance for each, a reason, ★ for its recommendation) and the plan carries `ranked_moves`, shown as "Likeliest moves, round by round" and kept in locked forecasts. Prompt version `pip-tactical-3`.
