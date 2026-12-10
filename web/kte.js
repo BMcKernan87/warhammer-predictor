@@ -72,6 +72,8 @@ ${metaBrief(f, await loadMeta(), {lists: 3, full: true})}
 
 ${coreRules()}
 
+${GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(f) : ""}
+
 EVALUATION METHOD:
 ${frameworkText()}
 

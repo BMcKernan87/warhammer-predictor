@@ -21,7 +21,7 @@ async function run(){
     ctx.setup=s;
     const blind=await vm.runInContext(method+"(setup)",ctx);
     assert.match(blind,/PIP BENCHMARK MODE:/);
-    assert.match(blind,/PREGAME EVIDENCE CONTRACT pip-tactical-3/);
+    assert.match(blind,/PREGAME EVIDENCE CONTRACT pip-tactical-4/);
     assert.doesNotMatch(blind,/LEAK_(REFERENCE|META|SCOUTING)/);
     assert.match(blind,/TACTICAL DECISION CONTRACT/);
     assert.match(blind,/First-turn branches: A and B/);
