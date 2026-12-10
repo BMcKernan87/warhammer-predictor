@@ -19,18 +19,18 @@ for(const width of [400,1280]){
   Object.defineProperty(w,"innerWidth",{value:width});
   const q=id=>{const e=doc.getElementById(id);assert.ok(e,id);return e;};
   const fire=(e,ev="change")=>e.dispatchEvent(new w.Event(ev,{bubbles:true}));
-  // ---- structure: five tabs, one panel each, the tools in the right panel
+  // ---- structure: six tabs, one panel each, the tools in the right panel
   const tabs=[...doc.querySelectorAll("#tp-tabs [role=tab]")];
-  assert.deepEqual(tabs.map(t=>t.textContent),["Attack calc","Odds table","Drill","Scoring","Rule checks"]);
+  assert.deepEqual(tabs.map(t=>t.textContent),["Attack calc","Scenario","Odds table","Drill","Scoring","Rule checks"]);
   for(const t of tabs)assert.ok(q(t.getAttribute("aria-controls")).getAttribute("role")==="tabpanel");
   const inPanel=(panel,ids)=>ids.forEach(id=>assert.ok(q(panel).contains(q(id)),id+" in "+panel));
-  inPanel("tp-attack-wrap",["tp-attack"]);inPanel("tp-odds-wrap",["tp-odds"]);inPanel("tp-drill-wrap",["tp-drill"]);
+  inPanel("tp-attack-wrap",["tp-attack"]);inPanel("tp-scenario-wrap",["tp-scenario"]);inPanel("tp-odds-wrap",["tp-odds"]);inPanel("tp-drill-wrap",["tp-drill"]);
   inPanel("tp-scoring-wrap",["tp-40k","tp-aos","tp-form","tp-branches"]);
   inPanel("tp-checks-wrap",["tp-40k-checks","tp-aos-checks","tp-reaction","tp-condemn-fields"]);
   assert.ok(q("tactical-planner").contains(q("tp-tabs")));
   // ---- the controller: one panel at a time, arrow keys, remembered
   const calls=[];w.$=s=>doc.querySelector(s);
-  w.acRender=()=>calls.push("attack");w.otRender=()=>calls.push("odds");w.WHDrill=undefined;
+  w.acRender=()=>calls.push("attack");w.scRender=()=>calls.push("scenario");w.otRender=()=>calls.push("odds");w.WHDrill=undefined;
   w.eval(ctl.replace("let DR=null;","var DR=null;").replace(/^const TP_SUBS/m,"var TP_SUBS"));
   w.initTpTabs();
   const shown=()=>[...doc.querySelectorAll("#tactical-planner .subpanel")].filter(p=>!p.hidden).map(p=>p.dataset.sub);
@@ -39,6 +39,7 @@ for(const width of [400,1280]){
   assert.equal(calls.at(-1),"odds");assert.equal(w.localStorage.getItem("tp-sub"),"odds");
   q("tpt-odds").focus();q("tp-tabs").dispatchEvent(new w.KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));assert.deepEqual(shown(),["drill"]);
   q("tp-tabs").dispatchEvent(new w.KeyboardEvent("keydown",{key:"End",bubbles:true}));assert.deepEqual(shown(),["checks"]);
+  q("tpt-attack").click();q("tpt-attack").focus();q("tp-tabs").dispatchEvent(new w.KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));assert.deepEqual(shown(),["scenario"]);assert.equal(calls.at(-1),"scenario");
   w.tpSub("nonsense");assert.deepEqual(shown(),["attack"]);
   w.localStorage.setItem("tp-sub","scoring");w.initTpTabs();assert.deepEqual(shown(),["scoring"],"last sub-tab comes back");
   // ---- shared buffs: the odds table and the attack calculator, 40K

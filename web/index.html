@@ -501,6 +501,7 @@ fieldset.ot-pick{display:block}
   <div class="card" id="tactical-planner">
     <div class="subtabs" role="tablist" aria-label="Tactics tools" id="tp-tabs">
       <button type="button" role="tab" id="tpt-attack" data-sub="attack" aria-controls="tp-attack-wrap" aria-selected="true">Attack calc</button>
+      <button type="button" role="tab" id="tpt-scenario" data-sub="scenario" aria-controls="tp-scenario-wrap" aria-selected="false" tabindex="-1">Scenario</button>
       <button type="button" role="tab" id="tpt-odds" data-sub="odds" aria-controls="tp-odds-wrap" aria-selected="false" tabindex="-1">Odds table</button>
       <button type="button" role="tab" id="tpt-drill" data-sub="drill" aria-controls="tp-drill-wrap" aria-selected="false" tabindex="-1">Drill</button>
       <button type="button" role="tab" id="tpt-scoring" data-sub="scoring" aria-controls="tp-scoring-wrap" aria-selected="false" tabindex="-1">Scoring</button>
@@ -510,6 +511,11 @@ fieldset.ot-pick{display:block}
       <h3>Attack calculator <span class="gtag t-maths">Exact dice maths</span></h3>
       <p class="src">One unit attacks another: the base attack, with buffs, and after enemy debuffs. Pin a unit and its usual target to come back with one tap.</p>
       <div id="tp-attack" aria-live="polite"></div>
+    </div>
+    <div role="tabpanel" class="subpanel" id="tp-scenario-wrap" data-sub="scenario" aria-labelledby="tpt-scenario" hidden>
+      <h3>Scenario: what happens when one unit attacks another <span class="gtag t-maths">Exact dice maths</span></h3>
+      <p class="src">Pick any unit from any army and how many models, then the unit it attacks. The page works out the attack and the reply from whatever survives. No lists needed.</p>
+      <div id="tp-scenario" aria-live="polite"></div>
     </div>
     <div role="tabpanel" class="subpanel" id="tp-odds-wrap" data-sub="odds" aria-labelledby="tpt-odds" hidden>
       <h3>Damage odds table <span class="gtag t-maths">Exact dice maths</span></h3>
@@ -713,6 +719,7 @@ fieldset.ot-pick{display:block}
 <script src="saved_units.js"></script>
 <script src="attack_calc.js"></script>
 <script src="odds_table.js"></script>
+<script src="scenario.js"></script>
 <script src="drill.js"></script>
 <script src="aos_magic.js"></script>
 <script src="aos_play.js"></script>
@@ -1321,6 +1328,12 @@ function otRender(){
   if(!OT)OT=WHOddsTable.mount($("#tp-odds"),()=>{const s=state();return {game:GAME,match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
   try{OT.draw();}catch(e){$("#tp-odds").innerHTML=`<p class="miss">The odds table could not run (${esc(e.message)}).</p>`;}
 }
+let SC=null;
+function scRender(){
+  const w=$("#tp-scenario-wrap");if(!w||w.hidden||typeof WHScenario==="undefined")return;
+  if(!SC)SC=WHScenario.mount($("#tp-scenario"),()=>({game:GAME,armies:armyList(),rulesFor,deps:{loadout:typeof urLoadout==="function"?urLoadout:null}}),esc);
+  SC.draw().catch(e=>{$("#tp-scenario").innerHTML=`<p class="miss">The scenario could not run (${esc(e.message)}).</p>`;});
+}
 let DR=null;
 function drRender(){
   const w=$("#tp-drill-wrap");if(!w||w.hidden||typeof WHDrill==="undefined")return;
@@ -1328,13 +1341,13 @@ function drRender(){
   try{DR.draw();}catch(e){$("#tp-drill").innerHTML=`<p class="miss">The drill could not run (${esc(e.message)}).</p>`;}
 }
 // Tactics sub-tabs: one panel at a time; the choice is remembered in this browser
-const TP_SUBS=["attack","odds","drill","scoring","checks"];
+const TP_SUBS=["attack","scenario","odds","drill","scoring","checks"];
 function tpSub(name,focus){
   if(!TP_SUBS.includes(name))name="attack";
   document.querySelectorAll("#tp-tabs [role=tab]").forEach(b=>{const on=b.dataset.sub===name;b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1;if(on&&focus)b.focus();});
   document.querySelectorAll("#tactical-planner .subpanel").forEach(p=>p.hidden=p.dataset.sub!==name);
   try{localStorage.setItem("tp-sub",name);}catch(e){}
-  if(name==="attack")acRender();else if(name==="odds")otRender();else if(name==="drill")drRender();
+  if(name==="attack")acRender();else if(name==="scenario")scRender();else if(name==="odds")otRender();else if(name==="drill")drRender();
 }
 function initTpTabs(){
   const bar=$("#tp-tabs");if(!bar)return;
@@ -1456,7 +1469,7 @@ function render() {
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
   try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {}
-  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { tpContext(); } catch (e) {}
+  try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { scRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);

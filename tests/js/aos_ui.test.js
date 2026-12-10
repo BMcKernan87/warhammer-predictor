@@ -62,6 +62,12 @@ for(const width of [400,1280]){
   assert.match(q("tp-aos-checks").textContent,/Chanting value/);
   for(const [id,v] of [["tpa-mine-1",1],["tpa-theirs-1",2],["tpa-bt-1",1],["tpa-mine-2",3],["tpa-theirs-2",2],["tpa-bt-2",0]])q(id).value=String(v);
   q("tpa-calc").click();assert.match(q("tpa-out").textContent,/Option 1: 8 VP/);assert.match(q("tpa-out").textContent,/Option 2: 10 VP/);
+  // the comparison goes to Pip as a decision prompt, as on the 40K side; changing an input makes it stale
+  assert.equal(q("tpa-copy").disabled,false);q("tpa-option-1").value="Hold the home objective";q("tpa-copy").click();
+  const dp=q("tpa-decision-prompt").value;assert.match(dp,/CONDITIONAL DECISION POINT \(Age of Sigmar/);
+  const rec=JSON.parse(dp.slice(dp.indexOf("{")));assert.equal(rec.battleplan,"Into the Fire");assert.equal(rec.options[0].vp,8);assert.equal(rec.options[1].vp,10);
+  assert.equal(rec.roster.A[0].name,"Night Knights");assert.equal(rec.options[0].description,"Hold the home objective");assert.equal(q("tpa-export").hidden,false);
+  fire(q("tpa-context"),"input");assert.equal(q("tpa-copy").disabled,false,"free text does not make it stale");fire(q("tpa-mine-1"),"input");assert.equal(q("tpa-copy").disabled,true);assert.match(q("tpa-out").textContent,/compare again/);
   // back to 40K: the 40K section returns and the AoS one hides
   w.eval("GAME='40k';");w.WHTacticalUI.render({fa:"A",fb:"B",ma:"",mb:"",la:"",lb:"",ft:""});
   assert.equal(q("tp-40k").hidden,false);assert.equal(q("tp-aos").hidden,true);
