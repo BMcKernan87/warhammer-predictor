@@ -483,6 +483,7 @@ fieldset.ot-pick{display:block}
       <h2>Faction evidence</h2>
       <div id="evidence"></div>
       <div id="metaline"></div>
+      <div id="balnotes"></div>
     </div>
   </div>
   <h2 style="margin-top:22px">How each army functions and should play this matchup</h2>
@@ -714,6 +715,8 @@ fieldset.ot-pick{display:block}
 <script src="rules_in_play.js"></script>
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
+<script src="coaching.js"></script>
+<script src="balance_notes.js"></script>
 <script src="move_candidates.js"></script>
 <script src="shared_buffs.js"></script>
 <script src="saved_units.js"></script>
@@ -1126,12 +1129,21 @@ function renderPlan(el, fac, label, side) {
     ${Array.isArray(g.unit_jobs) && g.unit_jobs.length ? `<b>Unit jobs</b><ul class="plan">${g.unit_jobs.map(u => `<li><b>${esc(u.unit)}</b>: ${esc(u.job)}</li>`).join("")}</ul>` : ""}
     ${list(g.strengths) ? `<b>Edges in this matchup</b>${list(g.strengths)}` : ""}${list(g.watch_out) ? `<b>Watch out for</b>${list(g.watch_out)}` : ""}
     ${g.key_question ? `<p style="margin:6px 0 0"><b>The decision that decides it:</b> ${esc(g.key_question)}</p>` : ""}
+    ${g.if_behind ? `<p style="margin:6px 0 0"><b>If it's going wrong:</b> ${esc(g.if_behind)}</p>` : ""}
+    ${coachChecks(g, side, s)}
     <p class="src">Generated for these lists by Pip (Claude) from the official datasheets. Not copied from any reference game. <a href="#scouting" data-kte="${esc(fac)}">Scouting report: ${esc(fac)} →</a></p>`;
 }
 // "How this list functions": Pip's matchup-independent identity, checked against the page's list profile.
 function profileDetails(side, open = false) {
   const P = apFacts(side.toLowerCase());
   return P ? `<details class="gp-prof"${open ? " open" : ""}><summary><b>What the page measured in this list</b> <span class="gtag t-maths">Maths</span> <span class="src">any matchup</span></summary>${AP_API().html(P, esc)}</details>` : "";
+}
+// Coaching check (coaching.js): archetype, course correction, every unit given a job, and mission fit from our mission summary.
+function coachChecks(g, side, s) {
+  const C = COACH(); if (!C) return "";
+  let P = null; try { P = apFacts(side.toLowerCase()); } catch (e) {}
+  let intent = null; try { intent = GAME === "40k" ? C.intentCheck(P, typeof deck === "function" ? deck() : null, side === "A" ? s.ma : s.mb) : null; } catch (e) {}
+  return `<h4 class="gp-h">Coaching check <span class="src">intent, tempo, mission fit</span></h4>` + C.checksHtml(C.checkPlan(g, P), intent, esc);
 }
 function identityHtml(id, side, s) {
   const P = apFacts(side.toLowerCase()), opp = side === "A" ? s.fb : s.fa;
@@ -1140,10 +1152,13 @@ function identityHtml(id, side, s) {
   const check = P && typeof AP_API() !== "undefined" ? AP_API().claimsHtml(AP_API().checkIdentity(id, P, {opponent: opp && opp !== (side === "A" ? s.fa : s.fb) ? opp : null, own: side === "A" ? s.fa : s.fb}), esc) : "";
   return `<h4 class="gp-h">How this list functions <span class="src">any matchup</span></h4>
     ${id.summary ? pipSay(esc(id.summary), "Pip") : ""}
+    ${COACH() ? COACH().archetypeHtml(id, esc) : ""}
     ${Array.isArray(id.engine) && id.engine.length ? `<b>What each piece does</b><ul class="plan">${id.engine.map(u => `<li><b>${esc(u.unit || "")}</b>: ${esc(u.job || "")}</li>`).join("")}</ul>` : ""}
     ${list(id.principles) ? `<b>How to pilot it</b>${list(id.principles)}` : ""}
     ${check}${profileDetails(side)}`;
 }
+const COACH = () => typeof WHCoaching !== "undefined" ? WHCoaching : null;
+const BALNOTES = s => GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(s.fa, s.fb) : "";
 function frameworkText() {
   const f=D.framework;
   const existing=f?f.principles.map(x=>"- ["+x.area+"] "+x.principle):[];
@@ -1154,7 +1169,7 @@ function frameworkText() {
     "- [Commitment] Compare at least two lead units or activation orders; identify what each exposes to the opponent and what will remain in rounds 4–5. If leading, explicitly test whether doing less wins; define an abort threshold before committing.",
     "- [Counterplay] Evaluate how the opponent can deny access, force inefficient activations, protect its own scoring and change the plan. Give both first-turn branches if unknown; a preference is not a roll-off result.",
     "- [Evidence] Separate conditional recommendations from predictions of actual player choices; a correct recommendation can coexist with a wrong winner prediction. Do not grade a successful risky decision as sound solely because dice favoured it."
-  ]).join("\n");
+  ]).concat(COACH() ? COACH().frameworkLines() : []).join("\n");
 }
 function referenceExamples() {
   const pb = D.playbooks; if (!pb) return "none";
@@ -1163,7 +1178,7 @@ function referenceExamples() {
 }
 // Ranked moves: what Pip writes for every side and round (coach answer) and converts to JSON (plan).
 const RANKED_MOVES_SPEC = `For each side, the key decision at Deployment, Reserves, and rounds 1 to 5: the 2 to 4 moves a strong player of that army is likeliest to make there, ranked from likeliest to least likely. One table per round: Side | Rank | Move (name units, with their A:U# / B:U# references) | Chance | Why (one sentence, citing a page fact or rule, tagged). Chances are [Judgement]: how likely that player is to choose it, adding to at most 100% per decision so the rest is "something else". Spread them honestly: the top option is usually 35-60%, and only higher when the lists leave one sensible choice. Mark Pip's recommended move with ★; it need not be the likeliest, and when it isn't, say why in its Why. Start from MOVE CANDIDATES and give the page id (e.g. A-r2-1) after the move when it matches; add moves the page didn't list where the lists call for them. Respect timing rules (Deep Strike and strategic reserves arrive from round 2 unless a listed rule says otherwise). Rounds 3 to 5 depend on what has happened: state the assumed situation in a few words ("if A leads on primary") and rank for that.`;
-const GP_SCHEMA = `{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"]},"role":"<one sentence: this list's identity in this matchup>","game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`;
+const GP_SCHEMA = (`{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"],COACH_IDENTITY},"role":"<one sentence: this list's identity in this matchup>",COACH_MATCHUP"game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`).replace(",COACH_IDENTITY", COACH() ? ","+COACH().SCHEMA_IDENTITY.replace(/,$/, "") : "").replace("COACH_MATCHUP", COACH() ? COACH().SCHEMA_MATCHUP : "");
 function evidenceFor(s, composition = "", engagements = "") {
   const checks = {};
   for (const side of ["a","b"]) {
@@ -1407,6 +1422,8 @@ ${UR.both && UR.keys ? urMathsText(UR.both, UR.keys) : ""}
 
 ${coreRules()}
 
+${BALNOTES(s)}
+
 ${GROUND_RULES}
 
 EVALUATION METHOD (apply each point to these lists):
@@ -1471,6 +1488,7 @@ function render() {
   try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {}
   try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { scRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
+  try { const bn = $("#balnotes"); if (bn) bn.innerHTML = GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.html(s.fa, s.fb, esc) : ""; } catch (e) {}
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
   if (!fa || !fb || !D.model) {
@@ -1505,7 +1523,7 @@ function render() {
     $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
   }
   renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
-  if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join(""); }
+  if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
 
 async function coachPrompt(s) {
@@ -1589,6 +1607,8 @@ ${maths}
 
 ${coreRules()}
 
+${BALNOTES(s)}
+
 EVALUATION METHOD (distilled from expert reference games; apply it to THESE lists, generate your own conclusions, never copy a reference game's plan or mention real people):
 ${frameworkText()}
 
@@ -1621,8 +1641,9 @@ ${s.benchmark?"Unvalidated A/B/draw judgement, no data forecast and no list adju
 ## Assumptions
 A short table of known placement and unresolved deployment, reserve and wargear branches (Unit reference | Observed or unknown | Feasible alternatives | Decision trigger | Counterplay for A and B). For each material branch give a concrete change in opening plan, scoring access, protected unit and fallback. Do not invent the opponent's actual choice.
 ## Army identities
-For each army: identity in one line (how this list functions in any matchup, from its LIST PROFILE where given), primary and secondary win condition. Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
+For each army: identity in one line (how this list functions in any matchup, from its LIST PROFILE where given), primary and secondary win condition. ${COACH() ? COACH().PREP_SPEC + " " : ""}Then a comparison table: unit count, cheap mission/scoring units, durable anchors, anti-armour/anti-elite, threat redundancy, independent late-game scoring.
 ## Who controls the pace
+${COACH() ? COACH().PACE_SPEC : ""}
 ## Mission economics
 Each side's confirmed primary mission, or materially different candidate pairings when unknown, and timing, eligibility and caps. Compare VP consequences of hold/limited/aggressive commitments as conditional scoring opportunities, not an invented VP ledger; give resource and denial implications. Name relevant secondaries, not assumed future draws. Identify the trigger to protect a lead.
 ## Unit jobs
@@ -1636,7 +1657,7 @@ Decision checkpoints rather than a predicted script. Compare hold, limited commi
 ## Ranked moves
 ${RANKED_MOVES_SPEC}
 ## Battle cards
-One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["5 short checks"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
+One fenced code block per army, language "battlecard", containing only JSON: {"army":"A","title":"<army and plan in a few words>","win_condition":"","decisions":["3 items"],"checklist":["${COACH() ? COACH().CHECKLIST_SPEC : "5 short checks"}"],"reminders":["4-7 rules reminders from the datasheets or core rules, each tagged"],"failure":"","endgame":""}. The page draws these as cards.
 ## Graded predictions
 Exactly 6 binary, checkable predictions with probability and success/failure criteria and a deadline. Calibrate honestly: most single events are 35-70% likely, and a well-calibrated set includes ones you expect to fail. Predictions about exactly when a specific unit dies are the least reliable kind, so prefer predictions about scoring, board control and which side commits first, and keep timing-specific ones nearer 40%. The winner prediction must use the experimental Pip forecast (or the unvalidated judgement in benchmark mode), never silently substitute it for the data baseline.
 ## What would change the forecast`;

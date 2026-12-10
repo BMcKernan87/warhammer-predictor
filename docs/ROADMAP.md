@@ -81,6 +81,12 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [ ] AoS command checks (Redeploy, Counter-charge, Covering Fire and the rest) in Rule checks: the 2026-27 command text could not be read from the source the page uses, so they are not built rather than approximated.
 - [ ] Scenario: optional buffs (as in the attack calculator), damaged 40K profiles, a chosen casualty order.
 
+## Coaching principles and reported December changes (2026-12-10)
+- [x] Five coaching principles in Pip's method and prompts (`web/coaching.js`, DATA.md "How Pip coaches"): intent, macro and archetype, tempo with a course correction, micro checks on battle cards, preparation and the calm line under pressure. Game plans carry archetype, tempo and `if_behind`; plan cards run a coaching check and a mission-fit fact. Prompt version `pip-tactical-4`.
+- [x] Reported December 2026 changes per faction for Pip and the evidence card (`web/balance_notes.js`), tagged [Unverified], no points values.
+- [ ] Replace the reported notes with the compiled rules once a newer Wahapedia export exists (Bryan approved the download; waiting on the export).
+- [ ] Measure it: does the tempo and course-correction advice help on fresh, preregistered games? No accuracy claim until then.
+
 ## Ranked move suggestions (goal 2, 2026-12-09)
 - [x] Page move candidates (`web/move_candidates.js`, panel "Move candidates"): for each side at Deployment, Reserves and rounds 1, 2, 3 and 4-5, up to five options built from Army breakdown and Rules in play (round-1 reach across the deployment gap, kills of 25%+, opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision, secondary fit, objective holders), each with its factors. Page order is a stated heuristic, not fitted. 40K and AoS.
 - [x] MOVE CANDIDATES block in the analysis and plan prompts; Pip writes a "Ranked moves" section (2-4 options per side per decision, a chance for each, a reason, ★ for its recommendation) and the plan carries `ranked_moves`, shown as "Likeliest moves, round by round" and kept in locked forecasts. Prompt version `pip-tactical-3`.

@@ -1,7 +1,7 @@
 /* Versioned pregame evidence contract. A record of inputs/limitations, not a proof of legality. */
 (function(root){
   "use strict";
-  const VERSION = "1.0.0", PROMPT_VERSION = "pip-tactical-3";
+  const VERSION = "1.0.0", PROMPT_VERSION = "pip-tactical-4";
   const str = x => typeof x === "string" ? x : "";
   const array = x => Array.isArray(x) ? x : [];
   const nonempty = x => str(x).trim() || null;
