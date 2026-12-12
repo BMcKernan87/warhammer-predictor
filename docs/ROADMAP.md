@@ -87,6 +87,11 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [ ] Replace the reported notes with the compiled rules once a newer Wahapedia export exists (Bryan approved the download; waiting on the export).
 - [ ] Measure it: does the tempo and course-correction advice help on fresh, preregistered games? No accuracy claim until then.
 
+## Compare to winning lists (2026-12-12)
+- [x] 40K panel comparing each list's role mix (Unit review roles: damage, mobile, hold, screen, support, transport; units, models, OC, cheap units) with 74 winning lists from `meta_40k.json` (`web/winmix.js`, `tools/winmix.js`, `meta_winmix_40k.json` via --extras), Pip prompt block and identity claim check (DATA.md "Compare to winning lists").
+- [ ] Compare against all results, not only winners, before saying any role mix wins more often. That needs more lists: a new download Bryan would have to approve, and Listhammer's robots.txt has disallowed Claude's crawlers since 2026-12-08 (REFRESH.md step 3).
+- [ ] Age of Sigmar version once there is an AoS winning-lists set.
+
 ## Ranked move suggestions (goal 2, 2026-12-09)
 - [x] Page move candidates (`web/move_candidates.js`, panel "Move candidates"): for each side at Deployment, Reserves and rounds 1, 2, 3 and 4-5, up to five options built from Army breakdown and Rules in play (round-1 reach across the deployment gap, kills of 25%+, opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision, secondary fit, objective holders), each with its factors. Page order is a stated heuristic, not fitted. 40K and AoS.
 - [x] MOVE CANDIDATES block in the analysis and plan prompts; Pip writes a "Ranked moves" section (2-4 options per side per decision, a chance for each, a reason, ★ for its recommendation) and the plan carries `ranked_moves`, shown as "Likeliest moves, round by round" and kept in locked forecasts. Prompt version `pip-tactical-3`.

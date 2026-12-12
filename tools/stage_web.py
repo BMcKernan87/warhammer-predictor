@@ -57,7 +57,7 @@ def stage(web: Path, rules: Path, dest: Path, *, commit: str | None = None,
         raise ValueError("Invalid web source file")
     if "index.html" not in names:
         raise ValueError("Web source has no index.html")
-    allowed_extras = {"meta_40k.json", "meta_aos.json", "meta_world_40k.json", "meta_world_aos.json"}
+    allowed_extras = {"meta_40k.json", "meta_aos.json", "meta_world_40k.json", "meta_world_aos.json", "meta_winmix_40k.json"}
     if extras:
         for name in allowed_extras:
             if (extras / name).is_file() and name in names:
