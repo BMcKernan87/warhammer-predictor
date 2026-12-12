@@ -61,6 +61,14 @@ python tools/build_web_data.py data/private/aos_tabletop_herald web/data_aos.jso
 python tools/skill_check.py        # player-skill shift; update SKILL in web/ground.js only if the check still passes
 ```
 
+Whenever `meta_40k.json` (and its winning lists) changes, rebuild the "Compare to winning lists" summary. It reads the
+staged page with the rules bundle and `meta_40k.json`, takes about 5 minutes, and its output goes next to the other
+`meta_*.json` extras, never into git:
+
+```
+NODE_PATH=/tmp/wh-ui/node_modules node tools/winmix.js <staged-dir> <extras-dir>/meta_winmix_40k.json
+```
+
 ## 5. Battle-report transcripts
 
 Check `https://www.youtube.com/@TabletopTitans/videos` for new 40K (11th edition) or AoS (current General's Handbook)

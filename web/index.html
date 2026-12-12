@@ -386,6 +386,7 @@ fieldset.ot-pick{display:block}
       <div id="ab-swap"></div>
     </details>
     <details class="mdet" id="mc-wrap"><summary><b>Move candidates</b> <span class="src">options for each side, round by round, with the facts behind them</span> <span class="gtag t-maths">Maths</span></summary><div id="mc-panel"><p class="src">Open to compute.</p></div></details>
+    <details class="mdet" id="wm-wrap"><summary><b>Compare to winning lists</b> <span class="src">each list's role mix against real winning tournament lists</span> <span class="gtag t-data">Data</span></summary><div id="wm-panel"><p class="src">Open to compute (a few seconds per list).</p></div></details>
   <details class="card" id="mrbox" style="margin-top:8px"><summary><b>Add or override mission rules</b> <span class="src">e.g. your event's pack, twists or secondaries; added text informs coaching; the deterministic planner supports only the standard deck</span></summary>
     <p class="note" style="margin-top:6px">Paste the text of your mission or scoring cards, or choose a text file. Use the mission name exactly as typed in the Mission box, or "core" for season-wide scoring rules. Saved here for everyone who opens the page.</p>
     <div class="row2"><label for="mr-name">Mission name<input id="mr-name" list="mlist" placeholder="core, or e.g. Take and Hold"></label><label for="mr-file">Text file<input id="mr-file" type="file" accept=".txt,.md,text/plain,text/markdown"></label></div>
@@ -716,6 +717,7 @@ fieldset.ot-pick{display:block}
 <script src="army_breakdown.js"></script>
 <script src="army_profile.js"></script>
 <script src="coaching.js"></script>
+<script src="winmix.js"></script>
 <script src="balance_notes.js"></script>
 <script src="move_candidates.js"></script>
 <script src="shared_buffs.js"></script>
@@ -1155,7 +1157,7 @@ function identityHtml(id, side, s) {
     ${COACH() ? COACH().archetypeHtml(id, esc) : ""}
     ${Array.isArray(id.engine) && id.engine.length ? `<b>What each piece does</b><ul class="plan">${id.engine.map(u => `<li><b>${esc(u.unit || "")}</b>: ${esc(u.job || "")}</li>`).join("")}</ul>` : ""}
     ${list(id.principles) ? `<b>How to pilot it</b>${list(id.principles)}` : ""}
-    ${check}${profileDetails(side)}`;
+    ${check}${wmCheckHtml(id, side)}${profileDetails(side)}`;
 }
 const COACH = () => typeof WHCoaching !== "undefined" ? WHCoaching : null;
 const BALNOTES = s => GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(s.fa, s.fb) : "";
@@ -1255,6 +1257,57 @@ function abFacts(s){
   return AB_CACHE.facts;
 }
 function abPrompt(s){const F=abFacts(s);return F?AB_API().factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
+// Compare to winning lists (winmix.js): each list's role mix (Unit review's best role per unit, scored against the
+// reference units) against the winning tournament lists summarised in meta_winmix_40k.json (tools/winmix.js; --extras).
+// 40K only; excluded in rules-only benchmark mode (tournament-derived).
+const WM={key:{a:null,b:null},facts:{a:null,b:null},sum:undefined,loading:null};
+function loadWinmix(){
+  if(!WM.loading)WM.loading=fetch("meta_winmix_40k.json").then(r=>r.ok?r.json():null).then(j=>(WM.sum=j&&j.n?j:null)).catch(()=>(WM.sum=null));
+  return WM.loading;
+}
+function wmOn(){return GAME==="40k"&&typeof WHWinMix!=="undefined"&&!benchmarkMode();}
+function wmKey(side){const m=MATCH[side]||{};return JSON.stringify([GAME,(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear])]);}
+function wmFaction(f,S){
+  const k=x=>String(x||"").toLowerCase().replace(/[^a-z]/g,""),fs=[...new Set((S.lists||[]).map(u=>u.faction))];
+  return fs.find(x=>k(x)===k(f))||(typeof SM_CHAPTERS!=="undefined"&&SM_CHAPTERS.includes(f)&&f!=="Black Templars"?"Space Marines":f);
+}
+async function wmFacts(side){
+  if(!wmOn())return null;
+  const S=await loadWinmix();if(!S)return null;
+  const m=MATCH[side];if(!m||!(m.found||[]).length)return null;
+  const key=wmKey(side);if(WM.key[side]===key)return WM.facts[side];
+  let F=null;
+  try{
+    const R=await urReview(side,{ref:true});
+    if(R&&!R.error){const rows=R.rows.map(x=>({name:x.name,n:x.n,pts:x.pts,role:x.ranked[0],oc:x.me.oc,ldr:x.e.role||null}));F=WHWinMix.compare(WHWinMix.profile(rows),S,wmFaction(side==="a"?state().fa:state().fb,S));}
+  }catch(e){console.warn("winning-list mix",e);}
+  if(wmKey(side)===key){WM.key[side]=key;WM.facts[side]=F;}
+  return F;
+}
+function wmCached(side){return wmOn()&&WM.key[side]===wmKey(side)?WM.facts[side]:null;}
+function wmPrompt(s){
+  if(!wmOn())return "";
+  return [["a",s.fa||"Army A","A"],["b",s.fb||"Army B","B"]].map(([k,n,x])=>{const F=wmCached(k);return F?WHWinMix.factsBlock(F,n+" (Army "+x+")"):"";}).filter(Boolean).join("\n\n");
+}
+function wmCheckHtml(id,side){
+  const F=wmCached(side.toLowerCase());if(!F||!id)return "";
+  const text=[id.summary,...(id.principles||[]),...(id.engine||[]).map(u=>u.job)].filter(Boolean).join(" ");
+  return WHWinMix.claimsHtml(WHWinMix.checkClaims(text,F),esc);
+}
+let WM_RUN=0;
+async function wmRender(){
+  const w=$("#wm-wrap"),p=$("#wm-panel");if(!w||!p)return;
+  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open)return;
+  if(benchmarkMode()){p.innerHTML='<p class="src">Excluded in rules-only benchmark mode (it uses tournament lists).</p>';return;}
+  const S=await loadWinmix();
+  if(!S){p.innerHTML='<p class="src">The winning-list summary (meta_winmix_40k.json) is not part of this build.</p>';return;}
+  const s=state(),run=++WM_RUN,sides=[["a",s.fa,"Army A"],["b",s.fb,"Army B"]].filter(([k])=>MATCH[k]&&MATCH[k].found.length);
+  if(!sides.length){p.innerHTML='<p class="src">Paste and match a list first.</p>';return;}
+  if(sides.some(([k])=>!wmCached(k)))p.innerHTML='<p class="src">Computing…</p>';
+  const parts=[];
+  for(const [k,f,lbl] of sides){const F=await wmFacts(k);parts.push(`<h4>${esc(lbl)}: ${esc(f||"")}</h4>`+WHWinMix.html(F,esc));}
+  if(run===WM_RUN)p.innerHTML=parts.join("");
+}
 // Move candidates (move_candidates.js): ranked options per side and round from the breakdown and rules-in-play facts.
 function mcFacts(s){
   if(typeof WHMoves==="undefined"||!(GAME==="40k"||AOS_ON()))return null;
@@ -1378,6 +1431,7 @@ function initArmyBreakdown(){
   const w=$("#ab-wrap");if(!w)return;
   w.addEventListener("toggle",abRender);
   const mw=$("#mc-wrap");if(mw)mw.addEventListener("toggle",mcRender);
+  const ww=$("#wm-wrap");if(ww)ww.addEventListener("toggle",wmRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):AOS_ON()?WHAoS.tactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null,typeof aosPlan==="function"?aosPlan(s.lay):null):"";}
@@ -1411,6 +1465,8 @@ ${ripPrompt(s)}
 ${abPrompt(s)}
 
 ${apPrompt(s)}
+
+${wmPrompt(s)}
 
 WORLDWIDE RESULTS (tag [Data]/[List]):
 ${promptMeta(s,s.fa,{lists:1})}
@@ -1485,7 +1541,7 @@ function render() {
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
-  try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {}
+  try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {} try { wmRender(); } catch (e) {}
   try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { scRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
   try { const bn = $("#balnotes"); if (bn) bn.innerHTML = GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.html(s.fa, s.fb, esc) : ""; } catch (e) {}
@@ -1545,6 +1601,7 @@ async function coachPrompt(s) {
     forecast = `DATA FORECAST (${GAME === "aos" ? "AoS" : "40K"} tournament model, faction + ${GAME === "aos" ? "battle formation" : "detachment"}, evenly matched players): A ${pct(r.p.A)}, B ${pct(r.p.B)}, draw ${pct(r.p.draw)}. Army choice alone picks ~${pct(D.walk.models.army_only.accuracy)} of winners in walk-forward testing${armyHasSkill() ? ", so this is a weak prior" : " (no better than chance), so treat the data forecast as an even game and do not claim a data-backed edge"}.\n${s.fa}: ${pct(fa.wr)} over ${fa.n} games (skill-adjusted ${pct(fa.adj)}). ${s.fb}: ${pct(fb.wr)} over ${fb.n} games (skill-adjusted ${pct(fb.adj)}).`;
   } else forecast = "NO DATA FORECAST: there are no tournament results for this matchup. You must give your own predicted winner and probability, and label it 'unvalidated judgement'. Keep it modest: between 40% and 65% unless the lists are wildly mismatched.";
   const gameName = GAME === "aos" ? "Warhammer Age of Sigmar (4th edition)" : "Warhammer 40,000 (11th edition)";
+  if (wmOn()) { await wmFacts("a"); await wmFacts("b"); }
   LAST_EVIDENCE = evidenceFor(s,comp,maths);
   return `You are Pip, an expert competitive ${gameName} coach. ${PIP_PERSONA} Write the analysis in Pip's voice. Analyse this matchup the way the best expert battle-report commentary does: each unit's job before deployment, what each mission rewards, how each side wants to play, and the key decisions round by round.
 
@@ -1580,6 +1637,8 @@ ${ripPrompt(s)}
 ${abPrompt(s)}
 
 ${apPrompt(s)}
+
+${wmPrompt(s)}
 
 ${mcPrompt(s)}
 

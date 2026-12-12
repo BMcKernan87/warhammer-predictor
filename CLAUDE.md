@@ -20,10 +20,10 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 pip install -e ".[dev]"
 python -m pytest                                    # 47 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 38 scripts, each exits non-zero on failure
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f"; done   # 40 scripts, each exits non-zero on failure
 ```
 
-- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; only `tests/js/tactical_ui.test.js`, `tests/js/rules_in_play_ui.test.js`, `tests/js/army_breakdown_ui.test.js`, `tests/js/army_profile_ui.test.js`, `tests/js/aos_ui.test.js`, `tests/js/odds_table_ui.test.js`, `tests/js/tactics_tabs_ui.test.js`, `tests/js/ranked_moves_ui.test.js`, `tests/js/scenario_ui.test.js` and `tests/js/coaching_ui.test.js` need it. Keep the local pin in step with CI.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; only `tests/js/tactical_ui.test.js`, `tests/js/rules_in_play_ui.test.js`, `tests/js/army_breakdown_ui.test.js`, `tests/js/army_profile_ui.test.js`, `tests/js/aos_ui.test.js`, `tests/js/odds_table_ui.test.js`, `tests/js/tactics_tabs_ui.test.js`, `tests/js/ranked_moves_ui.test.js`, `tests/js/scenario_ui.test.js`, `tests/js/coaching_ui.test.js` and `tests/js/winmix_ui.test.js` need it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
 - CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
 
@@ -33,10 +33,10 @@ The page cannot boot without the compiled rules bundle (`rules/index.json` and o
 
 ```bash
 python -m whpredict.rules_build <wahapedia-export> <rules-dir>       # compile a permitted export
-python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / meta_world_*.json aggregates
+python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / meta_world_*.json / meta_winmix_40k.json aggregates
 python -m http.server --directory <new-dir>
 ```
 
 Check pages at phone width (400px) and desktop width. Staging writes `release.json` with the source commit and file hashes. The data forecast's `meta_*` aggregates are built from private data and only appear when passed with `--extras`.
 
-Tools that read `data/private/` or the rules bundle (run only with Bryan's inputs): `tools/build_web_data.py`, `aos_split.py`, `det_check.py`, `games_with_lists.py`, `herald_from_browser.py`, `save_event.py`, `skill_check.py`, `unit_impact.py`, `world_check.py`, `unitfreq.js`, `unitfreq_aos.py`, `featrun.js` (also Playwright), and the `whpredict factions` / `report` / `import-herald` commands.
+Tools that read `data/private/` or the rules bundle (run only with Bryan's inputs): `tools/build_web_data.py`, `aos_split.py`, `det_check.py`, `games_with_lists.py`, `herald_from_browser.py`, `save_event.py`, `skill_check.py`, `unit_impact.py`, `world_check.py`, `unitfreq.js`, `unitfreq_aos.py`, `featrun.js` (also Playwright), `winmix.js` (needs `meta_40k.json`), and the `whpredict factions` / `report` / `import-herald` commands.

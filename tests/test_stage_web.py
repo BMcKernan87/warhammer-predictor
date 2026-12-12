@@ -61,10 +61,12 @@ def test_stage_copies_the_extras_the_page_fetches(tmp_path):
     web, rules = inputs(tmp_path)
     extras = tmp_path / "extras"
     extras.mkdir()
-    for name in ("meta_40k.json", "meta_world_40k.json", "meta_world_aos.json", "other.json"):
+    for name in ("meta_40k.json", "meta_world_40k.json", "meta_world_aos.json", "meta_winmix_40k.json", "other.json"):
         (extras / name).write_text("{}")
     manifest = stage_web.stage(web, rules, tmp_path / "out", web_files=["index.html"], extras=extras)
-    assert {"meta_40k.json", "meta_world_40k.json", "meta_world_aos.json"} <= set(manifest["files"])
+    assert {"meta_40k.json", "meta_world_40k.json", "meta_world_aos.json", "meta_winmix_40k.json"} <= set(manifest["files"])
+    # index.html fetches meta_winmix_40k.json for "Compare to winning lists" (built by tools/winmix.js)
+    assert 'fetch("meta_winmix_40k.json")' in (Path(__file__).parents[1] / "web" / "index.html").read_text(encoding="utf-8")
     assert "other.json" not in manifest["files"]
     fetched = set(__import__("re").findall(r"fetch\(`(meta_world_)\$\{g\}\.json`", (Path(__file__).parents[1] / "web" / "ground.js").read_text(encoding="utf-8")))
     assert fetched == {"meta_world_"}, "ground.js still fetches meta_world_<game>.json"

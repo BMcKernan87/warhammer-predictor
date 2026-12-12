@@ -228,14 +228,14 @@ function urInLists(f, name) {
 }
 
 // ---------- review one list ----------
-async function urReview(side) {
+async function urReview(side, opts = {}) { // opts.ref: score against the reference units even when the other list is pasted (Compare to winning lists)
   const s = state(), m = side === "a" ? MATCH.a : MATCH.b, f = side === "a" ? s.fa : s.fb;
   const rules = side === "a" ? RS.a : RS.b, other = side === "a" ? MATCH.b : MATCH.a, ors = side === "a" ? RS.b : RS.a;
   if (!m || !m.found.length) return {error: "Paste a list for this army on the Matchup tab first."};
   if (!rules) return {error: "Official rules for this army aren't loaded yet."};
   await loadMeta();
   let targets, tkey, tdesc;
-  if (other && other.found.length) {
+  if (!opts.ref && other && other.found.length) {
     const seen = new Set();
     targets = other.found.filter(o => !(o.unit.keywords || []).some(k => /^(faction terrain|fortification)$/i.test(k)) && !seen.has(o.unit.name) && seen.add(o.unit.name))
       .map(o => ({label: `${o.unit.name} (${o.models || urDefaultModels(o.unit)})`, unit: o.unit, entry: o, models: o.models || urDefaultModels(o.unit), leaders: leadersOf(other, o).map(l => { const en = enhAbility(ors, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; })}))
