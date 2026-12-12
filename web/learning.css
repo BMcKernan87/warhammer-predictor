@@ -54,3 +54,18 @@
  #v-ledger .grid2 :is(th,td){white-space:normal;padding-inline:3px;overflow-wrap:anywhere}
  #v-ledger .grid2 th{letter-spacing:normal}
 }
+.pip-extend,.pip-reason{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.pip-extend fieldset{border:0;padding:0;margin:14px 0 4px;min-width:0}
+.pip-extend legend{padding:0;margin:0 0 6px;line-height:1.35}
+.pip-extend [data-axis] label{font:inherit;letter-spacing:normal;text-transform:none;display:flex;align-items:baseline;gap:10px;padding:9px;border-radius:6px;cursor:pointer;color:var(--ink)}
+.pip-extend [data-axis] label:has(:checked){background:var(--brass-soft);box-shadow:inset 0 0 0 1px var(--brass)}
+.pip-extend [data-axis] input{width:16px;height:16px;margin:0;flex:none}
+.pip-reason,.pip-reason .pip-axis,.pip-reason details,.pip-extend[open] .pip-fields,.pip-extend[open] p{margin:10px 0}
+.pip-reason details p,.pip-reason p{margin-block:6px}
+.pip-reason .pip-axis{border-top:1px solid var(--line);padding-top:10px}
+.pip-packet{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;max-height:240px;overflow:auto}
+.pip-reason summary,#game-practice summary{cursor:pointer;font-weight:600;color:var(--a)}
+.pip-reason h3{margin-block:8px}
+.pip-reason table th{white-space:normal}
+.pip-reason .scroll{max-width:100%;overflow-x:auto}
+.pip-drill .tools{flex-wrap:wrap}

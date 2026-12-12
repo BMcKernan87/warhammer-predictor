@@ -116,6 +116,18 @@ async function run(late){
       await w.WHLearning.open("close");
       await w.WHLearning.open("practice");
       assert.ok(q('input[name="pip-choice"]'));
+      // Even a correct move can conceal a flaw. Follow that gap from the
+      // separate player history to a different position testing the same idea.
+      w.WHPractice.record({game:"40k",id:"seed",source:"drill",skill:"Delivery",ok:true,
+        checks:[{key:"counterplay",ok:false,prompt:"Which reply?",answer:"Out of range"}]});
+      w.location.hash="#ledger";
+      await new Promise(ok=>w.setTimeout(ok,10));
+      q('#player-log [data-practice-target="counterplay"]').click();
+      await new Promise(ok=>w.setTimeout(ok,10));
+      assert.equal(w.location.hash,"#predict");
+      assert.equal(q("#pip-stage").hidden,false);
+      assert.match(q(".pip-drill h3").textContent,/One response across two lanes/);
+      assert.equal(q(".pip-feedback"),null);
     }
     assert.deepEqual(errors,[]);
   } finally {

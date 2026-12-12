@@ -606,7 +606,7 @@ function syncReplayPractice() {
     host.replaceChildren();
     host.hidden = $("#player-history").hidden = benchmark;
     $("#game-archive").open = false;
-    ledger.innerHTML = benchmark ? "" : WHPractice.progressHTML(GAME);
+    ledger.innerHTML = benchmark ? "" : WHPractice.progressHTML(GAME,true);
     replayPanel = benchmark ? null : WHReplay.mount(host, {
       game: GAME, factions: armyList(), rulesFor,
       log: entry => WHPractice.record({...entry, benchmark: benchmarkMode()})
@@ -630,7 +630,7 @@ async function initData() {
 function initApp2() {
   initStepper();
   window.addEventListener("pip-practice", () => {
-    if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME);
+    if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME,true);
   });
   $("#gx-go").addEventListener("click", runExtract);
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
