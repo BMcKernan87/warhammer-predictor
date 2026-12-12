@@ -825,6 +825,7 @@ function matchUnits(rules, text, allies = [], side = null) {
     if (B.group == null) B.group = 1000 + res.found.indexOf(B);
     L.group=B.group; L.role=isSupport(L.unit)?"support":"leader"; B.role="bodyguard";
   }
+  if (GAME === "40k") for (const e of res.found) if (e.enh) e.enhRule = enhAbility(rules, e);
   applyCommonLoadouts(res, side);
   res.issues = attachIssues(res, side, rules);
   return res;
@@ -903,9 +904,9 @@ function statLine(u) {
 // ---------- list check: points and army-building rules ----------
 // 40K 11th edition (Warhammer Community, "Building an army in the new edition", Apr 2026); AoS: General's Handbook 2026-27
 const BATTLE_SIZES = {Incursion: {pts: 1000, dp: 2, enh: 2, lim: 2}, "Strike Force": {pts: 2000, dp: 3, enh: 4, lim: 3}};
-function listCheck(m, side) {
+function listCheck(m, side, s = state()) {
   if (!m || !m.found.length) return null;
-  const s = state(), rs = RS[side], text = s["l" + side] || "";
+  const rs = RS[side], text = s["l" + side] || "";
   const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
   const issues = [], notes = [];
   if (GAME === "aos") {
@@ -918,6 +919,7 @@ function listCheck(m, side) {
     return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
   const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = BATTLE_SIZES[size];
+  if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
   const enhs = m.found.filter(e => e.enh);
   const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
   const tot = m.found.reduce((t, e) => t + pts(e), 0) + enhs.reduce((t, e) => { const c = enhCost(e); return t + (c && !e.pts ? c.cost : 0); }, 0);
@@ -929,7 +931,7 @@ function listCheck(m, side) {
   if (enhs.length > B.enh) issues.push(`${enhs.length} enhancements; ${size} allows ${B.enh}`);
   const dup = enhs.map(e => norm(e.enh)).filter((x, i, a) => a.indexOf(x) !== i); if (dup.length) issues.push(`enhancement taken twice: ${enhs.find(e => norm(e.enh) === dup[0]).enh}`);
   for (const e of enhs) { const c = enhCost(e); if (c && dets.length && !dets.includes(c.det)) issues.push(`${e.enh} belongs to ${c.det}, which isn't selected`);
-    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && /upgrade/i.test(c.x.text || ""))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
+    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && (/upgrade/i.test(c.x.text || "") || norm(c.x.text).includes(norm(e.unit.name)+" unit only")))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
   const count = {}; for (const e of m.found) count[e.unit.name] = (count[e.unit.name] || 0) + 1;
   for (const [n, c] of Object.entries(count)) { const u = m.found.find(e => e.unit.name === n).unit, kw = (u.keywords || []).map(k => k.toLowerCase());
     if (kw.includes("epic hero") && c > 1) issues.push(`${n} is an Epic Hero and can only be taken once`);
@@ -940,7 +942,7 @@ function listCheck(m, side) {
 }
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
-  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: legal as far as the page can tell"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
+  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
 // how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
 // Hidden in rules-only benchmark mode (urFreqFor returns null there) and when the army has no list data.
@@ -1164,6 +1166,10 @@ const BALNOTES = s => GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? 
 function frameworkText() {
   const f=D.framework;
   const existing=f?f.principles.map(x=>"- ["+x.area+"] "+x.principle):[];
+  if (GAME === "40k") existing.push(
+    "- [Attached units] Price each leader, support and bodyguard together once. Compare their job, delivery, survival and the independent unit lost to pay for a change. Treat total OC and effectiveness as context only.",
+    "- [Conditions] Check detachment, target, keywords, range, phase, resources and attached state per effect. Separate an unassisted activation, an eligible CP spend and the chance to reach combat. Label missing scenario maths unverified. Include the opposing response and one measurable reason to change the plan."
+  );
   return existing.concat([
     "- [Access] Before calling a threat answered, identify distinct available activations that can actually reach it through terrain, screens, reserve restrictions and reactive movement. Do not count one unit twice or assume all attackers can converge.",
     "- [Reliability] Distinguish expected damage from kill probability, overkill, variance, damage allocation and the defender's legal best response. State uncertain loadouts, buffs and paths; give a conservative fallback when the first activation underperforms.",
@@ -1247,11 +1253,12 @@ function ripPrompt(s){const F=ripFacts(s);return F?RIP_API().factsBlock(F,{A:s.f
 // Army breakdown (army_breakdown.js): per-list measures against the other list, for the panel, Pip and the claim check.
 // Computed on demand (panel opened, prompt built) and cached for the current lists and setup.
 const AB_CACHE={key:null,facts:null,kernel:new Map()};
-function abKey(s){return JSON.stringify([GAME,s.lay,s.ma,s.mb,s.ft,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind]))]);}
+function abKey(s){return JSON.stringify([GAME,s.lay,s.ma,s.mb,s.ft,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear,x.deploy&&x.deploy.kind]))]);}
 function abFacts(s){
   if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyBreakdown==="undefined"))return null;
   const key=abKey(s);if(AB_CACHE.key===key)return AB_CACHE.facts;
   if(AOS_ON()){try{const c=aosCtx(s);AB_CACHE.facts=WHAoS.ab.compute(s,MATCH.a,MATCH.b,{battleplan:c.battleplan,deployGap:c.deployGap,cache:AB_CACHE.kernel});AB_CACHE.key=key;}catch(e){console.warn("army breakdown",e);AB_CACHE.facts=null;AB_CACHE.key=null;}return AB_CACHE.facts;}
+  AB_CACHE.kernel.clear(); // Group numbers can be reused after editing the list.
   try{AB_CACHE.facts=WHArmyBreakdown.compute(s,MATCH.a,MATCH.b,{deckFn:typeof deck==="function"?deck:null,loadout:typeof urLoadout==="function"?urLoadout:null,cache:AB_CACHE.kernel});AB_CACHE.key=key;}
   catch(e){console.warn("army breakdown",e);AB_CACHE.facts=null;AB_CACHE.key=null;}
   return AB_CACHE.facts;
@@ -1266,7 +1273,7 @@ function loadWinmix(){
   return WM.loading;
 }
 function wmOn(){return GAME==="40k"&&typeof WHWinMix!=="undefined"&&!benchmarkMode();}
-function wmKey(side){const m=MATCH[side]||{};return JSON.stringify([GAME,(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear])]);}
+function wmKey(side){const m=MATCH[side]||{};return JSON.stringify([GAME,(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear])]);}
 function wmFaction(f,S){
   const k=x=>String(x||"").toLowerCase().replace(/[^a-z]/g,""),fs=[...new Set((S.lists||[]).map(u=>u.faction))];
   return fs.find(x=>k(x)===k(f))||(typeof SM_CHAPTERS!=="undefined"&&SM_CHAPTERS.includes(f)&&f!=="Black Templars"?"Space Marines":f);
@@ -1330,9 +1337,10 @@ const AP_CACHE={a:{key:null,facts:null,kernel:new Map()},b:{key:null,facts:null,
 function apFacts(side){
   if(!AOS_ON()&&(GAME!=="40k"||typeof WHArmyProfile==="undefined"))return null;
   const m=MATCH[side];if(!m||!(m.found||[]).length)return null;
-  const c=AP_CACHE[side],key=JSON.stringify([GAME,m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.enh,x.wargear,x.deploy&&x.deploy.kind])]);
+  const c=AP_CACHE[side],key=JSON.stringify([GAME,m.found.map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear,x.deploy&&x.deploy.kind])]);
   if(c.key===key)return c.facts;
   if(AOS_ON()){try{c.facts=WHAoS.profile.compute(m,{cache:c.kernel});c.key=key;}catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}return c.facts;}
+  c.kernel.clear();
   try{c.facts=WHArmyProfile.compute(m,{loadout:typeof urLoadout==="function"?urLoadout:null,cache:c.kernel});c.key=key;}
   catch(e){console.warn("list profile",e);c.facts=null;c.key=null;}
   return c.facts;
@@ -1745,8 +1753,8 @@ async function runCoach() {
 }
 const EXAMPLES = {
   "40k": {fa: "Orks", fb: "Necrons", da: "Brute Bosses + Bully Boyz + Green Tide", db: "Awakened Dynasty", ma: "Take and Hold", mb: "Take and Hold", lay: "",
-    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading 3 Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading 20 Boyz\nBig Mek with Shokk Attack Gun leading 6 Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
-    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading 10 Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading 3 Skorpekh Destroyers\nTechnomancer supporting 6 Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
+    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
+    lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading Skorpekh Destroyers\nTechnomancer supporting Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
     lb: "Trajann Valoris\n3 Allarus Custodians\nCaladius Grav-tank\nCaladius Grav-tank\nGalatus Dreadnought\nGalatus Dreadnought\nTelemon Heavy Dreadnought\n5 Prosecutors\n4 Prosecutors\n5 Witchseekers\n5 Witchseekers"},
