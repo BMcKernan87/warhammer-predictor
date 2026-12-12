@@ -179,6 +179,16 @@
 
   // Separate, bounded local history. Never write practice text to shared forecasts.
   const session = new Map();
+  const reasoning = () => root.WHReasoning;
+  let serial=0;
+  function persist(game,rows){
+    const recent=rows.slice(-120);
+    session.set(game,recent);
+    let saved=false;
+    try {root.localStorage.setItem(key(game),JSON.stringify(recent));saved=true;}catch(_){}
+    if(root.dispatchEvent && typeof root.Event==="function")root.dispatchEvent(new root.Event("pip-practice"));
+    return saved;
+  }
   const key = game => "pip-practice-v1-" + game;
   function history(game) {
     if(!validGame(game)||blocked()) return [];
@@ -191,58 +201,80 @@
       } catch (_) { /* The artifact may run without storage access. */ }
       session.set(game,records);
     }
-    return session.get(game).map(r=>({...r}));
+    return JSON.parse(JSON.stringify(session.get(game)));
   }
   function record(x={}) {
     const game=x.game, id=clean(x.id,180), source=x.source;
     if(blocked(x)||!validGame(game)||!id||!["manual","game","drill"].includes(source))return {saved:false,retry:false};
     const rows=history(game);
     const retry=rows.some(r=>r.id===id&&r.source===source);
-    const entry={game,id,source,skill:clean(x.skill,60)||"Review",at:Date.now(),retry,
-      position:clean(x.position),choice:clean(x.choice),reason:clean(x.reason),reply:clean(x.reply),fallback:clean(x.fallback),
+    const attemptId=root.crypto?.randomUUID?.() || Date.now().toString(36)+"-"+(++serial)+"-"+Math.random().toString(36).slice(2);
+    const entry={game,id,source,attemptId,skill:clean(x.skill,60)||"Review",at:Date.now(),retry,
+      position:clean(x.position,4000),choice:clean(x.choice,1200),reason:clean(x.reason),feasibility:clean(x.feasibility),
+      reply:clean(x.reply),fallback:clean(x.fallback),
       confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
       ok:typeof x.ok==="boolean"?x.ok:null};
-    const recent=[...rows,entry].slice(-120);
-    session.set(game,recent);
-    let saved=false;
-    try {root.localStorage.setItem(key(game),JSON.stringify(recent));saved=true;}catch(_){}
-    if(root.dispatchEvent && typeof root.Event==="function")root.dispatchEvent(new root.Event("pip-practice"));
-    return {saved,retry};
+    const R=reasoning();
+    if(source==="drill"&&R){
+      if(Object.hasOwn(R.axes,x.focus))entry.focus=x.focus;
+      else if(x.checks?.length)entry.checks=R.pack(x.checks);
+    }
+    const review=R?.accepted(x.review,entry);
+    if(review)entry.review=review;
+    return {saved:persist(game,[...rows,entry]),retry,attemptId};
   }
-  function progressHTML(game) {
+  // A delayed review belongs only to the exact attempt that requested it.
+  function attachReview(game,attemptId,value){
+    if(blocked()||!validGame(game)||!attemptId)return {saved:false};
+    const rows=history(game),row=rows.find(r=>r.attemptId===attemptId);
+    if(!row||row.review)return {saved:false};
+    const review=reasoning()?.accepted(value,row);
+    if(!review)return {saved:false};
+    row.review=review;
+    return {saved:persist(game,rows)};
+  }
+  function progressHTML(game,fromLedger=false) {
     if(blocked() || !validGame(game))return "";
     const rows=history(game);
     const count=xs=>xs.filter(x=>x.ok).length+" / "+xs.length;
-    const drills=rows.filter(r=>r.source==="drill"&&typeof r.ok==="boolean");
+    const drills=rows.filter(r=>r.source==="drill"&&!r.focus&&typeof r.ok==="boolean");
     const reviews=rows.filter(r=>r.source!=="drill");
     const first=drills.filter(r=>!r.retry);
     const trend=first.length>=12?'<p class="src">First attempts on distinct positions · previous six '+count(first.slice(-12,-6))+
       ' · latest six '+count(first.slice(-6))+'. The mix of skills may differ.</p>':"";
     const skills=[...new Set(first.map(r=>r.skill))].map(skill=>'<li>'+esc(skill)+' · '+count(first.filter(r=>r.skill===skill))+'</li>').join("");
     const list=rows.slice(-12).reverse().map(r=>{
-      const notes=[["Position",r.position],["Choice",r.choice],["Reason",r.reason],["Expected reply",r.reply],["Fallback",r.fallback]]
+      const notes=[["Position",r.position],["Choice",r.choice],["Reason",r.reason],["Feasibility",r.feasibility],["Expected reply",r.reply],["Fallback",r.fallback]]
         .filter(([,v])=>v).map(([k,v])=>"<li><b>"+k+"</b> · "+esc(v)+"</li>").join("");
       const result=r.ok==null?"Self-review":r.ok?(r.source==="drill"?"Met goal":"Self-rated success"):"Revisit";
-      return '<li><details><summary>'+esc(r.skill)+" · "+result+" · "+(r.retry?"Retry":"First try")+
+      const R=reasoning(),review=R?.accepted(r.review,r),checks=R?.results(r.checks,true)||"";
+      const prefix=r.focus?"Separate test · ":"";
+      return '<li><details><summary>'+prefix+esc(r.skill)+" · "+result+" · "+(r.retry?"Retry":"First try")+
         (r.confidence==null?"":" · "+esc(r.confidence)+"% confidence")+'</summary><span class="src">'+
-        esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul></details></li>';
+        esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul>'+checks+(review?R.critiqueHTML(review):'')+'</details></li>';
     }).join("");
     return '<div class="pip-progress" style="overflow-wrap:anywhere"><h3>My practice · '+(game==="aos"?"AoS":"40K")+'</h3>'+
       '<p>Drill goals met on first attempts <b>'+count(first)+'</b> · retries <b>'+
       count(drills.filter(r=>r.retry))+'</b> · separate game and manual reviews <b>'+reviews.length+'</b></p>'+
-      '<p class="src">Up to 120 attempts on this device. Only drill choices are checked. Review the reasoning yourself.</p>'+
+      '<p class="src">Up to 120 attempts on this device. Drill goals, reasoning checks and game self-reviews are counted separately.</p>'+
+      (reasoning()?.summary(rows,fromLedger)||"")+
       trend+(skills?'<details><summary>First attempts by skill</summary><ul class="plan">'+skills+'</ul></details>':'')+
       (list?'<details><summary>Recent decisions</summary><ul class="plan">'+list+'</ul></details>':'')+'</div>';
   }
   function suggest(items,rows) {
+    const focus=reasoning()?.focus(rows);
+    if(focus){
+      const probe=items.findIndex(q=>q.focus===focus&&!rows.some(r=>r.id===q.id));
+      if(probe>=0)return probe;
+    }
     // Practise the last unresolved skill on a changed position, then resume new material.
     const latest=new Map(), seen=new Set(rows.filter(x=>x.source==="drill").map(x=>x.id));
-    for (const r of rows) if(typeof r.ok==="boolean")latest.set(r.skill.toLowerCase(),r);
+    for (const r of rows) if(!r.focus&&typeof r.ok==="boolean")latest.set(r.skill.toLowerCase(),r);
     const missed=Array.from(latest.values()).filter(x=>!x.ok).sort((a,b)=>b.at-a.at);
     for(const r of missed) {
       const tag=r.skill.toLowerCase();
       const match=items.some(q=>q.skill.toLowerCase()===tag)?tag:({priority:"counterplay",counterplay:"priority",denial:"scoring",timing:"delivery"})[tag];
-      const i=items.findIndex(q=>q.skill.toLowerCase()===match && q.id!==r.id);
+      const i=items.findIndex(q=>!q.focus&&q.skill.toLowerCase()===match && q.id!==r.id);
       if(i>=0)return i;
     }
     return Math.max(0,items.findIndex(q=>!seen.has(q.id)));
@@ -257,30 +289,38 @@
     '.pip-drill .pip-feedback{border-left:3px solid var(--brass);padding:10px;background:var(--bg);scroll-margin-top:90px}.pip-drill .pip-feedback p+p{margin-top:8px}'+
     '.pip-drill .tools{margin:0}.pip-drill .go.sm{min-height:40px}.pip-drill h3{scroll-margin-top:90px}</style>';
 
-  function render(el,c) {
+  function render(el,c,target="") {
     if(!el)return;
     if(blocked(c)||!validGame(c.game)) {
       el.innerHTML='<p class="src">Practice and personal history are off in benchmark mode.</p>';
       return;
     }
-    const items=cases(c), game=c.game;
+    const drills=cases(c), game=c.game, R=reasoning();
+    const probes=R&&drills.length&&root.WHFieldTests?root.WHFieldTests.cases(c):[];
+    const items=[...drills,...probes];
     if(!items.length){el.textContent="Load the mission and tactic tools before practising.";return;}
     const signature=items.map(q=>q.id).join("/");
-    if(el.dataset.practice===signature && el.querySelector(".pip-drill"))return;
+    if(!target && el.dataset.practice===signature && el.querySelector(".pip-drill"))return;
     el.dataset.practice=signature;
     function draw(i,focus=false) {
-      const q=items[i];
-      const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+esc(x.skill)+" · "+(x.variant?"Changed fact":"First position")+"</option>").join("");
+      const q=items[i], checks=(!q.focus&&R&&root.WHReasoningCases?.forDrill(q,c))||[];
+      const tested=q.focus&&history(game).some(r=>r.id===q.id);
+      const exercise=q.focus?'<p class="src">'+(tested?"Repeat test":"New position in this history")+' · '+R.axes[q.focus][0]+'</p>':"";
+      const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+(x.focus?"Separate test · "+R.axes[x.focus][0]:esc(x.skill)+" · "+(x.variant?"Changed fact":"First position"))+"</option>").join("");
       const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
-      el.innerHTML=style+'<form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+
+      el.innerHTML=style+'<form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
         '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p><p><b>'+esc(q.question)+'</b></p>'+
         '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
-        '<div class="pip-fields"><label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
-        '<label>My reason<input name="reason" maxlength="300" placeholder="What matters here?"></label>'+
-        '<label>Expected reply<input name="reply" maxlength="300" placeholder="They can…"></label>'+
-        '<label>My fallback<input name="fallback" maxlength="300" placeholder="If that fails…"></label></div>'+
-        '<p class="src">Optional notes stay on this device. Only your selected answer is checked.</p>'+
+        '<label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
+        (R?.questions(checks)||"")+
+        '<details data-notes class="pip-extend"><summary>Explain my reasoning · optional written review</summary>'+
+        '<div class="pip-fields"><label>Why this move?<input name="reason" maxlength="300" placeholder="What will score or be denied?"></label>'+
+        '<label>Feasibility<input name="feasibility" maxlength="300" placeholder="Distance, timing, CP or eligibility"></label>'+
+        '<label>Expected reply<input name="reply" maxlength="300" placeholder="How can they stop me?"></label>'+
+        '<label>My fallback<input name="fallback" maxlength="300" placeholder="If that happens, I can…"></label></div>'+
+        '<p class="src">Notes stay on this device unless you request a critique. Leave out personal details.</p></details>'+
+        '<p class="src">Submit just your move or include the checks. The first submission locks this attempt.</p>'+
         '<div class="tools"><button type="submit" class="go sm">Show feedback</button></div></form>';
       const form=el.querySelector("form");
       const input=k=>form.elements.namedItem(k);
@@ -291,26 +331,50 @@
         const value=input("pip-choice").value;
         if(!value||form.querySelector(".pip-feedback")||blocked(c))return;
         const ok=+value===q.answer, confidence=input("confidence").value;
-        const r=record({game,id:q.id,source:"drill",skill:q.skill,position:q.title+" "+q.question,choice:q.choices[+value],ok,
-          reason:input("reason").value,reply:input("reply").value,fallback:input("fallback").value,
-          confidence:confidence?Number(confidence):null});
+        const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),
+          position:[q.title,q.scene,q.question].join(" "),choice:q.choices[+value],ok,
+          reason:input("reason").value,feasibility:input("feasibility").value,reply:input("reply").value,
+          fallback:input("fallback").value,confidence:confidence?Number(confidence):null};
+        const r=record(entry);
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
-        const next=q.variant?suggest(items,history(game)):i+1;
+        const rows=history(game);
+        const next=q.focus||q.variant?suggest(items,rows):i+1;
+        const firstHalf=!q.focus&&!q.variant;
+        function offerProbe(){
+          const latest=history(game),axis=R?.focus(latest);
+          const probe=axis?items.findIndex(item=>item.focus===axis&&!latest.some(row=>row.id===item.id)):-1;
+          const button=form.querySelector("[data-test-focus]");
+          button.hidden=probe<0||probe===follow;
+          if(!button.hidden){
+            button.textContent="Try a new "+R.axes[axis][0].toLowerCase()+" position";
+            button.onclick=()=>draw(probe,true);
+          }
+        }
         const follow=next===i?(i+1)%items.length:next;
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.saved?" · Saved on this device":" · Session only")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
           '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p></div>'+
-          '<div class="tools"><button type="button" class="go sm" data-next>'+(!q.variant?"Change one fact":"Next · "+esc(items[follow].skill))+
-          '</button><button type="button" class="go sm" data-retry>Retry</button></div>'+progressHTML(game);
+          (R?.results(entry.checks)||"")+'<div data-written></div>'+
+          '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
+          '</button><button type="button" class="lnk" data-retry>Retry</button><button type="button" class="lnk" data-test-focus hidden></button></div><div data-last-history>'+progressHTML(game)+'</div>';
+        form.querySelectorAll("details.pip-extend").forEach(x=>x.open=false);
+        offerProbe();
+        R?.mount(form.querySelector("[data-written]"),entry,review=>{
+          const result=attachReview(game,r.attemptId,review);
+          offerProbe();
+          form.querySelector("[data-last-history]").innerHTML=progressHTML(game);
+          return result;
+        });
         form.querySelector("[data-next]").onclick=()=>draw(follow,true);
         form.querySelector("[data-retry]").onclick=()=>draw(i,true);
         form.querySelector(".pip-feedback").focus();
       };
     }
-    draw(suggest(items,history(game)));
+    const preferred=target?items.findIndex(item=>item.focus===target):-1;
+    draw(preferred<0?suggest(items,history(game)):preferred);
   }
-  const api={render,record,history,progressHTML,cases,suggest};
+  const api={render,record,history,progressHTML,cases,suggest,attachReview};
   if(node)module.exports=api;
   else root.WHPractice=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

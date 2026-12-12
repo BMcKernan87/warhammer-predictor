@@ -279,8 +279,17 @@
       target.innerHTML=bits+'<p class="src">Historical labels may be shortened. Compare complete builds from Matchup before drawing conclusions.</p>';
     }
   }
+  let requestedTest=null;
   function route(view){
     if(!ready)return;
+    if(view==="predict"&&requestedTest){
+      mode="practice";rendered="";
+      refresh();
+      requestedTest=null;
+      q("pip-title").focus({preventScroll:true});
+      q("pip-start").scrollIntoView?.({block:"start"});
+      return;
+    }
     if(view==="tactics")refresh();
     if(view==="predict"&&mode){mode="";rendered="";refresh();}
   }
@@ -297,7 +306,7 @@
     if(!c.own.length&&mode!=="practice")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else root.WHPractice.render(el,c);
+    else root.WHPractice.render(el,c,requestedTest);
     rendered=key+mode;
   }
   function refresh(){
@@ -336,6 +345,12 @@
   function init(){
     if(ready||!q("pip-start"))return;
     ready=true;
+    q("player-log")?.addEventListener("click",e=>{
+      const focus=e.target.closest("[data-practice-target]")?.dataset.practiceTarget;
+      if(!focus||state().benchmark||!Object.hasOwn(root.WHReasoning?.axes||{},focus))return;
+      requestedTest=focus;
+      location.hash="#predict";
+    });
     q("pip-side").addEventListener("change",refresh);
     q("v-predict").addEventListener("click",e=>{
       const b=e.target.closest("button,a");if(!b)return;

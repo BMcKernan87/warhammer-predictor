@@ -354,7 +354,7 @@ fieldset.ot-pick{display:block}
       <button type="button" data-pip="learn"><b>Learn my army</b><span>Jobs and backups</span></button>
       <button type="button" data-pip="prepare"><b>Prepare a matchup</b><span>Threats and replies</span></button>
       <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
-      <button type="button" data-pip="practice"><b>Practice decisions</b><span>Choose before feedback</span></button>
+      <button type="button" data-pip="practice"><b>Practice decisions</b><span>Test your reasoning</span></button>
     </div>
     <div id="pip-stage" hidden>
       <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Back to setup</button></div>
@@ -687,6 +687,12 @@ fieldset.ot-pick{display:block}
 </section>
 
 <section id="v-method" hidden>
+  <details class="card" style="margin-bottom:16px">
+    <summary>How Pip reviews your decisions</summary>
+    <p>The main drill checks a move against the stated position. Test my plan checks four related decisions separately. A right move can still leave a gap in scoring, feasibility, counterplay or fallback. A skipped check stays open.</p>
+    <p>Written critiques are coaching judgements. Pip must quote your notes and explain the advice. The page checks the quotation against your words. You still need to verify the advice against your rules and board.</p>
+    <p>In <a href="#ledger">My practice history</a>, a separate test uses a different situation. First attempts and retries are counted separately within your recent history. These results alone cannot show whether you will play better in a new match.</p>
+  </details>
   <h2>How accurate are the predictions?</h2>
   <p class="note" style="margin-top:-4px">Walk-forward test: every game was predicted by a model trained only on games played before it.</p>
   <div class="stat" id="mstats"></div>
@@ -773,6 +779,10 @@ fieldset.ot-pick{display:block}
 <script src="reminders.js"></script>
 <script src="builds.js"></script>
 <script src="delivery.js"></script>
+<script src="decision_critique.js"></script>
+<script src="reasoning_cases.js"></script>
+<script src="field_tests.js"></script>
+<script src="reasoning.js"></script>
 <script src="practice.js"></script>
 <script src="learning.js"></script>
 <script>

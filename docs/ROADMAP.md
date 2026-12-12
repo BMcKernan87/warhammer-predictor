@@ -159,3 +159,20 @@ The Ledger separates forecast grading from up to 120 local practice attempts per
 ### Regression checks
 
 Run the full repository suites. The page integration test uses a small synthetic catalog and both mission load orders. The focused tests cover reminders, scoring, grouped assignments, build comparisons, scouting, conditional delivery, blind drills, replay and frozen forecast restoration. For browser review stage the entire tracked web directory, including the coaching scripts and stylesheet, with the existing compiled rules and optional aggregates. For fresh matched comparisons regenerate the optional winning-list summary with patch and attachment data. Missing patch data and small samples limit comparisons.
+
+## Reviewing the decision process · 12 December 2026
+
+On **Matchup → Practice decisions**, choose a move. Answer **Test my plan** for four local checks or use **Explain my reasoning** for a written critique. A move and its supporting decisions are evaluated separately. A good choice can coexist with a missed reply. Each extra condition applies to one check. Skips stay open.
+
+| Question | Evidence available |
+| --- | --- |
+| What will score and when? | A scoring window, cap or denial calculation from the exercise |
+| Can the unit do it? | The stated path, timing, eligibility and resources |
+| What could stop it? | The opponent’s best available reply under the stated conditions |
+| What remains on failure? | Another reachable scorer, a preserved option or a different objective |
+
+- **Games** accepts a manual position or a saved game at the selected cutoff. Only earlier, catalog-matched observations, canonical faction names and details the player supplies enter the position. Review the actual play and final result separately after committing.
+- **Ask Pip to critique my plan** is optional. The preview contains the game system, exercise type, skill, position, choice and four written fields. The configured assistant or manual copy workflow receives this single decision only when requested. The packet omits the answer key, results, later events, grades and history. Players must omit names and later information from their own notes.
+- Each written judgement must quote the corresponding field. A blank field stays unknown. The response must offer an alternative, an observable trigger, a tradeoff and one follow-up question. Matching a quotation verifies attribution only. It cannot establish tactical correctness, legality or the value of the alternative. Rejected or cancelled reviews leave the original attempt intact.
+- **Ledger → My practice history** separates first attempts, retries, self-reviews and written advice. A gap can lead directly to one of eight additional hypothetical positions, one per skill per system. Changing sides or unit labels cannot turn a repeated test into a new one. New means no prior attempt in the retained local history. This history covers up to 120 attempts per system. It never supplies benchmark examples, forecast grades or a change to the player rating.
+- Automatic tests use synthetic examples and assistant responses. Live assistant quality and transfer to tournament play remain unmeasured. Recheck the manual prompt, cancellation, outcome exclusion, storage fallback and the link from a missed skill to another position before release.
