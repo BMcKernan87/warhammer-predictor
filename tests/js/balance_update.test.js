@@ -14,4 +14,10 @@ assert.strictEqual(worldPeriod("40k", old), "Since Dataslate (Sep 30); collected
 assert.strictEqual(worldPeriod("40k", {period: "Since Dataslate (Dec 9)", collected: "2026-12-20"}), "Since Dataslate (Dec 9)");
 assert.strictEqual(worldPeriod("aos", old), "Since Dataslate (Sep 30)", "the 40K update does not mark Age of Sigmar data");
 assert.strictEqual(worldPeriod("40k", null), "since the last balance update");
+// Points newer than the rules text are named for Pip, with the factions Wahapedia had not updated
+vm.runInContext("this.__p = pointsNote;", ctx);
+const pn = ctx.__p({"40k": {points_update: {date: "2026-12-11 22:06:35", not_yet_on_wahapedia: ["Orks", "T'au Empire"]}}});
+assert(pn.includes("export of 2026-12-11") && pn.includes("except for Orks, T'au Empire") && pn.includes("still from the older export"), pn);
+assert.strictEqual(ctx.__p({"40k": {}}), "", "no points note without a points update");
+assert.strictEqual(ctx.__p(null), "");
 console.log("balance update: all checks passed");
