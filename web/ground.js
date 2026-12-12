@@ -212,16 +212,21 @@ const CORE_RULES_40K = `CORE RULES, WARHAMMER 40,000 11TH EDITION (summarised fr
 - Strategic reserves: up to 50% of the points limit; arrive from battle round 2 within 6" of an edge and more than 8" from enemies; not in the enemy deployment zone before round 3; units still in reserve at the end of round 3 are destroyed (some exceptions).
 - Charges: a unit within 12" of an enemy that didn't advance or fall back rolls 2D6 and then picks targets within that distance. Engagement range is 2" horizontally and 5" vertically. Units that charged have Fights First; the active player activates first among equal priorities; all pile-ins happen before fighting and all consolidations after. Heroic Intervention at the end of the opposing Charge phase: 1CP Leap to Defend against enemies that charged; 2CP Into the Fray against any eligible enemy within 6 inches, charge result capped at 6. Check unengaged, not battle-shocked, vehicle Character/Walker restriction, rapid disembark restriction and CP. Select charge targets within the rolled distance, not roll plus engagement range. Precision selects a visible CHARACTER allocation group at the allocation step; return to ordinary allocation when destroyed.
 - Snap Shooting (used for reactions like overwatch): one visible enemy within 24"; hits only on unmodified 6s, which are not critical; no hit re-rolls.
-- December 2026 balance update not yet in the page's faction data: datasheets, army rules, detachments and stratagems come from an older Wahapedia export (2026-11-23), and so do points unless a POINTS line below says otherwise, so that update's faction rule changes, its new Strategic Commander CP ability and its mission changes (Determined Acquisition scoring, map layouts, Force Disposition pairings) are missing. Where a REPORTED CHANGES block is given, use it as [Unverified] notes on what changed; otherwise say so when one of those could matter. Do not guess the new wording or points.
 - Not confirmed in our sources: the maximum size of hit and wound roll modifiers (the page's maths assumes ±1, as in 10th edition) and generic damage-reduction rules (apply only what a datasheet says).`;
-// Points can be newer than the rest of the rules data: rules/index.json may carry a points_update for 40K.
-function pointsNote(idx) {
-  const pu = idx && idx["40k"] && idx["40k"].points_update;
-  if (!pu) return "";
-  const date = String(pu.date || "").slice(0, 10), not = (pu.not_yet_on_wahapedia || []).join(", ");
-  return `\n- POINTS: unit, enhancement and detachment points come from Wahapedia's export of ${date}, which includes the December 2026 balance update's points${not ? ` except for ${not}, which Wahapedia had not updated yet (their points are still the older ones)` : ""}. Datasheet, ability, detachment and stratagem text is still from the older export.`;
+// What the faction data includes. An export dated on or after the December 2026 update carries it, except for the
+// factions listed in rules/index.json 40k.not_yet_on_wahapedia; an older export may still carry newer points (points_update).
+function dataNote(idx) {
+  const s = idx && idx["40k"];
+  if (!s) return "";
+  const date = String(s.last_update || "").slice(0, 10), not = (s.not_yet_on_wahapedia || []).join(", ");
+  const missions = " Mission changes from that update (Determined Acquisition scoring, map layouts, Force Disposition pairings) are not in the page's data: say so when one could matter.";
+  if (date >= "2026-12-09")
+    return `\n- FACTION DATA: datasheets, points, army rules, detachments and stratagems come from Wahapedia's export of ${date}, which includes the December 2026 balance update (for example Strategic Commander on datasheets)${not ? `, except for ${not}: Wahapedia had not updated them yet, so their data predates the update; say so when it could matter and do not guess the new wording or points` : ""}.` + missions;
+  const pu = s.points_update, pd = pu ? String(pu.date || "").slice(0, 10) : "", pn = pu ? (pu.not_yet_on_wahapedia || []).join(", ") : "";
+  return `\n- December 2026 balance update not yet in the page's faction data: datasheets, army rules, detachments and stratagems come from an older Wahapedia export (${date}), so that update's faction rule changes and its new Strategic Commander CP ability are missing. Where a REPORTED CHANGES block is given, use it as [Unverified] notes on what changed; otherwise say so when one of those could matter. Do not guess the new wording or points.` +
+    (pu ? `\n- POINTS: unit, enhancement and detachment points come from Wahapedia's export of ${pd}, which includes the December 2026 balance update's points${pn ? ` except for ${pn}, which Wahapedia had not updated yet (their points are still the older ones)` : ""}.` : "") + missions;
 }
-const coreRules = () => GAME === "aos" ? "" : CORE_RULES_40K + pointsNote(typeof IDX !== "undefined" ? IDX : null);
+const coreRules = () => GAME === "aos" ? "" : CORE_RULES_40K + dataNote(typeof IDX !== "undefined" ? IDX : null);
 
 // ---------- worldwide edition data (Listhammer, GTs + RTTs since the last balance update) ----------
 // Balance updates newer than a data collection are named on the page, so a forecast never claims to reflect rules it predates.

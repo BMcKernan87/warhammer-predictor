@@ -1,6 +1,7 @@
 /* December 2026 40K balance update: changes REPORTED in a dataslate and points review video, for the factions
  * in a matchup. The page's datasheets, points and detachments come from an older Wahapedia export, so these
- * notes tell Pip (and the reader) what has probably changed until a newer export is compiled.
+ * notes tell Pip (and the reader) what has probably changed until a newer export is compiled. Factions whose
+ * compiled data already includes the update (see inData) get no reported notes.
  * Our own summary of a machine transcript: not the official wording. Points values are deliberately left out
  * (directions only), and every note is tagged [Unverified]. Core changes confirmed by Warhammer Community
  * previews are in ground.js CORE_RULES_40K, not here. No player names.
@@ -60,20 +61,37 @@
     if(hit===SM&&key(f)!==key(SM)&&key(f)==="ironhands")out.sort((a,b)=>/Iron Hands/.test(b.text)-/Iron Hands/.test(a.text));
     return out;
   }
-  function promptBlock(fa,fb){
+  /* Is the December update already in the page's compiled data for this faction? Yes when the 40K rules export is
+   * dated on or after the update and the faction (or, for a chapter, Space Marines) is not listed in
+   * rules/index.json 40k.not_yet_on_wahapedia. */
+  const UPDATE_DATE="2026-12-09";
+  function inData(f,idx){
+    const s=idx&&idx["40k"];
+    if(!f||!s||String(s.last_update||"")<UPDATE_DATE)return false;
+    const hit=Object.keys(F).find(k=>key(k)===key(f))||Object.keys(ALIAS).filter(k=>key(k)===key(f)).map(k=>ALIAS[k])[0]||f;
+    const fam=CHAPTERS.includes(hit)||key(f)==="ironhands"?SM:hit;
+    const not=(s.not_yet_on_wahapedia||[]).map(x=>key(String(x).replace(/\s*\(.*\)\s*$/,"")));
+    return !not.includes(key(fam));
+  }
+  const exportDate=idx=>String((idx&&idx["40k"]&&idx["40k"].last_update)||"").slice(0,10);
+  function promptBlock(fa,fb,idx){
     const fs=[...new Set([fa,fb].filter(Boolean))];
+    if(fs.length&&fs.every(f=>inData(f,idx)))return "DECEMBER 2026 BALANCE UPDATE: the datasheets, points, detachments and stratagems above already include it (Wahapedia export "+exportDate(idx)+"); use them. Still not in the page's data, reported only (tag [Unverified]): "+CORE[CORE.length-1];
     const L=["DECEMBER 2026 BALANCE UPDATE, REPORTED CHANGES NOT YET IN THE DATASHEETS ABOVE ("+SOURCE+" Tag anything you use from here [Unverified]; never state a points value from memory; when a reported change could decide a call, say the datasheet above may be out of date.)","Core and missions:",...CORE.map(t=>"- "+t)];
-    for(const f of fs){const n=forFaction(f);L.push(f+":",...(n.length?n.map(x=>"- "+x.text):["- nothing reported for this faction"]));}
+    for(const f of fs){
+      if(inData(f,idx)){L.push(f+":","- already in the datasheets above (Wahapedia export "+exportDate(idx)+"); use them, not reports");continue;}
+      const n=forFaction(f);L.push(f+":",...(n.length?n.map(x=>"- "+x.text):["- nothing reported for this faction"]));}
     return L.join("\n");
   }
   const ESC=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  function html(fa,fb,esc=ESC){
+  function html(fa,fb,esc=ESC,idx){
     const fs=[...new Set([fa,fb].filter(Boolean))];if(!fs.length)return "";
+    if(fs.every(f=>inData(f,idx)))return `<p class="src balnotes">December 2026 balance update: included in this page's data for ${fs.map(esc).join(" and ")} (Wahapedia export ${esc(exportDate(idx))}). Mission changes are not in the data yet.</p>`;
     const li=a=>`<ul class="plan">${a.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`;
     return `<details class="balnotes"><summary><b>December update: reported changes</b> <span class="gtag t-unverified">Unverified</span> <span class="src">not yet in this page's datasheets</span></summary>`+
-      fs.map(f=>{const n=forFaction(f);return `<p style="margin:8px 0 2px"><b>${esc(f)}</b></p>`+(n.length?li(n.map(x=>(x.faction!==f&&x.faction===SM?"(all Space Marines) ":"")+x.text)):`<p class="src">Nothing reported for this faction.</p>`);}).join("")+
+      fs.map(f=>{if(inData(f,idx))return `<p style="margin:8px 0 2px"><b>${esc(f)}</b></p><p class="src">Already in this page's data (Wahapedia export ${esc(exportDate(idx))}).</p>`;const n=forFaction(f);return `<p style="margin:8px 0 2px"><b>${esc(f)}</b></p>`+(n.length?li(n.map(x=>(x.faction!==f&&x.faction===SM?"(all Space Marines) ":"")+x.text)):`<p class="src">Nothing reported for this faction.</p>`);}).join("")+
       `<p style="margin:8px 0 2px"><b>Core rules and missions</b></p>${li(CORE)}<p class="src">${esc(SOURCE)} Pip uses these as unverified notes until a newer rules export is compiled.</p></details>`;
   }
-  const api={VERSION,SOURCE,CORE,FACTIONS:F,forFaction,promptBlock,html};
+  const api={VERSION,SOURCE,CORE,FACTIONS:F,forFaction,inData,promptBlock,html};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHBalanceNotes=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -1160,7 +1160,7 @@ function identityHtml(id, side, s) {
     ${check}${wmCheckHtml(id, side)}${profileDetails(side)}`;
 }
 const COACH = () => typeof WHCoaching !== "undefined" ? WHCoaching : null;
-const BALNOTES = s => GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(s.fa, s.fb) : "";
+const BALNOTES = s => GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(s.fa, s.fb, IDX) : "";
 function frameworkText() {
   const f=D.framework;
   const existing=f?f.principles.map(x=>"- ["+x.area+"] "+x.principle):[];
@@ -1544,7 +1544,7 @@ function render() {
   try { abRender(); } catch (e) {} try { mcRender(); } catch (e) {} try { wmRender(); } catch (e) {}
   try { acRender(); } catch (e) {} try { otRender(); } catch (e) {} try { drRender(); } catch (e) {} try { scRender(); } catch (e) {} try { tpContext(); } catch (e) {}
   const s = state(), fa = D.factions[s.fa], fb = D.factions[s.fb];
-  try { const bn = $("#balnotes"); if (bn) bn.innerHTML = GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.html(s.fa, s.fb, esc) : ""; } catch (e) {}
+  try { const bn = $("#balnotes"); if (bn) bn.innerHTML = GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.html(s.fa, s.fb, esc, IDX) : ""; } catch (e) {}
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
   if (!fa || !fb || !D.model) {

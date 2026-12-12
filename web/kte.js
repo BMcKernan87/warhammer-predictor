@@ -72,7 +72,7 @@ ${metaBrief(f, await loadMeta(), {lists: 3, full: true})}
 
 ${coreRules()}
 
-${GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(f) : ""}
+${GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.promptBlock(f, null, typeof IDX !== "undefined" ? IDX : null) : ""}
 
 EVALUATION METHOD:
 ${frameworkText()}
