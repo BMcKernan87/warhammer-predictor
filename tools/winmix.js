@@ -45,7 +45,7 @@ const fire = (el, t = "change") => el.dispatchEvent(new w.Event(t, { bubbles: tr
   const lists = [];
   for (const [faction, v] of Object.entries(META.factions || {})) {
     for (const L of v.lists || []) {
-      const rec = {faction, record: L.record, detachments: L.detachments || [], disposition: L.disposition || "", rows: [], missed: []};
+      const rec = {faction, patch: L.patch || "", record: L.record, detachments: L.detachments || [], disposition: L.disposition || "", rows: [], missed: []};
       const o = [...$("#fa").options].find(o => o.value === faction || o.textContent.trim() === faction);
       if (!o) { lists.push(rec); continue; }
       $("#fa").value = o.value; fire($("#fa")); await sleep(300);
@@ -54,7 +54,7 @@ const fire = (el, t = "change") => el.dispatchEvent(new w.Event(t, { bubbles: tr
       try {
         w.__R = null; await w.eval("urReview('a',{ref:true}).then(r=>window.__R=r)");
         const R = w.__R;
-        if (R && !R.error) rec.rows = R.rows.map(x => ({name: x.name, n: x.n, pts: x.pts, role: x.ranked[0], oc: x.me.oc, ldr: x.e.role || null}));
+        if (R && !R.error) rec.rows = R.rows.map(x => ({name: x.name, n: x.n, pts: x.pts, role: x.ranked[0], oc: x.me.oc, ldr: x.e.role || null, group:x.e.group}));
         rec.missed = w.eval("(MATCH.a.missed||[]).slice()");
       } catch (e) { rec.error = String(e.message || e); }
       lists.push(rec); process.stderr.write(".");

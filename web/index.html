@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warhammer Matchup Coach</title>
-<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Its Reminders tab turns a 40K army list into a phase-by-phase checklist of army rules, detachment rules, stratagems, enhancements and unit abilities, like a turn reminder sheet.">
+<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Practise decisions, compare whole lists and review phase reminders for both systems.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -302,6 +302,7 @@ fieldset.ot-pick{display:block}
 .rm-used{display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink);font-size:.88rem}
 .rm-used input{width:18px;height:18px;margin:0}
 </style>
+<link rel="stylesheet" href="learning.css">
 
 <div class="wrap">
 <header>
@@ -315,6 +316,8 @@ fieldset.ot-pick{display:block}
     <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
   </div>
 </header>
+<details id="assistant-settings">
+<summary>AI and prompt settings</summary>
 <div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, copy the prompt to ChatGPT and paste its answer)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">ChatGPT (or another assistant): copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
 <details class="llmkeys" id="llm-keys" hidden><summary>Local copy: your API keys (<span id="llm-k-sum">no keys saved</span>)</summary>
   <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first; if Claude hits a limit, ChatGPT answers instead; if both are out, the page asks you to paste an answer. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
@@ -325,6 +328,7 @@ fieldset.ot-pick{display:block}
     <label>ChatGPT model<input type="text" id="llm-m-openai" placeholder="gpt-6.2-astra" autocomplete="off" spellcheck="false"></label>
   </div>
   <div class="coach-bar"><button type="button" class="go sm" id="llm-k-save">Save keys</button><button type="button" class="lnk" id="llm-k-forget">Forget keys</button><span class="src" id="llm-k-status" role="status"></span></div>
+</details>
 </details>
 <nav aria-label="Sections">
   <a href="#predict" data-view="predict">Matchup</a>
@@ -341,15 +345,40 @@ fieldset.ot-pick{display:block}
 
 <main>
 <section id="v-predict">
+  <div id="pip-start" hidden>
+    <div class="pip-heading">
+      <div><h2>Train with Pip</h2><div id="pip-context" class="src"></div></div>
+      <label>My army<select id="pip-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
+    </div>
+    <div class="pip-shortcuts" role="group" aria-label="Coaching options">
+      <button type="button" data-pip="learn"><b>Learn my army</b><span>Jobs and backups</span></button>
+      <button type="button" data-pip="prepare"><b>Prepare a matchup</b><span>Threats and replies</span></button>
+      <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
+      <button type="button" data-pip="practice"><b>Practice decisions</b><span>Choose before feedback</span></button>
+    </div>
+    <div id="pip-stage" hidden>
+      <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Back to setup</button></div>
+      <div id="pip-session"></div>
+    </div>
+  </div>
+  <div id="pip-setup">
+  <div class="coach-bar">
+    <button class="go" id="go" type="button">Analyse matchup</button>
+    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
+    <span class="src" id="evidence-status" aria-live="polite"></span>
+    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. The four coaching shortcuts work locally.</span>
+  </div>
   <div class="duel">
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
       <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
       <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
+      <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
-      <div><b class="src">Units matched to official datasheets</b><div class="units" id="ua"></div></div>
+      <div id="pip-roster-a" class="pip-roster"></div>
+      <details id="pip-sheet-a" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ua"></div></details>
     </div>
     <div class="vs" aria-hidden="true">VS</div>
     <div class="side b">
@@ -357,9 +386,11 @@ fieldset.ot-pick{display:block}
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
       <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
       <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
+      <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
-      <div><b class="src">Units matched to official datasheets</b><div class="units" id="ub"></div></div>
+      <div id="pip-roster-b" class="pip-roster"></div>
+      <details id="pip-sheet-b" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ub"></div></details>
     </div>
   </div>
   <datalist id="mlist"></datalist>
@@ -397,12 +428,28 @@ fieldset.ot-pick{display:block}
 
   <p class="card note" id="tp-pointer" style="margin-top:14px">The attack calculator, damage odds table, drill, scoring planner and rule checks are on the <a href="#tactics">Tactics tab</a>; they use the lists matched here.</p>
 
+  <details class="mdet"><summary>Historical forecast and evidence</summary>
+    <p class="note">This estimate uses tournament history. A roster edit can change your scoring plan even when the percentage stays the same.</p>
   <div class="verdict" aria-live="polite" id="verdict">
     <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
     <p class="call" id="call"></p>
     <p class="note" style="margin-top:6px" id="vnote"></p>
     <div id="listadj"></div>
   </div>
+  <h2 style="margin-top:22px">The evidence behind it</h2>
+  <div class="grid2">
+    <div class="card">
+      <h2>Why</h2>
+      <div id="whybox"></div>
+    </div>
+    <div class="card">
+      <h2>Faction evidence</h2>
+      <div id="evidence"></div>
+      <div id="metaline"></div>
+      <div id="balnotes"></div>
+    </div>
+  </div>
+  </details>
   <div id="listcomp"></div>
   <details class="card" id="whatif" style="margin-top:14px"><summary><h3 style="display:inline">What if… compare a change to a list</h3></summary>
     <p class="src">Edit a copy of one list (swap a unit, change wargear or sizes, attach a different leader) and compare both versions against the same opponent, missions and layout. The page re-runs its own maths on each version; nothing is guessed.</p>
@@ -413,12 +460,7 @@ fieldset.ot-pick{display:block}
     <div id="wi-out"></div><div id="wi-pip" class="coach" hidden></div>
   </details>
 
-  <div class="coach-bar">
-    <button class="go" id="go" type="button">Analyse matchup</button>
-    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
-    <span class="src" id="evidence-status" aria-live="polite"></span>
-    <span class="note" id="go-note" style="margin:0">Claude reads both lists against the official datasheets and reasons through the game the way expert battle-report commentary does. Takes one to two minutes.</span>
-  </div>
+
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div id="fcline" hidden></div>
   <div id="rip-claims" hidden aria-live="polite"></div>
@@ -438,7 +480,7 @@ fieldset.ot-pick{display:block}
       <div class="math"><h3>Dice maths</h3><div id="st-math"></div></div>
     </div>
     <h3 style="margin-top:16px">Graded predictions</h3>
-    <p class="note" style="margin-top:0">Where a prediction is decided by an attack, the page computes its probability exactly from the official profiles and uses that instead of Claude's estimate.</p>
+    <p class="note" style="margin-top:0">Each event forecast is Pip’s judgement. Conditional attack odds assume the listed models reach combat and resolve their attacks.</p>
     <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
   </section>
 
@@ -474,19 +516,6 @@ fieldset.ot-pick{display:block}
     </div>
   </section>
 
-  <h2 style="margin-top:22px">The evidence behind it</h2>
-  <div class="grid2">
-    <div class="card">
-      <h2>Why</h2>
-      <div id="whybox"></div>
-    </div>
-    <div class="card">
-      <h2>Faction evidence</h2>
-      <div id="evidence"></div>
-      <div id="metaline"></div>
-      <div id="balnotes"></div>
-    </div>
-  </div>
   <h2 style="margin-top:22px">How each army functions and should play this matchup</h2>
   <p class="note" style="margin-top:-4px" id="pbnote">Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup, from what the page measured in that list on its own, then how it should play this one. Reasoned opinion, not tested predictions.</p>
   <div class="coach-bar" style="margin-top:6px"><button type="button" class="go sm" id="gp-go">Ask Pip for both game plans</button><span class="note" id="gp-status" style="margin:0"></span></div>
@@ -495,11 +524,13 @@ fieldset.ot-pick{display:block}
     <div class="card" id="plan-a"></div>
     <div class="card" id="plan-b"></div>
   </div>
+  </div>
 </section>
 
 <section id="v-tactics" hidden>
   <h2>Tactics</h2>
   <p class="note" id="tp-ctx" aria-live="polite"></p>
+  <div id="pip-delivery"></div>
   <div class="card" id="tactical-planner">
     <div class="subtabs" role="tablist" aria-label="Tactics tools" id="tp-tabs">
       <button type="button" role="tab" id="tpt-attack" data-sub="attack" aria-controls="tp-attack-wrap" aria-selected="true">Attack calc</button>
@@ -555,19 +586,21 @@ fieldset.ot-pick{display:block}
 
 <section id="v-reminders" hidden>
   <h2>Reminders</h2>
-  <p class="note" style="margin-top:-4px">Every rule your army has to remember, sorted by phase: army rule, detachment rule, stratagems, enhancements and each unit's abilities. Pick an army and detachment, then paste your list or type unit names one per line.</p>
+  <p class="note" style="margin-top:-4px">Review phase reminders for the selected game and army. For 40K, import a side from Matchup or paste a list and check the selected detachments.</p>
   <div class="card" id="rm-tools">
     <div class="rm-top">
       <label for="rm-f">Army<select id="rm-f"></select></label>
-      <label for="rm-d">Detachment<select id="rm-d"></select></label>
+      <label for="rm-d">Add a detachment<select id="rm-d"></select></label>
       <div class="rm-from"><button type="button" class="lnk" id="rm-a">Use Army A from Matchup</button><button type="button" class="lnk" id="rm-b">Use Army B</button></div>
     </div>
+    <div id="rm-dets" class="rm-from" aria-live="polite"></div>
     <label for="rm-list" style="margin-top:10px">Army list or unit names<textarea id="rm-list" spellcheck="false" placeholder="Paste a list, or type unit names one per line, e.g.&#10;Warboss&#10;Boyz&#10;Mek Gunz"></textarea></label>
     <div id="rm-units" aria-live="polite"></div>
     <div class="rm-bar">
       <div class="seg" role="group" aria-label="Whose turn" id="rm-turn"><button type="button" data-turn="your">Your turn</button><button type="button" data-turn="opp">Opponent's turn</button><button type="button" data-turn="both">Both</button></div>
       <label class="chk"><input type="checkbox" id="rm-strats"> Stratagems</label>
       <label class="chk"><input type="checkbox" id="rm-aura"> Always-on rules</label>
+      <label class="chk"><input type="checkbox" id="rm-recall"> Recall before reveal</label>
       <label class="chk"><input type="checkbox" id="rm-open"> Show full text</label>
       <button type="button" class="lnk" id="rm-reset">Reset "used" ticks</button>
     </div>
@@ -579,6 +612,7 @@ fieldset.ot-pick{display:block}
   <h2>Faction win rates</h2>
   <p class="note" style="margin-top:-4px">Raw rate counts draws as half a win; mirror matches excluded. Skill-adjusted is the expected rate against an average army once the strength of each faction's players is accounted for. The bar shows the 95% range around the raw rate; the line marks 50%.</p>
   <div class="tools">
+    <span class="note">Select a faction to scout its builds. Ask which lane it can threaten before your first score. <span class="datascope"></span>.</span>
     <label for="minn">Minimum games<select id="minn"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
     <label for="sortf">Sort by<select id="sortf"><option value="adj">Skill-adjusted</option><option value="wr">Raw win rate</option><option value="n">Games</option></select></label>
   </div>
@@ -588,6 +622,7 @@ fieldset.ot-pick{display:block}
 <section id="v-detachments" hidden>
   <h2 class="detlbl2">Detachments</h2>
   <p class="note" style="margin-top:-4px">Lists as recorded on Tabletop Herald, which joins multiple detachments together and shortens long names. Only lists with 15+ games are shown.</p>
+  <div id="pip-det" class="pip-note" hidden></div>
   <div class="tools"><label for="dfac">Faction<select id="dfac"></select></label></div>
   <div class="card scroll"><table><thead><tr><th>Faction / detachments</th><th class="num">Games</th><th class="num">Win rate</th></tr></thead><tbody id="dtable"></tbody></table></div>
 </section>
@@ -616,12 +651,15 @@ fieldset.ot-pick{display:block}
   </div>
   <p class="note" id="kte-st" aria-live="polite" style="margin:6px 0 0"></p>
   <div id="kte-legend"></div>
+  <div id="kte-read"></div>
   <div id="kte-body" style="margin-top:10px"></div>
   <div id="kte-meta" style="margin-top:16px"></div>
 </section>
 
 <section id="v-games" hidden>
   <h2>Game records</h2>
+  <div id="game-practice"></div>
+  <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
   <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out.</p>
   <div class="card gx">
     <div class="row2"><label for="gx-file">Transcript file<input type="file" id="gx-file" accept=".md,.txt,text/plain,text/markdown"></label>
@@ -630,10 +668,12 @@ fieldset.ot-pick{display:block}
     <div class="coach-bar"><button type="button" class="go sm" id="gx-go">Extract game record</button><span class="note" id="gx-status" style="margin:0"></span></div>
   </div>
   <div id="glist" style="margin-top:14px;display:grid;gap:10px"></div>
+  </details>
 </section>
 
 <section id="v-ledger" hidden>
   <h2>Forecast ledger</h2>
+  <details id="player-history" class="card"><summary>My practice history · separate from forecasts</summary><div id="player-log"></div></details>
   <p class="note" style="margin-top:-4px">Every locked forecast, graded against what happened. A Brier score measures how good the probabilities were: 0 is perfect, 0.250 is what always saying 50% earns. Untestable predictions don't count.</p>
   <div class="stat" id="lstats"></div>
   <p class="warn" id="lsmall">Fewer than 30 graded predictions so far, so these numbers can swing a lot with each new game.</p>
@@ -651,7 +691,7 @@ fieldset.ot-pick{display:block}
   <p class="note" style="margin-top:-4px">Walk-forward test: every game was predicted by a model trained only on games played before it.</p>
   <div class="stat" id="mstats"></div>
   <div class="grid2">
-    <div class="card"><h3>Accuracy by model</h3><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
+    <div class="card"><h3>Accuracy by model</h3><div class="scroll"><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table></div><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
     <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note" id="bnote"></p></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Player skill</h3>
@@ -701,6 +741,7 @@ fieldset.ot-pick{display:block}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
 <script src="calc.js"></script>
 <script src="listparse.js"></script>
+<script src="replay_practice.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>
 <script src="kte.js"></script>
@@ -730,6 +771,10 @@ fieldset.ot-pick{display:block}
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script src="reminders.js"></script>
+<script src="builds.js"></script>
+<script src="delivery.js"></script>
+<script src="practice.js"></script>
+<script src="learning.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const pct = v => (v == null || isNaN(v)) ? "—" : Math.round(v * 100) + "%";
@@ -812,10 +857,10 @@ async function alliesFor(army) {
 }
 let ATTACH = {a: {}, b: {}}; // user overrides, kept across list edits: leader key -> bodyguard key or "none" (key = unit name #nth copy)
 function unitKeys(found) { const c = {}; return found.map(e => `${e.unit.name}#${(c[e.unit.name] = (c[e.unit.name] || 0) + 1)}`); }
-function matchUnits(rules, text, allies = [], side = null) {
+function matchUnits(rules, text, allies = [], side = null, overrides = null) {
   const res = ListParse.parse(rules, text, GAME, {allies, missions: MISSIONS[GAME] || [], skipNames: [...armyList(), ...IDX[GAME].factions.map(f => f.faction)]});
   const keys = unitKeys(res.found); res.found.forEach((e, i) => e.key = keys[i]);
-  if (side) for (const [lk, bk] of Object.entries(ATTACH[side])) {
+  if (side) for (const [lk, bk] of Object.entries(overrides || ATTACH[side])) {
     const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
     if (!L) continue;
     const oldG = L.group; L.group = null; L.role = null;
@@ -1031,7 +1076,7 @@ function features(s) {
 function renderFactions() {
   const min = +$("#minn").value, key = $("#sortf").value;
   const rows = Object.entries(D.factions).filter(([f, v]) => v.n >= min).sort((a, b) => ((b[1][key] ?? b[1].wr) - (a[1][key] ?? a[1].wr)));
-  $("#ftable").innerHTML = rows.map(([f, v]) => `<tr><td>${esc(f)}</td><td class="num">${v.n}</td><td class="num">${pct(v.wr)}</td>
+  $("#ftable").innerHTML = rows.map(([f, v]) => `<tr><td><a data-kte="${esc(f)}" href="#scouting">${esc(f)}</a></td><td class="num">${v.n}</td><td class="num">${pct(v.wr)}</td>
     <td><div class="ci" role="img" aria-label="95% range ${pct(v.lo)} to ${pct(v.hi)}"><span class="mid"></span><span class="rng" style="left:${v.lo * 100}%;width:${(v.hi - v.lo) * 100}%"></span><span class="dot" style="left:${v.wr * 100}%"></span></div></td>
     <td class="num">${v.adj != null ? pct(v.adj) : "—"}</td></tr>`).join("");
 }
@@ -1057,6 +1102,7 @@ function route() {
   const v = (location.hash || "#predict").slice(1);
   const view = ["predict", "tactics", "reminders", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
+  if(typeof WHLearning!=="undefined") WHLearning.route(view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
 const PIP_SVG = `<svg class="pip" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="36" rx="9" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><circle cx="17.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="30.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="18.6" cy="19" r="1" fill="var(--panel)"/><circle cx="31.6" cy="19" r="1" fill="var(--panel)"/><path d="M17 29 q7 6 14 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="36" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="24" cy="37.5" r="2" fill="var(--ink)" opacity=".8"/></svg>`;
@@ -1094,7 +1140,9 @@ async function initLists() {
       const x = LISTS.find(l => l.id === e.target.value); e.target.value = ""; if (!x) return;
       if (x.game && x.game !== GAME) await setGame(x.game);
       $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-      $("#l" + side).value = x.text; await refreshMatches(); render();
+      ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = "";
+      if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
+      await refreshMatches(); render();
     });
     $("#s" + side).addEventListener("click", () => saveList(side));
   }
@@ -1273,7 +1321,7 @@ function loadWinmix(){
   return WM.loading;
 }
 function wmOn(){return GAME==="40k"&&typeof WHWinMix!=="undefined"&&!benchmarkMode();}
-function wmKey(side){const m=MATCH[side]||{};return JSON.stringify([GAME,(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear])]);}
+function wmKey(side){const m=MATCH[side]||{},s=state();return JSON.stringify([GAME,s["f"+side],s["d"+side],(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear])]);}
 function wmFaction(f,S){
   const k=x=>String(x||"").toLowerCase().replace(/[^a-z]/g,""),fs=[...new Set((S.lists||[]).map(u=>u.faction))];
   return fs.find(x=>k(x)===k(f))||(typeof SM_CHAPTERS!=="undefined"&&SM_CHAPTERS.includes(f)&&f!=="Black Templars"?"Space Marines":f);
@@ -1286,7 +1334,7 @@ async function wmFacts(side){
   let F=null;
   try{
     const R=await urReview(side,{ref:true});
-    if(R&&!R.error){const rows=R.rows.map(x=>({name:x.name,n:x.n,pts:x.pts,role:x.ranked[0],oc:x.me.oc,ldr:x.e.role||null}));F=WHWinMix.compare(WHWinMix.profile(rows),S,wmFaction(side==="a"?state().fa:state().fb,S));}
+    if(R&&!R.error){const rows=R.rows.map(x=>({name:x.name,n:x.n,pts:x.pts,role:x.ranked[0],oc:x.me.oc,ldr:x.e.role||null,group:x.e.group}));F=WHWinMix.compare(WHWinMix.profile(rows),S,wmFaction(side==="a"?state().fa:state().fb,S),{dets:state()["d"+side],patch:typeof IDX!=="undefined"?IDX?.[GAME]?.last_update:null});}
   }catch(e){console.warn("winning-list mix",e);}
   if(wmKey(side)===key){WM.key[side]=key;WM.facts[side]=F;}
   return F;
@@ -1528,10 +1576,13 @@ async function askPlans() {
 let RS = {};
 let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
 let LASTLIST = {a: null, b: null};
+let rosterRevision=0;
 async function refreshMatches() {
+  const revision=++rosterRevision;
   if (typeof urFreqLoad === "function") await urFreqLoad();
   if (GAME === "40k") await ufwLoad();
   const s = state(), [ra, rb, aa, ab] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb), alliesFor(s.fa), alliesFor(s.fb)]);
+  if(revision!==rosterRevision) return;
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
   // pick up detachments / force disposition written in a freshly pasted list
@@ -1544,8 +1595,11 @@ async function refreshMatches() {
     LASTLIST[side] = s["l" + side];
   }
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
+  if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
 }
 function render() {
+  if(typeof missionStatus==="function") missionStatus();
+  if(typeof syncReplayPractice==="function") syncReplayPractice();
   if(typeof WHTacticalUI!=="undefined")WHTacticalUI.render(state());
   try { const bp = $("#board-panel"); if (bp && typeof boardHtml === "function") bp.innerHTML = boardHtml(state()); } catch (e) {}
   try { const rp = $("#rip-panel"), rw = $("#rip-wrap"), s0 = state(); if (rw) rw.hidden = !(GAME === "40k" || AOS_ON()); if (rp && (GAME === "40k" || AOS_ON())) { const F = ripFacts(s0); rp.innerHTML = F ? RIP_API().html(F, {A: s0.fa || "Army A", B: s0.fb || "Army B"}, esc) : ""; } } catch (e) {}
@@ -1587,6 +1641,9 @@ function render() {
     $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
   }
   renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
+  if(typeof wiRefresh==="function") wiRefresh();
+  if(typeof WHLearning!=="undefined") WHLearning.refresh();
+  if(typeof WHReminders!=="undefined" && location.hash==="#reminders") WHReminders.render();
   if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
 
@@ -1768,8 +1825,20 @@ async function applyExample() {
   await fillDets($("#da"), e.fa, e.da); await fillDets($("#db"), e.fb, e.db);
   setMission($("#ma"), e.ma); setMission($("#mb"), e.mb); $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb; $("#ra").value = e.ra || ""; $("#rb").value = e.rb || "";
 }
+const gameForms = new Map();
+let activeGame = null;
+function clearMatchAdvice(){
+  GP=null; PLAN=null;
+  for (const id of ["#coach","#lock","#fcline","#rip-claims","#ab-claims","#plan-status"]) {
+    const node=$(id); if(node)node.hidden=true;
+  }
+  renderStepper();
+}
 async function setGame(g) {
-  GAME = g; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
+  if (activeGame===g) return;
+  if(activeGame) gameForms.set(activeGame,{setup:state(),attach:ATTACH});
+  activeGame = GAME = g;
+  LASTLIST = {a:null,b:null}; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
   const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
@@ -1781,7 +1850,11 @@ async function setGame(g) {
   $("#pbnote").textContent = "Written by Pip for these exact lists from the official datasheets, applying the evaluation method learned from the reference games. For each army Pip first explains how the list functions in any matchup" + ", from what the page measured in that list on its own" + ", then how it should play this one. Reasoned opinion, not tested predictions.";
   document.querySelectorAll(".datascope").forEach(x => x.textContent = D.meta.games ? `${D.meta.games.toLocaleString()} games from ${D.meta.events} German Tabletop Herald ${g === "aos" ? "Age of Sigmar" : "40K"} events, Jul–Nov 2026` : "no tournament results yet");
   renderFactions(); renderDets(); renderMethod(); kteFill();
-  loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); if(typeof WHTacticalUI!=="undefined"&&GAME===g)WHTacticalUI.render(state()); }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
+  loadMeta(g).then(() => { renderMetaPanel(); render(); }); loadWorld(g).then(() => render()); loadDeck(g).then(() => { if (typeof missionStatus === "function") missionStatus(); if(GAME===g){
+    if(typeof WHTacticalUI!=="undefined") WHTacticalUI.render(state());
+    if(typeof WHLearning!=="undefined") WHLearning.refresh();
+    if(typeof WHReminders!=="undefined" && location.hash==="#reminders") WHReminders.render();
+  } }); if (typeof missionStatus === "function") { missionStatus(); missionList(); }
   document.querySelectorAll(".detlbl").forEach(x => x.textContent = g === "aos" ? "Battle formation" : "Detachments");
   const opt = f => `<option>${esc(f)}</option>`, armies = armyList();
   $("#fa").innerHTML = armies.map(opt).join(""); $("#fb").innerHTML = armies.map(opt).join("");
@@ -1793,8 +1866,21 @@ async function setGame(g) {
   document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
   $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10) + (IDX[g].points_update ? `; points ${String(IDX[g].points_update.date||"").slice(0, 10)}` : ""); showProvenance();
-  $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
-  await applyExample(); await refreshMatches(); render();
+  clearMatchAdvice();
+  const prior=gameForms.get(g);
+  if(prior){
+    ATTACH=prior.attach;
+    const s=prior.setup;
+    for(const k of ["fa","fb","ra","rb","la","lb","lay","ft","ska","skb"]) $("#"+k).value=s[k]||"";
+    for(const side of ["a","b"]){
+      setMission($("#m"+side),s["m"+side]);
+      await fillDets($("#d"+side),s["f"+side],s["d"+side]);
+    }
+  }else{
+    for(const k of ["ft","ska","skb"]) $("#"+k).value="";
+    await applyExample();
+  }
+  await refreshMatches(); render();
 }
 // mission pickers: 40K = one force disposition; AoS = up to two battle tactic cards ("A + B")
 function missionChoices(g) {
@@ -1817,15 +1903,16 @@ async function boot() {
   DATA = {"40k": d40, "aos": daos}; D = d40;
   RELEASE = await fetch("release.json").then(r=>r.ok?r.json():null).catch(()=>null); showProvenance();
 
-  $("#fa").addEventListener("change", async () => { await fillDets($("#da"), $("#fa").value); refreshMatches(); render(); });
-  $("#fb").addEventListener("change", async () => { await fillDets($("#db"), $("#fb").value); refreshMatches(); render(); });
+  $("#fa").addEventListener("change", async () => { ATTACH.a={}; await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
+  $("#fb").addEventListener("change", async () => { ATTACH.b={}; await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
-  $("#benchmark-mode").addEventListener("change",async()=>{GP=null;PLAN=null;UR.both=null;UR.keys=null;$("#coach").hidden=true;$("#lock").hidden=true;$("#fcline").hidden=true;renderStepper();await refreshMatches();render();});
+  $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   initLists();
+  if(typeof WHLearning!=="undefined") WHLearning.init();
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   ["#ra", "#rb"].forEach(id => $(id).addEventListener("change", () => { UR.both = null; UR.keys = null; render(); }));
   $("#go").addEventListener("click", runCoach);
@@ -1838,7 +1925,7 @@ async function boot() {
   ["#coach", "#plan-a", "#plan-b", "#st-card", "#pred-body", "#sim-card", "#kte-body", "#mr-status", "#ur-body"].forEach(watchTags);
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();
   $("#kte-f").addEventListener("change", renderMetaPanel); renderMetaPanel();
-  document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); }); $("#gp-go").addEventListener("click", askPlans);
+  document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); renderMetaPanel(); }); $("#gp-go").addEventListener("click", askPlans);
   await setGame("40k");
   if (typeof initReminders === "function") initReminders();
 }

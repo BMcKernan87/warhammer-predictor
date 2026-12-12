@@ -68,6 +68,21 @@ for(const width of [400,1280]){
   const rec=JSON.parse(dp.slice(dp.indexOf("{")));assert.equal(rec.battleplan,"Into the Fire");assert.equal(rec.options[0].vp,8);assert.equal(rec.options[1].vp,10);
   assert.equal(rec.roster.A[0].name,"Night Knights");assert.equal(rec.options[0].description,"Hold the home objective");assert.equal(q("tpa-export").hidden,false);
   fire(q("tpa-context"),"input");assert.equal(q("tpa-copy").disabled,false,"free text does not make it stale");fire(q("tpa-mine-1"),"input");assert.equal(q("tpa-copy").disabled,true);assert.match(q("tpa-out").textContent,/compare again/);
+  // A missing battle tactic count must survive the scoring form and the copied prompt.
+  for(const [id,v] of [["tpa-mine-1",2],["tpa-theirs-1",1],["tpa-bt-1",0],["tpa-mine-2",2],["tpa-theirs-2",2],["tpa-bt-2",""]])q(id).value=String(v);
+  q("tpa-calc").click();
+  assert.match(q("tpa-out").textContent,/Option 1: 10 VP/);
+  assert.match(q("tpa-out").textContent,/Option 2: 6 VP known/);
+  assert.doesNotMatch(q("tpa-out").textContent,/scores more/);
+  q("tpa-copy").click();
+  const raw=q("tpa-decision-prompt").value, cond=JSON.parse(raw.slice(raw.indexOf("{")));
+  assert.equal(cond.comparison.status,"conditional");assert.equal(cond.comparison.difference,null);
+  assert.equal(cond.options[1].tactics,null);assert.equal(cond.options[1].maxVP,16);
+  assert.match(cond.options[1].unresolved.join(" "),/battle tactics/);
+  for(const [t,n] of [[0,1],[1,2]]){
+    q("tpa-bt-2").value=String(t);fire(q("tpa-bt-2"),"input");assert.ok(q("tpa-export").hidden);
+    q("tpa-calc").click();assert.match(q("tpa-out").textContent,new RegExp("option "+n+" scores more"));
+  }
   // back to 40K: the 40K section returns and the AoS one hides
   w.eval("GAME='40k';");w.WHTacticalUI.render({fa:"A",fb:"B",ma:"",mb:"",la:"",lb:"",ft:""});
   assert.equal(q("tp-40k").hidden,false);assert.equal(q("tp-aos").hidden,true);

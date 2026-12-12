@@ -1,0 +1,316 @@
+/* Local, outcome-hidden decision practice. Geometry and hypothetical outcomes
+ * are exercises. Calculations come from the same planners as the Tactics tab. */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const M = () => root.WHMission || (node && require("./mission_planner.js"));
+  const T = () => root.WHTactics || (node && require("./tactics.js"));
+  const A = () => (root.WHAoS || (node && require("./aos_play.js")))?.tactics;
+  const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const pct = p => (100 * p).toFixed(1) + "%";
+  const clean = (x, n=300) => (typeof x === "string" ? x.trim().slice(0,n) : "");
+  const validGame = g => g === "40k" || g === "aos";
+  const blocked = c => c?.benchmark || c?.setup?.benchmark || (typeof benchmarkMode === "function" && benchmarkMode());
+  // Fingerprint identical positions across revisits without saving an army or a prompt.
+  function fingerprint(s) {
+    let h = 2166136261;
+    for (let i=0; i<s.length; ++i) h = Math.imul(h ^ s.charCodeAt(i),16777619);
+    return (h>>>0).toString(36);
+  }
+  function names(units, patterns) {
+    const u = units.filter(x => x && x.name);
+    const labels = u.map((x,i) => u.filter(y=>y.name===x.name).length>1 ? x.name+" #"+u.slice(0,i+1).filter(y=>y.name===x.name).length : x.name);
+    // Reserve exact matches before falling back to other available units.
+    const used = new Set();
+    function first(p) {
+      const j = u.findIndex((x,i) => !used.has(i) && p.test(x.name));
+      if (j<0) return null;
+      used.add(j);
+      return labels[j];
+    }
+    return patterns.map(first).map(x=>x || first(/./));
+  }
+  const compare = (a,b) => a===b?2:a>b?0:1;
+  function battle(c, add) {
+    const s=c.setup||{}, m=M();
+    if(!m) return;
+    const pair=m.pair(c.deck,s.ma,s.mb);
+    const selected=pair.status==="selected" && pair.possibilities[0];
+    const side=c.side==="B"?"B":"A", other=side==="B"?"A":"B";
+    const owner=selected?.[side], foe=selected?.[other];
+    const [anchor,guard,backup] = names(c.own,[/Immortals/i,/Wraiths/i,/Hexmark/i]);
+    const [raider,centre] = names(c.own,[/Stormboyz/i,/\bBoyz\b/i]);
+    const [screen] = names(c.enemy,[/Immortals|Gretchin/i]);
+    const score = (mission,home,flank,mid=1) => {
+      const n=flank+mid;
+      return m.evaluate({mission,round:3,window:"command",priorTotal:12,priorRound:0,
+        facts:{home,own:home+n,nonHome:n,nonHomes:n,enemyTerritory:0,central:mid,expansion:flank,opp:2}});
+    };
+    const when="Round 3, end of the scoring player’s Command phase. They have 12 primary VP so far, none this round. Up to 15 VP remain this round.";
+    const primary=owner || "Battlefield Dominance";
+    const label=owner ? primary : primary+" practice only · the matchup mission is still open";
+    const hold=score(primary,1,0);
+    for (const relief of [0,1]) {
+      const move=score(primary,relief,1), missing=hold.awarded==null || move.awarded==null;
+      const unknown=[...new Set([...(hold.unsupported||[]),...(move.unsupported||[]),...(move.missing||[]).map(k=>m.fields[k])])];
+      const why=missing ? "The current planner leaves part of this comparison open. "+(unknown.join(" · ") || "Check the printed mission card.") :
+        "Stay for "+hold.awarded+" VP or move for "+move.awarded+" VP. "+(primary==="Battlefield Dominance"?
+        "Score 3 per marker plus 2 per non-home marker while holding home.":
+        hold.details.map((d,i)=>d.label+" gives "+d.raw+" vs "+move.details[i].raw+" VP").join(". ")+".");
+      add("Scoring","Should you leave home?",label+". "+when+" Keep "+(guard||"one group")+" in the centre. "+(anchor||"A second group")+" can stay at home or take an empty neutral flank. Your opponent holds two other markers. Control lasts through scoring.",
+        relief?"Assume "+(backup||"a hypothetical replacement")+" can now guarantee home control if you leave. Which scores more?":"Home is lost if you leave. Which scores more?",
+        ["Keep the home unit in place","Move it to the flank","Equal primary VP","A scoring condition is unresolved"],
+        missing?3:compare(hold.awarded,move.awarded),why,
+        "Identify a replacement before moving. Can "+(screen||"the opponent")+" remove it before scoring?",relief);
+    }
+    // Denial is measured against the opponent's own primary, which can differ.
+    const target=foe || "Battlefield Dominance";
+    const full=score(target,1,1).awarded, home=score(target,0,1).awarded, middle=score(target,1,1,0).awarded;
+    if ([full,home,middle].some(x=>x==null)) return;
+    for(const variant of [0,1]) {
+      const p=variant?0.5:1, a=(full-home)*p, b=full-middle;
+      add("Denial","Which objective should you contest?",(foe?target:target+" practice mission")+". "+when+" The opponent holds home, centre and a neutral flank. You hold two other markers. You can make one of theirs neutral. A failed attempt changes nothing.",
+        (variant?"A screen cuts the home play to a one-in-two chance. Centre is certain.":"Either play is certain.")+" Which denies more VP on average?",
+        [(raider||"One group")+" contests their home",(centre||"Another group")+" contests centre","Equal expected denial"],
+        compare(a,b),"The opponent starts at "+full+" VP for this check. Losing home leaves "+home+". Losing centre leaves "+middle+". Expected denial is "+p+" × "+(full-home)+" = "+a+" VP at home against "+b+" VP at centre.",
+        "Check whether the safer swing is enough. If a small swing cannot close the gap, reconsider how much risk to take.",variant);
+    }
+  }
+  function sigmar(c,add) {
+    const t=A(), plan=c.battleplan || "Into the Fire", clauses=c.deck?.battleplans?.[plan]?.scoring;
+    if (!t) return;
+    const [fast,hold]=names(c.own,[/Gore.gruntas|Blood Knights/i,/Ardboyz|Skeletons/i]);
+    const [threat]=names(c.enemy,[/Blood Knights|Gore.gruntas/i]);
+    if (clauses?.length) for(const v of [0,1]) {
+      const r=t.compareScoring(clauses,{mine:2,theirs:1,tactics:0},{mine:2,theirs:2,tactics:v||null});
+      const unresolved=[...new Set([...r.A.unresolved,...r.B.unresolved])];
+      add("Scoring","Can you rank the two plans?",plan+(c.battleplan?"":" · practice battleplan")+". At the end of your turn, plan one controls two objectives to their one with no tactics completed. Plan two leaves each side two objectives. Assume eligibility for one battle tactic on the second line.",
+        (v?"You confirm plan two completes one tactic.":"The tactic result for plan two is unknown.")+" Comparing this turn alone, which plan can you rank higher?",
+        ["Plan one","Plan two","They tie","Further scoring facts needed"],
+        unresolved.length?3:compare(r.A.vp,r.B.vp),"Known scores are "+r.A.vp+" and "+r.B.vp+" VP. "+(unresolved.length?"Check the missing facts. "+unresolved.join(" · "):"Plan two counts the completed tactic. "+r.B.lines.join(", ")+"."),
+        "Before committing "+(fast||"your mobile unit")+", check who can counterattack if your opponent takes the next turn.",v);
+    }
+    for (const v of [0,1]) {
+      add("Priority","Commit or keep a second line?","You have a choice in the last activation of the round. "+(fast||"Your mobile unit")+" can commit for 2 extra VP or stay behind "+(hold||"a screen")+". If the opponent acts next, "+(threat||"an enemy group")+" can punish that commitment for a 5 VP swing. Holding the second line prevents it.",
+        (v?"Assume you take the next turn and can withdraw safely.":"Assume the opponent takes the next turn and punishes the exposed unit.")+" Which plan gives the better net result through that reply?",
+        ["Commit now","Keep a second line"],v?0:1,
+        v?"The extra 2 VP stay yours under this priority outcome.":"Committing gains 2 but costs 5. Keeping the second line is 3 VP better.",
+        "Rehearse both priority outcomes. These VP swings are hypothetical. Check your battleplan, battle tactics and legal commands before committing.",v);
+    }
+  }
+  function cases(c) {
+    if(!validGame(c.game)||blocked(c)) return [];
+    const out=[], own=c.own||[], enemy=c.enemy||[], aos=c.game==="aos";
+    function add(skill,title,scene,question,choices,answer,why,cue,variant) {
+      const id="v1-"+fingerprint(JSON.stringify([c.game,c.side,skill,scene,question,choices,answer,why]));
+      out.push({id,skill,title,scene,question,choices,answer,why,cue,variant});
+    }
+    (aos?sigmar:battle)({...c,own,enemy},add);
+    const [hammer]=names(own,[/Meganobz|Skorpekh|Gore.gruntas|Blood Knights/i]);
+    const [target]=names(enemy,[/Wraiths|Boyz|Gore.gruntas|Blood Knights/i]);
+    const odds = aos ? A()?.chargeChance : T()?.chargeChance;
+    const delivery = root.WHDelivery || (node && require("./delivery.js"));
+    const hasNaz = !aos && delivery?.nazFight && own.some(u=>/Meganobz/i.test(u.name) &&
+      /Nazdreg/i.test([u.name,...(u.leaders||[])].join(" ")));
+    if(hasNaz) {
+      // Labelled reference profiles. Never present these as a calculation on a pasted loadout.
+      const fight = fighters => delivery.nazFight({fighters,target:"term"});
+      const three = fight(3), five = fight(5);
+      for (const v of [0,1]) {
+        const d=v?7:9, x=delivery.sequence(d,"none",three), y=delivery.sequence(9,"none",five);
+        add("Delivery","Which Nazdreg group can clear the marker?",
+          "Reference exercise. Five standard Terminators face Nazdreg with three or five twin-killsaw Meganobz. Everyone fights after charging. Riled, Bully Boyz and Green Tide apply, with no CP, Ghaz bonus, shooting or defensive reactions.",
+          "Three need a "+d+"+ charge and five need a 9+. Which group is more likely to reach combat and clear all five?",
+          ["Nazdreg with three","Nazdreg with five","Equal chance"],compare(x.overall,y.overall),
+          "Three have "+pct(x.contact)+" contact × "+pct(three.chance)+" wipe on contact = "+pct(x.overall)+" overall. Five have "+pct(y.contact)+" × "+pct(five.chance)+" = "+pct(y.overall)+".",
+          "Squad size does not set the charge distance. Measure staging space before paying for more bodies.",v);
+      }
+    } else if (odds) for(const v of [0,1]) {
+      const d=v?7:9,p=odds(d);
+      const chance=p*0.8;
+      add("Delivery","Can you finish the job?",(hammer||"A melee unit")+" must charge "+(target||"the target")+" on a clear path. Assume an 80% chance of clearing the marker after contact for this exercise. No other movement, modifiers, reactions or rerolls.",
+        "The measured distance is "+d+"″. Which is closest to your chance of making the charge and clearing the marker?",
+        ["About 22%","About 47%","About 80%"],Math.abs(chance-0.22)<Math.abs(chance-0.47)?0:1,
+        "A "+d+"+ on two dice succeeds "+pct(p)+" of the time. Multiply by the assumed 80% for "+pct(chance)+" overall. "+(aos?"Finish within ½″ of the target.":"The target must be within the rolled charge distance."),
+        "Measure the approach before buying more damage. Recheck terrain, placement and how many models can actually fight.",v);
+    }
+    const [home,mobile,free]=names(own,[/Gretchin|Immortals|Skeletons|Ardboyz/i,/Gretchin|Ophydian|Fell Bats|Gore.gruntas/i,/Nobz|Hexmark|Blood Knights/i]);
+    for (const v of [0,1]) {
+      add("Roles","Can every job be covered?",(home||"Your first unit")+" must hold home. "+(mobile||"The second unit")+" must screen a different lane. A third, distant marker needs a unit this turn. All three jobs are simultaneous. Everyone else is committed.",
+        (v?"Free up "+(free||"a hypothetical third group")+" to reach the distant marker.":"No other group can reach the marker.")+" Can you cover all three locations?",
+        ["Yes","No"],v?0:1,
+        v?"The replacement covers the third job and the screen stays in place.":"The same unit cannot screen one lane and hold a separate marker at the same time.",
+        "A role rating describes a capability. Count available groups at the required time and place.",v);
+    }
+    if (!aos && T()?.heroic) for (const v of [0,1]) {
+      const check = T().heroic({mode:"leap",phase:"opponent-charge-end",reactingPlayer:true,
+        unengaged:true,onTable:true,battleShocked:false,vehicle:false,rapidDisembarked:false,
+        cp:1,distance:5,targetCharged:!v,alreadyUsed:false,pathLegal:true});
+      add("Counterplay","Can you intervene?","End of the opponent’s Charge phase. You have 1 CP and an unused Heroic Intervention. Your non-vehicle unit is on the table, unengaged, not Battle-shocked and did not rapidly disembark. The target is 5″ away with a legal path.",
+        (v?"The target did not charge.":"The target made a charge move this phase.")+" Can you choose Leap to Defend against it under the base rule?",
+        ["Yes","No"],check.status==="eligible"?0:1,check.reason,
+        "Keep track of which unit made a charge move. A different option may have a different CP cost and distance limit.",v);
+    }
+    timing(c,add);
+    return out;
+  }
+  function timing(c,add) {
+    const fromList=(c.ownMatch||c.match)?.found?.map(e=>e.unit).filter(Boolean);
+    const units=fromList?.length?fromList:c.own||[];
+    const holders=new Map();
+    for (const u of units) for (const a of u.abilities||[]) {
+      const name=clean(a?.name,100);
+      if(!name||!u.name||!clean(a.text))continue;
+      if(!holders.has(name))holders.set(name,new Map());
+      holders.get(name).set(u.name,clean(a.text,650));
+    }
+    const single=[...holders].filter(([,h])=>h.size===1);
+    single.sort((a,b)=>Number(/phase|turn|once per|when|while/i.test([...b[1].values()][0]))-Number(/phase|turn|once per|when|while/i.test([...a[1].values()][0])));
+    const first=single[0], next=first&&single.find(([,h])=>!h.has([...first[1].keys()][0]));
+    if(!next)return;
+    const owners=[first,next].map(([,h])=>[...h.keys()][0]).sort();
+    [first,next].forEach(([ability,h],v)=>{
+      const owner=[...h.keys()][0];
+      add("Timing","Who supplies this rule?","Use the abilities listed on your matched units. Think of the timing and eligible recipient before revealing the text.",
+        "Which unit lists “"+ability+"”?",owners,owners.indexOf(owner),owner+" · "+h.get(owner),
+        "Check the trigger, recipient, range and limit. A rule on the datasheet may still need the right situation.",v);
+    });
+  }
+
+  // Separate, bounded local history. Never write practice text to shared forecasts.
+  const session = new Map();
+  const key = game => "pip-practice-v1-" + game;
+  function history(game) {
+    if(!validGame(game)||blocked()) return [];
+    if(!session.has(game)) {
+      let records=[];
+      try {
+        const data=JSON.parse(root.localStorage.getItem(key(game)));
+        if(Array.isArray(data))records=data.filter(x=>x&&x.game===game&&typeof x.skill==="string"&&
+          typeof x.id==="string"&&["manual","game","drill"].includes(x.source)&&Number.isFinite(x.at)).slice(-120);
+      } catch (_) { /* The artifact may run without storage access. */ }
+      session.set(game,records);
+    }
+    return session.get(game).map(r=>({...r}));
+  }
+  function record(x={}) {
+    const game=x.game, id=clean(x.id,180), source=x.source;
+    if(blocked(x)||!validGame(game)||!id||!["manual","game","drill"].includes(source))return {saved:false,retry:false};
+    const rows=history(game);
+    const retry=rows.some(r=>r.id===id&&r.source===source);
+    const entry={game,id,source,skill:clean(x.skill,60)||"Review",at:Date.now(),retry,
+      position:clean(x.position),choice:clean(x.choice),reason:clean(x.reason),reply:clean(x.reply),fallback:clean(x.fallback),
+      confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
+      ok:typeof x.ok==="boolean"?x.ok:null};
+    const recent=[...rows,entry].slice(-120);
+    session.set(game,recent);
+    let saved=false;
+    try {root.localStorage.setItem(key(game),JSON.stringify(recent));saved=true;}catch(_){}
+    if(root.dispatchEvent && typeof root.Event==="function")root.dispatchEvent(new root.Event("pip-practice"));
+    return {saved,retry};
+  }
+  function progressHTML(game) {
+    if(blocked() || !validGame(game))return "";
+    const rows=history(game);
+    const count=xs=>xs.filter(x=>x.ok).length+" / "+xs.length;
+    const drills=rows.filter(r=>r.source==="drill"&&typeof r.ok==="boolean");
+    const reviews=rows.filter(r=>r.source!=="drill");
+    const first=drills.filter(r=>!r.retry);
+    const trend=first.length>=12?'<p class="src">First attempts on distinct positions · previous six '+count(first.slice(-12,-6))+
+      ' · latest six '+count(first.slice(-6))+'. The mix of skills may differ.</p>':"";
+    const skills=[...new Set(first.map(r=>r.skill))].map(skill=>'<li>'+esc(skill)+' · '+count(first.filter(r=>r.skill===skill))+'</li>').join("");
+    const list=rows.slice(-12).reverse().map(r=>{
+      const notes=[["Position",r.position],["Choice",r.choice],["Reason",r.reason],["Expected reply",r.reply],["Fallback",r.fallback]]
+        .filter(([,v])=>v).map(([k,v])=>"<li><b>"+k+"</b> · "+esc(v)+"</li>").join("");
+      const result=r.ok==null?"Self-review":r.ok?(r.source==="drill"?"Met goal":"Self-rated success"):"Revisit";
+      return '<li><details><summary>'+esc(r.skill)+" · "+result+" · "+(r.retry?"Retry":"First try")+
+        (r.confidence==null?"":" · "+esc(r.confidence)+"% confidence")+'</summary><span class="src">'+
+        esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul></details></li>';
+    }).join("");
+    return '<div class="pip-progress" style="overflow-wrap:anywhere"><h3>My practice · '+(game==="aos"?"AoS":"40K")+'</h3>'+
+      '<p>Drill goals met on first attempts <b>'+count(first)+'</b> · retries <b>'+
+      count(drills.filter(r=>r.retry))+'</b> · separate game and manual reviews <b>'+reviews.length+'</b></p>'+
+      '<p class="src">Up to 120 attempts on this device. Only drill choices are checked. Review the reasoning yourself.</p>'+
+      trend+(skills?'<details><summary>First attempts by skill</summary><ul class="plan">'+skills+'</ul></details>':'')+
+      (list?'<details><summary>Recent decisions</summary><ul class="plan">'+list+'</ul></details>':'')+'</div>';
+  }
+  function suggest(items,rows) {
+    // Practise the last unresolved skill on a changed position, then resume new material.
+    const latest=new Map(), seen=new Set(rows.filter(x=>x.source==="drill").map(x=>x.id));
+    for (const r of rows) if(typeof r.ok==="boolean")latest.set(r.skill.toLowerCase(),r);
+    const missed=Array.from(latest.values()).filter(x=>!x.ok).sort((a,b)=>b.at-a.at);
+    for(const r of missed) {
+      const tag=r.skill.toLowerCase();
+      const match=items.some(q=>q.skill.toLowerCase()===tag)?tag:({priority:"counterplay",counterplay:"priority",denial:"scoring",timing:"delivery"})[tag];
+      const i=items.findIndex(q=>q.skill.toLowerCase()===match && q.id!==r.id);
+      if(i>=0)return i;
+    }
+    return Math.max(0,items.findIndex(q=>!seen.has(q.id)));
+  }
+
+  const style='<style>'+
+    '.pip-drill{display:grid;gap:10px;overflow-wrap:anywhere;min-width:0}.pip-drill>*{min-width:0;margin:0}'+
+    '.pip-drill select,.pip-drill input{min-width:0;max-width:100%}.pip-drill p{max-width:72ch;margin:0}'+
+    '.pip-drill .pip-picks{display:grid;gap:6px}.pip-drill .pip-picks label{display:flex;align-items:center;min-height:40px;padding:5px 10px;cursor:pointer;font:inherit;color:var(--ink);letter-spacing:0;text-transform:none;border:1px solid var(--line);border-radius:6px}'+
+    '.pip-drill .pip-picks input{width:18px;height:18px;flex:none;margin-right:8px}.pip-drill .pip-picks label:has(:checked){background:var(--brass-soft);border-color:var(--brass)}'+
+    '.pip-drill .pip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}.pip-drill label{min-width:0}'+
+    '.pip-drill .pip-feedback{border-left:3px solid var(--brass);padding:10px;background:var(--bg);scroll-margin-top:90px}.pip-drill .pip-feedback p+p{margin-top:8px}'+
+    '.pip-drill .tools{margin:0}.pip-drill .go.sm{min-height:40px}.pip-drill h3{scroll-margin-top:90px}</style>';
+
+  function render(el,c) {
+    if(!el)return;
+    if(blocked(c)||!validGame(c.game)) {
+      el.innerHTML='<p class="src">Practice and personal history are off in benchmark mode.</p>';
+      return;
+    }
+    const items=cases(c), game=c.game;
+    if(!items.length){el.textContent="Load the mission and tactic tools before practising.";return;}
+    const signature=items.map(q=>q.id).join("/");
+    if(el.dataset.practice===signature && el.querySelector(".pip-drill"))return;
+    el.dataset.practice=signature;
+    function draw(i,focus=false) {
+      const q=items[i];
+      const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+esc(x.skill)+" · "+(x.variant?"Changed fact":"First position")+"</option>").join("");
+      const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
+      el.innerHTML=style+'<form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+
+        '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
+        '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p><p><b>'+esc(q.question)+'</b></p>'+
+        '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
+        '<div class="pip-fields"><label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
+        '<label>My reason<input name="reason" maxlength="300" placeholder="What matters here?"></label>'+
+        '<label>Expected reply<input name="reply" maxlength="300" placeholder="They can…"></label>'+
+        '<label>My fallback<input name="fallback" maxlength="300" placeholder="If that fails…"></label></div>'+
+        '<p class="src">Optional notes stay on this device. Only your selected answer is checked.</p>'+
+        '<div class="tools"><button type="submit" class="go sm">Show feedback</button></div></form>';
+      const form=el.querySelector("form");
+      const input=k=>form.elements.namedItem(k);
+      if(focus)form.querySelector("h3").focus();
+      input("position").onchange=()=>draw(+input("position").value,true);
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const value=input("pip-choice").value;
+        if(!value||form.querySelector(".pip-feedback")||blocked(c))return;
+        const ok=+value===q.answer, confidence=input("confidence").value;
+        const r=record({game,id:q.id,source:"drill",skill:q.skill,position:q.title+" "+q.question,choice:q.choices[+value],ok,
+          reason:input("reason").value,reply:input("reply").value,fallback:input("fallback").value,
+          confidence:confidence?Number(confidence):null});
+        for (const control of form.elements)if(control!==input("position"))control.disabled=true;
+        const next=q.variant?suggest(items,history(game)):i+1;
+        const follow=next===i?(i+1)%items.length:next;
+        form.querySelector(".tools").outerHTML=
+          '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
+          (r.saved?" · Saved on this device":" · Session only")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
+          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p></div>'+
+          '<div class="tools"><button type="button" class="go sm" data-next>'+(!q.variant?"Change one fact":"Next · "+esc(items[follow].skill))+
+          '</button><button type="button" class="go sm" data-retry>Retry</button></div>'+progressHTML(game);
+        form.querySelector("[data-next]").onclick=()=>draw(follow,true);
+        form.querySelector("[data-retry]").onclick=()=>draw(i,true);
+        form.querySelector(".pip-feedback").focus();
+      };
+    }
+    draw(suggest(items,history(game)));
+  }
+  const api={render,record,history,progressHTML,cases,suggest};
+  if(node)module.exports=api;
+  else root.WHPractice=api;
+})(typeof globalThis!=="undefined"?globalThis:this);

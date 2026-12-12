@@ -6,6 +6,107 @@
 let KTE = {}, KTEQ = null;
 const kteId = (g, f) => g + "-" + slug(f);
 
+// A report describes a faction. Roster-specific observations are recomputed locally
+// each time the player opens the section and never enter the shared report cache.
+function kteScope() {
+  const r = IDX?.[GAME], files = RELEASE?.files || {};
+  const stamp = r?.snapshot_sha256 || RELEASE?.rules_snapshot_sha256?.[GAME] || r?.last_update;
+  return stamp ? JSON.stringify(["scout-2", GAME, stamp, r?.points_update?.date,
+    files["meta_" + GAME + ".json"], files[GAME === "40k" ? "data.json" : "data_aos.json"], D?.meta?.through]) : null;
+}
+function kteFor(f) {
+  const e = KTE[kteId(GAME, f)], scope = kteScope();
+  return e && e.game === GAME && e.faction === f && scope && e.scope === scope ? e : null;
+}
+function kteRead(match) {
+  const units = new Map(), entries = [];
+  for (const e of match?.found || []) {
+    const u = e.unit, name = u.name;
+    const x = units.get(name) || {name, copies:0, models:0, known:true};
+    x.copies++; x.models += e.models || 0; x.known &&= !!e.models;
+    units.set(name, x);
+    if (e.group != null && e.role !== "bodyguard") continue;
+    const range = Math.max(0, ...(u.weapons || []).filter(w => !urIsMelee(w)).map(urRange));
+    const reserve = (u.abilities || []).some(a => /^deep strike$/i.test(a.name));
+    entries.push({name, move:urMove(u), range, reserve, transport:GAME === "40k" && urCapacity(u)>0});
+  }
+  return {units, entries, missed:match?.missed?.length || 0};
+}
+function kteSignals(a, b) {
+  return [...a.units.values()].filter(x => {
+    const other = b?.units.get(x.name);
+    return !other || other.copies < x.copies || (x.known && other.known && x.models > other.models);
+  });
+}
+function kteOpening(a, b, game) {
+  const more = kteSignals(a, b), distinctive = a.entries.filter(e => more.some(u => u.name === e.name));
+  const pool = distinctive.length ? distinctive : a.entries;
+  if (!pool.length) return {tell:"No independent group identified.", plan:"Check the list and attachments before choosing a response."};
+  const carrier = pool.find(e => e.transport), deep = pool.find(e => e.reserve);
+  const quickest = pool.reduce((x,y) => x.move >= y.move ? x : y);
+  const long = pool.reduce((x,y) => x.range >= y.range ? x : y);
+  if (carrier) return {tell:carrier.name+" has transport capacity.", plan:"Ask who is riding. If it stages near a side marker, cover the exit lane with a screen and keep a second unit ready to contest."};
+  if (deep) return {tell:deep.name+" lists Deep Strike.", plan:"Check the whole group’s eligibility and actual reserve choice. If it starts off the board, measure arrival gaps near home before advancing."};
+  if (quickest.move >= 10) return {tell:quickest.name+" has a printed Move of "+quickest.move+"″.", plan:"If it deploys wide, keep a second scorer behind your flank. Check the actual move and charge path before offering the first trade."};
+  if (long.range >= (game === "40k" ? 24 : 12)) return {tell:long.name+" has a "+long.range+"″ ranged profile on its sheet.", plan:"Confirm that profile is equipped. If it covers the centre, stage your scorer out of sight and test the alternate route."};
+  return {tell:quickest.name+" is in this build.", plan:"If it contests the middle, compare control before committing. Can you deny a side marker with a cheaper unit?"};
+}
+const ktePairs = new Map();
+let kteTicket = 0;
+async function kteReadPanel() {
+  const el = $("#kte-read"), ticket = ++kteTicket;
+  if (!el || location.hash !== "#scouting") return;
+  const game = GAME, f = $("#kte-f").value;
+  if (benchmarkMode()) { el.textContent = "Scouting comparisons are excluded in rules-only benchmark mode."; return; }
+  el.textContent = "Checking the available lists…";
+  try {
+    const [m, rules] = await Promise.all([loadMeta(), rulesFor(f)]);
+    if (ticket !== kteTicket || GAME !== game || $("#kte-f").value !== f) return;
+    if (benchmarkMode()) { el.textContent = "Scouting comparisons are excluded in rules-only benchmark mode."; return; }
+    const x = metaFor(f, m), s = state(), builds = [], key = kteId(game,f);
+    const jump = ["a","b"].filter(side=>s["f"+side] && s["f"+side]!==f).map(side =>
+      '<button type="button" class="lnk" data-kte="'+esc(s["f"+side])+'">Scout '+esc(s["f"+side])+' (Army '+side.toUpperCase()+')</button>').join(" ");
+    for (const side of ["a", "b"]) {
+      if (s["f"+side] === f && MATCH[side]?.found?.length) builds.push({label:"Matchup "+side.toUpperCase(), det:s["d"+side], read:kteRead(MATCH[side])});
+    }
+    const lists = (x?.lists || []).filter(L => L.text);
+    if (rules) for (const [i,L] of lists.entries()) {
+      builds.push({label:"Winner "+(i+1)+" · "+(L.date || "undated"), det:(L.detachments || []).join(" + "),
+        read:kteRead(matchUnits(rules,L.text))});
+    }
+    const coverage = lists.length+" archived "+(lists.length===1?"list":"lists")+" for "+f+(x?.stats?.range?" · "+x.stats.range:"")+
+      ". Event dates do not confirm a rules patch. Check loadouts against your opponent’s roster.";
+    if (!builds.length) { el.innerHTML = '<p class="src">'+esc(coverage)+' Paste this faction on Matchup to see opening cues.</p>'+jump; return; }
+    el.innerHTML = '<div class="card"><h3>Read the opening</h3>'+jump+' <p class="src">'+esc(coverage)+'</p><div class="grid2" data-pickers></div><div class="grid2" data-brief aria-live="polite"></div><p class="src">Profile cues are possible threats. Confirm legal reach, actual deployment, line of sight and mission before committing. Winning examples alone cannot identify the cause of a win.</p></div>';
+    const selectors = [], saved = ktePairs.get(key) || [];
+    const indices = saved.map(label=>builds.findIndex(b=>b.label===label));
+    const restore = indices.length===Math.min(2,builds.length) && indices.every(i=>i>=0);
+    const update = () => {
+      const chosen = selectors.map(sel => builds[+sel.value]);
+      ktePairs.set(key,chosen.map(b=>b.label));
+      el.querySelector("[data-brief]").innerHTML = chosen.map(({read,det},i) => {
+        const other = chosen[1-i]?.read, more = kteSignals(read, other), o = kteOpening(read, other, game);
+        const signal = more.slice(0,5).map(u => u.name+" ×"+u.copies+(u.known?" ("+u.models+(u.models===1?" model)":" models)"):"")).join(", ");
+        return '<div><h4>'+esc(det || "Formation unknown")+'</h4><p><b>'+(other?"More or unique":"Matched units")+'</b> · '+esc(signal || "No extra copies or confirmed larger sizes among matched units.")+(more.length>5?" and "+(more.length-5)+" more":"")+'</p>'+
+          (read.missed?'<p class="src">'+read.missed+' unrecognised lines. Compare partial lists cautiously.</p>':'')+
+          '<p>'+esc(o.tell)+'</p><p><b>Opening idea</b> · '+esc(o.plan)+'</p></div>';
+      }).join("");
+      selectors.forEach((sel,i) => {for (const opt of sel.options) opt.disabled = opt.value === selectors[1-i]?.value;});
+    };
+    for (let i=0; i<Math.min(2, builds.length); i++) {
+      const label = document.createElement("label"), sel = document.createElement("select");
+      label.textContent = i ? "Compare with" : "Scout";
+      builds.forEach((b,j) => sel.add(new Option(b.label,String(j))));
+      sel.value = String(restore ? indices[i] : i); sel.addEventListener("change",update); selectors.push(sel); label.append(sel);
+      el.querySelector("[data-pickers]").append(label);
+    }
+    update();
+    el.querySelector(".card").insertAdjacentHTML("beforeend",'<p><b>Rehearse both orders</b> · '+(game==="aos"?"If you give up priority, which unit survives a second enemy turn? If you take it, which tactic can you secure?":"Going first, which piece can you expose safely? Going second, can you still contest after their first move?")+'</p>');
+  } catch (_) {
+    if (ticket === kteTicket) el.textContent = "Opening cues need matched units and readable profiles. Check the lists on Matchup.";
+  }
+}
+
 function splitDets(key, names) { // Herald joins detachment names without a separator, or abbreviates them as "Bully... | Runt..."
   if (key.includes(" | ") || key.endsWith("...")) return key.split(" | ").map(p => { const pre = norm(p.replace(/\.\.\.$/, "")); const hit = names.filter(n => norm(n).startsWith(pre)); return hit.length === 1 ? hit[0] : p; }).join(" + ");
   const out = []; let rest = key;
@@ -97,9 +198,19 @@ Reply with only JSON: ${KTE_SCHEMA}`;
 
 // ---------- rendering ----------
 function kteRender() {
-  const f = $("#kte-f").value, e = KTE[kteId(GAME, f)], el = $("#kte-body");
+  kteReadPanel();
+  const f = $("#kte-f").value, raw = KTE[kteId(GAME, f)], e = kteFor(f), el = $("#kte-body");
+  if (!e && raw) {
+    $("#kte-gen").textContent = "Refresh this breakdown";
+    el.innerHTML = '<p class="src">This stored report predates the current snapshot or lacks a version. It is excluded from new prompts.</p><details><summary>Historical report</summary><div></div></details>';
+    kteReportHtml(el.querySelector("details div"),raw);
+    return;
+  }
   $("#kte-gen").textContent = e ? "Regenerate" : "Generate this breakdown";
   if (!e) { el.innerHTML = pipSay(`I haven't scouted ${esc(f)} yet. Press <i>Generate</i> and I'll work it out from the official rules and our tournament results (about a minute).`); return; }
+  kteReportHtml(el,e);
+}
+function kteReportHtml(el,e) {
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   const ar = e.army_rule || {};
   el.innerHTML = `${pipSay(esc(e.headline || ""), "Pip")}
@@ -120,12 +231,16 @@ function kteRender() {
     <p class="src">${e.source === "reference" ? esc(e.source_note || "") : `Generated by Pip (Claude) on ${esc(String(e.generated || "").slice(0, 10))} from the official Wahapedia rules, our tournament results and the reference breakdown's method. ${esc(e.confidence_note || "")}`}</p>`;
 }
 async function kteGenerate(f) {
+  const game = GAME, scope = kteScope();
   const sample = await askFor(); if (!sample) throw {message: "Claude isn't available in this view"};
-  const j = await sample.json(await ktePrompt(f), {modelTier: "complex", cache: false, signal: KTEQ && KTEQ.signal});
+  const prompt = await ktePrompt(f);
+  if (GAME !== game || scope !== kteScope()) throw {message:"Game or snapshot changed. Generate again."};
+  const j = await sample.json(prompt, {modelTier: "complex", cache: false, signal: KTEQ && KTEQ.signal});
   if (!j || !j.headline) throw {message: "the breakdown came back in the wrong shape"};
-  const doc = {...j, game: GAME, faction: f, source: "generated", generated: new Date().toISOString()};
+  if (GAME !== game || scope !== kteScope()) throw {message:"Game or snapshot changed. Generate again."};
+  const doc = {...j, game, scope, faction: f, source: "generated", generated: new Date().toISOString()};
   KTE[kteId(GAME, f)] = doc;
-  const db = await DBP; if (db) await db.doc("kte/" + kteId(GAME, f)).set(doc);
+  const db = await DBP; if (db) await db.doc("kte/" + kteId(game, f)).set(doc);
   return doc;
 }
 async function kteOne() {
@@ -136,12 +251,12 @@ async function kteOne() {
   finally { b.disabled = false; }
 }
 async function kteAll() {
-  const st = $("#kte-st"), all = [...$("#kte-f").options].map(o => o.value).filter(f => !KTE[kteId(GAME, f)]);
+  const game = GAME, st = $("#kte-st"), all = [...$("#kte-f").options].map(o => o.value).filter(f => !kteFor(f));
   if (!all.length) { st.textContent = "Every army already has a breakdown."; return; }
   KTEQ = new AbortController(); $("#kte-all").hidden = true; $("#kte-stop").hidden = false;
   let done = 0;
   for (const f of all) {
-    if (KTEQ.signal.aborted) break;
+    if (KTEQ.signal.aborted || GAME !== game) break;
     st.textContent = `Writing ${f} (${done + 1} of ${all.length}). You can keep using the page.`;
     try { await kteGenerate(f); done++; if ($("#kte-f").value === f) kteRender(); kteCount(); }
     catch (e) { if (e && (e.code === "aborted" || e.code === "cancelled" || e.name === "AbortError")) break; if (e && e.code === "rate_limited") { st.textContent = "Paused: too many requests. Press the button again in a few minutes to carry on."; break; } }
@@ -151,9 +266,9 @@ async function kteAll() {
 }
 function kteCount() {
   const opts = [...$("#kte-f").options];
-  const have = opts.filter(o => KTE[kteId(GAME, o.value)]).length;
+  const have = opts.filter(o => kteFor(o.value)).length;
   $("#kte-n").textContent = `${have} of ${opts.length} armies scouted`;
-  opts.forEach(o => { o.textContent = (KTE[kteId(GAME, o.value)] ? "● " : "○ ") + o.value; });
+  opts.forEach(o => { o.textContent = (kteFor(o.value) ? "● " : "○ ") + o.value; });
 }
 function kteFill() {
   const sel = $("#kte-f"), cur = sel.value;
@@ -161,12 +276,13 @@ function kteFill() {
   if (cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
   kteCount(); kteRender();
 }
-function kteFor(f) { return KTE[kteId(GAME, f)] || null; }
+
 function kteBrief(f) { // compact text for other prompts
-  const e = kteFor(f); if (!e) return "";
+  const e = kteFor(f); if (!e || benchmarkMode()) return "";
   return `SCOUTING REPORT: ${f}. ${e.headline} Weaknesses: ${(e.weaknesses || []).join("; ")}. How to beat it: ${(e.how_to_beat || []).map(s => s.step).join("; ")}. Tricks: ${(e.tricks_to_respect || []).join("; ")}.`;
 }
 async function initKte() {
+  window.addEventListener("hashchange",kteReadPanel);
   $("#kte-f").addEventListener("change", kteRender);
   $("#kte-gen").addEventListener("click", kteOne);
   $("#kte-all").addEventListener("click", kteAll);
