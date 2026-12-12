@@ -669,3 +669,10 @@ Bryan approved a newer Wahapedia export. The container cannot reach wahapedia.ru
 - 172 units, 16 enhancements and 4 detachment DP values changed across 18 factions (for example Morvenn Vahl 215 to 245; Rubricae Phalanx and Hexwarp Thrallband 3 to 2 DP).
 - Wahapedia had not yet updated Orks, T'au Empire, Space Marines or Adeptus Custodes (their announced changes are missing, e.g. Stormsurge still 375). Space Marines were left untouched because repeated chapter datasheets could not be matched safely.
 - `rules/index.json` gains `40k.points_update` {date, source, not_yet_on_wahapedia}. The page footer shows the points date next to the export date, and Pip's core rules gain a POINTS line naming the date and the factions not yet updated (`pointsNote` in `web/ground.js`, tested in `tests/js/balance_update.test.js`).
+
+## December 2026 rules text from Wahapedia (2026-12-12)
+
+The full 40K export (Wahapedia, updated 2026-12-11 22:06) was then read the same way, through the built-in browser on Bryan's computer (gzip and base64 in the page, decoded in the container), and compiled with the current `rules_build.build_40k`. The AoS files are unchanged (2026-11-22 export). The bundle now carries the December update's datasheets, points, army rules (for example Necron Reanimation Protocols in the Command phase, Strategic Commander on 18 factions), detachments and stratagems, except for Orks, T'au Empire, Space Marines and Adeptus Custodes, which Wahapedia had not updated yet. `rules/index.json` names those in `40k.not_yet_on_wahapedia`.
+- Pip's core rules end with a FACTION DATA line built from the index (`dataNote` in `web/ground.js`): the export date, the factions not yet updated, and that the mission changes are still missing. For an older export it keeps the earlier wording and any `points_update`.
+- The reported-change notes (`web/balance_notes.js`) step aside for factions whose data already has the update (`inData`): the prompt says to use the datasheets, and only the mission note stays. Factions not yet updated keep their [Unverified] notes.
+- Tested in `tests/js/balance_update.test.js`.
