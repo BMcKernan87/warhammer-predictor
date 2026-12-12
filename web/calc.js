@@ -167,7 +167,7 @@
   function totalWounds(t){return t.modelWounds?t.modelWounds.reduce((a,b)=>a+b,0):t.wounds*(t.models||1);}
 
   /* Defensive abilities of one 40K unit (11th edition), read sentence by sentence from its datasheet and the
-   * datasheets of attached leaders. Only unconditional effects are applied: -1 to be hit / wounded (also
+   * datasheets of attached leaders. Only confirmed effects are applied: Stealth, -1 to be hit / wounded (also
    * "if the Strength ... is greater than ... Toughness"), worsen AP by 1, -1 Damage, halve Damage, Feel No
    * Pain (also against mortal wounds only). "While this model is leading a unit" and "While a <KEYWORD>
    * model is leading this unit" are settled from the attached leaders. Any other effect on incoming attacks
@@ -175,7 +175,7 @@
    * listed in notModelled by name, never approximated. */
   const COND = /\b(if|unless|while|whilst|until|once per|twice per|the first time|select|roll one d6|battle-shocked|within|instead)\b/i;
   // sentences about attacks against this unit (its own attacks are the attacker's business)
-  const RELEVANT = /attacks? targets? (this|that|the bearer[’']s|its) (unit|model)|is allocated to (this|that|a) model|feel no pain|benefit of cover|to be (hit|wounded)/i;
+  const RELEVANT = /attacks? targets? (this|that|the bearer[’']s|its) (unit|model)|is allocated to (this|that|a) model|feel no pain|benefit of cover|\bstealth\b|to be (hit|wounded)/i;
   function parseDefence(unit, opts = {}) {
     const leaders = opts.leaders || [];
     const kwOf = u => (u.keywords || []).map(k => String(k).toUpperCase());
@@ -193,11 +193,22 @@
       const core = name.match(/^feel no pain (\d)\+$/i);
       if (core && !leader) { out.fnp = out.fnp ? Math.min(out.fnp, +core[1]) : +core[1]; continue; }
       const text = String(a.text || "").replace(/\s+/g, " ").trim();
+      if (!leader && !/wargear/i.test(type) && !/\(aura\)/i.test(name) &&
+          /^attacks that target this unit have [−–-]1 AP\.?$/i.test(text)) {
+        def.apWorseRanged = def.apWorseMelee = 1;
+        def.notes.push("Incoming AP worsened by 1");
+        continue;
+      }
       if (!text || !RELEVANT.test(text)) continue;
       if (/wargear/i.test(type)) { skip(a, "wargear, only if equipped"); continue; }
       if (/\(aura\)/i.test(name)) { skip(a, "aura"); continue; }
-      for (let s of text.split(/(?<=[.])\s+/)) {
+      for (let s of text.split(/(?<=[.])\s+|(?<=[.])(?=while the bearer\b)/i)) {
         if (!RELEVANT.test(s)) continue;
+        // A personal ability or a lone bearer does not confer Stealth on a bodyguard.
+        if (/^while (?:the bearer|this model) is leading a unit,\s*models in that unit have the stealth ability\.?$/i.test(s)) {
+          if (leader) def.stealth = true;
+          continue;
+        }
         let m;
         if ((m = s.match(/^while (?:this model|this unit) is leading a unit,\s*/i))) { if (!leaders.length) continue; s = s.slice(m[0].length).replace(/\bthat unit\b/gi, "this unit"); }
         else if ((m = s.match(/^while an? (.+?) (?:model )?is leading this unit,\s*/i))) { if (!ledBy(m[1])) continue; s = s.slice(m[0].length); }
@@ -224,7 +235,7 @@
         if (!used) skip(a);
       }
     }
-    if (def.stealth) def.notes.push("Stealth: -1 to be hit at range");
+    if (def.stealth) def.notes.push("Stealth worsens incoming ranged BS by 1. It does not stack with terrain cover and still applies against Ignores Cover.");
     return out;
   }
 
@@ -292,6 +303,12 @@
 
   // ---------- one weapon: distributions of (saveable wounds, unsaveable wounds) ----------
   // Returns {pmf: 2D array [normalUnsaved][mortal]} flattened as list of {n, m, p}.
+  // Tankbustas restrict these profiles in a unit rule, not in each weapon's
+  // keywords. Keep the restriction narrow: other units may name a profile Hunter.
+  function profileEligible(weapon, target, game) {
+    if (game === "aos" || !/^(?:Busta Rokkit Launcha|Smash Hammer)\s*[-–—:]\s*Hunter$/i.test(weapon.name || "")) return true;
+    return kwMatch(target, {kws: ["MONSTER", "VEHICLE"]});
+  }
   function kwMatch(t, c) { const ks = (t.keywords || []).map(k => k.toUpperCase()); const has = c.kws ? c.kws.some(k => ks.includes(k) || ks.some(x => x === k.replace(/S$/, ""))) : ks.some(x => x.includes(c.kw)); return c.neg ? !has : has; }
   function weaponOutcomes(w, t, game, mods, firers) {
     const applied = [];
@@ -795,6 +812,6 @@
   // P(at least one success in n independent attempts)
   const atLeastOnce = (p, n) => 1 - Math.pow(1 - p, n);
 
-  const api = {dicePmf, parseWeapon, parseTarget, parseDefence, attachedTarget, notModelled, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
+  const api = {dicePmf, parseWeapon, profileEligible, parseTarget, parseDefence, attachedTarget, notModelled, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

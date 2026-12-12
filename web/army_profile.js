@@ -57,7 +57,7 @@
         move:u.move,shoot:t.shoot??null,charge50:t.charge50??null,deploy:u.deploy||null,deepStrike:u.deepStrike,scouts:u.scouts,infiltrators:u.infiltrators,
         character:u.character,vehicleOrMonster:u.vehicleOrMonster,tags:Object.keys(rl.tags),why:rl.why,dmg,absorbs,durabilityFlag:flagged,
         wounds:u.defence.status==="flagged"?null:u.defence.wounds,partial:u.defence.status==="partial",
-        leaders,buffs:buffs.flatMap(b=>b.quantified),unquantified:buffs.flatMap(b=>b.unquantified),auras:aur};
+        bodyguard:u.G.bodyguard?.unit.name,leaders,buffs:buffs.flatMap(b=>b.quantified),unquantified:buffs.flatMap(b=>b.unquantified),auras:aur};
     });
     // army level
     const out={},kill={};
@@ -80,7 +80,7 @@
       reach:{reserves:units.filter(u=>u.deploy==="reserves"||u.deepStrike).map(u=>u.name),embarked:units.filter(u=>u.deploy==="embarked").map(u=>u.name),
         prePlaced:units.filter(u=>u.scouts||u.infiltrators).map(u=>u.name),fast:units.filter(u=>u.move!=null&&u.move>=10).map(u=>u.name)},
       board:{actionDoers:tag("actionDoer"),screens:tag("screen"),holders:tag("holder"),antiTank:tag("antiTank"),antiInfantry:tag("antiInfantry")},
-      synergy:units.filter(u=>u.leaders.length||u.auras.length).map(u=>({unit:u.name,leaders:u.leaders,buffs:u.buffs,unquantified:u.unquantified,auras:u.auras})),
+      synergy:units.filter(u=>u.leaders.length||u.auras.length).map(u=>({unit:u.name,bodyguard:u.bodyguard,leaders:u.leaders,buffs:u.buffs,unquantified:u.unquantified,auras:u.auras})),
       refs:{targets:REF_TARGETS.map(({id,label,desc})=>({id,label,desc})),weapons:REF_WEAPONS.map(({id,label,desc})=>({id,label,desc}))},
       scope:"One list on its own. Damage: expected wounds removed from a full-strength reference target by one activation (better of shooting or fighting), quantified leader buffs only, no cover, stratagems or detachment rules. Durability: effective wounds (damage through saves, before Feel No Pain) the unit soaks from each reference weapon. Reference profiles are generic, not any faction's units."};
   }
@@ -108,7 +108,7 @@
     const B=P.board;
     const n=(k,w)=>k+" "+w+(k===1?"":"s");
     L.push(`Board: ${n(B.actionDoers.length,"action-doer")}, ${n(B.screens.length,"screen")} (${names(B.screens)||"none"}), ${n(B.holders.length,"objective holder")} with OC 8+ (${names(B.holders)||"none"}).`);
-    if(P.synergy.length)L.push("Force multipliers: "+P.synergy.map(s=>`${s.leaders.length?s.leaders.join(" + ")+" leading "+s.unit.replace(/\s*\+.*$/,""):s.unit}${s.buffs.length?" (quantified: "+s.buffs.map(b=>b.split(": ").pop()).join(", ")+")":""}${s.auras.length?" (aura: "+s.auras.join(", ")+")":""}`).join("; ")+".");
+    if(P.synergy.length)L.push("Force multipliers: "+P.synergy.map(s=>`${s.leaders.length?s.leaders.join(" + ")+" leading "+(s.bodyguard||s.unit):s.unit}${s.buffs.length?" (quantified: "+s.buffs.map(b=>b.split(": ").pop()).join(", ")+")":""}${s.auras.length?" (aura: "+s.auras.join(", ")+")":""}`).join("; ")+".");
     return L;
   }
 

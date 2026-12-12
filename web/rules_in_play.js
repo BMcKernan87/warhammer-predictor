@@ -36,7 +36,15 @@
     });
     return out.map(x=>({...x,name:x.members.map(m=>m.unit?.name||"Unknown").join(" + ")}));
   }
+  // A model's core ability covers its own entry. An unconditional grant to
+  // "this unit" (e.g. Nazdreg) covers the attached unit, including bodyguards.
+  function hasDeepStrike(group){
+    const abilities=group.members.map(e=>e.unit?.abilities||[]);
+    return abilities.some(list=>list.some(a=>/^\s*(?:[•*-]\s*)?this unit has (?:the )?deep strike(?: ability)?\s*(?:[.]|$)/i.test(a.text||""))) ||
+      abilities.every(list=>list.some(a=>/^\s*deep strike\s*$/i.test(a.name||"")));
+  }
   function entryPoints(e){
+    if(e?.pts!=null&&Number.isFinite(+e.pts))return +e.pts;
     const pts=e?.unit?.points||[];
     if(!pts.length)return null;
     const exact=pts.find(p=>parseInt(p.models)===e.models);
@@ -245,7 +253,7 @@
       const units=g.members.map(m=>m.unit||{}),text=units.map(abilityText).join(" | ");
       const groupPts=pts[i].every(v=>v!=null)?pts[i].reduce((a,b)=>a+b,0):null;
       const fort=units.some(u=>hasKw(u,"FORTIFICATION"));
-      const ds=units.every(u=>/\bdeep strike\b/i.test(abilityText(u)));
+      const ds=hasDeepStrike(g);
       const someDs=!ds&&units.some(u=>/\bdeep strike\b/i.test(abilityText(u)));
       const scouts=(text.match(/scouts (\d+)/i)||[])[1],infil=/\binfiltrators\b/i.test(text);
       const roundOne=/(first battle round|battle round 1\b|round one)[^|]{0,160}(set (?:it |this unit )?up|arrive|deep strike|reserves)|(set (?:it |this unit )?up|arrive|deep strike|reserves)[^|]{0,160}(first battle round|battle round 1\b)/i.test(text);
@@ -260,7 +268,7 @@
       if(infil)methods.push("infiltrators");
       const row={unit:g.name,points:groupPts,overLimit,methods,earliest:null,arrival:null,charge:null,objectives:null,notes:[]};
       if(overLimit)row.notes.push("over half the army's points: cannot be placed in strategic reserves");
-      if(someDs)row.notes.push("not every model has Deep Strike, so the unit cannot Deep Strike");
+      if(someDs)row.notes.push("Deep Strike unverified for the whole unit. Check any conditional grant.");
       if(roundOne)row.notes.push("ability text mentions round-one arrival: exception unverified");
       if(chargeMod)row.notes.push("ability text mentions +1 to charge: conditions unverified");
       if(overLimit){
@@ -419,7 +427,7 @@
       const wOf=e=>Math.max(0,...models(e).map(x=>parseInt(x.W)||0));
       const big=found.filter(e=>wOf(e)>=10);
       const strength13=G.filter(x=>x.members.reduce((n,e)=>n+(e.models||0),0)>=13);
-      const ds=G.filter(x=>x.members.every(e=>/\bdeep strike\b/i.test(abilityText(e.unit))));
+      const ds=G.filter(hasDeepStrike);
       const fwd=G.filter(x=>x.members.some(e=>/\b(scouts \d+|infiltrators)\b/i.test(abilityText(e.unit))));
       const fast=G.filter(x=>Math.min(...x.members.map(e=>parseInt(models(e)[0]?.M)||0))>=10);
       return {units:G.length,chars:chars.map(e=>({name:e.unit.name,w4:wOf(e)>=4})),big:big.map(e=>e.unit.name),strength13:strength13.map(x=>x.name),ds:ds.map(x=>x.name),fwd:fwd.map(x=>x.name),fast:fast.map(x=>x.name)};
@@ -590,7 +598,7 @@
     return `<div class="warn"><b>Rules-in-play check: ${flags.length} claim${flags.length>1?"s":""} contradict the computed facts</b><ul class="plan">${flags.map(f=>`<li>“${esc(f.text)}” <span class="src">(${esc(f.path)})</span><br>${esc(f.fact)}</li>`).join("")}</ul></div>`;
   }
 
-  const api={VERSION,groups,precisionExposure,precisionTable,reactionMap,zoneDist,arrivalArea,chargeOdds,reserveTable,tempo,reachFromBoard,
+  const api={VERSION,groups,hasDeepStrike,precisionExposure,precisionTable,reactionMap,zoneDist,arrivalArea,chargeOdds,reserveTable,tempo,reachFromBoard,
     SECONDARIES,scoreSecondary,secondaryTable,compute,factsBlock,checkClaims,html,claimsHtml};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHRulesInPlay=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

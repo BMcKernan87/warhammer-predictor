@@ -96,9 +96,9 @@ const bdP2D6 = need => { if (need <= 2) return 1; if (need > 12) return 0; let c
 function bdLayout(lay) { const k = Object.keys(typeof GAME !== "undefined" && GAME === "aos" ? DEPLOYAOS : DEPLOY40K).find(n => String(lay || "").toLowerCase().includes(n.toLowerCase())); return k || null; }
 
 // what each unit can reach: turn-1 charge and shooting from deployment, Scouts/Infiltrators/Deep Strike, objective timing
-function bdUnitFacts(e, gap, name) {
+function bdUnitFacts(e, gap, name, group = null) {
   const u = e.unit, m = (u.models || [])[0] || {}, M = parseInt(m.M) || 0, ab = (typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : (u.abilities || [])).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
-  const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = /deep strike/i.test(ab);
+  const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = group && typeof WHRulesInPlay !== "undefined" ? WHRulesInPlay.hasDeepStrike(group) : /deep strike/i.test(ab);
   const ranges = (u.weapons || []).filter(w => w.type !== "Melee").map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
   let start = gap, how = "from its deployment zone";
   if (infil) { start = Math.min(start, BOARD.dsGap + 0.01); how = "if legally deployed as Infiltrators"; }
@@ -137,7 +137,17 @@ function boardFacts(s) {
   if (typeof urDeployPlan === "function") { try { urDeployPlan("a"); urDeployPlan("b"); } catch (e) {} }
   const objs = L.obj.map(([n, x, y]) => ({n, a: bdToPoint(name, "A", x, y), d: bdToPoint(name, "D", x, y)}));
   // identical datasheets are listed once with a count
-  const side = m => { const out = []; for (const e of (m && m.found ? m.found.filter(e => e.role !== "leader") : [])) { const f = bdUnitFacts(e, gap, name), o = out.find(x => x.name === f.name && x.how === f.how); if (o) o.n++; else out.push({...f, n: 1}); } return out; };
+  const side = m => {
+    const out = [];
+    for (const e of (m?.found || []).filter(e => e.group == null || e.role === "bodyguard")) {
+      const members = e.group == null ? [e] : m.found.filter(x => x.group === e.group);
+      const group = {members: members.map(x => ({unit: {abilities: typeof urAbilitiesOn === "function" ? urAbilitiesOn(x.unit,x) : x.unit.abilities}}))};
+      const f = bdUnitFacts(e, gap, name, group);
+      const o = out.find(x => x.name === f.name && x.how === f.how && x.dsCharge === f.dsCharge);
+      if (o) o.n++; else out.push({...f, n: 1});
+    }
+    return out;
+  };
   return {name, gap, note: L.note, objs, a: side(MATCH.a), b: side(MATCH.b)};
 }
 function boardTextAos(s, B) {

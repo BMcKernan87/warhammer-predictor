@@ -83,6 +83,7 @@
    * improve the Armour Penetration of that attack by 1 | that attack has [LETHAL HITS] / [SUSTAINED HITS 1] /
    * [DEVASTATING WOUNDS]". Anything with another condition is listed as not quantified. */
   const EFFECTS=[
+    [/^(?:a successful )?unmodifi?ed hit roll of 5\+ scores a critical hit$/i,m=>{m.critHitOn=5;}],
     [/^add 1 to the hit roll$/i,m=>{m.hit=1;}],[/^add 1 to the wound roll$/i,m=>{m.wound=1;}],
     [/^(?:you can )?re-?roll a hit roll of 1$/i,m=>{m.rerollHits=m.rerollHits==="all"?"all":"ones";}],[/^(?:you can )?re-?roll the hit roll$/i,m=>{m.rerollHits="all";}],
     [/^(?:you can )?re-?roll a wound roll of 1$/i,m=>{m.rerollWounds=m.rerollWounds==="all"?"all":"ones";}],[/^(?:you can )?re-?roll the wound roll$/i,m=>{m.rerollWounds="all";}],
@@ -121,10 +122,10 @@
       if(t.compositionIssue)return {status:"flagged",reason:t.compositionIssue};
       return {status:"exact",scope:t.perModel?"whole unit (allocation groups)":"whole unit",target:t,wounds:C.totalWounds(t),notModelled:t.notModelled||[]};
     }
-    const leaders=G.characters.map(c=>c.unit);
+    const leaders=G.characters.map(c=>c.enhRule?{...c.unit,abilities:[...(c.unit.abilities||[]),c.enhRule]}:c.unit);
     let bg;try{bg=C.parseTarget(G.bodyguard.unit,"40k",{models:memberModels(G.bodyguard),leaders});}catch(x){return {status:"flagged",reason:String(x.message)};}
     if(bg.compositionIssue)return {status:"flagged",reason:bg.compositionIssue};
-    const chars=G.characters.map(c=>C.parseTarget(c.unit,"40k",{models:memberModels(c),leaders}));
+    const chars=G.characters.map((c,i)=>C.parseTarget(leaders[i],"40k",{models:memberModels(c),leaders}));
     if(chars.some(c=>c.compositionIssue))return {status:"flagged",reason:"leader: "+chars.find(c=>c.compositionIssue).compositionIssue};
     const own=chars.filter(c=>DEF_KEYS.some(k=>(c.def||{})[k]&&!(bg.def||{})[k]));
     if(own.length)return {status:"flagged",reason:"a leader has its own hit/wound/AP modifier that the bodyguard does not; whether it applies to attacks on the attached unit is not verified"};
@@ -145,7 +146,7 @@
       const text=G.members.map(e=>abilityText(e.unit)).join(" | ");
       return {id:"G"+(i+1),name:G.name,G,members:G.members,refs:G.refs,points:known?pts.reduce((a,b)=>a+b,0):null,models,oc,
         move:moves.every(v=>v!=null)?Math.min(...moves):null,deploy,
-        deepStrike:G.members.every(e=>/\bdeep strike\b/i.test(abilityText(e.unit))),
+        deepStrike:RIP.hasDeepStrike(G),
         scouts:/\bscouts \d+/i.test(text),infiltrators:/\binfiltrators\b/i.test(text),
         vehicleOrMonster:G.members.some(e=>hasKw(e.unit,"VEHICLE")||hasKw(e.unit,"MONSTER")),
         character:G.members.some(e=>hasKw(e.unit,"CHARACTER")),lone:!G.bodyguard&&G.members.length===1,
@@ -161,7 +162,7 @@
    * model, the strongest against this target, plus Extra Attacks weapons; whichever is higher;
    * a unit may not get both). Variants of one weapon: the best against this target. Leader buffs apply
    * only while the subset includes the bodyguard. Capped at the target's wounds by the kernel. */
-  function volleyDamage(U,subset,def,deps,cache){
+  function volleyDamage(U,subset,def,deps={},cache){
     const C=dep(deps,"calc","WHCalc");
     if(!def||def.status==="flagged")return null;
     const key=U.id+"|"+subset.map(e=>U.members.indexOf(e)).join(",")+"|"+def.key;
@@ -172,8 +173,9 @@
     const res={};
     for(const melee of [false,true]){
       const mods=modsFor(melee),volley=[];
-      for(const {e,list} of U.weapons){
+      for(const {e,list:profiles} of U.weapons){
         if(!subset.includes(e))continue;
+        const list=profiles.filter(v=>C.profileEligible(v.weapon,def.target,"40k"));
         const one=v=>{try{return C.resolve([{weapon:v.weapon,firers:1}],def.target,"40k",mods).expectedDamage;}catch(er){return -1;}};
         if(melee){for(const {w,n} of meleePick(list.filter(w=>w.melee),e.models||1,one))volley.push({weapon:w.weapon,firers:n});continue;}
         const byBase=new Map();
@@ -185,7 +187,14 @@
           if(best&&bv>=0)volley.push({weapon:best.weapon,firers:best.firers});
         }
       }
-      let d=0;if(volley.length){try{d=C.resolve(volley,def.target,"40k",mods).expectedDamage;}catch(er){d=0;}}
+      let d=0;
+      if(volley.length){
+        try{
+          const roll=C.resolve(volley,def.target,"40k",mods);
+          d=roll.expectedDamage;
+          if(deps.collectOdds)res[melee?"meleeWipe":"rangedWipe"]=roll.pDestroy;
+        }catch(er){if(deps.collectOdds)res.incomplete=true;}
+      }
       res[melee?"melee":"ranged"]=d;
     }
     res.best=Math.max(res.ranged,res.melee);res.share=def.wounds?res.best/def.wounds:0;
@@ -228,7 +237,7 @@
     return own.map(U=>{
       const def=U.defence;
       if(def.status==="flagged")return {id:U.id,name:U.name,status:"flagged",reason:def.reason,rows:[],absorbed:null};
-      const rows=W.map(P=>{
+      const rows=W.filter(P=>C.profileEligible(P.weapon,def.target,"40k")).map(P=>{
         const k="dur|"+U.id+"|"+def.status+"|"+P.key;
         if(cache&&cache.has(k))return cache.get(k);
         let a,v;
@@ -428,7 +437,7 @@
     const cache=deps.cache||new Map(),d={...deps,cache};
     const before=deps.before||compute(setup,matchA,matchB,d);
     const mA=side==="A"?editMatch(matchA,change):matchA,mB=side==="B"?editMatch(matchB,change):matchB;
-    const after=compute(setup,mA,mB,d);
+    const after=compute(setup,mA,mB,{...d,cache:new Map()}); // An edit can reassign group ids.
     const b=before[side].summary,a=after[side].summary;
     const delta={vsKey:a.vsKey.map(x=>({target:x.target,before:b.vsKey.find(y=>y.target===x.target)?.value??null,after:x.value})),
       absorbed:{before:b.absorbed,after:a.absorbed},oc:{before:b.oc,after:a.oc},
