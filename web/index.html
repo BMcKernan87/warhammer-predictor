@@ -1784,7 +1784,7 @@ async function setGame(g) {
   $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
   document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
-  $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10); showProvenance();
+  $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10) + (IDX[g].points_update ? `; points ${String(IDX[g].points_update.date||"").slice(0, 10)}` : ""); showProvenance();
   $("#coach").hidden = true; PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   await applyExample(); await refreshMatches(); render();
 }
