@@ -676,3 +676,12 @@ The full 40K export (Wahapedia, updated 2026-12-11 22:06) was then read the same
 - Pip's core rules end with a FACTION DATA line built from the index (`dataNote` in `web/ground.js`): the export date, the factions not yet updated, and that the mission changes are still missing. For an older export it keeps the earlier wording and any `points_update`.
 - The reported-change notes (`web/balance_notes.js`) step aside for factions whose data already has the update (`inData`): the prompt says to use the datasheets, and only the mission note stays. Factions not yet updated keep their [Unverified] notes.
 - Tested in `tests/js/balance_update.test.js`.
+
+## Attached units in What If and conditional 40K effects (2026-12-12)
+
+Merged from PR #40; ROADMAP "40K attached units and list comparisons" has the summary.
+- **What If** compares detachments, upgrades and whole attached groups. Each group gets one baseline activation against each of the three costliest enemy targets, reported as expected wounds and, separately, the probability of removing the full target with its attached characters. Unit review's "Together" box now says "of wounds removed on average" and marks bodyguard-only targets.
+- **Grants to attached units.** Deep Strike counts for a group when every member has it or one member's ability says "this unit has Deep Strike" (`WHRulesInPlay.hasDeepStrike`). Stealth from "while the bearer is leading a unit" applies only when that leader is attached. "Attacks that target this unit have -1 AP" worsens incoming AP by 1. Enhancements' rules are added to their bearer.
+- **Conditions.** Tankbusta Hunter profiles only target MONSTER or VEHICLE units. Green Tide's two clauses, Riled Up and "while a NECRONS CHARACTER is leading this unit" are checked before a buff counts.
+- **List check.** Pasted prices are used as given, with a note to recheck upgrade and equipment costs. The pass line now reads "no issues detected in the checks performed".
+- **Pip.** Two 40K principles cover pricing attached units together and checking each effect's conditions. Evidence prompt version `pip-tactical-6`.
