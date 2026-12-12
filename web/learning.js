@@ -1,0 +1,350 @@
+/* Local coaching surfaces. The page owns setup and evidence. No external calls,
+ * player names or transcript data belong in this module. */
+(function (root) {
+  "use strict";
+  const q = id => document.getElementById(id);
+  const modes = {learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
+  const safe = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const opt = (id,label,current) => `<option value="${safe(id)}"${id===current?" selected":""}>${safe(label)}</option>`;
+  const best = (list,score) => list.slice().sort((a,b)=>score(b)-score(a))[0];
+  const has = (u,t) => (u.tags||[]).includes(t);
+  const points = u => u.points!=null?u.points+" pts":"Cost unresolved";
+  const available = u => !u.static && u.deploy!=="embarked" && u.deploy!=="reserves";
+  const holder = u => has(u,"holder") || (u.oc??0)>0;
+  const fast = u => (u.move??0)>=10 || u.deepStrike || u.scouts || u.infiltrators;
+  const punch = u => u.outputShare>0 || has(u,"antiTank") || has(u,"monsterKiller");
+  const job = u => {
+    if(u.static)return "Support from position";
+    if(u.transport)return "Deliver a unit";
+    if(has(u,"caster")||u.auras?.length&&!punch(u))return "Support nearby units";
+    if(has(u,"screen")&&u.points!=null&&u.points<=100)return "Screen an approach";
+    if(u.outputShare>=.15||has(u,"antiTank")||has(u,"monsterKiller"))return "Remove a key threat";
+    if(has(u,"holder"))return "Hold a marker";
+    if(fast(u))return "Reach a flank";
+    if(has(u,"actionDoer"))return "Keep free for an action";
+    return punch(u)?"Support a trade":"Protect a scoring lane";
+  };
+  const roles=(aos)=>[
+    {name:"Hold home",where:"Home",ok:holder,score:u=>Math.min(6,u.oc||0)-(u.points??200)/35},
+    {name:"Contest centre",where:"Centre",ok:holder,score:u=>(u.oc||0)+(u.wounds||0)/3},
+    {name:"Screen an approach",where:"Centre",ok:u=>has(u,"screen"),score:u=>-(u.points??999)},
+    {name:aos?"Reach a flank":"Flank action",where:"Flank",ok:u=>aos?holder(u):has(u,"actionDoer"),score:u=>(fast(u)?12:0)+(u.move||0)-(u.points??200)/35},
+    {name:"Counterattack",where:"Centre",ok:punch,score:u=>u.outputShare||0}
+  ];
+  function arrange(units,aos){
+    const used=new Set();
+    const slots=roles(aos).map(r=>{
+      const primary=best(units.filter(u=>r.ok(u)&&available(u)&&!used.has(u.id)),r.score);
+      if(primary)used.add(primary.id);
+      return {id:primary?.id||"",place:r.where};
+    });
+    return {slots,out:new Set()};
+  }
+  function assess(units,plan,aos){
+    const taken=new Set(plan.slots.map(x=>x.id)),jobs=roles(aos);
+    return plan.slots.map(({id,place},index)=>{
+      const u=units.find(x=>x.id===id),r=jobs[index];
+      const backup=best(units.filter(v=>available(v)&&!taken.has(v.id)&&!plan.out.has(v.id)&&r.ok(v)),r.score);
+      let status="",problem=true;
+      if(!u)status="Unfilled";
+      else if(plan.out.has(id))status="Unavailable";
+      else if(plan.slots.some(x=>x.id===id&&x.place!==place))status="Needed in two places";
+      else if(!available(u))status="Check arrival or disembarkation";
+      else if(!r.ok(u))status="Check eligibility and reach";
+      else if(plan.slots.filter(x=>x.id===id).length>1)status="Same place · check timing and action limits";
+      else {status="Assigned";problem=false;}
+      return {name:r.name,status,problem,backup};
+    });
+  }
+
+  // Prices in a pasted export include upgrades. An independent size-price
+  // comparison can highlight a discrepancy without declaring a list illegal.
+  function costOf(e,rules,game){
+    const n=e.models||urDefaultModels(e.unit),supplied=e.pts!=null&&Number.isFinite(+e.pts);
+    const cost=urPoints(e.unit,n,{...e,pts:null});
+    const upgrade=e.enh&&(rules?.enhancements||[]).find(x=>norm(x.name)===norm(e.enh));
+    const extra=game==="40k"&&e.enh?parseInt(upgrade?.cost,10):0;
+    const base=cost>0?cost:null,priced=base!=null&&Number.isFinite(extra)?base+extra:null;
+    return {amount:supplied?+e.pts:priced,base,priced,supplied};
+  }
+  function groupUnits(match,profile,rules,game){
+    const found=match?.found||[];
+    const groups=game==="40k"?WHRulesInPlay.groups(match):found.map(e=>({name:e.unit.name,members:[e]}));
+    const copies=new Map();
+    return groups.map((g,i)=>{
+      const u=profile?.units?.[i]||{},price=g.members.map(e=>costOf(e,rules,game).amount);
+      const num=(copies.get(g.name)||0)+1;copies.set(g.name,num);
+      const name=g.name+(groups.filter(h=>h.name===g.name).length>1?" #"+num:"");
+      return {...u,id:u.id||"G"+(i+1),name,oc:u.oc??u.control??null,tags:u.tags||[],leaders:u.leaders||[],
+        points:price.every(x=>x!=null)?price.reduce((a,b)=>a+b,0):null,
+        transport:g.members.some(e=>(e.unit.keywords||[]).some(k=>/TRANSPORT/i.test(k))),
+        abilities:g.members.flatMap(e=>(e.unit.abilities||[]).map(a=>({...a,source:e.unit.name})))};
+    });
+  }
+  const stored=new Map(), plans=new Map(), undo=new Map();
+  let mode="",ready=false,rendered="",deliveryKey="",lastSetup="";
+  const keyFor=side=>GAME+":"+side;
+  const saved=(side,item)=>stored.set(keyFor(side),{text:item.text,faction:item.faction,name:item.name||"Saved list"});
+  function roster(side,s){
+    const f=s["f"+side],m=MATCH[side],text=s["l"+side].trim();
+    const build=GAME==="40k"&&root.WHBuilds?.find(x=>x.faction===f&&x.text===text);
+    const original=EXAMPLES[GAME],item=stored.get(keyFor(side));
+    const type=!text?"No list":item&&item.faction===f&&item.text.trim()===text?"Saved · "+item.name:
+      build?"Comparison · "+build.name+" · "+build.version:
+      original["f"+side]===f&&original["l"+side].trim()===text?"Example":"Pasted or edited";
+    const rows=m.found.map(e=>({e,...costOf(e,RS[side],GAME)}));
+    const review=rows.filter(x=>x.supplied&&(x.priced==null||x.amount!==x.priced));
+    const units=groupUnits(m,null,RS[side],GAME);
+    const n=units.length,upgrades=m.found.filter(e=>e.enh).map(e=>e.enh);
+    const complete=n&&rows.every(x=>x.amount!=null);
+    const tally=complete?rows.reduce((a,x)=>a+x.amount,0):null;
+    const ptLabel=tally==null?"Cost unresolved":tally+" pts"+(m.missed.length?" matched":"");
+    const checks=listCheck(m,side,s);
+    const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat()])];
+    if(m.missed.length)warnings.push("Unmatched entries · "+m.missed.join(", "));
+    if(build&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
+    const wanted=build?.dets||m.dets||[];
+    const actual=s["d"+side].split(" + ").map(norm);
+    if(wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
+    const date=IDX[GAME].points_update?.date||IDX[GAME].last_update||"unknown";
+    const source=rows.filter(x=>x.supplied).length;
+    const html=`<b>${safe(type)}</b>${n?` · ${ptLabel} · ${n} groups · ${m.found.length-n} attached
+      <div class="src">${safe(upgrades.join(" · ")||"No upgrades read")} · ${source===rows.length?"Supplied costs":source?"Mixed costs":"Estimated costs"} · Catalog ${safe(String(date).slice(0,10))}</div>`:""}
+      ${warnings.length?`<div class="miss">${safe(warnings.join(" · "))}</div>`:""}
+      ${review.length?`<details><summary>Review ${review.length} supplied price${review.length===1?"":"s"}</summary>
+        <ul class="plan">${review.map(x=>`<li>${safe(x.e.key||x.e.unit.name)} · supplied ${x.amount}, catalog ${x.priced??"unresolved"}${x.e.enh&&x.base?" (base "+x.base+")":""}</li>`).join("")}</ul>
+        <p class="src">The export takes precedence. Compare sizes, upgrades, equipment and repeat costs before deciding which price applies.</p></details>`:""}`;
+    const target=q("pip-roster-"+side);
+    if(target.innerHTML!==html&&target.dataset.last!==html){target.innerHTML=html;target.dataset.last=html;}
+    const sheet=q("pip-sheet-"+side);
+    if(warnings.length&&sheet.dataset.last!==text)sheet.open=true;
+    sheet.dataset.last=text;
+    const el=q("pip-load-"+side);
+    const builds=(root.WHBuilds||[]).filter(b=>b.faction===f);
+    el.hidden=GAME!=="40k"||!builds.length||s.benchmark;
+    const k=f+":"+!!undo.get(keyFor(side));
+    if(!el.hidden&&el.dataset.kind!==k){
+      el.dataset.kind=k;
+      el.innerHTML=`<select aria-label="Comparison build for Army ${side.toUpperCase()}"><option value="">Choose a comparison build…</option>${builds.map(b=>opt(b.id,b.name+" · "+b.points)).join("")}</select>
+      <button type="button" class="lnk" data-load="${side}">Load</button>${undo.has(keyFor(side))?`<button class="lnk" type="button" data-undo="${side}">Undo</button>`:""}`;
+    }
+    return {n,type,ptLabel,warnings,review};
+  }
+  async function loadBuild(side,revert){
+    const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===q("pip-load-"+side).querySelector("select").value);
+    if(!item||item.faction!==s["f"+side]||GAME!=="40k"||s.benchmark)return;
+    if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],faction:item.faction});
+    else undo.delete(key);
+    clearTimeout(mt);clearMatchAdvice();
+    ATTACH[side]=item.attach||{};
+    q("l"+side).value=item.text;q("r"+side).value=item.res||"";
+    await fillDets(q("d"+side),item.faction,item.dets.join(" + "));
+    await refreshMatches();render();
+  }
+  function context(s){
+    const side=q("pip-side").value,k=side.toLowerCase(),opp=k==="a"?"b":"a";
+    const profile=apFacts(k),opProfile=apFacts(opp);
+    const own=groupUnits(MATCH[k],profile,RS[k],GAME),enemy=groupUnits(MATCH[opp],opProfile,RS[opp],GAME);
+    const extra=GAME==="aos"?aosCtx(s):{};
+    return {game:GAME,setup:s,side,k,opp,deck:deck(),benchmark:s.benchmark,own,enemy,profile,opProfile,
+      ownName:s["f"+k],enemyName:s["f"+opp],match:{A:MATCH.a,B:MATCH.b},ownMatch:MATCH[k],
+      battleplan:extra.battleplan||null,formation:extra.formation,magic:extra.magic,
+      deps:GAME==="40k"?{loadout:urLoadout}:{}};
+  }
+
+  function trigger(u){
+    const ability=u.abilities.find(a=>a?.text&&/(phase|end of|start of|once per|while this|when |after |before |instead of)/i.test(a.text))||u.abilities.find(a=>a?.text);
+    if(ability)return `<details><summary>${safe(ability.source)} · ${safe(ability.name||"Rule")}</summary><p>${safe(ability.text)}</p></details>`;
+    return `<span class="src">Timing unresolved · check the unit rules</span>`;
+  }
+  function learn(el,c){
+    const aos=c.game==="aos",units=c.own;
+    const planKey=keyFor(c.k),sig=JSON.stringify([c.ownName,c.setup["l"+c.k],units.map(u=>u.name),c.benchmark]);
+    if(plans.get(planKey)?.sig!==sig)plans.set(planKey,{sig,...arrange(units,aos)});
+    const plan=plans.get(planKey),top=best(units,u=>u.outputShare||0);
+    const strength=c.profile?.rangedShare;
+    el.innerHTML=`<p class="pip-note">${safe(c.ownName)} · ${units.length} independent groups. ${strength==null?"":`Shooting supplies ${Math.round(strength*100)}% of measured output across the reference targets. `}${top?.outputShare>0?`${safe(top.name)} supplies ${Math.round(top.outputShare*100)}% of total output. Plan for losing it.`:""}</p>
+    <h3>Staff the next scoring check</h3>
+    <p class="note">These are suggested jobs. Move a job, assign a different group or mark a loss to see who can take over. Only units free from other assignments count as backups. Check positioning, timing and actual eligibility at the table.</p>
+    <div class="pip-grid" id="pip-jobs"></div>
+    <div class="pip-note" role="status" id="pip-assessment"></div>
+    <div class="pip-heading"><h3>Unit jobs and timing</h3><button type="button" id="pip-reset" class="lnk">Reset assignments</button></div>
+    <p class="src">Each attached group includes its characters. Open a rule to check a trigger. Select “Unavailable” to test a loss or a commitment elsewhere.</p>
+    <div class="pip-grid">${units.map((u,i)=>`<div class="pip-card">
+      <b>${safe(u.name)}</b> · ${points(u)}<div class="src">${safe(job(u))} · ${aos?"Control":"OC"} ${u.oc??"?"} · Move ${u.move??"?"}″</div>
+      <label class="pip-out"><input type="checkbox" data-out="${i}" ${plan.out.has(u.id)?"checked":""}>Unavailable</label>
+      <div class="src" data-substitute="${i}"></div>${trigger(u)}
+    </div>`).join("")}</div>
+    <p class="note">Assignments use control, roles, movement and reference damage as clues. Confirm any unpriced gear. <a href="#units">Review role scores</a> · <a href="#reminders">Review all phase triggers</a></p>`;
+    const jobs=roles(aos),container=el.querySelector("#pip-jobs");
+    container.innerHTML=plan.slots.map((s,i)=>`<div class="pip-card">
+      <label>${jobs[i].name}<select data-duty="${i}">${opt("","No assignment",s.id)}${units.map(u=>opt(u.id,u.name+" · "+points(u),s.id)).join("")}</select></label>
+      <label>Location<select data-place="${i}">${["Home","Centre","Flank","Far flank"].map(p=>opt(p,p,s.place)).join("")}</select></label>
+      <div class="src" data-status="${i}"></div>
+    </div>`).join("");
+    function update(){
+      const issues=assess(units,plan,aos);
+      const count=issues.filter(r=>r.problem).length;
+      const taken=new Set(plan.slots.map(x=>x.id));
+      const backups=issues.map(r=>r.backup?.id).filter(Boolean);
+      const repeated=units.filter(u=>backups.filter(id=>id===u.id).length>1);
+      const free=units.filter(u=>available(u)&&!taken.has(u.id)&&!plan.out.has(u.id));
+      issues.forEach((r,i)=>{
+        const row=container.querySelector(`[data-status="${i}"]`);
+        row.classList.toggle("miss",r.problem);
+        row.textContent=r.status+" · "+(r.backup?"Backup candidate · "+r.backup.name:"No free backup identified");
+      });
+      q("pip-assessment").textContent=`${count?count+" assignments to check":"All five jobs assigned"} · ${free.length} free groups. ${repeated.length?"Shared backups need a second plan for simultaneous losses · "+repeated.map(r=>r.name).join(", "):"Remove a key group to see where you need cover."}`;
+      units.forEach((u,i)=>{
+        const replacement=free.find(x=>x.id!==u.id&&job(x)===job(u));
+        const assigned=jobs.filter((_,j)=>plan.slots[j].id===u.id).map(j=>j.name);
+        el.querySelector(`[data-substitute="${i}"]`).textContent=assigned.length?"Assigned · "+assigned.join(", "):
+          replacement?"Similar free group · "+replacement.name:"No other free group with this suggested job";
+      });
+    }
+    el.onchange=e=>{
+      const t=e.target,d=t.dataset;
+      if(d.duty!=null)plan.slots[d.duty].id=t.value;
+      if(d.place!=null)plan.slots[d.place].place=t.value;
+      if(d.out!=null)plan.out[t.checked?"add":"delete"](units[d.out].id);
+      update();
+    };
+    q("pip-reset").onclick=()=>{plans.delete(planKey);learn(el,c);};
+    update();
+  }
+
+  function mission(c,k){
+    const s=c.setup,other=k==="a"?"b":"a",aos=c.game==="aos";
+    const name=aos?c.battleplan:primaryFor(s["m"+k],s["m"+other]);
+    const lines=aos?c.deck?.battleplans?.[name]?.scoring:c.deck?.primaries?.[name];
+    if(!name||!lines?.length)return `<p class="miss">${aos?"Choose a known battleplan":"Choose both force dispositions"} to resolve scoring. Keep the opening conditional.</p>`;
+    return `<b>${safe(name)}</b>${aos?" · "+safe(s["m"+k]||"No tactic cards selected"):""}
+      <ul class="plan">${lines.map(l=>`<li>${safe(l.when)} · ${safe(l.what)} · ${safe(l.vp)} VP</li>`).join("")}</ul>`;
+  }
+  const rankedThreat=units=>best(units.filter(u=>!u.static),u=>(u.outputShare||0)*100+(fast(u)?8:0));
+  function prepare(el,c){
+    const {own,enemy,setup:s}=c,aos=c.game==="aos";
+    if(!enemy.length){el.innerHTML='<p class="note">Choose and match an opponent in setup. You can still learn your own army or practise decisions.</p>';return;}
+    const threat=rankedThreat(enemy),answer=rankedThreat(own);
+    if(!threat||!answer){el.textContent="A mobile unit on each side is needed to propose an opening.";return;}
+    const anchor=best(own.filter(available),u=>u.oc||0),sweep=best(enemy.filter(u=>!u.static),u=>u.move||0);
+    const screen=best(own.filter(u=>u!==anchor&&available(u)&&has(u,"screen")),u=>-(u.points??999));
+    const strong=best(enemy.filter(available),u=>u.oc||0);
+    const fastEnemy=fast(sweep),gun=(c.opProfile?.rangedShare??0)>.55;
+    const primary=(k,unit)=>`<div class="pip-card"><h3>${safe(s["f"+k])}</h3>${mission(c,k)}
+      <p>${unit?`Check whether ${safe(unit.name)} can contest the next marker with ${unit.oc??"unknown"} ${aos?"control":"OC"} before losses.`:"Identify a group available at scoring."}</p>
+      ${s["r"+k]?`<p class="src">Your deployment note · ${safe(s["r"+k])}</p>`:""}</div>`;
+    const danger=fastEnemy?`Can ${safe(sweep.name)} reach a side objective or get past your screen? Its listed move is ${sweep.move??"unknown"}″. Allow for special moves.`:
+      gun?`Which firing lane can ${safe(threat.name)} cover if your first unit steps out?`:
+      `What can ${safe(threat.name)} do if you commit to the centre first?`;
+    const branch=(first,title,body)=>`<div class="pip-card"><b>${title}${s.ft&&first===(s.ft===c.side)?" · selected":""}</b><p>${body}</p></div>`;
+    el.innerHTML=`<div class="pip-heading"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3><button type="button" class="lnk" data-pip="flip">Play the other side</button></div>
+      <p class="pip-note"><b>Ask before deployment</b> · ${danger}</p>
+      <div class="pip-grid">${primary(c.k,anchor)}${primary(c.opp,strong)}</div>
+      <p class="src">${aos?"Check the battleplan twist, tactic conditions and priority separately.":"Use the deck’s caps. Round five moves end-of-Command scoring to your turn end."} ${s.lay?"Setup · "+safe(s.lay):"No layout supplied."}</p>
+      <h3>Opening choices <span class="gtag t-judgement">Judgement</span></h3>
+      <div class="pip-grid">${branch(true,"You go first",
+        (screen?`Test ${safe(screen.name)} as the first screen.`:"Identify your cheapest reachable screen.")+
+        ` Keep ${safe(answer.name)} protected until a trade would change control. If ${safe(threat.name)} can immediately remove your scorer, take the safer lane.`)}
+      ${branch(false,"They go first",
+        `Plan for ${safe(threat.name)} to ${gun?"control a firing lane":"contest the approach"}. Check what it leaves unguarded. ${anchor&&anchor!==answer?`Keep ${safe(anchor.name)} available to score while ${safe(answer.name)} covers a reply.`:"Do not rely on the same unit to counterattack and score far away."}`)}</div>
+      <p>${aos?`<b>Priority check</b> · If they act next, can ${safe(threat.name)} take back the marker? If you act next, which battle tactic does holding a unit back unlock?`:
+        `<b>Before you commit</b> · Check reserve arrival, screening, reactive moves and CP. Determine what you still score if the charge fails.`}</p>
+      <details><summary>Why these groups?</summary><p>${safe(threat.name)} · ${threat.outputShare!=null?Math.round(100*threat.outputShare)+"% of enemy reference output":"output unresolved"}. ${safe(answer.name)} · ${answer.outputShare!=null?Math.round(100*answer.outputShare)+"% of friendly reference output":"output unresolved"}. The shortlist adds weight for mobility. The marker candidates use printed control. None of these confirms actual reach, survival or a legal trade.</p></details>
+      <div id="pip-engage"></div>
+      <div class="coach-bar"><button type="button" class="go sm" data-pip="practice">Practice decisions</button>
+      <a href="#tactics" data-pip-tool="scoring">Compare scoring</a>
+      <a href="#scouting" data-kte="${safe(c.enemyName)}">Scout ${safe(c.enemyName)}</a>
+      <button class="lnk" data-pip="moves" type="button">See move candidates</button></div>`;
+    root.WHDelivery?.render(q("pip-engage"),c);
+  }
+
+  function rulesCards(s){
+    const target=q("pip-det");
+    const bits=["a","b"].map(k=>{
+      const names=s["d"+k].split(" + ").filter(Boolean);
+      if(!names.length)return "";
+      const r=RS[k],m=MATCH[k];
+      return `<h3>${safe(s["f"+k])} · active choices</h3>`+names.map(name=>{
+        const abs=GAME==="40k"?(r?.detachments||[]).find(d=>d.name===name)?.abilities:
+          (r?.faction_rules||[]).filter(x=>x.group===name&&x.kind==="Battle Formations");
+        const ench=m.found.filter(e=>e.enh&&(r?.enhancements||[]).some(x=>norm(x.name)===norm(e.enh)&&norm(x.detachment)===norm(name)));
+        return `<details><summary>${safe(name)}</summary>${abs?.length?abs.map(a=>`<p><b>${safe(a.name)}</b> ${safe(a.text)}</p>`).join(""):"<p>Rule unavailable for this selection.</p>"}
+          ${ench.length?"Check the following upgrades before switching · "+safe(ench.map(e=>e.unit.name+" — "+e.enh).join(", ")):""}
+          <p class="src">Which models qualify, when does the benefit apply, and what would they lose? Verify recipient keywords and CP at the table.</p></details>`;
+      }).join("");
+    }).join("");
+    if(bits!==target.dataset.key){
+      target.dataset.key=bits;target.hidden=!bits;
+      target.innerHTML=bits+'<p class="src">Historical labels may be shortened. Compare complete builds from Matchup before drawing conclusions.</p>';
+    }
+  }
+  function route(view){
+    if(!ready)return;
+    if(view==="tactics")refresh();
+    if(view==="predict"&&mode){mode="";rendered="";refresh();}
+  }
+  function showSession(s,key){
+    q("pip-setup").hidden=!!mode;
+    q("pip-stage").hidden=!mode;
+    for(const button of document.querySelectorAll(".pip-shortcuts button"))
+      button.setAttribute("aria-pressed",String(mode===button.dataset.pip));
+    if(!mode){rendered="";return;}
+    if(rendered===key+mode)return;
+    const c=context(s),el=q("pip-session");
+    el.onchange=null;el.replaceChildren();
+    q("pip-title").textContent=modes[mode]+" · "+c.ownName;
+    if(!c.own.length&&mode!=="practice")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
+    else if(mode==="learn")learn(el,c);
+    else if(mode==="prepare")prepare(el,c);
+    else root.WHPractice.render(el,c);
+    rendered=key+mode;
+  }
+  function refresh(){
+    if(!ready||!IDX||!D||!RS.a&&!RS.b)return;
+    const s=state(),side=q("pip-side"),k=side.value.toLowerCase();
+    const key=JSON.stringify([GAME,s,ATTACH,side.value,!!deck(),MATCH.a.found.length,MATCH.b.found.length]);
+    if(lastSetup&&lastSetup!==GAME){mode="";rendered="";}
+    lastSetup=GAME;
+    side.options[0].textContent="A · "+s.fa;side.options[1].textContent="B · "+s.fb;
+    const a=roster("a",s),b=roster("b",s),ours=k==="a"?a:b;
+    const primary=GAME==="aos"?aosPlan(s.lay):primaryFor(s["m"+k],s["m"+(k==="a"?"b":"a")]);
+    q("pip-context").textContent=[ours.type,ours.ptLabel,primary||"Scoring unresolved",
+      s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
+    q("pip-start").hidden=false;
+    rulesCards(s);
+    showSession(s,key);
+    if(location.hash==="#tactics"&&deliveryKey!==key){
+      root.WHDelivery?.render(q("pip-delivery"),context(s));deliveryKey=key;
+    }
+  }
+  async function open(action){
+    if(action==="flip"){
+      q("pip-side").value=q("pip-side").value==="A"?"B":"A";
+      action="prepare";
+    }
+    if(["a","b"].some(k=>LASTLIST[k]!==q("l"+k).value)){
+      clearTimeout(mt);await refreshMatches();render();
+    }
+    mode=modes[action]?action:"";
+    refresh();
+    if(action==="build")wiOpen(q("pip-side").value.toLowerCase());
+    else if(action==="moves"){q("mc-wrap").open=true;q("mc-wrap").scrollIntoView?.({block:"start"});}
+    else if(mode)q("pip-title").focus({preventScroll:true});
+    if(mode||action==="close")q("pip-start").scrollIntoView?.({block:"start"});
+  }
+  function init(){
+    if(ready||!q("pip-start"))return;
+    ready=true;
+    q("pip-side").addEventListener("change",refresh);
+    q("v-predict").addEventListener("click",e=>{
+      const b=e.target.closest("button,a");if(!b)return;
+      if(b.dataset.pip)open(b.dataset.pip);
+      if(b.dataset.load||b.dataset.undo)loadBuild(b.dataset.load||b.dataset.undo,!!b.dataset.undo);
+      if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
+    });
+  }
+  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open};
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+  else root.WHLearning=api;
+})(typeof globalThis!=="undefined"?globalThis:this);

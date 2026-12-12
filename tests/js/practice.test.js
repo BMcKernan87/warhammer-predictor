@@ -1,0 +1,129 @@
+// Exercise actual scoring, charge and attached-unit kernels, then the local learner UI.
+const assert=require("node:assert/strict"), fs=require("node:fs"), path=require("node:path");
+const {JSDOM}=require("jsdom");
+const P=require("../../web/practice.js");
+const base={game:"40k",side:"B",deck:require("../../web/missions_40k.json"),
+  setup:{ma:"Take and Hold",mb:"Take and Hold"},
+  own:[{name:"Hexmark Destroyer"},{name:"Immortals"},{name:"Canoptek Wraiths"}],
+  ownMatch:{found:[
+    {unit:{name:"Alpha",abilities:[{name:"Watch",text:"When your turn ends…"}]}},
+    {unit:{name:"Bravo",abilities:[{name:"Advance",text:"At the start of movement…"}]}}]},
+  enemy:[{name:"Boyz"},{name:"Stormboyz"}]};
+const cards=P.cases(base);
+const by=(xs,s)=>xs.filter(q=>q.skill===s);
+const key=(xs,s)=>by(xs,s).map(q=>q.answer);
+const [stay,leave]=by(cards,"Scoring");
+assert.match(stay.scene,/Wraiths in the centre.+Immortals/);
+assert.match(stay.why,/8 VP or move for 6/);
+assert.match(leave.why,/8 VP or move for 13/);
+assert.match(leave.question,/Hexmark/);
+assert.deepEqual(key(cards,"Scoring"),[0,1]);
+assert.deepEqual(key(cards,"Counterplay"),[0,1]);
+assert.deepEqual(key(cards,"Timing"),[0,1]);
+assert.deepEqual(key(cards,"Roles"),[1,0]);
+assert.deepEqual(P.cases({...base,benchmark:true}),[]);
+assert.deepEqual(P.cases({...base,setup:{benchmark:true}}),[]);
+assert.match(P.cases({...base,setup:{}})[0].scene,/practice only/);
+
+const orks={...base,own:[{name:"Gretchin"},{name:"Gretchin"},{name:"Meganobz",leaders:["Nazdreg"]},...base.enemy],enemy:base.own,side:"A"};
+const orkCards=P.cases(orks);
+assert.deepEqual(key(orkCards,"Denial"),[0,1]);
+assert.match(by(orkCards,"Denial")[0].choices.join(" "),/Stormboyz.+Boyz/);
+assert.match(by(orkCards,"Denial")[1].why,/3.5 VP.+5 VP/);
+assert.match(by(orkCards,"Roles")[0].scene,/Gretchin #1.+Gretchin #2/);
+assert.match(by(orkCards,"Delivery")[0].why,/22.4%.+26.6%/);
+assert.match(by(orkCards,"Delivery")[1].why,/47.1%.+26.6%/);
+assert.deepEqual(key(orkCards,"Delivery"),[1,0]);
+for(const ma of base.deck.force_dispositions)for(const mb of base.deck.force_dispositions) {
+  const questions=P.cases({...base,setup:{ma,mb}});
+  assert.ok(questions[0].scene.startsWith(base.deck.matrix[mb][ma]));
+  const deny=by(questions,"Denial")[0];
+  if(deny)assert.ok(deny.scene.startsWith(base.deck.matrix[ma][mb]));
+  for(const q of questions){
+    assert.ok(q.choices[q.answer]);
+    assert.doesNotMatch(q.why,/undefined|NaN/);
+  }
+}
+const aos={game:"aos",deck:require("../../web/missions_aos.json"),own:[{name:"Gore-gruntas"},{name:"Ardboyz"}],enemy:[{name:"Blood Knights"}]};
+const sigmar=P.cases(aos);
+assert.deepEqual(key(sigmar,"Scoring"),[3,1]);
+assert.match(sigmar[0].why,/10 and 6/);
+assert.match(sigmar[1].why,/10 and 11/);
+assert.deepEqual(key(sigmar,"Priority"),[1,0]);
+assert.match(by(sigmar,"Priority")[0].scene,/Gore-gruntas.+Ardboyz.+Blood Knights/);
+assert.equal(by(sigmar,"Counterplay").length,0);
+assert.doesNotMatch(JSON.stringify(sigmar),/Command phase|Meganobz|Heroic Intervention/);
+assert.deepEqual(key(P.cases({...aos,battleplan:"Caverns of Slaughter"}),"Scoring"),[3,3]);
+
+function browser(storage=true) {
+  const {window:w}=new JSDOM('<div id="host"></div>',{url:storage?"https://example.invalid/":"about:blank",runScripts:"outside-only"});
+  for(const script of ["calc","mission_planner","tactics","aos_play","delivery","practice"]){
+    w.eval(fs.readFileSync(path.join(__dirname,"../../web",script+".js"),"utf8"));
+  }
+  return w;
+}
+const w=browser(),api=w.WHPractice,el=w.document.querySelector("#host"),q=sel=>el.querySelector(sel);
+const pos=(n)=>{const x=q("select[name=position]");x.value=String(n);x.dispatchEvent(new w.Event("change"));};
+const check=(n)=>{q('[name="pip-choice"][value="'+n+'"]').click();q('[type="submit"]').click();};
+let updates=0;
+w.addEventListener("pip-practice",()=>updates++);
+api.render(el,base);
+assert.doesNotMatch(el.textContent,/Stay for|8 VP|13 VP|You met|My practice/);
+q('[type="submit"]').click();
+assert.equal(api.history("40k").length,0);
+q('[name=reply]').value="counterattack";
+q('[name=confidence]').value="90";
+q('[name=reason]').value='<img src=x onerror="alert(1)">';
+q('[name=fallback]').value="retreat";
+check(1);
+assert.match(el.textContent,/Review this choice/);
+assert.match(el.textContent,/8 VP or move for 6/);
+const one=api.history("40k")[0];
+assert.equal(one.fallback,"retreat");
+assert.equal(one.confidence,90);
+assert.equal(one.reply,"counterattack");
+assert.equal(one.ok,false);
+assert.ok(one.position);
+assert.equal(q("img"),null);
+assert.equal(updates,1);
+assert.equal(api.suggest(cards,api.history("40k")),1);
+q("[data-retry]").click();
+assert.doesNotMatch(el.textContent,/8 VP or move for 6/);
+check(0);
+assert.equal(api.history("40k")[1].retry,true);
+assert.match(el.textContent,/You met the goal/);
+q("[data-next]").click();
+assert.match(el.textContent,/Hexmark/);
+check(1);
+assert.match(el.textContent,/8 VP or move for 13/);
+pos(3);
+assert.doesNotMatch(el.textContent,/3.5 VP/);
+check(1);
+assert.match(el.textContent,/3.5 VP/);
+assert.equal(api.history("aos").length,0);
+api.record({id:"game-id",game:"40k",source:"game",skill:"Delivery",choice:"hold",ok:null,position:"Round three"});
+assert.match(api.progressHTML("40k"),/Round three/);
+assert.equal(api.history("40k").length,5);
+assert.equal(api.history("40k")[4].ok,null);
+const storage=w.localStorage;
+w.eval(fs.readFileSync(path.join(__dirname,"../../web/practice.js"),"utf8"));
+assert.equal(w.WHPractice.history("40k").length,5);
+w.benchmarkMode=()=>true;
+assert.equal(api.progressHTML("40k"),"");
+assert.equal(api.history("40k").length,0);
+assert.equal(api.record(one).saved,false);
+api.render(el,base);
+assert.doesNotMatch(el.textContent,/Immortals/);
+w.benchmarkMode=()=>false;
+assert.equal(api.history("40k").length,5);
+api.render(el,aos);
+assert.doesNotMatch(el.textContent,/counterattack|8 VP/);
+check(3);
+assert.match(el.textContent,/10 and 6/);
+assert.equal(api.history("aos").length,1);
+const detached=browser(false).WHPractice;
+assert.equal(detached.record(one).saved,false);
+assert.equal(detached.history("40k").length,1);
+for(let i=0; i<12; ++i)detached.record({game:"40k",source:"drill",skill:"Test",id:String(i),ok:i>=6});
+assert.match(detached.progressHTML("40k"),/previous six 0 \/ 6.+latest six 6 \/ 6/);
+console.log("Practice decisions · 25 mission pairings, both systems, hidden feedback, retries, local history, benchmark isolation passed");

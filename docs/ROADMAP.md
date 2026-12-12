@@ -138,3 +138,24 @@ Previously analyzed Art of War games and the November 30 25-game validation set 
 Compile permitted exports using `python -m whpredict.rules_build <export-root> <rules-dir>`, then stage using `python tools/stage_web.py --rules <rules-dir> --out <new-directory>`. Add permitted aggregate data with `--extras <dir>` if needed (`meta_40k.json`, `meta_aos.json`, `meta_world_40k.json`, `meta_world_aos.json`; the last two feed the worldwide data forecast). `web/index.html` declares UTF-8 and a phone viewport itself, so any static host renders it as the Claude artifact host does. End-to-end check with the real bundle, 2026-12-07: three development matchups and AoS at 400px (phone emulation) and 1280px, every tab and panel, no script errors. Serve the staged directory via `python -m http.server --directory <new-directory>`. Claude-specific persistence is not available outside the artifact; manual AI mode is intended as fallback. `release.json` describes the staged files, not an attestation of official accuracy or proof of live artifact parity. Do not publish rules or private data without authorization.
 
 Export pregame evidence from the matchup page to save the generated prompt, hash, versioned packet, matched units, partial list checks and unresolved assumptions. The packet is explicitly conditional. No claim of full legality is made; the zone walkthrough and model-provided scoring remain experimental until independently adjudicated.
+
+## Coaching and practice · 12 December 2026
+
+The Matchup page now starts with **Train with Pip**. Pick a side, then use one of four local actions. The full analysis, manual prompt flow and evidence export remain available in setup. Rules and mission decks come from the staged page.
+
+| Action | Try it | Where the advice stops |
+| --- | --- | --- |
+| Learn my army | Open a single roster. Assign a group to home and centre, change its location, then mark it unavailable. Check the next free backup. | Role, control, timing and output suggest jobs. A suggestion cannot establish legal reach or survival. |
+| Prepare a matchup | Compare the two scoring cards, switch sides, and review first and second turn openings. Set a roll and a casualty goal. | Charge odds, results after contact and combined probability are separate. The fixed example profiles carry their own assumptions. Check terrain and reactions at the table. |
+| Improve my list | Use the same opponent, mission and turn order. Compare whole lists and record a table observation for each build. | The four stress tests and resource checks prompt questions. Only a supplied opposing roster represents a particular opponent. Observations last for the current tab. |
+| Practice decisions | Commit before reading feedback. Change one fact and try again. Use Games to practise a past or manually described position. | A saved game exposes only earlier observations before the choice. The suggested alternative is a question for review. The observed result cannot prove the alternative would win. |
+
+The five optional 40K comparisons cover Nazdreg with three or five Meganobz, five with Runt Swarm, Awakened Dynasty with the Casket, and Canoptek Court with Hand of the Dynasty. Both Necron builds retain the Nightbringer. Loading a comparison offers undo. Compare matched points with the supplied total and check any discrepancies against the current catalog, model count, equipment and upgrades. These are dated examples. Their presence makes no claim about current legality or tournament strength.
+
+Roster examples, saved lists and edits are labelled separately. Reminders tracks multiple selections. Mission labels refresh after the deck and form arrive in either order. A blank AoS battle tactic count remains unknown. Reopening a forecast uses the original saved rankings and evidence where available. Older missing information stays unavailable.
+
+The Ledger separates forecast grading from up to 120 local practice attempts per game system. First attempts, retries and self-reviews are separate. If browser storage is blocked, practice works in memory. Personal practice stays out of benchmark inputs. Results on these drills establish neither player improvement on unseen games nor a gain in forecast accuracy.
+
+### Regression checks
+
+Run the full repository suites. The page integration test uses a small synthetic catalog and both mission load orders. The focused tests cover reminders, scoring, grouped assignments, build comparisons, scouting, conditional delivery, blind drills, replay and frozen forecast restoration. For browser review stage the entire tracked web directory, including the coaching scripts and stylesheet, with the existing compiled rules and optional aggregates. For fresh matched comparisons regenerate the optional winning-list summary with patch and attachment data. Missing patch data and small samples limit comparisons.

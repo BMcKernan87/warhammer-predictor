@@ -147,6 +147,7 @@ function renderMath(item, el) {
                   : `Save ${t.save}+ Health ${t.wounds}${t.fnp ? " Ward " + t.fnp + "+" : ""}`;
   const sel = (id, v, opts) => `<select data-w="${id}">${opts.map(([val, l]) => `<option value="${val}"${String(v) === String(val) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   el.innerHTML = `
+    ${PLAN?.locked_id ? '<p class="src">This working uses the current rules and your local adjustments. Locked probabilities stay fixed in the prediction table.</p>' : ""}
     <div class="mres"><div><small>${esc(outcomeText(b))}</small><b>${pfmt(b.p)}</b></div>
       <div><small>Expected ${g40 ? "damage" : "damage"}</small><b>${fx(b.r.expectedDamage, 1)}</b></div>
       ${t.models > 1 ? `<div><small>Expected models killed</small><b>${fx(b.r.expectedModels, 1)} of ${t.models}</b></div>` : `<div><small>Chance it dies</small><b>${pfmt(b.r.pDestroy)}</b></div>`}
@@ -228,6 +229,11 @@ function predProb(it, overrides = WHATIF[it.key] || {}) {
   return {...WHEngagement.prediction(it.probability,b.error?null:b.p),note:b.error||null};
 }
 function probCell(it) {
+  if (PLAN?.locked_id) {
+    const odds = it.conditional_attack_probability;
+    return `<b>${pct(it.probability)}</b> <span class="chip j">locked ${esc(it.prob_source || "estimate")}</span>` +
+      (Number.isFinite(odds) ? ` <span class="src">Conditional attack at lock · ${pfmt(odds)}</span>` : "");
+  }
   const r=predProb(it);
   return `<b>${pct(r.p)}</b> <span class="chip j">judgement</span>${r.conditional!=null?` <span class="src">Conditional attack odds: ${pfmt(r.conditional)} (not event probability)</span>`:""}${r.note?` <span class="src">${esc(r.note)}</span>`:""}`;
 }
@@ -290,7 +296,7 @@ async function buildPlan(s, analysis, evidence = null) {
     if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source=s.benchmark?"Pip, rules-only judgement":"Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
-    if (j.game_plans && j.game_plans.A) { GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
+    if (j.game_plans && j.game_plans.A) { PLAN.game_plans = j.game_plans; GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
     checkPlanClaims(s, analysis, j);
     WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable(); RK_ROUND = 0; renderRanked();
     box.textContent = `${PLAN.moves.length} moves and ${PLAN.predictions.length} predictions. Use the arrow keys or buttons to step through them.`;
@@ -328,7 +334,7 @@ function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, 
 async function lockForecast() {
   const db = await DBP, btn = $("#lock");
   if (!db) { btn.textContent = "Saving needs you signed in to claude.ai"; return; }
-  if (!PLAN) return;
+  if (!PLAN || PLAN.locked_id) return;
   if(PLAN.match_key&&PLAN.match_key!==matchKey(state())){btn.textContent="Matchup changed; analyse again before locking";return;}
   btn.disabled = true; btn.textContent = "Locking…";
   const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it,{});
@@ -336,7 +342,9 @@ async function lockForecast() {
             probability: r.p ?? null, prob_source: r.src, judgement: r.p ?? null, conditional_attack_probability:r.conditional??null, calc: it.calc || null}; });
   const s = PLAN.setup;
   const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
-    setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: detName(s.da), db: detName(s.db), ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb},
+    setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: s.da, db: s.db, ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb, attachments: {a: {...ATTACH.a}, b: {...ATTACH.b}}},
+    ranked_check: PLAN.ranked_check || null, rules_in_play: PLAN.rules_in_play || null,
+    army_breakdown: PLAN.army_breakdown || null, game_plans: PLAN.game_plans || null,
     evidence: PLAN.evidence ? {schema_version: PLAN.evidence.packet.schema_version, prompt_version: PLAN.evidence.packet.prompt_version, provenance: PLAN.evidence.packet.provenance, prompt_sha256: PLAN.evidence.prompt_sha256, limitations: PLAN.evidence.packet.limitations} : null,
     forecast: PLAN.forecast, forecast_data: PLAN.forecast_data || null, forecast_list: PLAN.forecast_list || null, composition: PLAN.composition || null, moves: PLAN.moves, ranked_moves: PLAN.ranked_moves || [], predictions: preds, analysis: PLAN.analysis.slice(0, 120000)};
   const hash = await sha256(JSON.stringify(body));
@@ -399,12 +407,13 @@ async function runExtract() {
     g.extracted = new Date().toISOString(); g.source = f ? "file: " + f.name : "pasted transcript"; g.source_hash = await sha256(text);
     const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
     if (db) { await db.doc("games/" + id).set({...g, id}); out.textContent = `Saved "${g.title}" with ${(g.events || []).length} events.`; }
-    else { GAMES.unshift({...g, id}); renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
+    else { GAMES = [{...g, id}, ...GAMES]; renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
 }
 function renderGames() {
+  syncReplayPractice();
   const el = $("#glist");
   if (!GAMES.length) { el.innerHTML = `<p class="empty">No game records yet. Upload a battle-report transcript above to extract one.</p>`; return; }
   el.innerHTML = GAMES.map(g => {
@@ -413,7 +422,7 @@ function renderGames() {
     return `<details class="card game"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · ${fin.a != null ? `final ${fin.a}–${fin.b}` : "final score not stated"}${fin.verified ? "" : " (unverified)"}</span></summary>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
-      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${r.a ?? "—"}</td><td class="num">${r.b ?? "—"}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
@@ -455,7 +464,7 @@ function renderLedger() {
     const s = f.setup || {}, fc = f.forecast || {};
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
       <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
-      <div class="fca">${((f.moves || []).length || (f.predictions || []).some(p => p.calc)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}
+      <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}
       <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts}</select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
       <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
@@ -525,19 +534,88 @@ Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untes
     msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
 }
+// Restore the locked snapshot. The live roster and the optional dice working
+// may use newer rules. Never rebuild the archived choices or their checks.
 async function openForecast(fid) {
-  const f = FORECASTS.find(x => x.id === fid); if (!f) return;
+  const record = FORECASTS.find(x => x.id === fid); if (!record) return;
+  const f = JSON.parse(JSON.stringify(record)), s = f.setup || {};
   if (f.game && f.game !== GAME) await setGame(f.game);
-  const s = f.setup || {};
-  $("#fa").value = s.fa; $("#fb").value = s.fb;
+  const missing = [];
+  if (!s.attachments) missing.push("attachment overrides");
+  if (!f.evidence) missing.push("prompt evidence");
+  if (!Array.isArray(f.ranked_moves)) missing.push("ranked choices");
+  else if (f.ranked_moves.length && !f.ranked_check) missing.push("ranking checks");
+  if (s.benchmark == null && !f.source) missing.push("benchmark status");
+  s.benchmark = s.benchmark === true || f.source === "coach-rules-only-benchmark";
+  $("#benchmark-mode").checked = s.benchmark;
+  PLAN = null; GP = null; UR.both = null; UR.keys = null;
+  ATTACH = {a: {...s.attachments?.a}, b: {...s.attachments?.b}};
+  LASTLIST = {a: null, b: null}; // Do not auto-import over a deliberate blank mission.
+  $("#fa").value = s.fa || ""; $("#fb").value = s.fb || "";
   await fillDets($("#da"), s.fa, s.da); await fillDets($("#db"), s.fb, s.db);
-  setMission($("#ma"), s.ma); setMission($("#mb"), s.mb); $("#ft").value = s.ft || ""; $("#lay").value = s.lay || ""; $("#la").value = s.la || ""; $("#lb").value = s.lb || ""; $("#ra").value = s.ra || ""; $("#rb").value = s.rb || "";
-  await refreshMatches(); render();
-  PLAN = {setup: state(), analysis: f.analysis || "", forecast: f.forecast, moves: f.moves || [], predictions: (f.predictions || []).map(p => ({...p, probability: p.judgement ?? p.probability})), created: f.created, game: f.game};
-  WHATIF = {}; STEP = 0; buildItems(); renderStepper(); refreshPredTable();
-  if (f.analysis) { const out = $("#coach"); out.hidden = false; out.innerHTML = DOMPurify.sanitize(marked.parse(f.analysis)); }
-  $("#lock").hidden = true; $("#plan-status").hidden = false; $("#plan-status").textContent = `Viewing locked forecast ${f.id}.`;
+  setMission($("#ma"), s.ma); setMission($("#mb"), s.mb);
+  for (const key of ["ft", "lay", "la", "lb", "ra", "rb", "ska", "skb"]) $("#" + key).value = s[key] || "";
+  await refreshMatches();
+  const active = state(), key = matchKey(active);
+  const mismatch = ["fa", "fb", "da", "db", "ska", "skb"].some(k => (s[k] || "") !== active[k]);
+  if (f.game_plans) GP = {key, A: f.game_plans.A, B: f.game_plans.B};
+  render();
+  if (typeof missionStatus === "function") missionStatus();
+  PLAN = {
+    setup: s, match_key: key, analysis: f.analysis || "", forecast: f.forecast,
+    locked_id: f.id, evidence: f.evidence ? {packet: f.evidence, prompt_sha256: f.evidence.prompt_sha256} : null,
+    forecast_data: s.benchmark ? null : f.forecast_data, forecast_list: s.benchmark ? null : f.forecast_list,
+    composition: f.composition, moves: f.moves || [], ranked_moves: f.ranked_moves || [], ranked_check: f.ranked_check,
+    game_plans: f.game_plans, rules_in_play: f.rules_in_play, army_breakdown: f.army_breakdown,
+    predictions: (f.predictions || []).map(p => ({...p, probability: p.judgement ?? p.probability})), created: f.created, game: f.game
+  };
+  WHATIF = {}; STEP = 0; RK_ROUND = PLAN.ranked_moves[0]?.round ?? 0;
+  buildItems(); renderStepper(); refreshPredTable(); renderRanked(); renderForecastLine();
+  for (const [sel, check, renderer] of [
+    ["#rip-claims", f.rules_in_play, GAME === "aos" ? window.WHAoS?.rip : window.WHRulesInPlay],
+    ["#ab-claims", f.army_breakdown, GAME === "aos" ? window.WHAoS?.ab : window.WHArmyBreakdown]
+  ]) {
+    const el = $(sel);
+    el.hidden = !(renderer && Array.isArray(check?.flags));
+    el.innerHTML = el.hidden ? "" : renderer.claimsHtml(check.flags, esc);
+  }
+  const out = $("#coach");
+  out.hidden = !f.analysis;
+  if (f.analysis && window.DOMPurify && window.marked) out.innerHTML = DOMPurify.sanitize(marked.parse(f.analysis));
+  else out.textContent = f.analysis || "";
+  $("#lock").hidden = true;
+  const status = $("#plan-status");
+  status.hidden = false;
+  status.textContent = `Locked forecast ${f.id} · rules at lock ${s.rules_version || "unknown"}.` +
+    (f.evidence ? ` Prompt ${f.evidence.prompt_version || "unknown"} · SHA-256 ${f.evidence.prompt_sha256?.slice(0, 16) || "unknown"}.` : "") +
+    (missing.length ? " Unknown in this record — " + missing.join(", ") + "." : "") +
+    (mismatch ? " Some saved choices are unavailable under the current rules. Check the live selectors." : "") +
+    " The original plan stays fixed when you edit the matchup.";
   location.hash = "#predict";
+}
+
+// This log never enters the forecast ledger or any prompt.
+let replayPanel = null, replayKey = "", replayGames = null;
+function syncReplayPractice() {
+  const host = $("#game-practice"), ledger = $("#player-log");
+  if (!host || !ledger || typeof WHReplay === "undefined" || typeof WHPractice === "undefined") return;
+  const benchmark = benchmarkMode(), key = GAME + "/" + benchmark;
+  if (replayKey !== key) {
+    replayKey = key;
+    replayGames = null;
+    host.replaceChildren();
+    host.hidden = $("#player-history").hidden = benchmark;
+    $("#game-archive").open = false;
+    ledger.innerHTML = benchmark ? "" : WHPractice.progressHTML(GAME);
+    replayPanel = benchmark ? null : WHReplay.mount(host, {
+      game: GAME, factions: armyList(), rulesFor,
+      log: entry => WHPractice.record({...entry, benchmark: benchmarkMode()})
+    });
+  }
+  if (replayPanel && replayGames !== GAMES) {
+    replayGames = GAMES;
+    replayPanel.update(GAMES);
+  }
 }
 
 // ---------------- data wiring ----------------
@@ -551,6 +629,9 @@ async function initData() {
 }
 function initApp2() {
   initStepper();
+  window.addEventListener("pip-practice", () => {
+    if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME);
+  });
   $("#gx-go").addEventListener("click", runExtract);
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();

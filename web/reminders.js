@@ -1,4 +1,4 @@
-/* Reminders tab: an aosreminders-style turn checklist for a 40K army.
+/* Reminders tab: turn checklists for 40K and Age of Sigmar.
    Uses the page's own rules files (rulesFor), list parser (matchUnits) and helpers (esc, norm). No AI.
    The only tournament data is each matched unit's share of real lists (unitShare in index.html). */
 (function () {
@@ -9,6 +9,11 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   let S = load(KEY, {f: "Orks", d: "", list: "", turn: "your", strats: true, aura: true});
+  if (!Array.isArray(S.dets)) {
+    S.dets = String(S.d || "").split(" + ").filter(Boolean);
+    delete S.d;
+    S.detect = true; // restore multiple names in lists saved by the single-selector version
+  }
   let used = load(USED, {});
   let busy = 0;
 
@@ -136,7 +141,7 @@
   function build(rules, m, detNames) {
     const items = [], add = (kind, name, src, text, phases, turn, extra = {}) => {
       const win = extra.win || Object.fromEntries([...phases].map(p => [p, [turn, stepOf(kind === "Stratagem" ? part(text, "WHEN") || text : text, p)]]));
-      items.push({kind, name, src, text: String(text || ""), once: /once per (battle|game)/i.test(name + " " + text), ...extra, win, phases: Object.keys(win)});
+      items.push({kind, name, src, text: String(text || ""), once: /once per (?:battle|game)\b(?![ -]round)/i.test(name + " " + text), ...extra, win, phases: Object.keys(win)});
     };
     const units = new Map();
     for (const e of (m ? m.found : [])) { const u = units.get(e.unit.name); if (u) u.n++; else units.set(e.unit.name, {unit: e.unit, n: 1}); }
@@ -217,23 +222,115 @@
     const turn = w[0] === "opp" ? "Opponent's turn" : w[0] === "your" ? "Your turn" : "";
     const step = PHN[ph] && w[1] !== "during" ? (w[1] === "start" ? "Start of phase" : "End of phase") : "";
     const done = it.once && used[id];
-    return `<details class="rm-i k-${it.kind.replace(/\W/g, "").toLowerCase()}${done ? " used" : ""}${it.noUnit ? " nounit" : ""}"${S.open ? " open" : ""}><summary><span class="rm-tag">${tag}</span> <b>${esc(it.name)}</b>${step ? ` <span class="chip j rm-step">${step}</span>` : ""}${turn && ph !== "aura" ? ` <span class="chip j">${turn}</span>` : ""}${it.checked && /^(Stratagem|Core rule)$/.test(it.kind) ? ' <span class="gtag rm-chk" title="Timing hand-checked in the BMcKernan87 reminders repo">Checked</span>' : ""}${it.noUnit ? ' <span class="gtag rm-none">No eligible unit found in your list</span>' : ""}${it.unverified ? ' <span class="gtag t-unverified">Faction pack</span>' : ""}<span class="rm-src">${esc(it.src)}</span>${lead(it) ? `<span class="rm-lead">${esc(lead(it))}</span>` : ""}</summary>`
+    const cue = S.recall ? "Name the trigger, eligible unit, limits and reason to pass." : lead(it);
+    return `<details class="rm-i k-${it.kind.replace(/\W/g, "").toLowerCase()}${done ? " used" : ""}${it.noUnit ? " nounit" : ""}"${S.open && !S.recall ? " open" : ""}><summary><span class="rm-tag">${tag}</span> <b>${esc(it.name)}</b>${step ? ` <span class="chip j rm-step">${step}</span>` : ""}${turn && ph !== "aura" ? ` <span class="chip j">${turn}</span>` : ""}${it.checked && /^(Stratagem|Core rule)$/.test(it.kind) ? ' <span class="gtag rm-chk" title="Timing hand-checked in the BMcKernan87 reminders repo">Checked</span>' : ""}${it.noUnit ? ' <span class="gtag rm-none">No eligible unit found in your list</span>' : ""}${it.unverified ? ' <span class="gtag t-unverified">Faction pack</span>' : ""}<span class="rm-src">${esc(it.src)}</span>${cue ? `<span class="rm-lead">${esc(cue)}</span>` : ""}</summary>`
       + (it.text ? `<p>${para(it.text)}</p>` : `<p class="src">Core rule: see the core rules for its full wording.</p>`)
       + (it.once ? `<label class="rm-used"><input type="checkbox" data-used="${esc(id)}"${done ? " checked" : ""}> Used this game</label>` : "") + `</details>`;
   }
+  // Parse a list edit once. Manual additions and removals then survive filters and reloads.
+  // A matchup's checked selection takes priority over stale detachment names in its text.
+  function selectDetachments(rules, m) {
+    const options = (rules.detachments || []).map(d => d.name);
+    const clean = raw => String(raw).replace(/\s*(?:[-–—]\s*)?\(?\d+\s*(DP|detachment points?)\)?$/i, "").trim();
+    const canonical = raw => {
+      const name = clean(raw), alias = detAlias(name);
+      return options.find(n => norm(n) === norm(alias)) || name;
+    };
+    const names = xs => [...new Set(xs.map(canonical).filter(Boolean))];
+    const detected = [...(m?.dets || [])];
+    // The shared parser accepts multi-line exports. Also preserve missing rules
+    // from explicitly labelled selections and accept a plain "A + B + C" line.
+    for (const line of S.list.split(/\r?\n/)) {
+      const head = line.match(/^\s*detachments?\s*:\s*(.+)$/i);
+      if (!head && !line.includes(" + ")) continue;
+      const raw = head ? head[1] : line;
+      if (options.includes(canonical(raw))) { detected.push(raw); continue; }
+      const parts = names(raw.split(/\s+\+\s+|,|\s+and\s+(?=.+\(\d+ Detachment Points?\))/i));
+      if (head || parts.every(n => options.includes(n))) detected.push(...parts);
+    }
+    const parsed = names(detected);
+    if (S.detect && (parsed.length || S.parsed?.length) && JSON.stringify(parsed) !== JSON.stringify(S.parsed)) S.dets = parsed;
+    S.dets = names(S.dets);
+    S.parsed = parsed;
+    S.detect = false;
+    save(KEY, S);
+    const active = S.dets.filter(n => options.includes(n));
+    q("rm-dets").innerHTML = S.dets.map((n, i) => {
+      const missing = !active.includes(n);
+      return `<span class="pin"><button type="button" data-rm-remove="${i}" aria-label="Remove ${esc(n)}${missing ? ", rule unavailable" : ""}">${esc(n)}${missing ? " · rule unavailable" : ""} ×</button></span>`;
+    }).join("");
+    q("rm-d").innerHTML = '<option value="">Add a detachment…</option>' + options.filter(n => !active.includes(n)).sort((a, b) => a.localeCompare(b)).map(n => `<option>${esc(n)}</option>`).join("");
+    return active;
+  }
+
+  // AoS uses the selected warscrolls and actual ability phase fields. Do not
+  // categorise them with 40K text heuristics or mix in 40K stratagems.
+  const AOS_PHASES = [
+    ["Deployment", /deploy/i], ["Priority and start of turn", /priority|start of (?:\w+ )?(?:turn|battle round)/i],
+    ["Hero phase", /hero phase/i], ["Movement phase", /movement phase|unit runs/i],
+    ["Shooting phase", /shooting phase/i], ["Charge phase", /charge (phase|roll)/i],
+    ["Combat phase", /combat phase/i], ["End of turn", /end of/i],
+    ["Reactions and other triggers", /.*/]
+  ];
+  function aosItems(s, side, rules, match, d) {
+    const formation = s["d" + side], bp = aosPlan(s.lay), plan = d?.battleplans?.[bp];
+    const items = AOS_PHASES.map(() => []), seen = new Set();
+    function add(name, phase, source, text) {
+      const key = JSON.stringify([name, phase, source, text]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      const i = AOS_PHASES.findIndex(([, re]) => re.test(phase || "Unknown"));
+      items[i].push({name, phase, source, text});
+    }
+    add("Who could act twice?", "Priority", "Planning", "Consider each possible next player. Which unit becomes exposed if the opponent acts next? Check initiative and battle tactic eligibility before committing.");
+    for (const line of d?.structure || []) if (/initiative|underdog|battle tactics/i.test(line)) add(line.split(":")[0], "Priority", d.name, line);
+    if (plan) {
+      for (const line of plan.twist || []) add("Battleplan twist", "Review before deployment", bp, line);
+      for (const x of plan.scoring || []) add(x.what + " · " + x.vp + " VP", x.when, bp, "Check control at " + x.when.toLowerCase() + ".");
+    }
+    for (const name of aosCards(s["m" + side])) {
+      const card = d?.battle_tactics?.[name];
+      if (card?.setup) add(name, "Deployment", "Tactic setup", card.setup);
+      for (const [stage, title, text] of card?.tactics || []) add(title, "End of turn", name + " · " + stage, text);
+    }
+    for (const [name, phase, text] of WHAoS.CORE_COMMANDS) add(name, phase, "Core command", text);
+    for (const e of match?.found || []) for (const a of e.unit.abilities || []) add(a.name, a.phase, e.unit.name, a.text);
+    const lores = typeof WHMagic === "undefined" ? {} : WHMagic.loresInList(rules, s["l" + side]);
+    const renown = formation && WHAoS.formationEffects(rules, formation).renown;
+    for (const a of rules?.faction_rules || []) {
+      const selected = renown
+        ? a.kind === formation && /^(Battle Traits|Spell Lore|Prayer Lore|Manifestation Lore)$/.test(a.group)
+        : a.kind === "Battle Traits" || (formation && a.kind === "Battle Formations" && a.group === formation) || (lores[a.kind] && lores[a.kind] === a.group);
+      if (selected) add(a.name, a.phase, [a.kind, a.group].filter(Boolean).join(" · "), a.text);
+    }
+    return {bp, items};
+  }
+  function renderAos(out) {
+    const s = state(), side = S.aosSide === "b" ? "b" : "a";
+    const {bp, items} = aosItems(s, side, RS[side], MATCH[side], deck());
+    const groups = items.map((list, i) => [i, AOS_PHASES[i][0], list]).filter(x => x[2].length);
+    const card = x => `<details class="rm-i"><summary><b>${esc(x.name)}</b><span class="rm-src">${esc(x.source)} · ${esc(x.phase || "Check timing")}</span></summary><p>${para(x.text || "Check the full rule on the warscroll.")}</p></details>`;
+    out.innerHTML = `<div class="rm-bar"><div class="seg" role="group" aria-label="Age of Sigmar army">${["a","b"].map(k => `<button type="button" data-rm-side="${k}" aria-pressed="${side === k}">${k.toUpperCase()} · ${esc(s["f" + k])}</button>`).join("")}</div></div>
+      <p class="src">Age of Sigmar · ${bp ? esc(bp) : "Choose a battleplan in Matchup"} · ${esc(s["d" + side] || "No formation selected")}. Check each trigger, target and cost before acting. Includes matched abilities and command summaries. Check exact timing and restrictions in the current rules.</p>
+      ${!MATCH[side]?.found?.length ? '<p class="warn">Add units in Matchup for warscroll reminders.</p>' : ""}
+      <nav class="rm-jump" aria-label="Jump to phase">${groups.map(([i, name]) => `<a href="#reminders" data-jump="rm-aos-${i}">${name}</a>`).join("")}</nav>
+      ${groups.map(([i, name, list]) => `<section class="rm-ph" id="rm-aos-${i}"><h3>${name}</h3>${list.map(card).join("")}</section>`).join("")}`;
+  }
   function render() {
     const out = q("rm-out"); if (!out) return;
-    if (GAME !== "40k") { q("rm-tools").hidden = true; out.innerHTML = `<p class="warn">Reminders cover 40K for now. Switch to 40K at the top of the page.</p>`; return; }
-    q("rm-tools").hidden = false;
     const my = ++busy;
+    q("rm-tools").hidden = GAME !== "40k";
+    if (GAME === "aos") { renderAos(out); return; }
     Promise.all([rulesFor(S.f), timings(), typeof urFreqLoad === "function" ? urFreqLoad() : null, typeof ufwLoad === "function" ? ufwLoad() : null]).then(([rules]) => {
-      if (my !== busy) return;
-      if (!rules) { out.innerHTML = `<p class="empty">No rules data for ${esc(S.f)}.</p>`; return; }
-      const dsel = q("rm-d"), want = S.d;
-      dsel.innerHTML = `<option value="">Choose a detachment…</option>` + [...rules.detachments].sort((a, b) => a.name.localeCompare(b.name)).map(d => `<option${d.name === want ? " selected" : ""}>${esc(d.name)}</option>`).join("");
+      if (my !== busy || GAME !== "40k") return;
+      if (!rules) {
+        q("rm-units").textContent = "";
+        q("rm-dets").textContent = "";
+        q("rm-d").innerHTML = "";
+        out.innerHTML = `<p class="empty">No rules data for ${esc(S.f)}.</p>`; return;
+      }
       const m = S.list.trim() ? matchUnits(rules, S.list, [], null) : null;
-      let dets = S.d ? [S.d] : [];
-      if (!dets.length && m && m.dets && m.dets.length) { dets = m.dets.map(n => detAlias(n)).filter(n => rules.detachments.some(d => d.name === n)); if (dets[0]) { S.d = dets[0]; dsel.value = dets[0]; save(KEY, S); } }
+      const dets = selectDetachments(rules, m);
       const items = build(rules, m, dets);
       const show = (it, k) => { const t = (it.win[k] || ["either"])[0]; return (S.strats || !/stratagem/i.test(it.kind)) && (S.turn === "both" || t === "either" || t === S.turn); };
       const ord = {start: 0, during: 1, end: 2}, rank = (it, k) => (ord[(it.win[k] || [])[1]] ?? 1) + (it.noUnit ? 10 : 0) - (it.kind === "Core rule" ? 0.5 : 0);
@@ -242,7 +339,7 @@
       q("rm-units").innerHTML = m ? (m.found.length ? `<b>${nUnits} unit${nUnits === 1 ? "" : "s"} matched:</b> ${[...new Set(m.found.map(e => e.unit.name))].map(n => esc(n) + (typeof unitShareChip === "function" ? " " + unitShareChip(S.f, n, true) : "")).join(", ")}`
           + (typeof unitShare === "function" && m.found[0] && unitShare(S.f, m.found[0].unit.name) ? `<div class="src">% = share of the ${unitShare(S.f, m.found[0].unit.name).of} ${esc(S.f)} tournament lists in Germany (Tabletop Herald, 11th edition, collected 2026-11-29) that include the unit.${typeof unitShareWorld === "function" && unitShareWorld(S.f, m.found[0].unit.name) ? ` "n/N top" = how many of the ${unitShareWorld(S.f, m.found[0].unit.name).of} top-placing ${esc(S.f)} lists from major events outside Germany include it (GrimSlate archive, collected 2026-12-08).` : ""}</div>` : "") : "No units matched yet.") + (m.missed.length ? `<div class="miss">Not matched: ${esc(m.missed.slice(0, 8).join("; "))}</div>` : "")
         : `<span class="src">No list yet: showing the army rule${dets.length ? ", detachment rules, stratagems and enhancements" : ""}. Paste a list or type unit names to add their abilities.</span>`;
-      out.innerHTML = (dets.length ? "" : `<p class="warn">Choose a detachment to add its rule, stratagems and enhancements.</p>`)
+      out.innerHTML = (S.dets.length ? "" : `<p class="warn">Choose a detachment to add its rule, stratagems and enhancements.</p>`)
         + `<nav class="rm-jump" aria-label="Jump to phase">${groups.map(([k, l, g]) => `<a href="#reminders" data-jump="rm-${k}">${esc(l)} <span>${g.length}</span></a>`).join("")}</nav>`
         + groups.map(([k, label, g]) => `<section class="rm-ph" id="rm-${k}"><h3>${esc(label)}</h3>${g.map(it => itemHtml(it, k)).join("")}</section>`).join("")
         + `<p class="src">From the page's rules data (Wahapedia export, updated <span>${esc((IDX && IDX["40k"] && IDX["40k"].last_update) || "")}</span>). Core rules, core stratagems and the stratagems marked <span class="gtag rm-chk">Checked</span> use hand-checked timings from the BMcKernan87/warhammer-40k-reminders repo${TIM && TIM.commit ? " (commit " + esc(TIM.commit.slice(0, 7)) + ", " + esc(String(TIM.commit_date || "").slice(0, 10)) + ")" : ""}. Everything else is sorted automatically from each rule's wording; check the full text when it matters.</p>`;
@@ -253,22 +350,48 @@
     sel.innerHTML = armyList().map(a => `<option${norm(a) === norm(S.f) ? " selected" : ""}>${esc(a)}</option>`).join("");
     q("rm-list").value = S.list;
     q("rm-turn").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.turn === S.turn)));
+    if (q("rm-recall")) q("rm-recall").checked = !!S.recall;
     q("rm-strats").checked = S.strats; q("rm-aura").checked = S.aura; q("rm-open").checked = !!S.open;
   }
   function set(p) { Object.assign(S, p); save(KEY, S); render(); }
   function fromMatchup(side) {
-    const s = state(); S.f = s["f" + side] || S.f; S.list = s["l" + side] || ""; S.d = String(s["d" + side] || "").split(" + ")[0] || "";
+    const s = state(); S.f = s["f" + side] || S.f; S.list = s["l" + side] || ""; S.dets = String(s["d" + side] || "").split(" + ").filter(Boolean);
+    S.detect = !S.dets.length;
+    S.parsed = [];
     save(KEY, S); fillArmies(); render();
   }
   function init() {
     if (!q("v-reminders")) return;
-    q("rm-f").addEventListener("change", e => set({f: e.target.value, d: ""}));
-    q("rm-d").addEventListener("change", e => set({d: e.target.value}));
-    let t; q("rm-list").addEventListener("input", e => { clearTimeout(t); t = setTimeout(() => set({list: e.target.value}), 300); });
+    q("rm-f").addEventListener("change", e => set({f: e.target.value, dets: [], parsed: [], detect: true}));
+    q("rm-d").addEventListener("change", e => {
+      if (e.target.value) set({dets: [...S.dets, e.target.value], detect: false});
+    });
+    q("rm-dets").addEventListener("click", e => {
+      const chip = e.target.closest("[data-rm-remove]");
+      if (chip) set({dets: S.dets.filter((_, i) => i !== Number(chip.dataset.rmRemove)), detect: false});
+    });
+    let t;
+    q("rm-list").addEventListener("input", e => {
+      ++busy;
+      clearTimeout(t);
+      S.list = e.target.value;
+      S.detect = true;
+      save(KEY, S);
+      t = setTimeout(render, 300);
+    });
+    q("rm-out").addEventListener("click", e => {
+      const side = e.target.closest("[data-rm-side]");
+      if (side) set({aosSide: side.dataset.rmSide});
+    });
     q("rm-turn").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set({turn: b.dataset.turn}); fillArmies(); });
     q("rm-strats").addEventListener("change", e => set({strats: e.target.checked}));
     q("rm-aura").addEventListener("change", e => set({aura: e.target.checked}));
-    q("rm-open").addEventListener("change", e => set({open: e.target.checked}));
+    q("rm-open").addEventListener("change", e => {
+      set({open: e.target.checked, recall: false}); fillArmies();
+    });
+    q("rm-recall")?.addEventListener("change", e => {
+      set({recall: e.target.checked, open: false}); fillArmies();
+    });
     q("rm-a").addEventListener("click", () => fromMatchup("a")); q("rm-b").addEventListener("click", () => fromMatchup("b"));
     q("rm-reset").addEventListener("click", () => { used = {}; save(USED, used); render(); });
     q("rm-out").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.used; if (!k) return; if (e.target.checked) used[k] = 1; else delete used[k]; save(USED, used); e.target.closest(".rm-i").classList.toggle("used", e.target.checked); });
@@ -279,5 +402,5 @@
     show();
   }
   window.initReminders = init;
-  window.WHReminders = {render, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
+  window.WHReminders = {render, aosItems, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
 })();

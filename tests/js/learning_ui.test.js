@@ -1,0 +1,127 @@
+// Exercise the real page wiring with a deliberately small, synthetic catalog.
+// Run it with both orders of arrival for the lists and the mission deck.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+const {unit, boyz, leader, termies, gunline} = require("./fixtures/ab_roster.js");
+const aos = require("./fixtures/aos_roster.js");
+const web = file => fs.readFileSync(path.join(__dirname,"../../web",file),"utf-8");
+const html = web("index.html");
+const index = {
+  "40k":{last_update:"test",factions:[{id:"ORK",faction:"Orks"},{id:"NEC",faction:"Necrons"}]},
+  aos:{last_update:"test",factions:[{id:"IJ",faction:"Ironjawz"},{id:"KB",faction:"Kruleboyz"},{id:"SB",faction:"Soulblight Gravelords"}]}
+};
+const units = {
+  ORK:[boyz,{...leader,name:"Nazdreg",leads:["Meganobz"]},{...termies,name:"Meganobz"},unit("Gretchin",{n:10,pts:40})],
+  NEC:[{...gunline,name:"Immortals"},unit("Canoptek Wraiths",{n:6})],
+  IJ:[{...aos.knights,name:"Gore-gruntas"}],KB:[aos.archers],SB:[{...aos.knights,name:"Blood Knights"}]
+};
+const rules = {"rules/index.json":index};
+for (const [game,info] of Object.entries(index)) {
+  for (const {id,faction} of info.factions) {
+    const names = id==="ORK" ? ["Brute Bosses","Bully Boyz","Green Tide","Runt Swarm"] : ["Awakened Dynasty"];
+    rules["rules/"+game+"/"+id+".json"] = {
+      game,id,faction,units:units[id],enhancements:[],army_rules:[],faction_rules:[],stratagems:[],
+      detachments:names.map(name=>({name,dp:1,abilities:[],force_disposition:"Take and Hold"}))
+    };
+  }
+}
+async function run(late){
+  const errors=[], log = new VirtualConsole();
+  log.on("jsdomError", e=>errors.push(e.detail?.stack||e.message));
+  const dom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g,""), {
+    url:"https://coach.invalid/",runScripts:"dangerously",pretendToBeVisual:true,virtualConsole:log
+  });
+  const w=dom.window,d=w.document,q=sel=>d.querySelector(sel);
+  let release;
+  const gate=new Promise(ok=>{release=ok;});
+  w.fetch=async file=>{
+    if(late&&file==="missions_40k.json")await gate;
+    const data=rules[file]||(/^meta_|^release\./.test(file)?null:JSON.parse(web(file)));
+    return {ok:true,json:async()=>JSON.parse(JSON.stringify(data))};
+  };
+  try {
+    // Load exactly the same local scripts in page order. No CDN or web access.
+    for(const [,src,inline] of html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g)){
+      if(src?.startsWith("https:"))continue;
+      const script=d.createElement("script");
+      script.textContent=src?web(src):inline.replace("boot().catch(","window.ready = boot().catch(");
+      d.body.appendChild(script);
+    }
+    // The expensive background analysis panels have independent tests.
+    for(const panel of ["acRender","otRender","mcRender","abRender","drRender","scRender","urRenderComposition","wmRender","tpContext","renderDets","renderFactions","renderMethod"]){
+      w[panel]=()=>{};
+    }
+    await w.ready;
+    assert.deepEqual(errors,[]);
+    const header=()=>q("#pip-context").textContent, banner=()=>q("#mr-status").textContent;
+    assert.ok(q("#pip-start"),d.querySelector("main")?.textContent.slice(0,130));
+    if(late)assert.match(header(),/Scoring unresolved/);
+    release();
+    await w.loadDeck("40k");
+    await new Promise(ok=>w.setTimeout(ok,0));
+    assert.match(header(),/Battlefield Dominance/);
+    assert.match(banner(),/Orks plays Battlefield Dominance, Necrons plays Battlefield Dominance/);
+    assert.equal(q("#assistant-settings").open,false);
+    const change=(selector,value)=>{
+      const el=q(selector);
+      el.value=value;
+      el.dispatchEvent(new w.Event("change",{bubbles:true}));
+    };
+    change("#ma","");
+    assert.match(header(),/Scoring unresolved/);
+    assert.doesNotMatch(banner(),/Battlefield Dominance/);
+    change("#ma","Purge the Foe");
+    assert.match(banner(),/Orks plays Unstoppable Force, Necrons plays Immovable Object/);
+    assert.match(header(),/Unstoppable Force/);
+    await w.WHLearning.open("prepare");
+    await w.WHLearning.open("flip");
+    assert.match(header(),/Immovable Object/);
+    assert.match(q("#pip-title").textContent,/Necrons/);
+    change("#pip-side","A");
+    change("#ma","Take and Hold");
+    await w.setGame("aos");
+    assert.doesNotMatch(banner(),/Battlefield Dominance/);
+    assert.equal(q("#pip-load-a").hidden,true);
+    await w.setGame("40k");
+    assert.match(banner(),/Orks plays Battlefield Dominance, Necrons plays Battlefield Dominance/);
+    if(!late){
+      change("#pip-load-a select","ork3");
+      q("[data-load=a]").click();
+      await new Promise(ok=>w.setTimeout(ok,0));
+      const info=q("#pip-roster-a").textContent;
+      assert.match(info,/Comparison · Nazdreg \+ three/);
+      assert.match(info,/supplied 45, catalog 40/);
+      assert.match(info,/Unmatched entries/);
+      q("#lb").value="";
+      await w.WHLearning.open("learn");
+      const jobs=q("#pip-jobs"), menu=q("[data-duty='0']");
+      assert.match(menu.textContent,/Gretchin #1/);
+      assert.match(menu.textContent,/Gretchin #2/);
+      assert.match(menu.textContent,/Nazdreg.*Meganobz.*295 pts/);
+      change("[data-duty='0']",menu.options[1].value);
+      change("[data-duty='1']",menu.value);
+      assert.match(jobs.textContent,/two places/);
+      change("[data-place='1']","Home");
+      assert.doesNotMatch(jobs.textContent,/two places/);
+      q("[data-out='0']").click();
+      assert.match(jobs.textContent,/Unavailable/);
+      await w.WHLearning.open("prepare");
+      assert.match(q("#pip-session").textContent,/match an opponent/);
+      await w.WHLearning.open("practice");
+      assert.ok(q('input[name="pip-choice"]'));
+      assert.equal(q(".pip-feedback"),null);
+      await w.WHLearning.open("close");
+      await w.WHLearning.open("practice");
+      assert.ok(q('input[name="pip-choice"]'));
+    }
+    assert.deepEqual(errors,[]);
+  } finally {
+    release();
+    await new Promise(ok=>w.setTimeout(ok,10));
+    dom.window.close();
+  }
+}
+run(false).then(()=>run(true)).then(()=>console.log("Learning and mission integration passed")).catch(e=>{console.error(e);process.exitCode=1;});

@@ -127,15 +127,18 @@
    * battleplan's objective scoring for two options. WHAoS (aos_play.js) does the maths. */
   let aosKey=null,aosLast=null;
   function aosCompare(){
-    aosLast=null;if(q("tpa-copy"))q("tpa-copy").disabled=true;
+    aosLast=null;q("tpa-copy").disabled=true;q("tpa-export").hidden=true;
     const X=WHAoS.tactics,bp=typeof aosPlan==="function"?aosPlan(state().lay):null,d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
     if(!sc){q("tpa-out").textContent="Enter a battleplan in the Battleplan box first; its scoring is used here.";return;}
-    const o=b=>({mine:number("tpa-mine-"+b),theirs:number("tpa-theirs-"+b),tactics:number("tpa-bt-"+b)||0});
-    const r=X.compareScoring(sc,o(1),o(2)),line=(n,x)=>"<li><b>Option "+n+":</b> "+x.vp+" VP"+(x.lines.length?" ("+H(x.lines.join(", "))+")":"")+(x.unresolved.length?". Needs your judgement: "+H(x.unresolved.join("; ")):"")+"</li>";
+    const o=b=>({mine:number("tpa-mine-"+b),theirs:number("tpa-theirs-"+b),tactics:number("tpa-bt-"+b)});
+    const r=X.compareScoring(sc,o(1),o(2)),line=(n,x)=>{
+      const missing=x.unresolved.length ? " known"+(x.maxVP==null?"":" (up to "+x.maxVP+" VP if eligible)") : "";
+      return "<li><b>Option "+n+":</b> "+x.vp+" VP"+missing+(x.lines.length?" ("+H(x.lines.join(", "))+")":"")+(x.unresolved.length?". "+H(x.unresolved.join(" ")):"")+"</li>";
+    };
     q("tpa-out").innerHTML='<ul class="plan">'+line(1,r.A)+line(2,r.B)+'</ul><p><b>'+H(r.status)+'</b></p><p class="src">'+H(r.scope)+'</p>';
     const roster=Object.fromEntries(["a","b"].map(side=>[side.toUpperCase(),(MATCH[side]?.found||[]).map((e,i)=>({ref:side.toUpperCase()+":U"+(i+1),name:e.unit.name,models:e.models||null}))]));
     aosLast={kind:"conditional_decision_point",game:"aos",battleplan:bp,perspective:value("tpa-perspective")||"A",observedContext:value("tpa-context"),roster,
-      options:[1,2].map(b=>({description:value("tpa-option-"+b),...o(b),vp:r[b===1?"A":"B"].vp,lines:r[b===1?"A":"B"].lines,unresolved:r[b===1?"A":"B"].unresolved})),
+      options:[1,2].map(b=>({description:value("tpa-option-"+b),...o(b),...r[b===1?"A":"B"]})),
       comparison:{status:r.status,difference:r.difference,scope:r.scope}};
     q("tpa-copy").disabled=false;
   }
@@ -154,7 +157,7 @@
   function renderAos(s){
     const el=q("tp-aos");if(!el)return;
     const bp=typeof aosPlan==="function"?aosPlan(s.lay):null,k=JSON.stringify([bp,s.ft,MATCH.a.found.map(e=>e.key),MATCH.b.found.map(e=>e.key)]);
-    if(k===aosKey)return;aosKey=k;
+    if(k===aosKey)return;aosKey=k;aosLast=null;
     const p=WHAoS.tactics.branchPlan(s,MATCH),d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
     const ck=q("tp-aos-checks");
     if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
@@ -177,7 +180,11 @@
       ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
     q("tpa-calc").addEventListener("click",aosCompare);q("tpa-copy").addEventListener("click",aosCopy);
     // any change to the inputs makes the copied comparison stale
-    el.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"||!aosLast)return;aosLast=null;q("tpa-copy").disabled=true;q("tpa-out").textContent="Inputs changed; compare again.";});
+    el.oninput=e=>{
+      q("tpa-export").hidden=true;
+      if(e.target.tagName==="TEXTAREA"||!aosLast)return;
+      aosLast=null;q("tpa-copy").disabled=true;q("tpa-out").textContent="Inputs changed; compare again.";
+    };
   }
   function render(s){
     const panel=q("tactical-planner");if(!panel)return;

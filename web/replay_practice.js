@@ -1,0 +1,176 @@
+/* Practice on the first recorded opportunity in a chosen round and phase.
+ * No transcript text, retrospective fields or game IDs go into the exercise.
+ * Database records never go to Pip or the player history from this view. */
+(function(root) {
+  "use strict";
+  const canonical = (x, allowed) => typeof x === "string"
+    ? allowed.find(v => typeof v === "string" && v.toLowerCase() === x.trim().toLowerCase()) || "" : "";
+  const phases = game => ["Deployment", ...(game === "aos" ? ["Hero"] : ["Command"]), "Movement", "Shooting", "Charge", "Fight", "Scoring"];
+  const skillFor = phase => ({
+    Shooting: "Delivery", Charge: "Delivery", Deployment: "Roles", Movement: "Counterplay",
+    Scoring: "Scoring", Command: "Timing", Hero: "Timing", Fight: "Priority"
+  })[phase] || "Counterplay";
+  const tips = {
+    Delivery: "Compare a safer staging move with committing now. Check range, legal contact and what a failed roll leaves exposed.",
+    Scoring: "Name the next scoring check. Compare holding, contesting and taking another marker after the opponent replies.",
+    Denial: "Calculate what the opponent loses if you contest each marker. Include the chance you fail to reach it.",
+    Roles: "Keep a replacement for your home holder. Identify which second task you lose if that replacement has to move.",
+    Timing: "Check the trigger, eligible unit and remaining resource before you commit. Name one reason to pass.",
+    Priority: "Compare the most exposed unit with the unit that matters most for the next score. Decide which one needs to act first.",
+    Counterplay: "Try a smaller commitment that leaves a second unit available. Name the opponent’s strongest reply and your fallback."
+  };
+  // A local exercise key for separating first attempts and retries. Contains no game title.
+  function key(text) {
+    let h = 2166136261;
+    for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return "review-" + (h >>> 0).toString(36);
+  }
+  function before(record, {side, round, phase}, catalog) {
+    const events = record.events, allowed = phases(record.game);
+    if (!Array.isArray(events) || !["A","B"].includes(side) || !Number.isInteger(round) || round < 0 || round > 5) return null;
+    const index = events.findIndex(e => e && e.side === side && e.round === round &&
+      canonical(e.phase, allowed) && (!phase || canonical(e.phase, allowed) === phase));
+    if (index < 0) return null;
+    // Only earlier entries, never the selected actor, action, target, VP, result
+    // or timestamp. The extracted prose can mention the end of the game.
+    const past = [];
+    for (const e of events.slice(0, index)) {
+      if (!e || !Number.isInteger(e.round) || e.round < 0 || e.round > round || !["A","B"].includes(e.side)) continue;
+      const p = canonical(e.phase, allowed);
+      if (p) past.push({round: e.round, side: e.side, phase: p, unit: canonical(e.unit, catalog[e.side])});
+    }
+    // Exact catalog names only. Round-only observations are unsafe during
+    // the chosen round because they have no intra-round timestamp.
+    const known = [];
+    for (const [rows, field, label] of [[record.destroyed, "round", "lost"], [record.reserves, "arrived_round", "arrived"]]) {
+      if (!Array.isArray(rows)) continue;
+      for (const e of rows) {
+        if (!["A","B"].includes(e?.side) || !Number.isInteger(e[field]) || e[field] < 1 || e[field] >= round) continue;
+        const unit = canonical(e.unit, catalog[e.side]);
+        if (unit) known.push("R" + e[field] + " " + e.side + " · " + unit + " " + label);
+      }
+    }
+    return {side, round, phase: canonical(events[index].phase, allowed), past: past.slice(-4), known, index};
+  }
+  function observed(record, index) {
+    const e = record.events[index], f = record.final || {};
+    const score = Number.isFinite(f.a) && Number.isFinite(f.b) ?
+      "Final score " + f.a + "–" + f.b + (f.verified === true ? " as reported." : " (unverified).") : "Final score unknown.";
+    return [e.unit, e.event || "No action described.", e.target, e.result || "Outcome unknown.", e.ts, score].filter(Boolean).join(" · ");
+  }
+  const options = values => values.map(x => '<option>' + x + '</option>').join("");
+  function mount(host, {game, factions, rulesFor, log}) {
+    host.innerHTML = `<div class="card" style="margin-bottom:14px;overflow-wrap:anywhere">
+      <h3>Play a decision before seeing the result</h3>
+      <p class="src">Choose a saved game in this system or use a position from your table. Practice runs here without an AI call. Leave any names out of your notes.</p>
+      <label>Position<select data-r="game"><option value="">My own table position</option></select></label>
+      <div data-r="manual"><label>What do you know before acting?<textarea data-r="position" maxlength="600" placeholder="Round, scoring window, units available and the threat"></textarea></label></div>
+      <div data-r="saved" hidden>
+        <div class="row2"><label>Play as<select data-r="side">${options(["A","B"])}</select></label>
+        <label>Round<select data-r="round">${options([1,2,3,4,5,0])}</select></label></div>
+        <label>Stop before<select data-r="phase"><option value="">First recorded phase</option>${options(phases(game))}</select></label>
+        <p class="src">The cutoff is the first recorded event for this side, round and phase. Only earlier phase markers and matched unit names are shown. Extracted timing can be incomplete.</p>
+      </div>
+      <button type="button" class="go sm" data-r="start">Set the decision</button>
+      <div data-r="exercise" aria-live="polite"></div>
+    </div>`;
+    const q = name => host.querySelector('[data-r="' + name + '"]');
+    let records = [], revision = 0;
+    const selected = () => records[q("game").value];
+    const names = record => ["A","B"].map(side => canonical(record.armies?.[side]?.faction, factions));
+    function reset() {
+      revision++;
+      q("exercise").replaceChildren();
+      q("manual").hidden = Boolean(selected());
+      q("saved").hidden = !selected();
+    }
+    function update(list) {
+      const old = selected();
+      records = list.filter(g => g.game === game && Array.isArray(g.events) && g.events.length);
+      const select = q("game");
+      select.options.length = 1;
+      records.forEach((g, i) => {
+        const [a,b] = names(g);
+        const opt = host.ownerDocument.createElement("option");
+        opt.value = String(i);
+        opt.textContent = "Game " + (i+1) + " · " + (a || "Army A") + " vs " + (b || "Army B");
+        select.append(opt);
+      });
+      if (old) {
+        const next = records.findIndex(g => g.id === old.id);
+        if (next >= 0) select.value = String(next);
+        if (next < 0 || JSON.stringify(old.events) !== JSON.stringify(records[next].events)) reset();
+      }
+    }
+    for (const k of ["game","side","round","phase"]) q(k).addEventListener("change", reset);
+    q("position").addEventListener("input", reset);
+    q("start").addEventListener("click", async () => {
+      const rec = selected(), position = q("position").value.trim();
+      const archive = host.ownerDocument.getElementById("game-archive");
+      if (archive) archive.open = false;
+      const el = q("exercise"), tick = ++revision;
+      let header, id, initial = "Scoring", reveal;
+      if (rec) {
+        el.textContent = "Checking unit names…";
+        const [a,b] = await Promise.all(names(rec).map(async name => {
+          if (!name) return [];
+          try { return (await rulesFor(name))?.units?.map(u => u.name) || []; } catch { return []; }
+        }));
+        if (tick !== revision || !host.contains(el)) return;
+        const p = before(rec, {side:q("side").value,round:Number(q("round").value),phase:q("phase").value}, {A:a,B:b});
+        if (!p) { el.textContent = "No matching decision recorded. Try another phase, side or round."; return; }
+        id = key(JSON.stringify([game,rec.source_hash || rec.id,p.index]));
+        initial = skillFor(p.phase);
+        header = "Side " + p.side + " · round " + p.round + " · " + p.phase + ". " +
+          (p.past.length ? "Earlier observations · " + p.past.map(e => ["R" + e.round,e.side,e.phase,e.unit].filter(Boolean).join(" ")).join(" → ") : "No earlier observations available.") +
+          (p.known.length ? ". Earlier rounds · " + p.known.join(", ") : "") +
+          " State any assumptions about the board and scoring.";
+        reveal = () => observed(rec,p.index);
+      } else {
+        if (!position) { el.textContent = "Describe the position first."; return; }
+        id = key(JSON.stringify([game,position]));
+        header = position;
+      }
+      el.innerHTML = `<p data-r="context"></p><form data-r="answer">
+        <div class="row2"><label>Skill<select data-r="skill">${options(Object.keys(tips))}</select></label>
+        <label>Confidence (%)<select data-r="confidence">${options([25,50,75,100])}</select></label></div>
+        <label>What will you do?<input data-r="choice" maxlength="300" required></label>
+        <label>Why this line?<input data-r="reason" maxlength="300" required></label>
+        <label>What is the strongest reply?<input data-r="reply" maxlength="300" required></label>
+        <label>What would you do instead if that happens?<input data-r="fallback" maxlength="300" required></label>
+        <button type="submit" class="go sm">Commit and compare</button></form>
+        <div data-r="feedback"></div>`;
+      q("context").textContent = header;
+      q("skill").value = initial; q("confidence").value = "50";
+      q("answer").addEventListener("submit", e => {
+        e.preventDefault();
+        const entry = {game, id, position:header, source:rec ? "game" : "manual", skill:q("skill").value, confidence:Number(q("confidence").value)};
+        for (const k of ["choice","reason","reply","fallback"]) {
+          entry[k] = q(k).value.trim();
+          if (!entry[k]) { q(k).focus(); return; }
+        }
+        const form = q("answer");
+        if (form.querySelector("button").disabled) return;
+        form.querySelectorAll("input,select,button").forEach(x => x.disabled = true);
+        const cue = game === "aos" ? "Run the next round with each side winning priority." : "Check who holds the objective at the next scoring window.";
+        q("feedback").innerHTML = `<h4>Observed play</h4><p data-r="played"></p>
+          <h4>Pip’s practice cue</h4><p>${tips[entry.skill]} ${cue}</p>
+          <p class="src">This is a coaching prompt. No alternative outcome has been calculated. Check the score, feasibility, reply and fallback using only what you knew at the time.</p>
+          <label>My review<select data-r="assessment"><option value="">Still uncertain</option><option value="keep">My reasoning held up</option><option value="retry">Revisit this skill</option></select></label>
+          <button type="button" class="go sm" data-r="save">Save to my practice history</button>
+          <p data-r="status" class="src"></p>`;
+        q("played").textContent = reveal ? reveal() : "No game record is linked. Compare with your own notes after the game.";
+        q("save").addEventListener("click", () => {
+          const value = q("assessment").value;
+          const result = log({...entry, ok:value ? value === "keep" : null});
+          q("assessment").disabled = q("save").disabled = true;
+          q("status").textContent = (result.retry ? "Retry" : "First attempt") + (result.saved ? " saved in this browser." : " for this session only.") + " See My practice history in Ledger. Use Set the decision to retry.";
+        });
+      });
+    });
+    return {update};
+  }
+  const api = {mount,before,observed};
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WHReplay = api;
+})(typeof globalThis === "undefined" ? this : globalThis);

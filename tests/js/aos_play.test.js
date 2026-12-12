@@ -115,6 +115,19 @@ assert.deepEqual(beast.traits.reserve,["Lurk"]);assert.deepEqual(beast.traits.he
   const sc=[{what:"Control at least 1 objective",vp:"3"},{what:"Control 2 or more objectives",vp:"3"},{what:"Control more objectives than your opponent",vp:"4"},{what:"Control the Golden Lions objective",vp:"3"}];
   const r=X.tactics.compareScoring(sc,{mine:1,theirs:2,tactics:1},{mine:3,theirs:2,tactics:0});
   assert.equal(r.A.vp,3+5);assert.equal(r.B.vp,3+3+4);assert.equal(r.status,"conditional");assert.equal(r.A.unresolved.length,1);
+  assert.equal(r.difference,null);assert.equal(r.A.maxVP,null);
+  const objectiveOnly=sc.slice(0,3), first={mine:2,theirs:1,tactics:0};
+  for(const tactics of [undefined,null,"",NaN,-1,0.5,3]){
+    const u=X.tactics.compareScoring(objectiveOnly,first,{mine:2,theirs:2,tactics});
+    assert.equal(u.status,"conditional");assert.equal(u.difference,null);
+    assert.equal(u.A.vp,10);assert.equal(u.B.vp,6);assert.equal(u.B.maxVP,16);
+    assert.match(u.B.unresolved.join(" "),/battle tactics/i);
+  }
+  for(const [tactics,delta] of [[0,-4],[1,1],[2,6]]){
+    const x=X.tactics.compareScoring(objectiveOnly,first,{mine:2,theirs:2,tactics});
+    assert.equal(x.difference,delta);assert.equal(x.B.vp,x.B.maxVP);
+    assert.equal(x.status,delta>0?"option 2 scores more":"option 1 scores more");
+  }
   assert.match(X.tactics.promptBlock({ft:""},{a:R.A,b:R.B},{battleplans:{"Test Plan":{scoring:sc}}},"Test Plan"),/TACTICAL DECISION CONTRACT \(Age of Sigmar/);
 }
 console.log("aos_play: ok");
