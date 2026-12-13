@@ -176,3 +176,26 @@ On **Matchup → Practice decisions**, choose a move. Answer **Test my plan** fo
 - Each written judgement must quote the corresponding field. A blank field stays unknown. The response must offer an alternative, an observable trigger, a tradeoff and one follow-up question. Matching a quotation verifies attribution only. It cannot establish tactical correctness, legality or the value of the alternative. Rejected or cancelled reviews leave the original attempt intact.
 - **Ledger → My practice history** separates first attempts, retries, self-reviews and written advice. A gap can lead directly to one of eight additional hypothetical positions, one per skill per system. Changing sides or unit labels cannot turn a repeated test into a new one. New means no prior attempt in the retained local history. This history covers up to 120 attempts per system. It never supplies benchmark examples, forecast grades or a change to the player rating.
 - Automatic tests use synthetic examples and assistant responses. Live assistant quality and transfer to tournament play remain unmeasured. Recheck the manual prompt, cancellation, outcome exclusion, storage fallback and the link from a missed skill to another position before release.
+
+## Objective contests and detachment checks · 12 December 2026
+
+### Test a table decision
+
+1. In **Prepare a matchup**, open **Simulate an objective contest**. Pick a challenger, an opposing holder and the disputed marker. Replace the example charge or range, turn order, scoring limits and other objectives with observations from the table.
+2. Compare the chance to hold after a successful charge with the overall chance to hold. Try reversing the activation order. Test whether a separate scorer can reach along a measured legal route. If it leaves another objective vacant, adjust the other markers too.
+3. In **Improve my list**, compare the two builds under the same conditions. For example, try three and five Meganobz alongside Nazdreg against the same Wraith group. Check what happens to the scoring job of any group cut to make room. For Necrons, compare the same Immortals in Awakened Dynasty and Canoptek Court and vary Power Matrix coverage. The exercise does not change the saved rosters.
+4. In Prepare, **Use in full analysis** attaches one local result to the matchup prompt. Remove it from setup or start another exercise to replace it. Changing the matchup clears it. A list comparison includes its current rule checks and exercise when asking Pip about that comparison. Benchmark mode excludes both tools. They supply no outcome labels or forecast calibration.
+
+### What the numbers cover
+
+- The attack calculator supplies a distribution of casualties. Each branch recalculates the surviving group's reply, remaining control and each side's scoring window on an otherwise fixed board. The no-exchange comparison keeps the same support moves. A failed charge leaves both fighting groups untouched. A shooting group stays off the marker. A ranged reply assumes a later window at the same distance.
+- Check the listed allocation order, retained equipment and full starting strength. Characters may lose attached bonuses when the last bodyguard falls. The application flags unsupported profiles, assumptions, oversized volleys and missing scoring facts. It uses the existing 40K primary and AoS battleplan evaluators. Some scores will remain open or bounded.
+- The map shows a marker or category on a known layout, with an unscaled fallback. Support uses listed Move and a route supplied by the player. Verify movement, terrain, line of sight, reserves, actual models in control range and legal activations. Multiple turns, autonomous deployment and per-model pathfinding remain outside this exercise.
+
+### Check the rule behind a change
+
+**Detachments** checks the active roster against the staged rules. The list comparison shows changes to recipients, applicable conditions, costs and conflicts. An attached group counts once. The audit separates known eligibility, exclusions, missing conditions and unknown text. Its CP selections stay inside the audit.
+
+Only supported wording produces automatic effects. Examples include led units under Awakened Dynasty, Power Matrix conditions for Canoptek Court, charge and target restrictions for Green Tide, Bully Boyz recipients and supported AoS formation effects. The Ork exercise can enable Armed to da Teef when the loaded rule, recipient, phase and CP permit it. A paid charge reroll reserves one CP even when the first roll succeeds. Select the free reroll option only if a separate rule permits it. Check conditional fight-on-death and transport effects manually.
+
+Regression checks use synthetic profiles and rule text. Validate the staged catalogue before relying on particular wording. These calculations do not establish tournament viability, rules completeness, better forecasts or improved player performance.

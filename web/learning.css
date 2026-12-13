@@ -69,3 +69,21 @@
 .pip-reason table th{white-space:normal}
 .pip-reason .scroll{max-width:100%;overflow-x:auto}
 .pip-drill .tools{flex-wrap:wrap}
+.pip-field{margin:14px 0;padding:14px;border:1px solid var(--line);border-top:3px solid var(--brass);border-radius:7px;background:var(--panel);overflow-wrap:anywhere}
+.pip-field>summary{font-size:1.08rem;font-weight:700}
+.pip-field summary,#pip-audit summary,#wi-audit summary{color:var(--a);cursor:pointer;font-weight:600}
+.pip-field details{margin-block:10px;border-top:1px solid var(--line);padding-top:10px}
+.pip-field .pip-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.pip-field .pip-grid>*,.pip-field :is(select,input),.pip-field-pair>*,[data-da-panel] :is(label,select,input){max-width:100%;min-width:0;box-sizing:border-box}
+.pip-field select,[data-da-panel] select{text-overflow:ellipsis}
+.pip-field :is(select,input[type=number]){width:100%}
+.pip-field .pip-out input{width:auto;flex:none}
+.pip-field-pair{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr);gap:14px;align-items:start}
+.pip-field-output th{white-space:normal}
+.pip-field-output td.num{font-variant-numeric:tabular-nums;white-space:normal}
+.pip-field-pair thead th+th{white-space:nowrap;text-align:right}
+.pip-field-pair td.num{min-width:4.7em;text-align:right;overflow-wrap:normal}
+#pip-audit-bar{margin:14px 0}
+#pip-audit-bar>label{max-width:320px}
+#pip-audit,#wi-audit,[data-da-panel]{min-width:0;overflow-wrap:anywhere}
+@media(max-width:740px){.pip-field-pair{grid-template-columns:minmax(0,1fr)}.pip-field{padding:10px}.pip-field table :is(th,td){padding-inline:4px}.pip-field-pair td.num{font-size:.83rem}}

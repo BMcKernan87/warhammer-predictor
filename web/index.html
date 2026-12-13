@@ -362,6 +362,7 @@ fieldset.ot-pick{display:block}
     </div>
   </div>
   <div id="pip-setup">
+  <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
     <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
@@ -621,6 +622,11 @@ fieldset.ot-pick{display:block}
 
 <section id="v-detachments" hidden>
   <h2 class="detlbl2">Detachments</h2>
+  <div id="pip-audit-bar" hidden>
+    <label for="pip-audit-side">Check the active roster<select id="pip-audit-side"><option value="a">Army A</option><option value="b">Army B</option></select></label>
+    <div id="pip-audit"></div>
+  </div>
+  <h3>Historical combinations</h3>
   <p class="note" style="margin-top:-4px">Lists as recorded on Tabletop Herald, which joins multiple detachments together and shortens long names. Only lists with 15+ games are shown.</p>
   <div id="pip-det" class="pip-note" hidden></div>
   <div class="tools"><label for="dfac">Faction<select id="dfac"></select></label></div>
@@ -784,6 +790,14 @@ fieldset.ot-pick{display:block}
 <script src="field_tests.js"></script>
 <script src="reasoning.js"></script>
 <script src="practice.js"></script>
+<script src="detachment_audit.js"></script>
+<script src="detachment_ui.js"></script>
+<script src="battle_exchange.js"></script>
+<script src="battle_score.js"></script>
+<script src="field_map.js"></script>
+<script src="battlefield.js"></script>
+<script src="battle_ui.js"></script>
+<script src="field_context.js"></script>
 <script src="learning.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1526,6 +1540,8 @@ ${missionBlock(s)}
 
 ${tacticalPrompt(s)}
 
+${typeof WHFieldContext!=="undefined"?WHFieldContext.prompt(s):""}
+
 ${ripPrompt(s)}
 
 ${abPrompt(s)}
@@ -1706,6 +1722,8 @@ ${typeof urDeployText === "function" ? urDeployText() : ""}
 ${missionBlock(s)}
 
 ${tacticalPrompt(s)}
+
+${typeof WHFieldContext!=="undefined"?WHFieldContext.prompt(s):""}
 
 ${ripPrompt(s)}
 
