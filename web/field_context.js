@@ -59,12 +59,14 @@
       el("go")?.focus({preventScroll:true});
     };
     root.WHBattleUI?.mount(host,opts);
+    root.WHRoundUI?.mount(el("pip-rounds"),opts);
   }
   function compare(W,m){
     if(!W||!m||state().benchmark)return;
     const opts=options(W.side,m,W.text);
     opts.active=()=>WI.last===W&&wiActive(W);
     const panel=root.WHBattleUI?.mount(el("wi-field"),opts);
+    root.WHRoundUI?.mount(el("wi-rounds"),opts);
     const rules=root.WHDetachmentUI?.mount(el("wi-audit"),opts);
     const invalidate=()=>{
       if(!opts.active())return;

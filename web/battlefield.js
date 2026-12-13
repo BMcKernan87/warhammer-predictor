@@ -41,6 +41,7 @@
     const halfRange=ranges.length&&ranges.every(r=>r>=2*plan.distance)?true:
       ranges.length&&ranges.every(r=>r<2*plan.distance)?false:undefined;
     const context={mode,charged:charging,matrix:plan[who+"Matrix"],riled:plan[who+"Riled"],
+      stationary:plan[who+"Stationary"],turn:plan[who+"Turn"],
       phase:mode==="melee"?"Fight":"Shooting",targetKeywords:kw,halfRange,groupId:u.id};
     if(paid){
       ok(valid(plan.cp)&&Number.isInteger(plan.cp),"Enter the CP available for "+teef+".");
@@ -162,7 +163,7 @@
         enemyModels:enemy.models,group:names(own),notes:[...notes]};
     }catch(e){return {status:"unknown",reason:e.message||"Check the selected groups.",notes:[...notes]};}
   }
-  const api={roster,charge,aggregate,resolve};
+  const api={roster,charge,aggregate,resolve,profile};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHBattlefield=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

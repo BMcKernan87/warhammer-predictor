@@ -456,7 +456,7 @@ function wiHtml(W) {
   return `<div class="wi-change"><p><b>${esc(wiChange(d))}.</b>${W.missed.length ? ` <span class="miss">Not matched in the new list: ${esc(W.missed.slice(0, 6).join("; "))}</span>` : ""}</p></div>
     ${b.issues.length ? `<p class="miss">Current list · ${esc(b.issues.join(". "))}</p>` : ""}
     ${a.issues.length ? `<p class="miss"><b>Check the changed list:</b> ${esc(a.issues.join("; "))}.</p>` : ""}
-    <div id="wi-field"></div><div id="wi-audit"></div>
+    <div id="wi-field"></div><div id="wi-rounds"></div><div id="wi-audit"></div>
     ${wiWorkshopHtml(W)}
     ${W.after.context?'<details class="mdet"><summary>Attached units, upgrades and conditional damage</summary>'+wiContextHtml(b,a)+'</details>':""}
     <div class="scroll"><table class="wi-t"><thead><tr><th>Against ${esc(opp)}</th><th class="num">Now</th><th class="num">With the change</th><th class="num">Change</th></tr></thead><tbody>${tbl}</tbody></table></div>
