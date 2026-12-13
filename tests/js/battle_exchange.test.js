@@ -44,13 +44,13 @@ function squad(n){
   const body={unit:X.unit("Meganobz",{W:1,Sv:4,n,OC:2,weapons:[knife]}),group:1,models:n,role:"bodyguard"};
   return E.units({game:"40k",side:"B",match:{found:[leader,body]}})[0];
 }
-test("bodyguards first even if the leader was listed first, then drop the leadership bonus",()=>{
+test("bodyguards first even if the leader was listed first, then recheck detachment bonuses",()=>{
   const b=squad(1),p=1/8,r=fight(tiny(1),b,{ledBuffs:{enemy:{hit:true}}});
   assert.equal(b.oc,3);
   near(mass(r,x=>x.enemyOC===1&&x.ownLeft===0),p*p);
   near(mass(r,x=>x.enemyOC===3&&x.ownLeft===0),(1-p)*(1-(1-1/6)**2));
   // The bodyguard supplied a detachment keyword. Keep only modifiers the
-  // detached character qualifies for after removing the final bodyguard.
+  // surviving character qualifies for after removing the final bodyguard.
   const solo=fight(tiny(1),b,{buffs:{enemy:{sustained:1}},ledBuffs:{enemy:{hit:true}},soloBuffs:{enemy:{}}});
   near(mass(solo,x=>x.enemyOC===1&&x.ownLeft===0),p*p);
   const native=fight(tiny(1),b,{ledBuffs:{enemy:{wound:true}},soloBuffs:{enemy:{hit:true}}});
@@ -61,14 +61,15 @@ test("bodyguards first even if the leader was listed first, then drop the leader
   near(mass(fight(after,tiny(1)),x=>!x.enemyLeft),1-(1-p)**6);
   assert.equal(JSON.stringify(before),snapshot);
 });
-test("a stranded leader loses the leadership modifier and never fires dead bodyguards' profiles",()=>{
+test("a surviving leader keeps its own leading modifier and never fires dead bodyguards' profiles",()=>{
   const body=X.unit("Screen",{n:1,W:1,Sv:4,weapons:[knife]});
   for(const armed of [true,false]){
     const leader={...X.leader,weapons:armed?[knife]:[]};
     const match={found:[{unit:leader,models:1,group:1,role:"leader"},{unit:body,models:1,group:1,role:"bodyguard"}]};
     const [group]=E.units({game:"40k",side:"B",match});
     const r=fight(tiny(1),group);
-    near(mass(r,x=>x.enemyLeft===1&&x.ownLeft===0),armed?1/64:0);
+    // 1/8 to lose the bodyguard, then 1/6 with Inspiring Command.
+    near(mass(r,x=>x.enemyLeft===1&&x.ownLeft===0),armed?1/48:0);
   }
 });
 test("one surviving model cannot fire every profile from a split loadout",()=>{

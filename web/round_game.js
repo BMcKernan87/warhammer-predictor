@@ -71,6 +71,10 @@
     const reach=aos?3:board.er,contact=board.er;
     const teams=B.roster(o),rules={own:o[which],enemy:o.enemy};
     const pieces=new Map(),units=[],checks=new Set(),frames=[],order={...cfg.order};
+    const commandRules=lib("WHRoundCommand","./round_command.js");
+    const transport=lib("WHRoundTransport","./round_transport.js");
+    const response=lib("WHRoundResponse","./round_response.js");
+    const cp={own:0,enemy:0},braveryUsed={own:false,enemy:false};
     const ingress=!aos&&cfg.ingress===true;
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
     const goals=new Map(markers.map(m=>[m.id,m]));
@@ -83,7 +87,7 @@
         const id=army+(i+1),wounds=E.health(g),waiting=inReserve(g);
         const count=1+(byName.get(g.name)||0);byName.set(g.name,count);
         const token={id,side:k,name:g.name,key:[army,g.name,count],models:g.models,oc:g.oc,move:g.move,
-          melee:g.melee,ranged:g.ranged,range:g.maxRange,points:g.points??0,wounds,max:wounds,pos:null,goal:null};
+          shocked:false,rapid:false,melee:g.melee,ranged:g.ranged,range:g.maxRange,points:g.points??0,wounds,max:wounds,pos:null,goal:null};
         pieces.set(id,g);
         if(!wounds||g.models>50||!Number.isFinite(g.move)||g.move<0){
           token.excluded="Check movement, defensive allocation or group size";
@@ -91,12 +95,27 @@
           token.waiting=waiting;
           if(waiting!=="reserves"||!ingress)token.excluded=waiting==="reserves"?"In reserve":"Embarked";
         }
-        if(token.excluded)checks.add(id+" "+g.name+" · "+token.excluded+". Excluded from the exercise.");
         if(g.oc==null)checks.add(id+" · control unresolved.");
         units.push(token);
       }
       need(units.some(u=>u.side===k&&!u.excluded&&!u.waiting),"Army "+army+" needs an active group with a known movement and wound profile.");
     }
+    let ride=null;
+    if(!aos&&cfg.ride){
+      const {carrier,passenger,mode,round:when}=cfg.ride;
+      const lookup=id=>units.find(u=>u.id===(which==="after"?lib("WHRoundOptions","./round_options.js").remap(teams,o.side,id):id));
+      const vehicle=lookup(carrier),group=lookup(passenger);
+      need(vehicle&&group,"Choose a carrier and passenger present in each build.");
+      need(["rapid","tactical"].includes(mode)&&Number.isInteger(when)&&when>=1&&when<=5,"Check disembark timing.");
+      need(!vehicle.waiting&&!vehicle.excluded&&(!group.excluded||group.excluded==="Embarked")&&
+        group.waiting!=="reserves","Use an active carrier and a passenger with a complete profile outside reserves.");
+      const seats=transport.capacity(pieces.get(vehicle.id),pieces.get(group.id),{faction:rules[vehicle.side].faction});
+      need(seats.status==="eligible",seats.reason);
+      delete group.excluded;
+      group.waiting="embarked";group.carrier=vehicle.id;
+      ride={vehicle,group,mode,when,seats};
+    }
+    for(const u of units)if(u.excluded)checks.add(u.id+" "+u.name+" · "+u.excluded+". Excluded from the exercise.");
     const available=units.filter(u=>!u.excluded);
     need(available.length<=80,"This exercise supports up to 80 active groups.");
     if(order.id){
@@ -116,15 +135,23 @@
     const vp={own:0,enemy:0},roundVP={own:0,enemy:0},open={own:false,enemy:false};
     let turn=0,round=0,active=null,losses={own:0,enemy:0},events=[],awards=[],moves=[];
     const describe=(kind,u,text,extra={})=>events.push({kind,id:u?.id,text,...extra});
+    const position=()=>({markers:markers.map(m=>({...m,pos:copy(m.pos)})),
+      units:units.map(u=>({...u,pos:copy(u.pos),key:copy(u.key)}))});
+    let command=null;
     function record(){
       const frame={round,turn,active,events,awards,moves,vp:{...vp},open:{...open},
-        markers:markers.map(m=>({...m,pos:copy(m.pos)})),units:units.map(u=>({...u,pos:copy(u.pos),key:copy(u.key)})),checks:[...checks]};
+        ...position(),command,cp:aos?null:{...cp},checks:[...checks]};
       frames.push(frame);
       return frame;
     }
     capture(markers,available,aos);
     for(const p of placements)describe("deploy",p,p.reason,{goal:p.goal});
-    for(const u of available.filter(u=>u.waiting))describe("reserve",u,"Wait off the board for a standard edge arrival in round two or three.");
+    if(ride){
+      const {vehicle,group,mode,when,seats}=ride;
+      describe("embark",group,"Aboard "+vehicle.id+" · "+seats.used+"/"+seats.capacity+" spaces. "+
+        seats.source+". Plan a "+mode+" exit in round "+when+".",{carrier:vehicle.id,used:seats.used,capacity:seats.capacity});
+    }
+    for(const u of available.filter(u=>u.waiting==="reserves"))describe("reserve",u,"Wait off the board for a standard edge arrival in round two or three.");
     record();
     const rangedTo=(u,v)=>pointDistance(u.pos,v.pos);
     const engaged=u=>live(other(u.side)).filter(v=>rangedTo(u,v)<=reach+1e-7&&graph.visible(u.pos,v.pos));
@@ -137,13 +164,13 @@
       u.pos=copy(t.points.at(-1));u.moved=true;
       moves.push({id:u.id,points:t.points,kind,distance:t.distance});
     }
-    function move(){
-      const opposing=live(other(active)),friends=live(active);
+    function move(only=null){
+      const opposing=live(other(active)),friends=only?[only]:live(active);
       // Reserve one group on a held marker. Surplus groups may reinforce
       // contested objectives or look for a new scoring opportunity.
       const keepers=new Set();
       for(const m of markers.filter(m=>m.owner===active)){
-        const holder=closest(friends.filter(u=>cost(u,m)<=3),u=>u.points+(u.melee?15:0));
+        const holder=closest(friends.filter(u=>cost(u,m)<=3&&(aos||u.oc>0)),u=>u.points+(u.melee?15:0));
         if(holder)keepers.add(holder.id);
       }
       const assigned=new Map();
@@ -178,7 +205,7 @@
     }
     function arrivals(){
       if(!ingress||round<2||round>3)return;
-      for(const u of available.filter(x=>x.side===active&&x.waiting)){
+      for(const u of available.filter(x=>x.side===active&&x.waiting==="reserves")){
         const entry=setup.ingress({...board,markers},u,available.filter(on),graph,round,o.boardDeps);
         if(!entry){
           if(round===3){
@@ -196,12 +223,22 @@
       const g=pieces.get(u.id);
       return new Set(g.allocation.slice(g.models-u.models).map(s=>s.index));
     };
+    function sync(u){
+      const g=pieces.get(u.id),left=E.alive(g,u.wounds);
+      need(left,"Invalid wounds for "+u.id+".");
+      Object.assign(u,left);
+      if(aos)return;
+      if(u.models&&u.shocked!==false)u.oc=u.shocked?0:null;
+      const remaining=remainingEntries(u);
+      const weapons=g.weapons.flatMap((member,i)=>remaining.has(i)?member.list:[]);
+      u.melee=weapons.some(w=>w.melee);
+      u.ranged=weapons.some(w=>!w.melee);
+      u.range=Math.max(0,...weapons.filter(w=>!w.melee).map(w=>w.range||0));
+      const speed=g.members.flatMap((entry,i)=>remaining.has(i)?entry.unit.models.map(m=>parseInt(m.M)):[]);
+      if(speed.length&&speed.every(Number.isFinite))u.move=Math.min(...speed);
+    }
     function targetMembers(u){
       const g=pieces.get(u.id),remaining=remainingEntries(u);
-      // Once separated, only the first surviving character unit in the
-      // allocation order defends this activation in the combat engine.
-      if(g.G?.bodyguard&&!remaining.has(g.members.indexOf(g.G.bodyguard)))
-        return [g.members[remaining.values().next().value]];
       return g.members.filter((_,i)=>remaining.has(i));
     }
     function loneOperative(u){
@@ -213,6 +250,113 @@
         member.keywords?.some(n=>/^lone operative$/i.test(n));
     }
     const witnessed={};
+    const rolls=(u,key,n=2,faces=6)=>Array.from({length:n},(_,i)=>1+Math.floor(draw(seed,turn,u.key,key,i)*faces));
+    const pivotal=u=>u.oc>0&&markers.some(m=>m.owner===u.side&&cost(u,m)<=3+1e-8&&
+      m[u.side+"OC"]-u.oc<=m[other(u.side)+"OC"]);
+    function commandPhase(){
+      for(const k of sides)cp[k]++;
+      const friends=live(active);
+      const update=u=>{
+        sync(u);
+        const before=markers.map(m=>m.owner);
+        capture(markers,available,false);
+        const changed=markers.filter((m,i)=>m.owner!==before[i]).map(m=>m.id);
+        return changed.length?" Control changed at "+changed.join(", ")+".":"";
+      };
+      for(const u of friends){
+        if(cfg.shock===false&&u.shocked===false)continue;
+        const group=pieces.get(u.id),wounds=u.wounds,shocked=u.shocked;
+        // Commit CP on the first pivotal eligible group before rolling.
+        const bravery=!!(cfg.bravery&&!braveryUsed[active]&&cp[active]>0&&shocked===false&&pivotal(u)&&
+          commandRules.shock({group,wounds,shocked,bravery:true}).required);
+        const dice=bravery?[]:rolls(u,"shock");
+        const test=commandRules.shock({group,wounds,shocked,dice,bravery});
+        if(!test.required)continue;
+        if(bravery){cp[active]--;braveryUsed[active]=true;}
+        const wasPivotal=pivotal(u);
+        u.shocked=test.shocked;
+        if(u.shocked===null)checks.add(u.id+" · Battle-shock unresolved. Confirm Leadership before counting control.");
+        describe("shock",u,(bravery?"1 CP · ":"")+test.reason+update(u),
+          {dice:bravery||test.ld===null?[]:dice,bravery,ld:test.ld,shocked:u.shocked,
+            couldProtect:wasPivotal&&shocked===false&&!braveryUsed[active]&&cp[active]>0});
+      }
+      const faction=rules[active].faction;
+      if(cfg.reanimation===false||!/^necrons$/i.test(faction?.trim()))return;
+      const beams=friends.filter(u=>commandRules.reanimator(pieces.get(u.id)));
+      for(const u of friends){
+        if(u.wounds>=u.max)continue;
+        const beam=beams.find(b=>rangedTo(u,b)<=3+1e-8);
+        const roll=rolls(u,"reanimate",1,3)[0],bonus=beam?rolls(u,"beam",1,3)[0]:0;
+        const rec=commandRules.recovery({group:pieces.get(u.id),wounds:u.wounds,faction,roll,bonus,assume:cfg.assumeProtocols===true});
+        if(rec.eligible===null)checks.add(u.id+" · "+rec.reason);
+        if(!rec.eligible)continue;
+        const before=u.models;
+        u.wounds=rec.wounds;
+        const change=update(u);
+        describe("recovery",u,rec.reason+change+(u.shocked?" Still Battle-shocked.":""),
+          {restored:rec.restored,returned:u.models-before,roll,bonus,beam:beam?.id});
+      }
+    }
+    function disembark(timing){
+      if(!ride||ride.mode!==timing||ride.vehicle.side!==active||round<ride.when||
+        ride.group.waiting!=="embarked"||!on(ride.vehicle))return;
+      const {group:u,vehicle:v}=ride;
+      const pos=transport.exitPoint({carrier:v,goal:goals.get(v.goal).pos,units:available.filter(on),paths:graph});
+      if(!pos){
+        describe("blocked",u,"No clear 3″ exit from "+v.id+". Check combat disembarkation at the table."+
+          (round<5?" Try again next round.":""));
+        checks.add(u.id+" · exit blocked. Other placements and combat disembarkation unresolved.");
+        return;
+      }
+      u.waiting=null;u.pos=pos;u.goal=v.goal;u.moved=true;
+      u.rapid=u.noCharge=timing==="rapid"&&v.moved;
+      describe("exit",u,(u.rapid?"Rapid exit from "+v.id+". No further move or charge this turn.":
+        "Tactical exit from "+v.id+". May move and charge."),{carrier:v.id,rapid:u.rapid,pos:copy(pos)});
+      // If the carrier stayed still the late exit is tactical too.
+      if(timing==="rapid"&&!u.rapid)move(u);
+    }
+    function emergency(){
+      const {vehicle:v,group:u}=ride,g=pieces.get(u.id);
+      const dice=rolls(u,"hazard",u.models),failures=dice.filter(x=>x<=2).length;
+      const start=u.wounds,saves=[];
+      for(let i=0;i<failures&&u.wounds;i++){
+        const target=g.defence.target;
+        const model=target.perModel?.[g.models-u.models]||target;
+        const fnp=Math.min(model.fnp||Infinity,model.fnpMortal||Infinity);
+        if(fnp<=6){
+          const die=rolls(u,"ignore-"+i,1)[0];saves.push(die);
+          if(die>=fnp)continue;
+        }
+        u.wounds--;sync(u);
+      }
+      u.shocked=u.noCharge=u.moved=true;u.waiting=null;u.goal=v.goal;
+      sync(u);
+      if(u.models){
+        u.pos=transport.emergencyPoint({carrier:v,units:available.filter(on),paths:graph});
+        if(!u.pos){
+          u.excluded="Emergency placement unresolved within 3″";
+          checks.add(u.id+" · "+u.excluded+". Check bases and remaining models.");
+          open.own=open.enemy=true;
+        }
+      }
+      const result=!u.models?"Group destroyed.":!u.pos?"Check placement.":"Battle-shocked. No charge this turn.";
+      describe("emergency",u,v.id+" destroyed. Emergency exit · "+failures+" failed hazard rolls out of "+dice.length+
+        ". Lost "+(start-u.wounds)+" wounds. "+result,{carrier:v.id,dice,saves,damage:start-u.wounds,pos:copy(u.pos)});
+      checks.add(v.id+" · emergency exit uses one position within 3″ when available. Check base placement, any additional losses and Deadly Demise.");
+    }
+    function react(){
+      const side=other(active),mode=cfg.intervention;
+      const choice=response.choose({mode,side,cp:cp[side],units:available.filter(on),pieces,graph,travel,markers});
+      if(!choice)return;
+      const {id,target,cost,required,route,reason}=choice,u=units.find(x=>x.id===id);
+      cp[side]-=cost;
+      const dice=rolls(u,"intervention"),result=Math.min(mode==="fray"?6:12,dice[0]+dice[1]);
+      const success=result>=required;
+      if(success){shift(u,route,"reaction");u.charged=true;}
+      describe("reaction",u,(mode==="fray"?"Into the Fray":"Leap to Defend")+" → "+target+" · "+cost+
+        " CP. "+reason+" Needed "+required+"+, rolled "+dice.join(" + ")+(mode==="fray"?" (capped at 6)":"")+
+        (success?". Reached the target.":". Failed. CP spent."),{target,cost,required,dice,result,success});
+    }
     function attack(u,v,mode){
       const k=u.side,z=v.side,actor=pieces.get(u.id),target=pieces.get(v.id);
       const distance=rangedTo(u,v),notes=new Set(),before=remainingEntries(v);
@@ -221,16 +365,12 @@
       const actorLeft=remainingEntries(u);
       const solo=actor.G?.bodyguard&&!actorLeft.has(actor.members.indexOf(actor.G.bodyguard));
       let data=rules[k],recipient=actor;
-      if(solo&&actorLeft.size===1){
-        const i=actorLeft.values().next().value,entry={...actor.members[i],role:null,group:null};
-        data={...data,match:{found:[entry]}};
-        recipient={...actor,id:"G1",members:[entry],weapons:[actor.weapons[i]]};
+      if(solo){
+        const members=actor.members.filter((_,i)=>actorLeft.has(i));
+        data={...data,match:{found:members},survivingLeaders:true};
+        recipient={...actor,id:"G1",members,weapons:actor.weapons.filter((_,i)=>actorLeft.has(i))};
       }
       const buff=B.profile(data,recipient,{...target,members:targetMembers(v)},mode,!!u.charged,plan,k,notes);
-      if(solo&&actorLeft.size>1){
-        for(const n of notes)if(n.includes("supported effects ·"))notes.delete(n);
-        notes.add("Bodyguards destroyed. Only shared independent effects apply to surviving characters.");
-      }
       const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
         distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:buff.buffs},ledBuffs:{[k]:buff.led},
         soloBuffs:{[k]:buff.solo},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode)});
@@ -243,18 +383,8 @@
       }
       const previous=v.models;
       v.wounds-=hit.wounds;
-      const left=E.alive(target,v.wounds);
-      need(left,"Invalid wounds after combat for "+v.id+".");
-      Object.assign(v,left);
-      const after=remainingEntries(v),destroyed=before.size-after.size;
-      if(destroyed&&!aos){
-        const weapons=target.weapons.flatMap((member,i)=>after.has(i)?member.list:[]);
-        v.melee=weapons.some(w=>w.melee);
-        v.ranged=weapons.some(w=>!w.melee);
-        v.range=Math.max(0,...weapons.filter(w=>!w.melee).map(w=>w.range||0));
-        const speed=target.members.flatMap((entry,i)=>after.has(i)?entry.unit.models.map(m=>parseInt(m.M)):[]);
-        if(speed.length&&speed.every(Number.isFinite))v.move=Math.min(...speed);
-      }
+      sync(v);
+      const destroyed=before.size-remainingEntries(v).size;
       if(destroyed){
         const e=witnessed[k];
         e.kills+=destroyed;
@@ -266,6 +396,7 @@
       describe(mode,u,verb+" → "+v.id+" "+v.name+" · "+hit.wounds+" damage, "+
         (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed."),
         {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes]});
+      if(!v.models&&v===ride?.vehicle&&ride.group.waiting==="embarked")emergency();
     }
     function shoot(){
       for(const u of live(active)){
@@ -284,7 +415,7 @@
     }
     function charges(){
       for(const u of live(active)){
-        if(!u.melee||engaged(u).length||holding(u)||u.hold)continue;
+        if(!u.melee||u.noCharge||engaged(u).length||holding(u)||u.hold)continue;
         const opponents=live(other(active));
         const options=opponents.filter(v=>rangedTo(u,v)<=12+(aos?contact:0)).map(v=>({v,path:graph.route(u.pos,v.pos)}))
           .filter(x=>x.path&&x.path.distance<=12+contact+1e-8)
@@ -307,26 +438,25 @@
       }
     }
     function fight(){
-      // Resolve the 40K charging priority first. In each priority start
-      // with the active side. No reactions or additional priority abilities.
+      // Alternate chargers first, then resume with the other side.
       const fought=new Set();
       let k=active;
       while(true){
         const ready=s=>live(s).filter(u=>u.melee&&!fought.has(u.id)&&engaged(u).length)
             .sort((a,b)=>Number(b.charged)-Number(a.charged)||leader(a,b));
-        const charger=!aos&&ready(active).find(x=>x.charged);
+        const charger=!aos&&(ready(k).find(x=>x.charged)||ready(other(k)).find(x=>x.charged));
         const u=charger||ready(k)[0]||ready(other(k))[0];
         if(!u)break;
         const v=closest(engaged(u),x=>rangedTo(u,x));
-        fought.add(u.id);attack(u,v,"melee");k=charger?active:other(u.side);
+        fought.add(u.id);attack(u,v,"melee");k=other(u.side);
       }
     }
     function score(k,window){
       const mission=aos?board.name:o[k+"Mission"];
-      const result=scoring.score({game:o.game,deck:o.deck,mission,side:k,round,window,markers,
-        priorRound:roundVP[k],priorTotal:vp[k],events:witnessed[k],tactics:null});
+      const input={mission,side:k,round,window,priorRound:roundVP[k],priorTotal:vp[k],events:{...witnessed[k]},tactics:null};
+      const result=scoring.score({game:o.game,deck:o.deck,markers,...input});
       if(!result.active)return;
-      awards.push({side:k,window,label:phaseNames[window],mission,...result});
+      awards.push({side:k,window,label:phaseNames[window],mission,input,...result});
       vp[k]+=result.points;roundVP[k]+=result.points;open[k]||=result.open;
     }
     function next(){
@@ -340,20 +470,28 @@
         for(const u of live(k)){
           u.startedOn=markers.some(m=>cost(u,m)<=3);
           u.startedCentre=markers.some(m=>m.kind==="centre"&&cost(u,m)<=3);
-          u.hold=u.charged=u.moved=false;
+          u.hold=u.charged=u.moved=u.noCharge=u.rapid=false;
+          u.orderedHold=holding(u);
         }
       }
       if(active==="own"&&order.id&&order.round===round&&!live(active).some(u=>u.id===order.id))
         describe("missed",{id:order.id},"The ordered group was already destroyed.");
+      if(!aos){commandPhase();command=position();}
       score(active,"command");
-      move();arrivals();shoot();charges();fight();
+      disembark("tactical");move();disembark("rapid");arrivals();shoot();charges();
+      if(!aos&&["leap","fray"].includes(cfg.intervention))react();
+      fight();
       capture(markers,available,aos);
       score(active,"own-end");score(other(active),"opponent-end");
       if(turn===10)for(const k of sides)score(k,"battle-end");
       losses={own:witnessed.enemy.kills,enemy:witnessed.own.kills};
       return record();
     }
-    return {board,terrain,seed,first,frames,next};
+    function models(id,wounds){
+      const g=pieces.get(id),left=g&&E.alive(g,wounds);
+      return left?g.allocation.slice(g.models-left.models).map(s=>({name:s.name||g.members[s.index].unit.name,oc:s.oc})):[];
+    }
+    return {board,terrain,seed,first,frames,next,deck:o.deck,models};
   }
   const api={draw,create,capture,travel};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;

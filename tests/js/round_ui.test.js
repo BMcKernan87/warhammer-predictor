@@ -256,3 +256,40 @@ test("benchmark mode removes the panel and cancels pending practice",async t=>{
     assert.equal(host.childElementCount,0);
   }
 });
+
+test("same-dice rapid and tactical exits can be inspected by passenger without changing the matchup",async t=>{
+  const o=setup(),[passenger,anchor]=o.before.match.found;
+  o.before.faction="Orks";
+  passenger.unit.keywords=["Orks","Infantry","Mega Armour"];
+  const truck={unit:unit("Trukk",{n:1,M:12,W:30,kw:["Orks","Transport","Vehicle"]}),models:1};
+  o.before.match.found=[passenger,truck,anchor];
+  const {get,click,text,q,change,finish}=mount(t,o);
+  assert.ok(get("delivery").hidden);
+  assert.ok(get("shock").checked);
+  change("terrain","");
+  change("carrier","A2");
+  change("passenger","A1");
+  assert.match(text("seatCheck"),/Fits/);
+  assert.equal(get("delivery").hidden,false);
+  click("delivery");await finish();
+  assert.match(text("status"),/Comparing exit timing/);
+  assert.match(text("totals"),/Rapid R1/);
+  assert.match(text("totals"),/Tactical R2/);
+  assert.match(text("totals"),/When did the passengers matter/);
+  assert.equal(get("focus").value,"A1");
+  change("focus","B1");
+  q('[data-ride="1"]').click();
+  assert.equal(get("focus").value,"A1");
+  assert.equal(q('[data-build="1"]').getAttribute("aria-pressed"),"true");
+  assert.match(text("stage"),/Core CP left/);
+  assert.match(q(".pip-follow").textContent,/exit/i);
+  q('[data-step="0"]').click();
+  assert.match(q(".pip-follow").textContent,/Aboard A2/);
+  assert.equal(q('[data-round-unit="A1"]'),null);
+  change("intervention","leap");
+  assert.equal(get("viewer").hidden,true);
+  change("carrier","");
+  assert.equal(get("delivery").hidden,true);
+  assert.equal(get("passenger").value,"");
+  assert.equal(o.before.match.found[0].deploy,undefined);
+});

@@ -68,29 +68,62 @@ test("a damaged group rolls once per survivor, including when activating from th
   }
 });
 
-test("former bodyguards cannot grant keyword access, defence or leadership after death",()=>{
+test("leaders retain their own Orders and Field but lose the destroyed escort's Vehicle keyword",()=>{
   const ctx=context(squad("A"),attached());
   // With escort, P(damage) = 1/16 including the 4+ save and leader's 4+ prevention.
   assert.equal(run(ctx,{enemyWounds:4,roll:.92}).wounds,0);
   assert.equal(run(ctx,{enemyWounds:4,roll:.96}).wounds,1);
-  // Captain alone, P(damage) = 1/2 × 1/6 × 1/6. The field only works when leading.
-  assert.equal(run(ctx,{enemyWounds:3,roll:.983}).wounds,0);
-  assert.equal(run(ctx,{enemyWounds:3,roll:.99}).wounds,1);
-  assert.equal(run(ctx,{first:"enemy",enemyWounds:3,roll:.86,ledBuffs:{enemy:{hit:true}}}).wounds,0);
-  assert.equal(run(ctx,{first:"enemy",enemyWounds:3,roll:.86,soloBuffs:{enemy:{hit:true}}}).wounds,1);
+  // Captain alone, P(damage) = 1/2 × 1/6 × 1/6 × 1/2 with Field.
+  assert.equal(run(ctx,{enemyWounds:3,roll:.99}).wounds,0);
+  assert.equal(run(ctx,{enemyWounds:3,roll:.995}).wounds,1);
+  assert.equal(run(ctx,{first:"enemy",enemyWounds:3,roll:.86}).wounds,1);
+  assert.equal(run(ctx,{first:"enemy",enemyWounds:3,roll:.82}).wounds,0);
   const hunter=squad("A",1,{weapons:[X.wpn("Busta Rokkit Launcha – Hunter",{BS:4,S:4,D:1})]});
   const shot={...context(hunter,ctx.enemy),mode:"ranged",distance:6,roll:.999};
   assert.equal(run(shot).wounds,1);
   assert.equal(run(shot,{enemyWounds:3}).wounds,0);
 });
 
-test("separate characters do not share incoming damage across units after detaching",()=>{
+test("surviving characters remain one target, losing a fallen leader's defensive and attack grants",()=>{
   const extra={unit:sheet("Medic",1,{kw:["Character"],W:1}),role:"leader",group:1,models:1};
   const ctx=context(squad("A",1,{weapons:[attack(5,{A:20,S:20,BS:2,AP:6})]}),attached([extra]));
   const hit=run(ctx,{enemyWounds:4,roll:.9});
-  assert.equal(hit.wounds,3);
-  assert.match(hit.notes.join(" "),/first surviving character unit/);
+  assert.equal(hit.wounds,4);
+  assert.match(hit.notes.join(" "),/remain one unit/);
   assert.equal(run(ctx,{enemyWounds:1,roll:.9}).wounds,1);
+  const ordinary=context(squad("A"),ctx.enemy);
+  // Medic alone. Its 1/8 damage chance on either side excludes the dead
+  // Captain's Feel No Pain 4+ (1/16) and Orders +1 to hit (1/6).
+  assert.equal(run(ordinary,{enemyWounds:1,roll:.9}).wounds,1);
+  assert.equal(run(ordinary,{first:"enemy",enemyWounds:1,roll:.86}).wounds,0);
+});
+
+test("use the highest surviving leader Toughness and combine only living keyword sources",()=>{
+  const extra={unit:sheet("Medic",1,{kw:["Character","Monster"],W:1,T:12}),role:"leader",group:1,models:1};
+  const enemy=attached([extra]),ctx=context(squad("A",1,{weapons:[attack(1,{S:5})]}),enemy);
+  // The first surviving leader has T8 but the second raises the group to
+  // T12. P(damage) = 1/144 instead of 1/72. Captain still saves first.
+  assert.equal(run(ctx,{enemyWounds:4,roll:.99}).wounds,0);
+  assert.equal(run(ctx,{enemyWounds:4,roll:.995}).wounds,1);
+  assert.deepEqual(new Set(enemy.defence.target.keywords),new Set(["CHARACTER","VEHICLE","MONSTER"]));
+  const hunter=squad("A",1,{weapons:[X.wpn("Busta Rokkit Launcha – Hunter",{BS:4,S:4,D:1})]});
+  const shot={...context(hunter,enemy),mode:"ranged",distance:6,roll:.999};
+  assert.equal(run(shot,{enemyWounds:4}).wounds,1); // Medic grants Monster after the Vehicle dies
+  assert.equal(run(shot,{enemyWounds:1}).wounds,1);
+});
+
+test("a Stealth grant remains on its leader only if originally attached",()=>{
+  const leader=sheet("Guide",1,{kw:["Character"],ab:[
+    {name:"Conceal",text:"While this model is leading a unit, models in that unit have the Stealth ability."}
+  ]});
+  const escort=sheet("Escort",1),shooter=squad("A",1,{weapons:[X.wpn("Bow",{BS:4,S:4,A:1,D:1})]});
+  const linked=group("B",[{unit:leader,models:1,role:"leader",group:1},{unit:escort,models:1,role:"bodyguard",group:1}]);
+  const alone=group("B",[{unit:leader,models:1}]);
+  const shot={...context(shooter,linked),mode:"ranged",distance:6,roll:.9};
+  // With Stealth P(damage) = 1/12. Without it P(damage) = 1/8.
+  assert.equal(run(shot).wounds,0);
+  assert.equal(run(shot,{enemyWounds:2}).wounds,0);
+  assert.equal(run(shot,{enemy:alone,enemyWounds:2}).wounds,1);
 });
 
 test("mixed defenders use the surviving model's actual stats for later activations",()=>{

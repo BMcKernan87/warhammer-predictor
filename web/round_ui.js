@@ -39,7 +39,9 @@
         <label class="pip-out"><input type="checkbox" checked data-round="effects">Use supported passive effects from the loaded rules</label>
         ${o.game==="40k"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Try ordinary edge arrivals for declared reserves in rounds 2–3</label>':""}
       </details>
-      <div class="coach-bar">${button("run",o.after?"Run both builds":"Play five rounds",true)}${button("deploy","Deploy only")}${button("roll","New dice")}</div>
+      ${root.WHRoundOptions.controls(o)}
+      <div class="coach-bar">${button("run",o.after?"Run both builds":"Play five rounds",true)}${button("deploy","Deploy only")}${button("roll","New dice")}
+        ${o.game==="40k"&&!o.after?'<button type="button" hidden class="lnk" data-round="delivery">Compare rapid round 1 with tactical round 2</button>':""}</div>
       <div role="status" class="src" data-round="status"></div>
       <div data-round="viewer" hidden>
         <div class="coach-bar">${button("back","Previous") }${button("next","Next turn",true)}${button("replay","Replay")}
@@ -57,8 +59,10 @@
       </div>
       <details><summary>What the exercise assumes</summary>
         <p>Groups deploy to cover home and approach objectives. They follow the shortest available path around the rectangles with a ¼″ margin. Opposing groups can stop a move. A group counts all surviving control within 3″ of a marker. Friendly models may overlap in this simplified view.</p>
-        <p>Groups choose visible targets and attempt nearby charges. Successful 40K chargers fight first. Within a priority the active side starts and the sides alternate, using each surviving group once. The replay carries wounds and casualties into later turns. Review the activation notes for effects, omissions and equipment assumptions.</p>
-        <p>Check bases, coherency, terrain keywords, actual visibility, timing exceptions, pile-ins, special moves, reinforcements, transports, CP, healing, battleshock and reactive abilities at the table. Passengers stay off board. Declared reserves stay off board unless you enable 40K edge arrivals. Verify placement, reserve points and exceptions. The replay does not assign unsupported VP or estimate win rates.</p>
+        <p>Groups choose visible targets and attempt nearby charges. Successful 40K chargers fight first. The active side starts the fight and the sides alternate, using each surviving group once. The replay carries wounds and casualties into later turns. Review the activation notes for effects, omissions and equipment assumptions.</p>
+        ${o.game==="40k"?`<p>Both sides gain 1 core CP each turn. Battle-shock uses the original group size and the best surviving Leadership. Check Command control before moving. Reanimation follows the casualty order in reverse, including a named Reanimator beam within 3″. Confirm returned models fit and recheck leader effects if bodyguards fall.</p>
+        <p>Only the selected passenger group can disembark. An emergency exit tests each model for hazards and samples the nearest position. Check placement, combat exits, Deadly Demise and other reactions separately. Declared reserves stay off board unless you enable edge arrivals.</p>`:""}
+        <p>Check bases, coherency, terrain keywords, actual visibility, timing exceptions, pile-ins, special moves and additional faction rules at the table. The replay does not assign unsupported VP or estimate win rates.</p>
       </details>
     </details>`;
   }
@@ -84,8 +88,8 @@
     for(const f of run.frames.slice(1,index+1)){
       const u=f.units.find(x=>x.id===id);
       for(const e of f.events.filter(e=>e.id===id)){
-        if(e.kind==="charge"){attempts++;charges+=Number(e.success);}
-        if(e.damage)damage+=e.damage;
+        if(e.kind==="charge"||e.kind==="reaction"){attempts++;charges+=Number(e.success);}
+        if(e.damage&&["ranged","melee"].includes(e.kind))damage+=e.damage;
       }
       if(!u?.pos||!u.models||!u.oc)continue;
       for(const m of f.markers){
@@ -117,7 +121,20 @@
       const g=runs[1].frames[f.turn];
       return f.vp.own!==g.vp.own||f.vp.enemy!==g.vp.enemy;
     });
-    return `${split?`<button type="button" class="lnk" data-jump="${split.turn}">First score difference · round ${split.round} · ${label(split.active)}</button>`:""}
+    const exits=runs.map((r,i)=>{
+      const rider=r.frames[0].events.find(e=>e.kind==="embark");
+      if(!rider)return "";
+      const steps=r.frames.slice(1,index+1),event=(f,kind)=>f.events.find(e=>e.id===rider.id&&kind.includes(e.kind));
+      const exit=steps.find(f=>event(f,["exit","emergency"]));
+      const firstFight=steps.find(f=>event(f,["melee"]));
+      const held=contribution(r,index,rider.id).critical[0];
+      const jump=(turn,t)=>`<button type="button" class="lnk" data-ride="${i}" data-jump="${turn}">${t} · R${r.frames[turn].round}</button>`;
+      const when=exit&&event(exit,["exit","emergency"]);
+      return `<div><b>${esc(names[i])} · ${esc(rider.id)}</b> ${when?jump(exit.turn,when.kind==="emergency"?"Emergency exit":when.rapid?"Rapid exit":"Tactical exit"):"No exit yet"}
+        · ${firstFight?jump(firstFight.turn,"First fight"):"No melee attack yet"}
+        · ${held?jump(held.turn,"Decisive control at "+esc(held.marker)):"No decisive turn-end control yet"}</div>`;
+    }).join("");
+    return `${exits?`<details><summary>When did the passengers matter?</summary><p class="src">Decisive control means removing just this group’s contribution would change the holder. Select a moment to inspect it.</p>${exits}</details>`:""}${split?`<button type="button" class="lnk" data-jump="${split.turn}">First score difference · round ${split.round} · ${label(split.active)}</button>`:""}
       <details><summary>Score by turn</summary><p class="src">Cumulative VP · you / opponent. Choose a turn to inspect its scoring windows.</p>
       <div class="scroll"><table><thead><tr><th>Turn</th>${names.slice(0,runs.length).map(n=>`<th>${esc(n)}</th>`).join("")}</tr></thead>
         <tbody>${frames.map(row).join("")}</tbody></table></div></details>`;
@@ -130,7 +147,15 @@
     const lost=f.events.find(e=>e.destroyed);
     const close=f.markers.find(m=>m.ownOC>0&&m.enemyOC>0);
     const change=flips.map(m=>m.id+" · "+label(m.previous)+" → "+label(m.owner)).join(" / ");
-    const advice=close?close.id+" is contested at "+close.ownOC+" to "+close.enemyOC+" control. Could a second group swing it without leaving another marker?":
+    const critical=f.events.find(e=>e.kind==="emergency"||e.kind==="exit"||e.kind==="reaction"||e.kind==="shock"&&e.shocked===true||e.kind==="recovery"&&e.returned);
+    const hint=critical&&({
+      emergency:"lost its transport. Which group can cover the objective now?",
+      exit:critical.rapid?"can’t charge after this exit. Can it survive the reply?":"can move and charge. Is the objective worth exposing the group?",
+      reaction:"used a reaction. Did leaving its position open another scoring opportunity?",
+      shock:critical?.couldProtect?"lost control of a marker. Would Insane Bravery have saved points?":"is Battle-shocked. Which other group can cover the objective?",
+      recovery:"returned models. Check how many are in range before counting their control."
+    })[critical.kind];
+    const advice=hint?critical.id+" "+hint:close?close.id+" is contested at "+close.ownOC+" to "+close.enemyOC+" control. Could a second group swing it without leaving another marker?":
       missed?missed.id+" missed a "+missed.required+"+ charge. Who could score if that happens again?":
       blocked?blocked.blocker+" stopped "+blocked.id+". Can a different approach reach the marker before the scoring check?":
       lost?lost.target+" was destroyed. Which group takes over its job?":
@@ -143,14 +168,18 @@
     const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
     const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
     const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
-    return `<p class="pip-note">${esc(lesson(f))}</p>
+    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery"].includes(e.kind));
+    const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>
+      ${changes.length?`<details><summary>Command, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
+    return `<p class="pip-note">${esc(lesson(f))}</p>${summary}
       <div class="pip-replay-grid"><div>${map}</div><div>
         ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
         <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
-          <b>${u.excluded?esc(u.excluded):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"}</b>
+          <b>${u.excluded?esc(u.excluded):u.waiting==="embarked"?"Aboard "+esc(u.carrier):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"+(u.shocked?" · Battle-shocked":u.shocked===null?" · Check Leadership":"")}</b>
           ${actions.map(eventText).join("")||"<p class='src'>No activation involving this group in this step.</p>"}
           ${impact(run,index,u)}
         </div>
+        <div data-control-host></div>
         <details open><summary>Scoring · ${f.awards.reduce((s,a)=>s+a.points,0)} VP awarded</summary>
         ${scoreRows.join("")||'<p class="src">No scoring window at this step.</p>'}<div class="scroll">${markers}</div></details>
         </div></div>
@@ -191,6 +220,7 @@
       get("view").innerHTML=runs.length===2?`<div class="pip-rail">${names.map((name,i)=>`<button type="button" data-build="${i}" aria-pressed="${selected===i}">${name} map</button>`).join("")}</div>`:"";
       if(!f.units.some(x=>x.id===focus))focus=(f.units.find(x=>x.pos&&/Nazdreg|Nightbringer|Blood Knights|Gore.gruntas/i.test(x.name)&&x.side==="own")||f.units.find(x=>x.pos)).id;
       get("stage").innerHTML=stage(run,index,focus);
+      root.WHRoundControl.mount(get("stage").querySelector("[data-control-host]"),run,index,focus);
       get("viewer").hidden=false;
     }
     function configureOrder(){
@@ -203,22 +233,24 @@
     function config(){
       const seed=get("seed").valueAsNumber;
       return {layout:get("layout").value,first:get("first").value,terrain:obstacles(get("terrain").value),
-        seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked};
+        ...root.WHRoundOptions.config(panel),seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked};
     }
     function failure(e){
       reset();out(e.message||"Check the map and roster inputs.");
     }
-    async function start(full,order){
+    async function start(full,order,delivery=false){
       reset();
       const token=epoch;
       try{
         if(!valid())return;
         busy=true;
         const cfg=config();
-        const pair=[engine.create(o,cfg)];
-        if(o.after)pair.push(engine.create(o,cfg,"after"));
+        const plan=(mode,round)=>({...cfg,ride:{...cfg.ride,mode,round}});
+        const pair=[engine.create(o,delivery?plan("rapid",1):cfg)];
+        if(delivery)pair.push(engine.create(o,plan("tactical",2)));
+        else if(o.after)pair.push(engine.create(o,cfg,"after"));
         else if(order)pair.push(engine.create(o,{...cfg,order}));
-        runs=pair;names=order?["Automatic","Your order"]:["Current","Edited"];
+        runs=pair;names=delivery?["Rapid R1","Tactical R2"]:order?["Automatic","Your order"]:["Current","Edited"];
         if(full){
           for(let step=0;step<10;step++){
             out("Playing round "+(1+Math.floor(step/2))+" of 5…");
@@ -231,10 +263,11 @@
         }
         busy=false;
         if(order)focus=order.id;
+        else if(cfg.ride)focus=cfg.ride.passenger;
         render();
         if(!order)configureOrder();
         out((full?"Five rounds complete. Select Start to inspect deployment.":"Deployed. Step through both armies’ turns.")+
-          " Seed "+cfg.seed+"."+ (order?" "+order.id+" · round "+order.round+" · "+order.goal+".":""));
+          (delivery?" Comparing exit timing with the same passenger and carrier.":"")+" Seed "+cfg.seed+"."+ (order?" "+order.id+" · round "+order.round+" · "+order.goal+".":""));
       }catch(e){if(epoch===token)failure(e);}
     }
     function play(){
@@ -253,11 +286,16 @@
       focus=id;stop();render();
       if(runs.length===1&&get("unit")&&Array.from(get("unit").options).some(x=>x.value===id))get("unit").value=id;
     }
+    function refresh(){
+      root.WHRoundOptions.refresh(panel,o);
+      if(get("delivery"))get("delivery").hidden=!(get("carrier")?.value&&get("passenger")?.value);
+    }
     panel.onchange=panel.oninput=e=>{
+      if(e.target.closest("[data-round-options]")){reset();refresh();return;}
       const k=e.target.dataset.round;
       if(k==="focus"){if(e.type==="change")selectUnit(e.target.value);return;}
       if(["unit","goal","round"].includes(k)){
-        if(runs.length===2&&!o.after){runs.pop();selected=0;out("Order changed. Compare again to test it.");render();}
+        if(runs.length===2&&names[0]==="Automatic"){runs.pop();selected=0;out("Order changed. Compare again to test it.");render();}
         return;
       }
       if(["layout","first","seed","terrain","effects","ingress"].includes(k)){
@@ -279,6 +317,7 @@
       try{
         if(k==="preset"){reset();preset();return;}
         if(k==="roll"){reset();get("seed").value=String(Math.floor(Math.random()*1000000000));return;}
+        if(k==="delivery"){start(true,null,true);return;}
         if(k==="run"||k==="deploy"||k==="clear"){start(k!=="deploy");return;}
         if(!runs.length||busy)return;
         if(k==="rerun"){
@@ -286,7 +325,13 @@
         }
         if(k==="replay"){play();return;}
         if(d.roundUnit){selectUnit(d.roundUnit);return;}
-        if(d.step!=null||d.jump!=null)index=+(d.step??d.jump);
+        if(d.step!=null||d.jump!=null){
+          index=+(d.step??d.jump);
+          if(d.ride!=null){
+            selected=+d.ride;
+            focus=runs[selected].frames[0].events.find(e=>e.kind==="embark").id;
+          }
+        }
         else if(d.build!=null){
           const identity=runs[selected].frames[0].units.find(x=>x.id===focus)?.key;
           selected=+d.build;
@@ -303,7 +348,7 @@
       }catch(err){failure(err);}
     };
     panel.ontoggle=()=>{if(!panel.open)stop();};
-    preset();
+    preset();refresh();
     return {reset};
   }
   const api={mount,obstacles,lesson,contribution};
