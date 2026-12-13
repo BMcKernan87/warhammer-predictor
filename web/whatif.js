@@ -407,6 +407,7 @@ async function wiCompare() {
     WI.last={...req,before,after,missed:vm.missed||[]};
     out.innerHTML=wiHtml(WI.last); st.textContent="";
     wiObserve(WI.last);
+    if(typeof WHFieldContext!=="undefined")WHFieldContext.compare(WI.last,vm);
     $("#wi-ask").hidden=false;
   } catch (e) { st.textContent = "Couldn't compare these lists (" + (e.message || e) + ")."; }
   finally {
@@ -455,6 +456,7 @@ function wiHtml(W) {
   return `<div class="wi-change"><p><b>${esc(wiChange(d))}.</b>${W.missed.length ? ` <span class="miss">Not matched in the new list: ${esc(W.missed.slice(0, 6).join("; "))}</span>` : ""}</p></div>
     ${b.issues.length ? `<p class="miss">Current list · ${esc(b.issues.join(". "))}</p>` : ""}
     ${a.issues.length ? `<p class="miss"><b>Check the changed list:</b> ${esc(a.issues.join("; "))}.</p>` : ""}
+    <div id="wi-field"></div><div id="wi-audit"></div>
     ${wiWorkshopHtml(W)}
     ${W.after.context?'<details class="mdet"><summary>Attached units, upgrades and conditional damage</summary>'+wiContextHtml(b,a)+'</details>':""}
     <div class="scroll"><table class="wi-t"><thead><tr><th>Against ${esc(opp)}</th><th class="num">Now</th><th class="num">With the change</th><th class="num">Change</th></tr></thead><tbody>${tbl}</tbody></table></div>
@@ -486,6 +488,7 @@ function wiText(W) {
   return `WHAT-IF COMPARISON (computed by the page, tag [Maths]; ${W.side === "a" ? "Army A" : "Army B"} = ${b.f})
 Change: ${wiChange(d)}.
 ${wiWorkshopText(W)}
+${W.fieldBrief?.()||""}
 ${a.context ? WI_SCOPE + "\nCURRENT\n" + wiContextText(b.context) + "\nEDITED\n" + wiContextText(a.context) : ""}
 ${b.issues.length ? "Check the current list. " + b.issues.join(". ") : ""}${a.issues.length ? " Rule problems in the changed list: " + a.issues.join("; ") + "." : ""}${W.missed.length ? " Unmatched lines in the new list: " + W.missed.slice(0, 6).join("; ") + "." : ""}
 ${rows.map(([l, x, y, , f]) => `- ${l}: ${x}${f === "%" ? "%" : ""} -> ${y}${f === "%" ? "%" : ""}`).join("\n")}
@@ -508,10 +511,12 @@ async function wiAsk() {
   }
   const sample = await askFor(); if (!wiActive(W)) return; if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
   const s = state();
+  const guidance = wiText(W);
+  const stillCurrent = () => wiActive(W) && wiText(W) === guidance;
   const prompt = `${typeof PIP_PERSONA !== "undefined" ? PIP_PERSONA : ""}
 A player is deciding whether to change their Warhammer list for this matchup: ${s.fa} (Army A) vs ${s.fb} (Army B), missions ${s.ma || "not set"} / ${s.mb || "not set"}, layout ${s.lay || "not set"}, first turn ${s.ft || "not decided"}.
 
-${wiText(W)}
+${guidance}
 
 ${W.after.context ? "Compare each attachment and detachment as a whole. Verify keyword, target, phase, transport capacity, delivery, CP and the opponent’s reply. Separate the unassisted attack, conditional bonuses and the chance of getting there. Never infer a numerical buff or kill rate from text. If the profiles omit a rule, flag it. Explain who takes over the cut unit’s scoring job. End with one playtest that could change your verdict." : ""}
 Explain the change like an expert coach, in Markdown, under these headings:
@@ -521,8 +526,8 @@ Explain the change like an expert coach, in Markdown, under these headings:
 ## Verdict
 Rules: use the supplied numbers and rules. Label calculated values [Maths] and your judgement [Judgement]. Flag missing rule conditions [Unverified]. Don't give a new win percentage: tournament data shows list contents don't predict winners beyond the army matchup, so judge the change by what it does on the table (answers, exposure, scoring, speed) and how a strong opponent would respond to it. Be concrete and short (under 350 words). If the change breaks a rule (points, unit sizes, enhancements, attachments), say so first.`;
   $("#wi-ask").disabled = true; st.textContent = "Pip is weighing the change…";
-  try { const r = await sample(prompt, {modelTier: "default"}); if(!wiActive(W))return; el.hidden = false; el.innerHTML = (typeof pipSay === "function" ? pipSay("Here's what that change does.", "Pip on the change") : "") + DOMPurify.sanitize(marked.parse(r.text || "")); st.textContent = llmSourceNote(); }
-  catch (e) { if(!wiActive(W))return; st.textContent = "Pip couldn't answer (" + (e.code || e.message || "error") + ")."; }
+  try { const r = await sample(prompt, {modelTier: "default"}); if(!stillCurrent())return; el.hidden = false; el.innerHTML = (typeof pipSay === "function" ? pipSay("Here's what that change does.", "Pip on the change") : "") + DOMPurify.sanitize(marked.parse(r.text || "")); st.textContent = llmSourceNote(); }
+  catch (e) { if(!stillCurrent())return; st.textContent = "Pip couldn't answer (" + (e.code || e.message || "error") + ")."; }
   finally { $("#wi-ask").disabled = false; }
 }
 // A side's draft survives switching tools. Never copy observations into prompts.

@@ -251,11 +251,13 @@
       <p>${aos?`<b>Priority check</b> · If they act next, can ${safe(threat.name)} take back the marker? If you act next, which battle tactic does holding a unit back unlock?`:
         `<b>Before you commit</b> · Check reserve arrival, screening, reactive moves and CP. Determine what you still score if the charge fails.`}</p>
       <details><summary>Why these groups?</summary><p>${safe(threat.name)} · ${threat.outputShare!=null?Math.round(100*threat.outputShare)+"% of enemy reference output":"output unresolved"}. ${safe(answer.name)} · ${answer.outputShare!=null?Math.round(100*answer.outputShare)+"% of friendly reference output":"output unresolved"}. The shortlist adds weight for mobility. The marker candidates use printed control. None of these confirms actual reach, survival or a legal trade.</p></details>
+      <div id="pip-battle"></div>
       <div id="pip-engage"></div>
       <div class="coach-bar"><button type="button" class="go sm" data-pip="practice">Practice decisions</button>
       <a href="#tactics" data-pip-tool="scoring">Compare scoring</a>
       <a href="#scouting" data-kte="${safe(c.enemyName)}">Scout ${safe(c.enemyName)}</a>
       <button class="lnk" data-pip="moves" type="button">See move candidates</button></div>`;
+    root.WHFieldContext?.prepare(q("pip-battle"),c);
     root.WHDelivery?.render(q("pip-engage"),c);
   }
 
@@ -322,6 +324,7 @@
       s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
     q("pip-start").hidden=false;
     rulesCards(s);
+    root.WHFieldContext?.renderDetachment(s,key);
     showSession(s,key);
     if(location.hash==="#tactics"&&deliveryKey!==key){
       root.WHDelivery?.render(q("pip-delivery"),context(s));deliveryKey=key;
