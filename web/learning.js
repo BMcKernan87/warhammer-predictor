@@ -252,6 +252,7 @@
         `<b>Before you commit</b> · Check reserve arrival, screening, reactive moves and CP. Determine what you still score if the charge fails.`}</p>
       <details><summary>Why these groups?</summary><p>${safe(threat.name)} · ${threat.outputShare!=null?Math.round(100*threat.outputShare)+"% of enemy reference output":"output unresolved"}. ${safe(answer.name)} · ${answer.outputShare!=null?Math.round(100*answer.outputShare)+"% of friendly reference output":"output unresolved"}. The shortlist adds weight for mobility. The marker candidates use printed control. None of these confirms actual reach, survival or a legal trade.</p></details>
       <div id="pip-battle"></div>
+      <div id="pip-rounds"></div>
       <div id="pip-engage"></div>
       <div class="coach-bar"><button type="button" class="go sm" data-pip="practice">Practice decisions</button>
       <a href="#tactics" data-pip-tool="scoring">Compare scoring</a>

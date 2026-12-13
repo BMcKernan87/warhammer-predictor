@@ -294,7 +294,7 @@
     if(debuffs){if(debuffs.hit)extra.push("−1 to be hit");if(debuffs.wound)extra.push("−1 to be wounded");if(debuffs.save)extra.push("+1 to save");if(debuffs.ward&&t.fnp!==target.fnp)extra.push("Ward "+t.fnp+"+");}
     const lost=r.woundsLost,total=lost.length-1;
     return {expectedDamage:r.expectedDamage,expectedModels:r.expectedModels,pDestroy:r.pDestroy,
-      pHalfModels:r.pAtLeastModels(Math.ceil((t.models||1)/2)),models:t.models||1,wounds:total,modelsDestroyed:r.modelsDestroyed,
+      pHalfModels:r.pAtLeastModels(Math.ceil((t.models||1)/2)),models:t.models||1,wounds:total,modelsDestroyed:r.modelsDestroyed,woundsLost:r.woundsLost,
       steps:r.steps.map(s=>({weapon:s.weapon,firers:s.firers,attacks:s.attacks,hits:s.hits,wounds:s.wounds,unsaved:s.unsaved+s.mortal,saveNeed:s.probs.saveNeed,applied:s.probs.applied||[]})),
       formation:[...used],applied:[...new Set([...extra,...used,...r.steps.flatMap(s=>s.probs.applied||[])])]};
   }

@@ -138,7 +138,7 @@
     const lost=r.woundsLost,total=lost.length-1;
     return {expectedDamage:r.expectedDamage,expectedModels:r.expectedModels,pDestroy:r.pDestroy,
       pHalfModels:r.pAtLeastModels(Math.ceil((t.models||1)/2)),models:t.models||1,wounds:total,
-      modelsDestroyed:r.modelsDestroyed,
+      modelsDestroyed:r.modelsDestroyed,woundsLost:r.woundsLost,
       steps:r.steps.map(s=>({weapon:s.weapon,firers:s.firers,attacks:s.attacks,hits:s.hits,wounds:s.wounds,unsaved:s.unsaved+s.mortal,saveNeed:s.probs.saveNeed,applied:s.probs.applied||[]})),
       applied:[...new Set([...extra,...r.steps.flatMap(s=>s.probs.applied||[])])],allocation:r.allocation||null};
   }

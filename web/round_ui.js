@@ -1,0 +1,312 @@
+/* Run and inspect a local replay. No outcome is added to the pregame
+ * evidence, the ledger or the prompts used for a blind comparison. */
+(function(root){
+  "use strict";
+  const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const army=(side,k)=>k==="own"?side:side==="A"?"B":"A";
+  const label=k=>k==="own"?"You":k==="enemy"?"Opponent":k==="neutral"?"Neither":"Open";
+  const option=(key,title,v)=>`<option value="${esc(key)}"${key===v?" selected":""}>${esc(title)}</option>`;
+  const combo=(key,title,items,v)=>`<label>${title}<select data-round="${key}">${items.map(([k,t])=>option(k,t,v)).join("")}</select></label>`;
+  const button=(k,t,primary=false)=>`<button type="button" class="${primary?"go sm":"lnk"}" data-round="${k}">${esc(t)}</button>`;
+  const list=items=>`<ul class="plan">${items.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
+  const fmt=n=>n>0?"+"+n:String(n);
+  const score=(f,k)=>String(f.vp[k])+(f.open[k]?"*":"");
+  function obstacles(text){
+    const rows=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+    return rows.map((s,i)=>{
+      const values=s.split(/[,\s]+/);
+      if(values.length!==4||values.some(x=>!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(x)))
+        throw Error("Use four positive measurements per rectangle. Check row "+(i+1)+".");
+      const [x,y,w,h]=values.map(Number);
+      return {x,y,w,h};
+    });
+  }
+  function controls(o,choices){
+    const found=choices.find(n=>(o.game==="aos"?o.ownMission:o.setup?.lay)?.toLowerCase().includes(n.toLowerCase()));
+    return `<details class="pip-field pip-rounds" data-round-panel>
+      <summary>${o.after?"Compare five rounds with both builds":"Play five rounds on the map"}</summary>
+      <p>${o.after?"Both builds face the same deployment and opponent. Switch maps to inspect where their plans diverge.":"Deploy both armies, then step through one turn at a time or play all five rounds. Select a group on the map to follow its decisions."}</p>
+      <p class="src">Local practice · one token per group. The plans are automatic. The same seed repeats the dice for the same group, turn and action. Scores cover supported mission points only.</p>
+      <div class="pip-grid">${combo("layout",o.game==="aos"?"Battleplan":"Deployment",choices.map(n=>[n,n]),found||choices[0])}
+        ${combo("first","First each round",[["own","You"],["enemy","Opponent"]],o.first==="enemy"?"enemy":"own")}
+        <label>Dice seed<input type="number" value="41" min="0" max="999999999" step="1" data-round="seed"></label>
+      </div>
+      <p class="src">${!found?"Using an example map. ":""}${o.first==="unknown"?"You go first by default in this exercise. ":""}${o.game==="40k"?esc(o.ownMission||"Your mission open")+" vs "+esc(o.enemyMission||"Opponent mission open"):"Fixed priority for practice. The selected battleplan applies to both armies."}</p>
+      <details><summary>Terrain and rules</summary>
+        <p class="src">Sample solid walls block movement and sight. Enter one rectangle per line in inches from the map’s upper left, in the order x, y, width, height. Clear the box for an open board. Changing the map restores its example walls.</p>
+        <label>Rectangles<textarea rows="5" data-round="terrain" spellcheck="false"></textarea></label>
+        ${button("preset","Restore example walls")}
+        <label class="pip-out"><input type="checkbox" checked data-round="effects">Use supported passive effects from the loaded rules</label>
+        ${o.game==="40k"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Try ordinary edge arrivals for declared reserves in rounds 2–3</label>':""}
+      </details>
+      <div class="coach-bar">${button("run",o.after?"Run both builds":"Play five rounds",true)}${button("deploy","Deploy only")}${button("roll","New dice")}</div>
+      <div role="status" class="src" data-round="status"></div>
+      <div data-round="viewer" hidden>
+        <div class="coach-bar">${button("back","Previous") }${button("next","Next turn",true)}${button("replay","Replay")}
+          <span data-round="current" aria-live="polite"></span></div>
+        <div data-round="rail" class="pip-rail"></div>
+        <div data-round="totals"></div>
+        <div data-round="view"></div>
+        <div data-round="stage"></div>
+        ${o.after?"":`<details data-round="try"><summary>Test a different order with the same dice</summary>
+          <p>Choose one group and one round. Compare its automatic plan with a different move. An engaged or destroyed group may be unable to follow the order.</p>
+          <div class="pip-grid"><label>Your group<select data-round="unit"></select></label>
+          ${combo("round","Give the order in round",[1,2,3,4,5].map(i=>[i,i]),1)}
+          <label>Order<select data-round="goal"></select></label></div>
+          ${button("rerun","Compare orders",true)}${button("clear","Clear order")}</details>`}
+      </div>
+      <details><summary>What the exercise assumes</summary>
+        <p>Groups deploy to cover home and approach objectives. They follow the shortest available path around the rectangles with a ¼″ margin. Opposing groups can stop a move. A group counts all surviving control within 3″ of a marker. Friendly models may overlap in this simplified view.</p>
+        <p>Groups choose visible targets and attempt nearby charges. Successful 40K chargers fight first. Within a priority the active side starts and the sides alternate, using each surviving group once. The replay carries wounds and casualties into later turns. Review the activation notes for effects, omissions and equipment assumptions.</p>
+        <p>Check bases, coherency, terrain keywords, actual visibility, timing exceptions, pile-ins, special moves, reinforcements, transports, CP, healing, battleshock and reactive abilities at the table. Passengers stay off board. Declared reserves stay off board unless you enable 40K edge arrivals. Verify placement, reserve points and exceptions. The replay does not assign unsupported VP or estimate win rates.</p>
+      </details>
+    </details>`;
+  }
+  function totals(runs,index,names){
+    const frames=runs.map(r=>r.frames[index]),left=frames[0],right=frames[1];
+    const count=(f,k)=>f.markers.filter(m=>m.owner===k).length;
+    const card=(f,i)=>`<div class="pip-card"><small>${names[i]} · supported VP</small><div class="pip-tally"><b>You ${score(f,"own")}</b><b>Opponent ${score(f,"enemy")}</b></div>
+        <span class="src">Markers held · ${count(f,"own")} to ${count(f,"enemy")}</span></div>`;
+    const different=right&&right.markers.filter((m,i)=>m.owner!==left.markers[i].owner).map(m=>m.id);
+    return `<div class="pip-grid">${frames.map(card).join("")}</div>
+      ${right?`<p class="pip-note">${names[1]} vs ${names[0].toLowerCase()} · ${fmt(right.vp.own-left.vp.own)} VP for you, ${fmt(right.vp.enemy-left.vp.enemy)} for the opponent. ${different.length?"Different control on "+esc(different.join(", "))+".":"Same marker control at this step."}</p>`:""}
+      ${frames.some(f=>f.open.own||f.open.enemy)?'<p class="src">* Partial score. Check missing mission conditions under Scoring.</p>':""}`;
+  }
+  function eventText(e){
+    const row=`<b>${esc(e.id)}</b> · ${esc(e.text)}`;
+    return e.notes?.length?`<details><summary>${row}</summary>${list(e.notes)}</details>`:`<p>${row}</p>`;
+  }
+  // Remove only this group's control at each recorded turn end. A change
+  // here says nothing about future movement or the next scoring window.
+  function contribution(run,index,id){
+    const critical=[];
+    let damage=0,charges=0,attempts=0;
+    for(const f of run.frames.slice(1,index+1)){
+      const u=f.units.find(x=>x.id===id);
+      for(const e of f.events.filter(e=>e.id===id)){
+        if(e.kind==="charge"){attempts++;charges+=Number(e.success);}
+        if(e.damage)damage+=e.damage;
+      }
+      if(!u?.pos||!u.models||!u.oc)continue;
+      for(const m of f.markers){
+        if(m.owner!==u.side||Math.hypot(u.pos[0]-m.pos[0],u.pos[1]-m.pos[1])>3+1e-8)continue;
+        const mine=m[u.side+"OC"]-u.oc,opposing=m[u.side==="own"?"enemyOC":"ownOC"];
+        if(mine<opposing||mine===opposing&&(run.board.game!=="aos"||m.previous!==u.side))
+          critical.push({turn:f.turn,round:f.round,active:f.active,marker:m.id});
+      }
+    }
+    return {critical,damage,charges,attempts};
+  }
+  function impact(run,index,u){
+    if(!index||u.excluded)return "";
+    const {critical,damage,charges,attempts}=contribution(run,index,u.id);
+    const first=critical[0];
+    return `<p class="src">Through this step · ${damage} damage dealt · ${charges} of ${attempts} charges made.</p>
+      ${first?`<p>Without this group’s control, its side would lose a marker at ${new Set(critical.map(x=>x.turn)).size} turn end${new Set(critical.map(x=>x.turn)).size===1?"":"s"} with all other positions fixed. <button class="lnk" type="button" data-jump="${first.turn}">Inspect ${esc(first.marker)} in round ${first.round}</button></p>`:
+      '<p class="src">No confirmed change of holder from removing this group’s control alone at a recorded turn end. Check its screening and damage too.</p>'}`;
+  }
+  function timeline(runs,index,names){
+    if(!index)return "";
+    const frames=runs[0].frames.slice(1,index+1);
+    const row=f=>{
+      const sums=runs.map(r=>r.frames[f.turn]);
+      const scores=sums.map(x=>`<td>${score(x,"own")} / ${score(x,"enemy")}</td>`).join("");
+      return `<tr><td><button type="button" class="lnk" data-jump="${f.turn}">${f.round} · ${label(f.active)}</button></td>${scores}</tr>`;
+    };
+    const split=runs.length>1&&frames.find(f=>{
+      const g=runs[1].frames[f.turn];
+      return f.vp.own!==g.vp.own||f.vp.enemy!==g.vp.enemy;
+    });
+    return `${split?`<button type="button" class="lnk" data-jump="${split.turn}">First score difference · round ${split.round} · ${label(split.active)}</button>`:""}
+      <details><summary>Score by turn</summary><p class="src">Cumulative VP · you / opponent. Choose a turn to inspect its scoring windows.</p>
+      <div class="scroll"><table><thead><tr><th>Turn</th>${names.slice(0,runs.length).map(n=>`<th>${esc(n)}</th>`).join("")}</tr></thead>
+        <tbody>${frames.map(row).join("")}</tbody></table></div></details>`;
+  }
+  function lesson(f){
+    if(!f.turn)return "Check the deployment. Which group protects home, and which one can reach the centre first?";
+    const flips=f.markers.filter(m=>m.owner!==m.previous&&m.owner!=="unknown");
+    const missed=f.events.find(e=>e.kind==="charge"&&!e.success);
+    const blocked=f.events.find(e=>e.blocker);
+    const lost=f.events.find(e=>e.destroyed);
+    const close=f.markers.find(m=>m.ownOC>0&&m.enemyOC>0);
+    const change=flips.map(m=>m.id+" · "+label(m.previous)+" → "+label(m.owner)).join(" / ");
+    const advice=close?close.id+" is contested at "+close.ownOC+" to "+close.enemyOC+" control. Could a second group swing it without leaving another marker?":
+      missed?missed.id+" missed a "+missed.required+"+ charge. Who could score if that happens again?":
+      blocked?blocked.blocker+" stopped "+blocked.id+". Can a different approach reach the marker before the scoring check?":
+      lost?lost.target+" was destroyed. Which group takes over its job?":
+      "Compare the objectives held with the points awarded. Which marker matters at the next scoring check?";
+    return [change,advice].filter(Boolean).join(". ");
+  }
+  function stage(run,index,focus){
+    const f=run.frames[index],u=f.units.find(x=>x.id===focus)||f.units[0],b=run.board;
+    const actions=f.events.filter(e=>e.id===u.id||e.target===u.id);
+    const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
+    const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
+    const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
+    return `<p class="pip-note">${esc(lesson(f))}</p>
+      <div class="pip-replay-grid"><div>${map}</div><div>
+        ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
+        <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
+          <b>${u.excluded?esc(u.excluded):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"}</b>
+          ${actions.map(eventText).join("")||"<p class='src'>No activation involving this group in this step.</p>"}
+          ${impact(run,index,u)}
+        </div>
+        <details open><summary>Scoring · ${f.awards.reduce((s,a)=>s+a.points,0)} VP awarded</summary>
+        ${scoreRows.join("")||'<p class="src">No scoring window at this step.</p>'}<div class="scroll">${markers}</div></details>
+        </div></div>
+        <details><summary>${f.turn?"Turn log":"Deployment decisions"} · ${f.events.length} entries</summary>${f.events.map(eventText).join("")}</details>
+        ${f.checks.length?`<details class="miss"><summary>${f.checks.length} exclusions or checks</summary>${list(f.checks)}</details>`:""}`;
+  }
+  function mount(host,o){
+    if(!host)return;
+    host.replaceChildren();
+    const setup=root.WHRoundSetup,engine=root.WHRoundGame;
+    const blocked=()=>o.benchmark||o.setup?.benchmark||typeof benchmarkMode==="function"&&benchmarkMode();
+    if(blocked()||!engine||!setup||!root.WHRoundMap)return;
+    const choices=setup.layouts(o.game,o.boardDeps);
+    if(!choices.length)return;
+    host.innerHTML=controls(o,choices);
+    const panel=host.firstElementChild,get=k=>panel.querySelector('[data-round="'+k+'"]');
+    const valid=()=>host.contains(panel)&&!blocked()&&(!o.active||o.active());
+    let runs=[],names=[],index=0,selected=0,focus="",epoch=0,busy=false,timer=null;
+    const out=s=>{get("status").textContent=s;};
+    const stop=()=>{clearTimeout(timer);timer=null;get("replay").textContent="Replay";};
+    function reset(){
+      ++epoch;stop();busy=false;runs=[];index=selected=0;focus="";
+      get("viewer").hidden=true;get("stage").replaceChildren();out("");
+    }
+    function preset(){
+      const board=setup.board(o.game,get("layout").value,o.side,o.boardDeps);
+      get("terrain").value=setup.preset(board).map(r=>[r.x,r.y,r.w,r.h].join(", ")).join("\n");
+    }
+    function render(){
+      if(!valid()||!runs.length)return;
+      const run=runs[selected],f=run.frames[index];
+      get("back").disabled=index===0||busy;get("next").disabled=index===10||busy;
+      get("replay").disabled=run.frames.length<2||busy;
+      get("current").textContent=index?"Round "+f.round+" · "+(f.active==="own"?"Your turn":"Opponent’s turn"):"Deployment";
+      get("rail").innerHTML=run.frames.map((x,i)=>
+        `<button type="button" data-step="${i}" aria-pressed="${i===index}" ${busy?"disabled":""} aria-label="${i?"Round "+x.round+" army "+army(o.side,x.active):"Deployment"}">${i?x.round+army(o.side,x.active):"Start"}</button>`).join("");
+      get("totals").innerHTML=totals(runs,index,names)+timeline(runs,index,names);
+      get("view").innerHTML=runs.length===2?`<div class="pip-rail">${names.map((name,i)=>`<button type="button" data-build="${i}" aria-pressed="${selected===i}">${name} map</button>`).join("")}</div>`:"";
+      if(!f.units.some(x=>x.id===focus))focus=(f.units.find(x=>x.pos&&/Nazdreg|Nightbringer|Blood Knights|Gore.gruntas/i.test(x.name)&&x.side==="own")||f.units.find(x=>x.pos)).id;
+      get("stage").innerHTML=stage(run,index,focus);
+      get("viewer").hidden=false;
+    }
+    function configureOrder(){
+      if(!get("try"))return;
+      const f=runs[0].frames[0];
+      get("unit").innerHTML=f.units.filter(u=>u.pos&&u.side==="own").map(u=>option(u.id,u.id+" · "+u.name,focus)).join("");
+      get("goal").innerHTML=option("hold","Hold position")+f.markers.map(m=>option(m.id,"Approach "+m.id+" · "+m.name)).join("");
+      get("round").value="1";
+    }
+    function config(){
+      const seed=get("seed").valueAsNumber;
+      return {layout:get("layout").value,first:get("first").value,terrain:obstacles(get("terrain").value),
+        seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked};
+    }
+    function failure(e){
+      reset();out(e.message||"Check the map and roster inputs.");
+    }
+    async function start(full,order){
+      reset();
+      const token=epoch;
+      try{
+        if(!valid())return;
+        busy=true;
+        const cfg=config();
+        const pair=[engine.create(o,cfg)];
+        if(o.after)pair.push(engine.create(o,cfg,"after"));
+        else if(order)pair.push(engine.create(o,{...cfg,order}));
+        runs=pair;names=order?["Automatic","Your order"]:["Current","Edited"];
+        if(full){
+          for(let step=0;step<10;step++){
+            out("Playing round "+(1+Math.floor(step/2))+" of 5…");
+            await new Promise(resolve=>setTimeout(resolve,0));
+            if(epoch!==token)return;
+            if(!valid()){reset();return;}
+            for(const run of pair)run.next();
+          }
+          index=10;
+        }
+        busy=false;
+        if(order)focus=order.id;
+        render();
+        if(!order)configureOrder();
+        out((full?"Five rounds complete. Select Start to inspect deployment.":"Deployed. Step through both armies’ turns.")+
+          " Seed "+cfg.seed+"."+ (order?" "+order.id+" · round "+order.round+" · "+order.goal+".":""));
+      }catch(e){if(epoch===token)failure(e);}
+    }
+    function play(){
+      if(timer!==null){stop();return;}
+      if(index>=runs[0].frames.length-1)index=0;
+      const tick=()=>{
+        if(!valid()||!panel.open||!runs.length){stop();return;}
+        render();
+        if(index>=runs[0].frames.length-1){stop();return;}
+        get("replay").textContent="Pause";
+        timer=setTimeout(()=>{index++;tick();},1600);
+      };
+      tick();
+    }
+    function selectUnit(id){
+      focus=id;stop();render();
+      if(runs.length===1&&get("unit")&&Array.from(get("unit").options).some(x=>x.value===id))get("unit").value=id;
+    }
+    panel.onchange=panel.oninput=e=>{
+      const k=e.target.dataset.round;
+      if(k==="focus"){if(e.type==="change")selectUnit(e.target.value);return;}
+      if(["unit","goal","round"].includes(k)){
+        if(runs.length===2&&!o.after){runs.pop();selected=0;out("Order changed. Compare again to test it.");render();}
+        return;
+      }
+      if(["layout","first","seed","terrain","effects","ingress"].includes(k)){
+        reset();if(k==="layout")preset();
+      }
+    };
+    panel.onkeydown=e=>{
+      const u=e.target.closest("[data-round-unit]");
+      if(u&&["Enter"," "].includes(e.key)&&valid()){
+        e.preventDefault();selectUnit(u.dataset.roundUnit);get("focus").focus({preventScroll:true});
+      }
+    };
+    panel.onclick=e=>{
+      if(!valid())return;
+      const target=e.target.closest("[data-round-unit],button");
+      if(!target)return;
+      const d=target.dataset,k=d.round;
+      if(k!=="replay")stop();
+      try{
+        if(k==="preset"){reset();preset();return;}
+        if(k==="roll"){reset();get("seed").value=String(Math.floor(Math.random()*1000000000));return;}
+        if(k==="run"||k==="deploy"||k==="clear"){start(k!=="deploy");return;}
+        if(!runs.length||busy)return;
+        if(k==="rerun"){
+          start(true,{id:get("unit").value,round:+get("round").value,goal:get("goal").value});return;
+        }
+        if(k==="replay"){play();return;}
+        if(d.roundUnit){selectUnit(d.roundUnit);return;}
+        if(d.step!=null||d.jump!=null)index=+(d.step??d.jump);
+        else if(d.build!=null){
+          const identity=runs[selected].frames[0].units.find(x=>x.id===focus)?.key;
+          selected=+d.build;
+          focus=runs[selected].frames[0].units.find(x=>JSON.stringify(x.key)===JSON.stringify(identity))?.id||"";
+        }
+        else if(k==="next"&&index<10){
+          if(index===runs[0].frames.length-1)for(const run of runs)run.next();
+          index++;
+          if(index===10)out("Five rounds complete. Seed "+runs[0].seed+".");
+        }
+        else if(k==="back"&&index>0)index--;
+        else return;
+        render();
+      }catch(err){failure(err);}
+    };
+    panel.ontoggle=()=>{if(!panel.open)stop();};
+    preset();
+    return {reset};
+  }
+  const api={mount,obstacles,lesson,contribution};
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+  else root.WHRoundUI=api;
+})(typeof globalThis!=="undefined"?globalThis:this);

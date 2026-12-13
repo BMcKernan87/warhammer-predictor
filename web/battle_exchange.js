@@ -1,6 +1,6 @@
-/* One activation, then the surviving models' response. Branches track
- * casualties, not rounded expected damage. Neither side takes two hits, so
- * wounds on surviving models never need to become a second target profile. */
+/* resolve() enumerates an exchange and the surviving models' response.
+ * activate() samples one activation at the current wound totals. The same
+ * listed casualty order determines the next target, attacks and control. */
 (function(root) {
   "use strict";
   const moduleFor=(name,file)=>root[name]||(typeof module!=="undefined"&&module.exports&&require(file));
@@ -36,7 +36,7 @@
         if(j<0)return null;
       }
       const model=models.splice(j,1)[0];
-      result.push({index,oc:number(model.OC)});
+      result.push({index,oc:number(model.OC),wounds:number(model.W)});
     }
     return result;
   }
@@ -51,7 +51,7 @@
     const groups=aos?aos.unitFacts(match,side,deps):attack.units(match,deps);
     return groups.map(u=>{
       const weapons=aos?u.weapons:u.weapons.flatMap(w=>w.list);
-      const allocation=aos?Array.from({length:u.models},()=>({index:0,oc:number(u.unit.stats?.Control)})):order(u,calc);
+      const allocation=aos?Array.from({length:u.models},()=>({index:0,oc:number(u.unit.stats?.Control),wounds:number(u.unit.stats?.Health)})):order(u,calc);
       const moves=aos?[]:u.members.flatMap(m=>(m.unit.models||[]).map(x=>parseInt(x.M)));
       return {...u,game,side,static:!!u.static,members:aos?[u.e]:u.members,
         move:moves.length?(moves.every(Number.isFinite)?Math.min(...moves):null):u.move,
@@ -59,6 +59,61 @@
         melee:weapons.some(w=>w.melee),ranged:weapons.some(w=>!w.melee),
         maxRange:Math.max(0,...weapons.filter(w=>!w.melee).map(w=>w.range||0))};
     });
+  }
+  // Slots remain in starting order. A wound total determines exactly one
+  // damage state, including a partially wounded model at the front.
+  function health(unit){
+    const t=unit?.defence?.target,a=unit?.allocation;
+    if(unit?.static||unit?.defence?.status!=="exact"||!t||!Array.isArray(a)||!a.length||
+      a.length!==unit.models||t.models!==a.length)return null;
+    let h=0;
+    for(const [i,slot] of a.entries()){
+      const w=slot?.wounds;
+      if(!Number.isSafeInteger(w)||w<1||w!==(t.modelWounds?t.modelWounds[i]:t.wounds))return null;
+      h+=w;
+    }
+    return Number.isSafeInteger(h)?h:null;
+  }
+  function remaining(unit,wounds){
+    const h=health(unit);
+    if(h===null||!Number.isSafeInteger(wounds)||wounds<0||wounds>h)return null;
+    let lost=0,damage=h-wounds;
+    while(lost<unit.models&&damage>=unit.allocation[lost].wounds)damage-=unit.allocation[lost++].wounds;
+    return {lost,first:wounds?unit.allocation[lost].wounds-damage:0,models:unit.models-lost,oc:ocAt(unit,lost)};
+  }
+  function alive(unit,wounds){
+    const r=remaining(unit,wounds);
+    return r&&{models:r.models,oc:r.oc};
+  }
+  function targetAt(unit,r,calc,notes){
+    if(!r.lost)return unit;
+    let t=unit.defence.target;
+    const slots=unit.allocation.slice(r.lost),front=slots[0].index;
+    if(unit.game==="aos"){
+      t={...t,models:r.models};
+    }else if(unit.G.bodyguard&&unit.members[front]!==unit.G.bodyguard){
+      // The former leader is now a separate target. Re-read its own rules
+      // without grants that depended on leading the destroyed bodyguard.
+      const e=unit.members[front],n=slots.filter(s=>s.index===front).length;
+      if(slots.slice(0,n).some(s=>s.index!==front))throw Error("Check the separate survivors' allocation order.");
+      const solo=e.enhRule?{...e.unit,abilities:[...(e.unit.abilities||[]),e.enhRule]}:e.unit;
+      t=calc.parseTarget(solo,"40k",{models:n,startingModels:e.models||1});
+      notes.add(e.unit.name+" defends independently after the last bodyguard fell.");
+      if(n<slots.length)notes.add("Only the first surviving character unit in the listed order is targeted.");
+    }else{
+      t={...t,models:r.models,modelWounds:t.modelWounds.slice(r.lost)};
+      if(t.perModel){
+        t.perModel=t.perModel.slice(r.lost);
+        // The kernel can collapse identical survivors to a uniform profile.
+        // Its scalar fields must describe the new leading model as well.
+        const p=t.perModel[0],bg=t.perModel.filter(x=>x.bodyguard!==false);
+        Object.assign(t,{wounds:p.W,save:p.save,invuln:p.invuln,fnp:p.fnp,fnpMortal:p.fnpMortal,dr:p.dr,halve:p.halve,
+          toughness:Math.max(...(bg.length?bg:t.perModel).map(x=>x.T))});
+      }
+    }
+    if(t.compositionIssue||slots.slice(0,t.models).some((s,i)=>s.wounds!==(t.modelWounds?t.modelWounds[i]:t.wounds)))
+      throw Error("Survivors do not match the remaining defensive profiles.");
+    return {...unit,models:t.models,defence:{...unit.defence,target:t,notModelled:t.notModelled||unit.defence.notModelled}};
   }
   function distribution(pmf,max){
     const sum=total(pmf);
@@ -68,11 +123,12 @@
   }
   function noLoss(models){return [1,...Array(models).fill(0)];}
 
-  function prepare(ctx,side,notes) {
+  function prepare(ctx,side,notes,sample=null) {
     const {game,mode,deps={},distance}=ctx,{aos,attack,calc}=libs(game,deps);
     const other=sideOf(side),U=ctx[side],T=ctx[other],melee=mode==="melee";
     if(!T.allocation)throw Error(T.name+" · "+(T.defence?.reason||"model allocation unresolved"));
     const ranges=new Map(),target=T.defence.target;
+    const max=sample?sample.wounds:T.models;
     let unknownRange=false;
     function eligible(w){
       if(w.melee!==melee)return false;
@@ -87,15 +143,16 @@
       }
       return true;
     }
+    const survivors=sample&&new Set(U.allocation.slice(sample.lost).map(x=>x.index));
     const source={...U,weapons:aos?U.weapons.filter(eligible):
-      U.weapons.map(m=>({...m,list:m.list.filter(eligible)}))};
+      U.weapons.map((m,i)=>({...m,list:survivors&&!survivors.has(i)?[]:m.list.filter(eligible)}))};
     if(unknownRange)throw Error(U.name+" · missing weapon range.");
     const profiles=attack.profiles(source,mode).filter(p=>p.melee===melee);
     if(!profiles.length){
       if(!U[mode]&&U.members.some(e=>(e.unit.weapons||[]).some(w=>/melee/i.test(w.type||w.range)===melee)))
         throw Error(U.name+" · check missing profiles or loadout.");
       notes.add(U.name+" has no eligible "+mode+" profile for this activation.");
-      return ()=>noLoss(T.models);
+      return ()=>noLoss(max);
     }
     if(new Set(profiles.map(p=>p.key)).size!==profiles.length)
       throw Error(U.name+" · duplicate profile keys.");
@@ -105,20 +162,17 @@
     const local={...deps,calc:{...calc,resolve(volley,t,g,mods,options){
       const payload=(!aos&&!melee)?volley.map(x=>({...x,mods:{...x.mods,halfRange:distance<=ranges.get(x.weapon)/2}})):volley;
       const key=JSON.stringify([payload,t,g,mods,options]);
-      if(!memo.has(key))memo.set(key,calc.resolve(payload,t,g,mods,{...options,fixedOrder:true}));
+      if(!memo.has(key))memo.set(key,calc.resolve(payload,t,g,mods,{...options,fixedOrder:true,woundsRemaining:sample?.first}));
       return memo.get(key);
     }}};
     const base=attack.defaultSelection(source,T,mode,local);
     const active=profiles.filter(p=>base[p.key]>0);
     if(!active.length)throw Error(U.name+" · profile counts unresolved.");
     if(active.some(p=>!Number.isSafeInteger(base[p.key])||base[p.key]>100))throw Error(U.name+" · check model and attack counts.");
-    const ceiling=total(active.map(p=>base[p.key]*(p.w?.meanA||source.weapons[p.member]?.list?.find(w=>w.weapon===p.weapon)?.meanA||1)));
-    if(ceiling>180||target.perModel&&ceiling>100)
-      throw Error("This volley exceeds the interactive calculation limit. Use Attack calc for "+U.name+".");
-    notes.add(U.name+" · "+active.map(p=>base[p.key]+"× "+p.name).join(", ")+" at full strength.");
+    if(!sample)notes.add(U.name+" · "+active.map(p=>base[p.key]+"× "+p.name).join(", ")+" at full strength.");
     if(aos&&U.keywords.includes("CHAMPION"))notes.add(U.name+" keeps its champion until last.");
     return lost=>{
-      if(lost>=U.models)return noLoss(T.models);
+      if(lost>=U.models)return noLoss(max);
       const sel={...base},live=U.members.map(()=>0);
       for(const slot of U.allocation.slice(lost))live[slot.index]++;
       if(aos)for(const p of active)sel[p.key]=Math.min(sel[p.key],live[0]);
@@ -141,7 +195,13 @@
           }
         }
       }
-      if(!Object.values(sel).some(n=>n>0))return noLoss(T.models);
+      if(!Object.values(sel).some(n=>n>0))return noLoss(max);
+      // An isolated sample computes one volley. The paired odds calculator
+      // may need a mixed defence for every casualty branch in the reply.
+      const ceiling=total(active.map(p=>sel[p.key]*(p.w?.meanA||source.weapons[p.member]?.list?.find(w=>w.weapon===p.weapon)?.meanA||1)));
+      if(ceiling>180||!sample&&target.perModel&&ceiling>100)
+        throw Error("This volley exceeds the interactive calculation limit. Use Attack calc for "+U.name+".");
+      if(sample)notes.add(U.name+" · "+active.filter(p=>sel[p.key]).map(p=>sel[p.key]+"× "+p.name).join(", ")+".");
       const bodyPresent=!aos&&U.G.bodyguard&&live[U.members.indexOf(U.G.bodyguard)]>0;
       const leaderAlive=bodyPresent&&U.G.characters.some(c=>live[U.members.indexOf(c)]>0);
       const solo=!aos&&U.G.bodyguard&&!bodyPresent;
@@ -165,26 +225,56 @@
       for(const item of [...Object.values(result.notModelled||{}).flat(),...(result.leader?.unquantified||[]),...(result.formation?.unquantified||[])])
         notes.add("Excluded · "+item);
       for(const item of result.full.applied||[])notes.add(U.name+" · "+item);
-      return distribution(result.full.modelsDestroyed,T.models);
+      // The kernel zero-pads woundsLost up to full capacity even for an
+      // already wounded model. Only new damage is sampled here.
+      return distribution(sample?result.full.woundsLost.slice(0,max+1):result.full.modelsDestroyed,max);
     };
+  }
+  function validate(ctx,notes){
+    const {game,own,enemy,mode,first="own",reply=true,distance,charged}=ctx;
+    if(!["40k","aos"].includes(game)||!["melee","ranged"].includes(mode)||
+      !["own","enemy"].includes(first)||!["own","enemy",undefined,null].includes(charged)||typeof reply!=="boolean")
+      throw Error("Check game, activation order and attack type.");
+    if(mode==="ranged"&&(!Number.isFinite(distance)||distance<0))throw Error("Enter a measured shooting distance.");
+    for(const unit of [own,enemy]){
+      if(!unit||unit.game!==game||unit.static||!Number.isSafeInteger(unit.models)||unit.models<1)throw Error("Choose two matched combat groups from this system.");
+      if(!unit.allocation)throw Error(unit.name+" · "+(unit.defence?.reason||"model allocation unresolved"));
+      if(unit.oc===null)notes.add(unit.name+" · control unresolved.");
+      if(unit.models>50)throw Error(unit.name+" exceeds the 50-model interactive limit.");
+    }
+    if(game==="40k")notes.add("Listed allocation order, bodyguard first. Ignore changes to profiles from partial damage.");
+  }
+  // roll is a caller-supplied uniform variate in [0,1). No hidden randomness
+  // or mutation of either roster, so the campaign can replay every decision.
+  function activate(ctx={}){
+    const notes=new Set();
+    try{
+      validate(ctx,notes);
+      const {first="own",roll}=ctx,other=sideOf(first);
+      if(!Number.isFinite(roll)||roll<0||roll>=1)throw Error("Supply a sample from zero up to, but excluding, one.");
+      const actor=remaining(ctx[first],ctx[first+"Wounds"]),victim=remaining(ctx[other],ctx[other+"Wounds"]);
+      if(!actor?.models||!victim?.models)throw Error("Both groups need valid remaining wounds and a surviving model.");
+      const {calc}=libs(ctx.game,ctx.deps);
+      const target=targetAt(ctx[other],victim,calc,notes);
+      const sample={first:victim.first,lost:actor.lost,wounds:victim.first+
+        total(ctx[other].allocation.slice(victim.lost+1,victim.lost+target.models).map(x=>x.wounds))};
+      const pmf=prepare({...ctx,[other]:target},first,notes,sample)(actor.lost);
+      let cumulative=0,wounds=0;
+      for(let i=0;i<pmf.length;i++){
+        if(!pmf[i])continue;
+        wounds=i;cumulative+=pmf[i];
+        if(roll<cumulative)break;
+      }
+      return {status:"ok",wounds,notes:[...notes]};
+    }catch(error){return {status:"unknown",reason:error.message||"Activation unresolved.",notes:[...notes]};}
   }
   function resolve(ctx={}){
     const notes=new Set();
     const failure=reason=>({status:"unknown",reason,notes:[...notes],branches:[]});
-    const {game,own,enemy,mode,first="own",reply=true,distance,charged}=ctx;
-    if(!["40k","aos"].includes(game)||!["melee","ranged"].includes(mode)||
-      !["own","enemy"].includes(first)||!["own","enemy",undefined,null].includes(charged)||typeof reply!=="boolean")
-      return failure("Check game, activation order and attack type.");
-    if(mode==="ranged"&&(!Number.isFinite(distance)||distance<0))return failure("Enter a measured shooting distance.");
-    for(const unit of [own,enemy]){
-      if(!unit||unit.game!==game||unit.static||!Number.isSafeInteger(unit.models)||unit.models<1)return failure("Choose two matched combat groups from this system.");
-      if(!unit.allocation)return failure(unit.name+" · "+(unit.defence?.reason||"model allocation unresolved"));
-      if(unit.oc===null)notes.add(unit.name+" · control unresolved.");
-      if(unit.models>50)return failure(unit.name+" exceeds the 50-model interactive limit.");
-    }
-    if(game==="40k")notes.add("Listed allocation order, bodyguard first. Ignore changes to profiles from partial damage.");
-    if(reply)notes.add(mode==="ranged"?"Survivors fire in a later window at the same range.":"Survivors fight back in the selected order.");
     try{
+      validate(ctx,notes);
+      const {own,enemy,mode,first="own",reply=true}=ctx;
+      if(reply)notes.add(mode==="ranged"?"Survivors fire in a later window at the same range.":"Survivors fight back in the selected order.");
       const other=sideOf(first),branches=[],firstDist=prepare(ctx,first,notes)(0);
       const respond=reply?prepare(ctx,other,notes):null;
       for(let i=0;i<firstDist.length;i++){
@@ -200,7 +290,7 @@
       return {status:"ok",notes:[...notes],branches};
     }catch(error){return failure(error.message||"Exchange unresolved.");}
   }
-  const api={units,resolve};
+  const api={units,resolve,health,alive,activate};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHBattleExchange=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -80,11 +80,13 @@ test("browser export, safe display, bounded brief and benchmark exclusion",()=>{
     const api=w.WHDetachmentUI,host=w.document.querySelector("main"),opts=fixture();
     opts.before.match.found[0].unit.name="<img src=x>";
     opts.before.match.found[0].line="PRIVATE-ENTRY";
+    opts.context={memo:"PRIVATE-CONTEXT",notes:"PRIVATE-NOTES"};
     opts.after.names="Unknown<img src=y>"+"x".repeat(3000);
     api.mount(host,opts);
     assert.equal(host.querySelector("img"),null);
     assert.match(host.textContent,/Unknown<img/);
-    assert.doesNotMatch(api.brief(opts),/PRIVATE-ENTRY/);
+    assert.doesNotMatch(api.brief(opts),/PRIVATE-/);
+    assert.match(api.brief(opts),/conditional 1 \(melee attacks\)/);
     assert.ok(api.brief(opts).length<=2400);
     api.mount(host,{...opts,before:{match:{found:[]}}});
     assert.match(host.textContent,/Match your army/);
@@ -105,5 +107,49 @@ test("leader dependency and the opened rule survive a changed condition",()=>{
     set("mode","ranged");
     assert.equal(host.querySelector("[data-da-rule]").open,true);
     assert.equal(host.querySelector("[data-da-all]").open,true);
+  }finally{w.close();}
+});
+test("target eligibility includes attached keywords and the movement state controls the new grant",()=>{
+  const opts=fixture(),members=opts.enemy.match.found;
+  members[0].unit.name="Escort";members[0].unit.keywords=["Character"];members[1].unit.name="Squad";
+  Object.assign(members[0],{group:1,role:"leader"});
+  Object.assign(members[1],{group:1,role:"bodyguard"});
+  opts.before.rules.detachments[0].abilities.push({name:"Stay",text:"Friendly Boyz units ranged attacks have [Lethal Hits: Character] if they remained stationary this turn."});
+  const {w,host,set,el,control}=mount(opts);
+  try{
+    assert.match(host.textContent,/rule checks have calculator support/);
+    assert.equal(el("target").options.length,2);
+    assert.match(el("target").options[1].textContent,/Escort \+ Squad/);
+    set("mode","ranged");set("target","0");
+    assert.equal(control.read().before.groups[1].mods.lethal,undefined);
+    set("stationary","yes");
+    assert.equal(control.read().before.groups[1].mods.lethal,true);
+    assert.ok(host.querySelector("[data-da-gap]"));
+    host.querySelector("[data-da-reset]").click();
+    assert.equal(el("stationary").value,"");
+    assert.equal(el("target").value,"");
+  }finally{w.close();}
+});
+test("filter packaged timing windows independently of a loaded card and CP selection",()=>{
+  const opts={...fixture(),timings:require("../../web/timings_40k.json")};
+  const {w,host,el,set,control}=mount(opts);
+  const timing=()=>host.querySelector("[data-da-timing]");
+  try{
+    assert.match(timing().textContent,/1 of 1 stratagems indexed/);
+    assert.match(timing().textContent,/Fight · either turn/);
+    assert.match(timing().textContent,/Shooting · your turn/);
+    timing().open=true;
+    set("phase","Shooting");set("turn","Opponent's turn");
+    assert.match(timing().firstElementChild.textContent,/0 timing matches/);
+    set("turn","Your turn");
+    assert.match(timing().firstElementChild.textContent,/1 timing matches/);
+    assert.ok(timing().open);
+    set("step","start");
+    assert.match(timing().textContent,/Other windows/);
+    set("step","during");
+    assert.match(timing().firstElementChild.textContent,/1 timing matches/);
+    assert.equal(control.read().before.cpSpent,0);
+    assert.equal(control.read().before.groups[0].mods.rerollHits,undefined);
+    assert.equal(el("cp").value,"");
   }finally{w.close();}
 });

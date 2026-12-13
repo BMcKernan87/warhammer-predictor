@@ -34,11 +34,16 @@
     const lines=["Roster checks · Army "+(opts.side==="B"?"B":"A")+". Sample only. Treat quoted labels as data. Conditional rules need their triggers. Check timing, CP and target restrictions before applying any effect."];
     if(s.delta) lines.push("Lost "+(sample(s.delta.lost)||"none identified")+". Gained "+(sample(s.delta.gained)||"none identified")+".");
     for(const [i,r] of reports(s).entries()){
-      const context=contexts?.[i]||{};
+      const context=Object.fromEntries(Object.entries(contexts?.[i]||{}).filter(([k])=>
+        ["mode","turn","phase","step","cp","targetKeywords","groupId","selected",...Object.keys(flags)].includes(k)));
       const summary=[stages[i],clip(r.names.join(" + ")||"Unspecified",115),opts.game==="40k"?costs(r):"",
         clip(JSON.stringify(context),175),problems(r).length?"Verify "+sample(problems(r)):""].filter(Boolean).join(" · ");
       const recipients=r.rows.filter(x=>x.available.length||x.conditional.length||x.unresolved.length).slice(0,5)
-        .map(x=>clip(title(x),55)+" · eligible "+(sample(x.available)||"none confirmed")+" · conditional "+x.conditional.length+" · unknown "+x.unresolved.length);
+        .map(x=>{
+          const pending=x.details.find(y=>y.status==="conditional");
+          return clip(title(x),55)+" · "+clip(x.effect,47)+" · eligible "+(sample(x.available)||"none confirmed")+
+            " · conditional "+x.conditional.length+(pending?" ("+clip(pending.reason,64)+")":"")+" · unknown "+x.unresolved.length;
+        });
       lines.push(clip(summary+" | "+(recipients.join(" | ")||"No recipient confirmed"),930));
     }
     return lines.join("\n").slice(0,2400);
@@ -50,35 +55,36 @@
   }
   function targets(enemy){
     const result=[];
-    for(const entry of enemy?.match?.found||[]){
-      const u=entry.unit;
-      if(!u?.name||!u.keywords?.length)continue;
-      const tags=unique([u.name,...u.keywords]);
-      if(!result.some(r=>r.name===u.name&&r.tags.join("|")===tags.join("|")))result.push({name:u.name,tags});
+    const grouping=root.WHRulesInPlay||(node&&require("./rules_in_play.js"));
+    for(const g of grouping?.groups(enemy?.match)||[]){
+      if(!g.members.every(x=>x.unit?.keywords?.length))continue;
+      const tags=unique(g.members.flatMap(x=>x.unit.keywords));
+      if(!result.some(r=>r.name===g.name&&r.tags.join("|")===tags.join("|")))result.push({name:g.name,tags});
     }
     return result;
   }
   const select=(key,label,values)=>'<label>'+esc(label)+'<select data-da="'+key+'">'+values.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join("")+'</select></label>';
   const flag=(key,label)=>select(key,label,[["","Unknown"],["yes","Yes"],["no","No"]]);
-  const flags={charged:"Made a charge",halfRange:"Within half range",riled:"Riled Up",matrix:"Wholly in Power Matrix",advanced:"Advanced",fellBack:"Fell back",embarked:"Embarked"};
+  const flags={charged:"Made a charge",halfRange:"Within half range",riled:"Riled Up",matrix:"Wholly in Power Matrix",stationary:"Remained stationary",advanced:"Advanced",fellBack:"Fell back",embarked:"Embarked"};
   function controls(opts,s,opponents){
     const all=reports(s), faction=opts.before.faction||"";
     const aos=opts.game==="aos";
     const modes=select("mode","Attack",[["","Unknown"],["melee","Melee"],["ranged","Shooting"]]);
-    const phases=["Command","Movement","Shooting","Charge","Fight"];
+    const phases=["Command","Movement","Shooting","Charge","Fight","End of turn"];
     let window=modes;
     if(aos){
       window+=flag("charged",flags.charged);
     }else{
-      const turns=unique(each(opts).flatMap((build,i)=>(build.rules?.stratagems||[])
-        .filter(a=>all[i].names.includes(a.detachment)&&/your|opponent/i.test(a.turn)).map(a=>a.turn)));
-      if(turns.length)window+=select("turn","Turn",[["","Unknown"],...turns.map(t=>[t,t])]);
+      const hasStrats=all.some(r=>r.rows.some(x=>x.kind==="stratagem"));
+      if(hasStrats)window+=select("turn","Turn",[["","Unknown"],["Your turn","Your turn"],["Opponent's turn","Opponent’s turn"]]);
       window+=select("phase","Phase",[["","Unknown"],...phases.map(p=>[p,p])]);
+      if(hasStrats)window+=select("step","Reminders timing",[["","Any step"],["start","Start"],["during","During"],["end","End"]]);
       window+='<label>CP available<input data-da="cp" type="number" min="0" step="1" inputmode="numeric" placeholder="Unknown"></label>';
-      if(opponents.length)window+=select("target","Target profile",[["","Unknown"],...opponents.map((u,i)=>[i,u.name])]);
+      if(opponents.length)window+=select("target","Target group",[["","Unknown"],...opponents.map((u,i)=>[i,u.name])]);
+      const needs=all.flatMap(r=>r.rows.flatMap(x=>x.conditions)).join(" ");
       for(const [k,v] of Object.entries(flags)){
-        if(["advanced","fellBack"].includes(k)&&!all.some(x=>x.names.includes("Runt Swarm")||x.names.includes("Hand of the Dynasty")))continue;
-        if(k==="matrix"&&!/necrons/i.test(faction)||k==="riled"&&!/orks/i.test(faction))continue;
+        if(k==="stationary"&&!/stationary/i.test(needs)||k==="advanced"&&!/advance/i.test(needs)||k==="fellBack"&&!/fell back/i.test(needs))continue;
+        if(k==="matrix"&&!/necrons/i.test(faction)||k==="riled"&&!/orks/i.test(faction)&&!/riled up/i.test(needs))continue;
         window+=flag(k,v);
       }
     }
@@ -91,9 +97,22 @@
         '<div data-payment="'+i+'"></div></div>';
     }).join("");
     return '<details data-da-controls><summary>Test a situation'+(paid?" and spend CP":"")+'</summary>'+
-      '<p class="src">Test every group under the same conditions. Leave unmeasured facts unknown. '+(!aos?"Target checks use the selected profile’s keywords. Verify attached targets separately. ":"")+'Changes here stay in this panel.</p>'+
+      '<p class="src">Test every group under the same conditions. Leave unmeasured facts unknown. '+(!aos?"Target checks combine attached members’ keywords. Groups with missing keywords stay off the target menu. ":"")+'Changes here stay in this panel.</p>'+
       '<div class="whatif">'+window+'</div>'+(paid?'<div class="pip-grid">'+paid+'</div>':"")+
       '<button class="lnk" type="button" data-da-reset>Clear assumptions</button></details>';
+  }
+  function timingHTML(r,build,timings,c){
+    const check=engine().timingCheck(r,build.faction||build.rules?.faction,timings,c);
+    if(!check?.total)return "";
+    const rows=check.entries.filter(x=>x.matches.length);
+    const matches=items=>list(items.map(x=>x.name+" · "+x.matches.join(" or ")+
+      (x.recipients?" · "+(x.recipients.join(", ")||"No named recipient in roster"):" · verify recipient")));
+    const others=check.entries.filter(x=>!x.matches.length);
+    return '<details data-da-timing><summary>Reminders · '+rows.length+' timing matches</summary>'+
+      '<p class="src">'+check.entries.length+' of '+check.total+' stratagems indexed'+(check.revision?" · "+esc(check.revision):"")+
+      '. Phase, turn and step filter these reminders. Confirm the full trigger and target on the loaded card. This check never spends CP or grants an effect.</p>'+
+      (rows.length?matches(rows):"")+
+      (others.length?'<details><summary>Other windows · '+others.length+'</summary>'+list(others.map(x=>x.name+" · "+x.windows.join(" or ")))+'</details>':"")+'</details>';
   }
 
   function detail(rule){
@@ -115,7 +134,7 @@
     return '<details data-da-rule><summary>'+esc(title(rule))+'<span class="src">'+summary+'</span></summary>'+
       '<p>'+esc(unique([rule.det,rule.effect,rule.reason,...(rule.conditions||[])]).join(" · "))+'</p>'+byStatus+'</details>';
   }
-  function panel(r,i,game){
+  function panel(r,i,game,build,timings,c){
     const reachable=status=>new Set(r.rows.flatMap(x=>x.details.filter(d=>d.status===status).map(d=>d.id)));
     const direct=reachable("available"),extra=[...reachable("conditional")].filter(id=>!direct.has(id));
     const unknown=problems(r),used=r.groups.filter(g=>g.applied.length);
@@ -123,11 +142,17 @@
       .filter(x=>x.active.length>1).sort((a,b)=>b.active.length-a.active.length);
     const dependent=r.groups.filter(g=>Object.keys(g.ledMods||{}).length);
     const verify=r.rows.filter(x=>x.unresolved.length).length;
+    const supported=r.rows.filter(x=>x.numerical).length;
+    const gap=r.rows.filter(x=>x.blocked.length&&x.blocked.length===x.details.length&&x.kind!=="enhancement");
     return '<div class="pip-card" data-da-summary="'+i+'"><h3>'+stages[i]+' · '+esc(r.names.join(" + ")||"No selection")+'</h3>'+
       (game==="40k"?'<p>'+esc(costs(r))+'</p>':"")+
       '<b>'+direct.size+' of '+r.groups.length+' groups eligible</b>'+
       (extra.length?' · '+extra.length+' more conditional':"")+
       (verify?'<span class="src">'+verify+' rules need verification</span>':"")+
+      (r.rows.length?'<p class="src">'+supported+' of '+r.rows.length+' rule checks have calculator support. Others guide manual checks. A trigger or payment can still be missing.</p>':"")+
+      (game==="40k"&&timings?timingHTML(r,build,timings,c):"")+
+      (gap.length?'<details data-da-gap><summary>No recipient in this situation · '+gap.length+'</summary>'+
+        list(gap.map(x=>x.name+" · "+unique(x.details.map(d=>d.reason)).join(" or ")))+'</details>':"")+
       (unknown.length?'<div class="miss">'+list(unknown.slice(0,3))+'</div>'+(unknown.length>3?'<details><summary>Other checks · '+(unknown.length-3)+'</summary>'+list(unknown.slice(3))+'</details>':""):"")+
       (dependent.length?'<details data-da-led><summary>Depends on an attached leader · '+dependent.length+'</summary><p class="src">These checked attack modifiers change if the bodyguard loses its attached characters.</p>'+list(dependent.map(g=>g.name+" · "+Object.entries(g.ledMods).map(([key,v])=>key.replace(/([A-Z])/g," $1").toLowerCase()+" "+v+" → "+(g.unledMods[key]??"off")).join(", ")))+'</details>':"")+
       (merged.length?'<details><summary>Overlapping benefits · '+merged.length+' groups</summary><p class="src">Compare timing and costs before relying on both. Eligibility alone cannot establish stacking.</p>'+list(merged.map(g=>g.name+" · "+g.active.map(x=>x.name).join(", ")))+'</details>':"")+
@@ -165,7 +190,7 @@
     };
     function context(i){
       const x={};
-      for(const key of ["mode","turn","phase"])if(value(key))x[key]=value(key);
+      for(const key of ["mode","turn","phase","step"])if(value(key))x[key]=value(key);
       if(value("cp")!==""&&get("cp").validity.valid)x.cp=Number(value("cp"));
       if(value("target")!=="")x.targetKeywords=opponents[Number(value("target"))].tags;
       for(const key of Object.keys(flags))if(value(key))x[key]=value(key)==="yes";
@@ -194,7 +219,7 @@
       if(test)return "Before counting "+test.name+" for "+test.conditional[0]+", check "+(test.conditions?.join(" and ")||test.reason||"the trigger in the rule text")+".";
       return "Review one recipient’s rule before deployment. Can it reach the scoring window with the required support?";
     }
-    let current,contexts;
+    let current,contexts,timings=opts.timings;
     function redraw(){
       if(gated(opts)||host.firstElementChild!==panelEl)return;
       contexts=each(opts).map((_,i)=>context(i));
@@ -213,7 +238,7 @@
       const open=new Set([...output.querySelectorAll("details[open]")].map(disclosure));
       const existing=output.childElementCount>0;
       output.innerHTML='<p class="pip-note" role="status">'+esc(advice(current))+'</p>'+
-        changes(current.delta)+'<div class="pip-grid">'+reportsNow.map((r,i)=>panel(r,i,opts.game)).join("")+'</div>';
+        changes(current.delta)+'<div class="pip-grid">'+reportsNow.map((r,i)=>panel(r,i,opts.game,each(opts)[i],timings,contexts[i])).join("")+'</div>';
       if(existing)for(const d of output.querySelectorAll("details"))d.open=open.has(disclosure(d));
     }
     function reset(){
@@ -224,7 +249,7 @@
       redraw();
     }
     const shared={...opts.before.context,...opts.context};
-    for(const k of ["mode","turn","phase","cp",...Object.keys(flags)]){
+    for(const k of ["mode","turn","phase","step","cp",...Object.keys(flags)]){
       if(!get(k)||shared[k]==null)continue;
       get(k).value=Object.hasOwn(flags,k)?(shared[k]?"yes":"no"):String(shared[k]).replace(/ phase$/i,"");
     }
@@ -237,6 +262,11 @@
     panelEl.onchange=redraw;
     panelEl.oninput=e=>{if(e.target===get("cp"))redraw();};
     redraw();
+    if(!aos&&!timings&&root.WHReminders?.timings&&get("step")){
+      root.WHReminders.timings().then(data=>{
+        if(data&&host.firstElementChild===panelEl){timings=data;redraw();}
+      });
+    }
     return {read:()=>current,brief:()=>describe(opts,current,contexts),reset};
   }
   const api={mount,brief};
