@@ -42,7 +42,14 @@
       ${root.WHRoundOptions.controls(o)}
       <div class="coach-bar">${button("run",o.after?"Run both builds":"Play five rounds",true)}${button("deploy","Deploy only")}${button("roll","New dice")}
         ${o.game==="40k"&&!o.after?'<button type="button" hidden class="lnk" data-round="delivery">Compare rapid round 1 with tactical round 2</button>':""}</div>
+      <details data-round="study" hidden><summary>Does it still work going second?</summary>
+        <p class="src">Try the current seed and the next two with each side going first. The board and opponent stay the same. Select any pair to replay it.</p>
+        <label>Decision to test<select data-round="plan"></select></label>
+        <div class="coach-bar">${o.after?"":button("once","Compare once")}${button("batch","Test six pairs",true)}</div>
+      </details>
       <div role="status" class="src" data-round="status"></div>
+      <button type="button" class="lnk" data-round="cancel" hidden>Stop comparison</button>
+      <div data-round="studyOutput"></div>
       <div data-round="viewer" hidden>
         <div class="coach-bar">${button("back","Previous") }${button("next","Next turn",true)}${button("replay","Replay")}
           <span data-round="current" aria-live="polite"></span></div>
@@ -55,7 +62,7 @@
           <div class="pip-grid"><label>Your group<select data-round="unit"></select></label>
           ${combo("round","Give the order in round",[1,2,3,4,5].map(i=>[i,i]),1)}
           <label>Order<select data-round="goal"></select></label></div>
-          ${button("rerun","Compare orders",true)}${button("clear","Clear order")}</details>`}
+          ${button("rerun","Compare orders",true)}${button("batchOrder","Test this order across six pairs")}${button("clear","Clear order")}</details>`}
       </div>
       <details><summary>What the exercise assumes</summary>
         <p>Groups deploy to cover home and approach objectives. They follow the shortest available path around the rectangles with a ¼″ margin. Opposing groups can stop a move. A group counts all surviving control within 3″ of a marker. Friendly models may overlap in this simplified view.</p>
@@ -69,11 +76,11 @@
   function totals(runs,index,names){
     const frames=runs.map(r=>r.frames[index]),left=frames[0],right=frames[1];
     const count=(f,k)=>f.markers.filter(m=>m.owner===k).length;
-    const card=(f,i)=>`<div class="pip-card"><small>${names[i]} · supported VP</small><div class="pip-tally"><b>You ${score(f,"own")}</b><b>Opponent ${score(f,"enemy")}</b></div>
+    const card=(f,i)=>`<div class="pip-card"><small>${esc(names[i])} · supported VP</small><div class="pip-tally"><b>You ${score(f,"own")}</b><b>Opponent ${score(f,"enemy")}</b></div>
         <span class="src">Markers held · ${count(f,"own")} to ${count(f,"enemy")}</span></div>`;
     const different=right&&right.markers.filter((m,i)=>m.owner!==left.markers[i].owner).map(m=>m.id);
     return `<div class="pip-grid">${frames.map(card).join("")}</div>
-      ${right?`<p class="pip-note">${names[1]} vs ${names[0].toLowerCase()} · ${fmt(right.vp.own-left.vp.own)} VP for you, ${fmt(right.vp.enemy-left.vp.enemy)} for the opponent. ${different.length?"Different control on "+esc(different.join(", "))+".":"Same marker control at this step."}</p>`:""}
+      ${right?`<p class="pip-note">${esc(names[1])} vs ${esc(names[0].toLowerCase())} · ${fmt(right.vp.own-left.vp.own)} VP for you, ${fmt(right.vp.enemy-left.vp.enemy)} for the opponent. ${different.length?"Different control on "+esc(different.join(", "))+".":"Same marker control at this step."}</p>`:""}
       ${frames.some(f=>f.open.own||f.open.enemy)?'<p class="src">* Partial score. Check missing mission conditions under Scoring.</p>':""}`;
   }
   function eventText(e){
@@ -117,10 +124,7 @@
       const scores=sums.map(x=>`<td>${score(x,"own")} / ${score(x,"enemy")}</td>`).join("");
       return `<tr><td><button type="button" class="lnk" data-jump="${f.turn}">${f.round} · ${label(f.active)}</button></td>${scores}</tr>`;
     };
-    const split=runs.length>1&&frames.find(f=>{
-      const g=runs[1].frames[f.turn];
-      return f.vp.own!==g.vp.own||f.vp.enemy!==g.vp.enemy;
-    });
+    const review=root.WHRoundReview.html(runs,names,index);
     const exits=runs.map((r,i)=>{
       const rider=r.frames[0].events.find(e=>e.kind==="embark");
       if(!rider)return "";
@@ -134,7 +138,7 @@
         · ${firstFight?jump(firstFight.turn,"First fight"):"No melee attack yet"}
         · ${held?jump(held.turn,"Decisive control at "+esc(held.marker)):"No decisive turn-end control yet"}</div>`;
     }).join("");
-    return `${exits?`<details><summary>When did the passengers matter?</summary><p class="src">Decisive control means removing just this group’s contribution would change the holder. Select a moment to inspect it.</p>${exits}</details>`:""}${split?`<button type="button" class="lnk" data-jump="${split.turn}">First score difference · round ${split.round} · ${label(split.active)}</button>`:""}
+    return `${exits?`<details><summary>When did the passengers matter?</summary><p class="src">Decisive control means removing just this group’s contribution would change the holder. Select a moment to inspect it.</p>${exits}</details>`:""}${review}
       <details><summary>Score by turn</summary><p class="src">Cumulative VP · you / opponent. Choose a turn to inspect its scoring windows.</p>
       <div class="scroll"><table><thead><tr><th>Turn</th>${names.slice(0,runs.length).map(n=>`<th>${esc(n)}</th>`).join("")}</tr></thead>
         <tbody>${frames.map(row).join("")}</tbody></table></div></details>`;
@@ -189,7 +193,8 @@
   function mount(host,o){
     if(!host)return;
     host.replaceChildren();
-    const setup=root.WHRoundSetup,engine=root.WHRoundGame;
+    const setup=root.WHRoundSetup,engine=root.WHRoundGame,plans=root.WHRoundPlans;
+    const trials=root.WHRoundTrials,summary=root.WHRoundSummary;
     const blocked=()=>o.benchmark||o.setup?.benchmark||typeof benchmarkMode==="function"&&benchmarkMode();
     if(blocked()||!engine||!setup||!root.WHRoundMap)return;
     const choices=setup.layouts(o.game,o.boardDeps);
@@ -197,12 +202,15 @@
     host.innerHTML=controls(o,choices);
     const panel=host.firstElementChild,get=k=>panel.querySelector('[data-round="'+k+'"]');
     const valid=()=>host.contains(panel)&&!blocked()&&(!o.active||o.active());
-    let runs=[],names=[],index=0,selected=0,focus="",epoch=0,busy=false,timer=null;
+    let runs=[],names=[],index=0,selected=0,focus="",epoch=0,busy=false,timer=null,study=null;
     const out=s=>{get("status").textContent=s;};
     const stop=()=>{clearTimeout(timer);timer=null;get("replay").textContent="Replay";};
     function reset(){
       ++epoch;stop();busy=false;runs=[];index=selected=0;focus="";
-      get("viewer").hidden=true;get("stage").replaceChildren();out("");
+      study=null;get("studyOutput").replaceChildren();get("cancel").hidden=true;
+      get("viewer").hidden=true;
+      for(const field of ["rail","totals","stage","view"])get(field).replaceChildren();
+      out("");
     }
     function preset(){
       const board=setup.board(o.game,get("layout").value,o.side,o.boardDeps);
@@ -217,7 +225,7 @@
       get("rail").innerHTML=run.frames.map((x,i)=>
         `<button type="button" data-step="${i}" aria-pressed="${i===index}" ${busy?"disabled":""} aria-label="${i?"Round "+x.round+" army "+army(o.side,x.active):"Deployment"}">${i?x.round+army(o.side,x.active):"Start"}</button>`).join("");
       get("totals").innerHTML=totals(runs,index,names)+timeline(runs,index,names);
-      get("view").innerHTML=runs.length===2?`<div class="pip-rail">${names.map((name,i)=>`<button type="button" data-build="${i}" aria-pressed="${selected===i}">${name} map</button>`).join("")}</div>`:"";
+      get("view").innerHTML=runs.length===2?`<div class="pip-rail">${names.map((name,i)=>`<button type="button" data-build="${i}" aria-pressed="${selected===i}">${esc(name)} map</button>`).join("")}</div>`:"";
       if(!f.units.some(x=>x.id===focus))focus=(f.units.find(x=>x.pos&&/Nazdreg|Nightbringer|Blood Knights|Gore.gruntas/i.test(x.name)&&x.side==="own")||f.units.find(x=>x.pos)).id;
       get("stage").innerHTML=stage(run,index,focus);
       root.WHRoundControl.mount(get("stage").querySelector("[data-control-host]"),run,index,focus);
@@ -238,36 +246,66 @@
     function failure(e){
       reset();out(e.message||"Check the map and roster inputs.");
     }
-    async function start(full,order,delivery=false){
+    function showPair(pick,keep=false){
+      const pair=study.cases[pick];
+      if(!pair)return;
+      stop();study.pick=pick;
+      runs=pair;names=study.plan.names;
+      get("studyPair").value=String(pick);
+      get("opening").textContent=summary.opening(study);
+      study.moment=trials.moment(pair,study.key);
+      get("moment").hidden=!study.moment;
+      get("moment").textContent=study.moment?"Inspect "+study.moment.label:"";
+      if(!keep){
+        const g=study.groups[study.unit];
+        index=10;selected=g.rows[0]?0:1;focus=g.rows[selected].id;
+      }
+      render();
+      if(!keep&&study.key!=="order")configureOrder();
+      out("Showing pair "+(pick+1)+" of 6 · "+(pair[0].first==="own"?"you first":"opponent first")+" · seed "+pair[0].seed+".");
+    }
+    function finishStudy(cases,plan,key){
+      const rows=cases.map(pair=>trials.summary(pair,key));
+      const groups=trials.groups(cases[0]);
+      const chosen=trials.initialGroup(cases[0],plan.focus,key);
+      study={cases,plan,key,rows,groups,pick:0,unit:groups.findIndex(g=>g.key===chosen.key)};
+      get("studyOutput").innerHTML=summary.html(study);
+      showPair(0);
+    }
+    async function start(full,order,key="",batch=false){
       reset();
       const token=epoch;
       try{
         if(!valid())return;
         busy=true;
-        const cfg=config();
-        const plan=(mode,round)=>({...cfg,ride:{...cfg.ride,mode,round}});
-        const pair=[engine.create(o,delivery?plan("rapid",1):cfg)];
-        if(delivery)pair.push(engine.create(o,plan("tactical",2)));
-        else if(o.after)pair.push(engine.create(o,cfg,"after"));
-        else if(order)pair.push(engine.create(o,{...cfg,order}));
-        runs=pair;names=delivery?["Rapid R1","Tactical R2"]:order?["Automatic","Your order"]:["Current","Edited"];
-        if(full){
-          for(let step=0;step<10;step++){
-            out("Playing round "+(1+Math.floor(step/2))+" of 5…");
+        const cfg=config(),kind=o.after?"builds":order?"order":key;
+        const plan=kind?plans.pair(o,cfg,order,kind):
+          {names:["Current"],configs:[cfg],builds:["before"],focus:cfg.ride?.passenger||""};
+        const schedule=batch?trials.schedule(cfg.seed,cfg.first):[{seed:cfg.seed,first:cfg.first}];
+        const cases=[];
+        get("cancel").hidden=!batch;
+        // Build one pair at a time. Yield between turns and discard the whole
+        // comparison if the roster, rules, controls or benchmark mode change.
+        for(const [i,scenario] of schedule.entries()){
+          const pair=plan.configs.map((c,j)=>engine.create(o,{...c,...scenario},plan.builds[j]));
+          if(full)for(let step=0;step<10;step++){
+            if(step%2===0)out((batch?"Pair "+(i+1)+" of 6 · ":"")+"Playing round "+(1+step/2)+" of 5…");
             await new Promise(resolve=>setTimeout(resolve,0));
             if(epoch!==token)return;
             if(!valid()){reset();return;}
             for(const run of pair)run.next();
           }
-          index=10;
+          cases.push(pair);
         }
-        busy=false;
-        if(order)focus=order.id;
-        else if(cfg.ride)focus=cfg.ride.passenger;
+        busy=false;get("cancel").hidden=true;
+        if(batch){finishStudy(cases,plan,kind);return;}
+        runs=cases[0];names=plan.names;index=full?10:0;
+        focus=plan.focus;
         render();
         if(!order)configureOrder();
         out((full?"Five rounds complete. Select Start to inspect deployment.":"Deployed. Step through both armies’ turns.")+
-          (delivery?" Comparing exit timing with the same passenger and carrier.":"")+" Seed "+cfg.seed+"."+ (order?" "+order.id+" · round "+order.round+" · "+order.goal+".":""));
+          (kind==="timing"?" Comparing exit timing with the same passenger and carrier.":key?" "+plan.note:"")+
+          " Seed "+cfg.seed+"."+ (order?" "+order.id+" · round "+order.round+" · "+order.goal+".":""));
       }catch(e){if(epoch===token)failure(e);}
     }
     function play(){
@@ -288,14 +326,34 @@
     }
     function refresh(){
       root.WHRoundOptions.refresh(panel,o);
-      if(get("delivery"))get("delivery").hidden=!(get("carrier")?.value&&get("passenger")?.value);
+      const select=get("plan"),previous=select.value;
+      let options=[];
+      try{options=plans.choices(o,root.WHRoundOptions.config(panel));}catch{/* Waiting for a passenger. */}
+      select.innerHTML=options.map(p=>option(p.key,p.label,previous)).join("");
+      get("study").hidden=!options.length;
+      if(get("delivery"))get("delivery").hidden=!options.some(p=>p.key==="timing");
     }
     panel.onchange=panel.oninput=e=>{
       if(e.target.closest("[data-round-options]")){reset();refresh();return;}
       const k=e.target.dataset.round;
+      if(k==="plan"){reset();return;}
+      if(k==="studyPair"||k==="studyUnit"){
+        if(e.type!=="change"||!study||!valid())return;
+        if(k==="studyPair"){showPair(+e.target.value);return;}
+        const g=study.groups[+e.target.value];
+        if(!g)return;
+        study.unit=+e.target.value;
+        get("studyStats").innerHTML=summary.metrics(study,g);
+        panel.querySelector("[data-trial-group] summary").textContent="What did "+g.name+" contribute?";
+        if(!g.rows[selected])selected=1-selected;
+        selectUnit(g.rows[selected].id);return;
+      }
       if(k==="focus"){if(e.type==="change")selectUnit(e.target.value);return;}
       if(["unit","goal","round"].includes(k)){
-        if(runs.length===2&&names[0]==="Automatic"){runs.pop();selected=0;out("Order changed. Compare again to test it.");render();}
+        if(runs.length===2&&names[0]==="Automatic"){
+          study=null;get("studyOutput").replaceChildren();runs=runs.slice(0,1);selected=0;
+          out("Order changed. Compare again to test it.");render();
+        }
         return;
       }
       if(["layout","first","seed","terrain","effects","ingress"].includes(k)){
@@ -317,11 +375,21 @@
       try{
         if(k==="preset"){reset();preset();return;}
         if(k==="roll"){reset();get("seed").value=String(Math.floor(Math.random()*1000000000));return;}
-        if(k==="delivery"){start(true,null,true);return;}
+        if(k==="cancel"){reset();out("Comparison stopped. No partial results kept.");return;}
+        if(k==="once"||k==="batch"){start(true,null,get("plan").value,k==="batch");return;}
+        if(k==="delivery"){start(true,null,"timing");return;}
         if(k==="run"||k==="deploy"||k==="clear"){start(k!=="deploy");return;}
         if(!runs.length||busy)return;
-        if(k==="rerun"){
-          start(true,{id:get("unit").value,round:+get("round").value,goal:get("goal").value});return;
+        if(k==="rerun"||k==="batchOrder"){
+          start(true,{id:get("unit").value,round:+get("round").value,goal:get("goal").value},"order",k==="batchOrder");return;
+        }
+        if(k==="swapFirst"&&study){
+          const {first,seed}=study.rows[study.pick];
+          showPair(study.rows.findIndex(r=>r.seed===seed&&r.first!==first),true);return;
+        }
+        if(k==="moment"&&study?.moment){
+          selected=1;index=study.moment.turn;focus=study.moment.id;render();
+          get("focus").focus();return;
         }
         if(k==="replay"){play();return;}
         if(d.roundUnit){selectUnit(d.roundUnit);return;}

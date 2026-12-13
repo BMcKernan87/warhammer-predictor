@@ -101,3 +101,12 @@
 .pip-follow{font-size:.92rem}
 .pip-rounds td,.pip-rounds th{white-space:normal;overflow-wrap:normal}
 @media(max-width:780px){.pip-replay-grid{grid-template-columns:minmax(0,1fr)}.pip-rounds .pip-rail button{padding:5px}}
+.pip-study{margin:12px 0;border:1px solid var(--line);border-radius:7px;padding:clamp(10px,2vw,18px);background:var(--panel);overflow-wrap:anywhere}
+.pip-study h3{margin:0}
+.pip-study table{width:100%;table-layout:fixed;margin:12px 0;white-space:normal}
+.pip-study :is(th,td){overflow-wrap:anywhere;white-space:normal;vertical-align:top;font-variant-numeric:tabular-nums;text-align:left}
+.pip-study th,.pip-study small{text-transform:none;letter-spacing:normal}
+.pip-study small{display:block;color:var(--muted);font-weight:400}
+.pip-study label,.pip-study select,[data-round=study] select{display:block;width:100%;box-sizing:border-box;text-overflow:ellipsis;margin-top:8px}
+.pip-rounds [hidden]{display:none!important}
+@media(max-width:480px){.pip-study :is(td,th){padding:7px 4px;font-size:.85rem}.pip-study{margin-inline:-6px}}

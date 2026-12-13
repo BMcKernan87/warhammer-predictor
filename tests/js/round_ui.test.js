@@ -40,7 +40,7 @@ function mount(t,o=setup()){
   async function finish(){
     // Each automatic run yields before calculating a turn. Flush only the
     // scheduled work, without depending on the speed of the machine.
-    for(let i=0;timers.size&&i<25;i++)await tick();
+    for(let i=0;timers.size&&i<80;i++)await tick();
     assert.equal(timers.size,0);
   }
   const q=sel=>host.querySelector(sel),all=sel=>Array.from(host.querySelectorAll(sel));
@@ -292,4 +292,133 @@ test("same-dice rapid and tactical exits can be inspected by passenger without c
   assert.equal(get("delivery").hidden,true);
   assert.equal(get("passenger").value,"");
   assert.equal(o.before.match.found[0].deploy,undefined);
+});
+
+test("six pairs replay both openings using the displayed seeds and matching the changed group across builds",async t=>{
+  const o=setup(true);o.after.match.found.reverse();
+  const {get,click,text,q,change,finish,all}=mount(t,o);
+  assert.ok(!get("study").hidden);
+  assert.equal(get("plan").value,"builds");
+  change("first","enemy");change("terrain","");change("seed",999999999);
+  click("batch");await finish();
+  assert.equal(get("studyPair").options.length,6);
+  assert.equal(get("studyUnit").selectedOptions[0].textContent.includes("Meganobz"),true);
+  assert.match(text("studyStats"),/3 models/);assert.match(text("studyStats"),/5 models/);
+  assert.match(text("status"),/pair 1 of 6.*opponent first.*seed 999999999/);
+  assert.ok(get("cancel").hidden);
+  const opening=text("totals");
+  for(const [i,first] of ["Opponent","Your"].entries()){
+    change("studyPair",i+2);
+    assert.match(text("status"),/seed 0/);
+    assert.equal(get("focus").value,"A1");
+    q('[data-step="1"]').click();
+    assert.match(text("current"),new RegExp(first));
+    q('[data-build="1"]').click();
+    assert.equal(get("focus").value,"A2");
+  }
+  change("studyPair",0);
+  assert.equal(text("totals"),opening);
+  assert.equal(get("seed").value,"999999999");
+  const selected=Array.from(get("studyUnit").options).find(x=>x.textContent.includes("<unit>"));
+  change("studyUnit",selected.value);
+  assert.equal(get("focus").value,"B2");
+  assert.ok(!q("unit"));
+  change("studyPair",1);
+  assert.equal(get("focus").value,"B2");
+  assert.match(text("studyOutput"),/Watch <unit>/);
+  assert.equal(all("[data-step]").length,11);
+  change("terrain","12, 10, 1, 2");
+  assert.equal(text("studyOutput"),"");
+  assert.equal(text("totals"),"");
+});
+
+test("a cancelled, changed or superseded practice comparison never publishes partial results",async t=>{
+  const {get,click,change,text,tick,finish,w}=mount(t);
+  click("batch");await tick();assert.equal(get("cancel").hidden,false);
+  click("cancel");await finish();
+  assert.match(text("status"),/stopped/);
+  assert.equal(text("studyOutput"),"");
+  click("batch");await tick();change("plan","fray");await finish();
+  assert.equal(get("viewer").hidden,true);
+  click("batch");await tick();click("deploy");await finish();
+  assert.match(text("status"),/Deployed/);
+  assert.equal(get("studyPair"),null);
+  click("batch");await tick();w.benchmarkMode=()=>true;await finish();
+  assert.ok(get("viewer").hidden);
+  assert.equal(get("studyPair"),null);
+  assert.equal(text("studyOutput"),"");
+  assert.equal(text("status"),"");
+  w.benchmarkMode=()=>false;
+  change("seed",-2);click("batch");await finish();
+  assert.match(text("status"),/seed/);
+  assert.equal(get("studyPair"),null);
+});
+
+test("orders and CP exercises retain the selected settings and allow a fresh replay",async t=>{
+  const {get,click,change,text,finish}=mount(t);
+  change("intervention","leap");change("plan","fray");
+  click("once");await finish();
+  assert.match(text("status"),/opponent keeps Leap/);
+  assert.match(text("totals"),/Into the Fray vs yours off/);
+  change("unit","A2");change("round",2);change("goal","M4");
+  click("batchOrder");await finish();
+  assert.match(text("studyOutput"),/A2.*round 2.*M4/);
+  assert.match(text("studyOutput"),/Followed in \d\/6/);
+  assert.equal(get("focus").value,"A2");
+  assert.equal(get("unit").value,"A2");
+  assert.equal(get("round").value,"2");
+  assert.equal(get("intervention").value,"leap");
+  change("goal","hold");
+  assert.match(text("status"),/Order changed/);
+  assert.equal(get("studyPair"),null);
+  click("rerun");await finish();
+  assert.match(text("status"),/round 2.*hold/);
+});
+
+test("incomplete battleplans keep scores open in the six-pair review",async t=>{
+  const team=(rules,unit,n)=>({game:"aos",match:{found:[{unit,models:n}]},rules,names:""});
+  const {get,click,text,finish}=mount(t,{game:"aos",first:"enemy",side:"B",deck:require("../../web/missions_aos.json"),
+    ownMission:"Into the Fire",before:team(aos.rulesA,aos.knights,5),enemy:team(aos.rulesB,aos.spearmen,5)});
+  assert.ok(get("study").hidden);
+  click("deploy");click("batchOrder");await finish();
+  assert.ok(get("studyPair"),text("status"));
+  assert.match(text("studyOutput"),/6 of 6 pairs had incomplete/);
+  assert.match(text("studyOutput"),/No complete scores/);
+  assert.doesNotMatch(text("studyOutput"),/Unchanged in all|Higher in|Bravery|intervened/);
+  assert.match(text("studyStats"),/Survived round 3/);
+});
+
+test("the other opening reuses the same seed, step, group and plan, and the event link finds the actual exit",async t=>{
+  const o=setup(),[riders]=o.before.match.found;
+  riders.unit.keywords=["Orks","Infantry","Mega Armour"];
+  const truck={models:1,unit:unit("Trukk",{n:1,M:11,W:24,kw:["Orks","Transport","Vehicle"]})};
+  o.before.faction="Orks";o.before.match.found.push(truck,structuredClone(truck));
+  const {get,click,text,q,finish,change}=mount(t,o);
+  change("terrain","");change("carrier","A3");change("passenger","A1");
+  assert.ok(Array.from(get("plan").options).some(x=>x.value==="foot"));
+  change("plan","carrier:A4");change("exitMode","rapid");change("exitRound",1);
+  assert.equal(get("plan").value,"carrier:A4");
+  click("batch");await finish();
+  assert.match(text("studyOutput"),/A4 compared with A3/);
+  assert.match(text("opening"),/seed 41.*going first.*going second/);
+  assert.equal(get("moment").hidden,false);
+  click("moment");
+  assert.equal(get("focus").value,"A1");
+  assert.match(q(".pip-follow").textContent,/exit from A4/);
+  assert.equal(q('[data-build="1"]').getAttribute("aria-pressed"),"true");
+  const current=q('[data-step][aria-pressed="true"]').dataset.step;
+  click("swapFirst");
+  assert.equal(get("studyPair").value,"1");
+  assert.match(text("status"),/opponent first.*seed 41/);
+  assert.equal(get("focus").value,"A1");
+  assert.equal(q('[data-build="1"]').getAttribute("aria-pressed"),"true");
+  assert.equal(q('[data-step][aria-pressed="true"]').dataset.step,current);
+  click("swapFirst");
+  assert.equal(get("studyPair").value,"0");
+  assert.match(q(".pip-follow").textContent,/exit from A4/);
+  change("studyPair",4);
+  click("swapFirst");
+  assert.equal(get("studyPair").value,"5");
+  assert.match(text("opening"),/seed 43/);
+  assert.equal(get("seed").value,"41");
 });
