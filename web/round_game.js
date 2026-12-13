@@ -175,15 +175,16 @@
       }
       const assigned=new Map();
       for(const u of friends){
-        if(manual(u)&&!holding(u))u.goal=order.goal;
-        const locked=engaged(u);
-        if(locked.length||holding(u)||!manual(u)&&keepers.has(u.id)){
+        const requested=manual(u),locked=engaged(u);
+        u.orderedHold=holding(u);
+        if(locked.length||u.orderedHold||!requested&&keepers.has(u.id)){
           u.hold=true;
-          describe("hold",u,locked.length?"Engaged with "+locked[0].id+". Hold position.":
-            holding(u)?"Your order keeps this group in place.":"Keep a scorer on the marker.");
+          describe("hold",u,u.orderedHold?"Your order keeps this group in place.":
+            locked.length?"Engaged with "+locked[0].id+". Hold position.":"Keep a scorer on the marker.",
+            requested?{order:u.orderedHold?"followed":"blocked"}:{});
           continue;
         }
-        const candidates=markers.filter(m=>!manual(u)||m.id===order.goal).map(m=>{
+        const candidates=markers.filter(m=>!requested||m.id===order.goal).map(m=>{
           const path=graph.route(u.pos,m.pos),d=path?.distance;
           const enemy=m.owner===other(active),taken=m.owner===active;
           const priority=cfg.strategy==="centre"&&active==="own"&&m.kind==="centre"?12:0;
@@ -191,16 +192,27 @@
             (taken?18:enemy&&u.melee?-4:0)-priority;
           return {m,path,value};
         }).filter(a=>a.path).sort((a,b)=>a.value-b.value);
-        if(!candidates.length){describe("blocked",u,"Solid terrain leaves no route to the assigned objective.");continue;}
-        const {m,path}=candidates[0];u.goal=m.id;assigned.set(m.id,1+(assigned.get(m.id)||0));
+        if(!candidates.length){
+          describe("blocked",u,"Solid terrain leaves no route to the assigned objective.",
+            requested?{order:"blocked",goal:order.goal}:{});
+          continue;
+        }
+        const {m,path}=candidates[0];
         const t=travel(path,u.move,opposing,reach);
+        // A failed order must not redirect later targeting or other groups.
+        if(requested&&t.distance<1e-8&&path.distance>=1e-8){
+          describe("blocked",u,t.blocker?"Screened by "+t.blocker+". No progress toward "+m.id+".":
+            "No movement available to approach "+m.id+".",{order:"blocked",goal:m.id,blocker:t.blocker});
+          continue;
+        }
+        u.goal=m.id;assigned.set(m.id,1+(assigned.get(m.id)||0));
         const detour=path.distance-cost(u,m);
         shift(u,t,"move");
-        const why=manual(u)?"Your order":m.owner===other(active)?"Contest their marker":
+        const why=requested?"Your order":m.owner===other(active)?"Contest their marker":
           m.owner===active?"Reinforce the holder":"Claim an open marker";
         describe("move",u,why+" · "+m.id+" "+m.name+" · "+places(t.distance)+"″ of "+places(path.distance)+"″"+
           (detour>.01?" including a "+places(detour)+"″ detour":"")+(t.blocker?". Screened by "+t.blocker+".":"."),
-          {distance:t.distance,route:path.distance,goal:m.id,blocker:t.blocker});
+          {distance:t.distance,route:path.distance,goal:m.id,blocker:t.blocker,...(requested?{order:"followed"}:{})});
       }
     }
     function arrivals(){
@@ -267,7 +279,8 @@
         if(cfg.shock===false&&u.shocked===false)continue;
         const group=pieces.get(u.id),wounds=u.wounds,shocked=u.shocked;
         // Commit CP on the first pivotal eligible group before rolling.
-        const bravery=!!(cfg.bravery&&!braveryUsed[active]&&cp[active]>0&&shocked===false&&pivotal(u)&&
+        const enabled=active==="own"?(cfg.ownBravery??cfg.bravery):cfg.bravery;
+        const bravery=!!(enabled&&!braveryUsed[active]&&cp[active]>0&&shocked===false&&pivotal(u)&&
           commandRules.shock({group,wounds,shocked,bravery:true}).required);
         const dice=bravery?[]:rolls(u,"shock");
         const test=commandRules.shock({group,wounds,shocked,dice,bravery});
@@ -345,8 +358,13 @@
       checks.add(v.id+" · emergency exit uses one position within 3″ when available. Check base placement, any additional losses and Deadly Demise.");
     }
     function react(){
-      const side=other(active),mode=cfg.intervention;
-      const choice=response.choose({mode,side,cp:cp[side],units:available.filter(on),pieces,graph,travel,markers});
+      const side=other(active),mode=side==="own"?(cfg.ownIntervention??cfg.intervention):cfg.intervention;
+      if(!["leap","fray"].includes(mode))return;
+      // Rank threats on the post-charge position. Do not replace the
+      // Command score or turn-start ownership used by mission conditions.
+      const current=markers.map(m=>({...m}));
+      capture(current,available,false);
+      const choice=response.choose({mode,side,cp:cp[side],units:available.filter(on),pieces,graph,travel,markers:current});
       if(!choice)return;
       const {id,target,cost,required,route,reason}=choice,u=units.find(x=>x.id===id);
       cp[side]-=cost;
@@ -471,15 +489,17 @@
           u.startedOn=markers.some(m=>cost(u,m)<=3);
           u.startedCentre=markers.some(m=>m.kind==="centre"&&cost(u,m)<=3);
           u.hold=u.charged=u.moved=u.noCharge=u.rapid=false;
-          u.orderedHold=holding(u);
+          // A hold starts when the group takes its movement decision and
+          // lasts for the rest of this round, including any later reaction.
+          if(active===first)u.orderedHold=false;
         }
       }
       if(active==="own"&&order.id&&order.round===round&&!live(active).some(u=>u.id===order.id))
-        describe("missed",{id:order.id},"The ordered group was already destroyed.");
+        describe("missed",{id:order.id},"The ordered group was already destroyed.",{order:"blocked"});
       if(!aos){commandPhase();command=position();}
       score(active,"command");
       disembark("tactical");move();disembark("rapid");arrivals();shoot();charges();
-      if(!aos&&["leap","fray"].includes(cfg.intervention))react();
+      if(!aos)react();
       fight();
       capture(markers,available,aos);
       score(active,"own-end");score(other(active),"opponent-end");

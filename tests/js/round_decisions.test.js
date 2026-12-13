@@ -164,6 +164,74 @@ test("Leap spends on the attempt and a successful responder fights among the cha
   }
 });
 
+test("Leap protects the marker still held after charges and preserves scoring snapshots",()=>{
+  const staff={weapons:[wpn("Staff",{melee:true,A:1,BS:6,S:2})]};
+  const friends=roster(group("Reserve",1,{...staff,pts:40}),group("Scout",1,{M:6}),group("Anchor",1,{OC:2}));
+  const foes=roster(group("Rush",1,staff),group("Runner",1,staff),group("Home",1,{pts:40}));
+  const o=setup(friends,foes),card=lane.DEPLOY40K.Lane;
+  o.boardDeps={...lane,DEPLOY40K:{Lane:{...card,obj:[...card.obj,["Flank",10.5,11.5]]}}};
+  const [,opening,f]=exercise(o,{intervention:"leap"},2);
+  // Both held at Command. B1 ties the nearer centre, B2 leaves the flank
+  // narrowly held. The defender should prefer the longer charge to B2.
+  assert.equal(centre(opening).owner,"own");
+  assert.equal(centre(f.command).owner,"own");
+  assert.equal(centre(f.command).enemyOC,0);
+  assert.equal(centre(f).previous,"own");
+  assert.equal(centre(f).owner,"neutral");
+  assert.equal(f.markers.find(m=>m.id==="M4").owner,"own");
+  const [reply]=events(f,"reaction");
+  assert.equal(reply.target,"B2");
+  assert.match(reply.text,/Defend marker M4/);
+});
+
+test("a movement order cannot suppress an earlier reaction when going second",()=>{
+  const o=response();
+  [o.before,o.enemy]=[o.enemy,o.before];
+  const cfg={first:"enemy",seed:2,intervention:"leap"};
+  const automatic=exercise(o,cfg,2);
+  const order={id:"A2",round:1,goal:"hold"};
+  const ordered=exercise(o,{...cfg,order},3);
+  assert.equal(events(automatic[1],"reaction")[0].id,"A2");
+  assert.equal(events(automatic[1],"reaction")[0].success,true);
+  assert.deepEqual(ordered[1],automatic[1]);
+  assert.deepEqual(ordered[2].events.filter(e=>e.order).map(e=>e.order),["followed"]);
+  assert.equal(slot(ordered[2],"A2").orderedHold,true);
+  assert.equal(slot(ordered[3],"A2").orderedHold,false);
+  const first=exercise(o,{first:"own",order},3);
+  assert.equal(slot(first[2],"A2").orderedHold,true);
+  assert.equal(slot(first[3],"A2").orderedHold,false);
+});
+
+test("an impossible order explains the missed move and preserves the prior goal",()=>{
+  const immobile=response();
+  immobile.before.match.found[0].unit.models[0].M="0";
+  for(const [o,round,cfg,reason] of [
+    [response(),2,{},/Engaged/],
+    [response(),1,{terrain:[{x:8,y:0,w:1,h:13}]},/no route/],
+    [immobile,1,{},/No movement/],
+    [contest(),3,{seed:8},/destroyed/]
+  ]){
+    const order={id:"A1",round,goal:"M3"};
+    const frames=exercise(o,{...cfg,order},2*round-1);
+    const decisions=frames.flatMap(f=>f.events.filter(e=>e.order));
+    assert.equal(decisions.length,1);
+    assert.equal(decisions[0].order,"blocked");
+    assert.match(decisions[0].text,reason);
+    assert.notEqual(slot(frames.at(-2),"A1").goal,"M3");
+    assert.equal(slot(frames.at(-1),"A1").goal,slot(frames.at(-2),"A1").goal);
+  }
+});
+
+test("approaching a marker counts a move and a group already at its destination",()=>{
+  const o=response();
+  o.before.match.found.push(group("Anchor",1,{pts:20,M:3}));
+  for(const [id,goal,distance] of [["A1","M2",4],["A2","M1",0]]){
+    const f=exercise(o,{order:{id,goal,round:1}},1)[1];
+    const decisions=f.events.filter(e=>e.order);
+    assert.deepEqual(decisions.map(e=>[e.id,e.order,e.distance]),[[id,"followed",distance]]);
+  }
+});
+
 test("Fray waits for 2 CP, then can react to a unit that did not charge",()=>{
   const frames=exercise(response(),{intervention:"fray"},3);
   assert.equal(events(frames[1],"charge")[0].success,true);
