@@ -28,7 +28,7 @@
       return !!part&&!rest.trim();
     });
   }
-  function groupsOf(match,faction,aos){
+  function groupsOf(match,faction,aos,survivingLeaders){
     const found=array(match?.found);
     const gs=aos?found.map(e=>({members:[e],name:e.unit.name})):
       (root.WHRulesInPlay||(node&&require("./rules_in_play.js"))).groups({found});
@@ -39,7 +39,7 @@
         const f=e.ally||e.unit.faction||faction;
         return {e,kw:family(e.unit,f),home:!e.ally&&(!faction||key(f)===key(faction))};
       });
-      const body=members.find(m=>m.e.role==="bodyguard"),leaders=body?members.filter(m=>m!==body&&["support","leader"].includes(key(m.e.role))):[];
+      const body=members.find(m=>m.e.role==="bodyguard"),leaders=body||survivingLeaders?members.filter(m=>m!==body&&["support","leader"].includes(key(m.e.role))):[];
       return {id:"G"+(i+1),name,members,leaders,kw:unique(members.flatMap(m=>m.kw)),
         home:members.every(m=>m.home),incomplete:members.some(m=>!array(m.e.unit.keywords).length)};
     });
@@ -289,10 +289,10 @@
     }
   }
 
-  function audit({game,rules={},match={},faction,names,context={},dpLimit,enhLimit}={}){
+  function audit({game,rules={},match={},faction,names,context={},dpLimit,enhLimit,survivingLeaders=false}={}){
     const aos=game==="aos",c=context||{};
     rules=rules||{};match=match||{};faction=faction||rules.faction||match.faction;
-    const selections=split(names??match.dets),chosen=Array.from(new Map(selections.map(x=>[key(x),x])).values()),all=groupsOf(match,faction,aos);
+    const selections=split(names??match.dets),chosen=Array.from(new Map(selections.map(x=>[key(x),x])).values()),all=groupsOf(match,faction,aos,!aos&&survivingLeaders);
     const out={names:chosen,dp:aos||!chosen.length?null:0,dpLimit:aos?null:cost(dpLimit,"dp")??3,
       enhCost:aos?null:0,enhLimit:aos?null:cost(enhLimit)??4,
       issues:[],unknown:[],groups:all.map(g=>({id:g.id,name:g.name,members:g.members.map(m=>m.e.unit.name),mods:{},ledMods:{},unledMods:{},soloMods:{},applied:[]})),rows:[]};
@@ -379,14 +379,16 @@
       push(a.detachment||"Army",a,spec);
     }
     assessBudget(out,c);
-    // Re-resolve grants after an attachment breaks. On a multi-character
+    // Under 19.04 an original leader keeps leading after the last
+    // bodyguard dies, but the bodyguard's keywords are lost. On a multi-character
     // survivor line only a grant shared by every possible survivor is safe.
     for(const [i,g] of all.entries()){
       const group=out.groups[i];
-      if(!g.leaders.length){group.unledMods={...group.mods};group.soloMods={...group.mods};continue;}
+      if(!g.leaders.length||survivingLeaders){group.unledMods={...group.mods};group.soloMods={...group.mods};continue;}
       const alone=m=>{
-        const solo={...m.e,role:null,group:null};
-        return audit({game,rules,match:{found:[solo]},faction,names:chosen,
+        const leading=g.leaders.includes(m);
+        const solo={...m.e,role:leading?m.e.role:null,group:null};
+        return audit({game,rules,match:{found:[solo]},faction,names:chosen,survivingLeaders:leading,
           context:{...c,groupId:c.groupId===g.id?"G1":"",selected:c.groupId===g.id?c.selected:[]},dpLimit,enhLimit}).groups[0].mods;
       };
       const independent=alone(g.members.find(m=>m.e.role==="bodyguard"));

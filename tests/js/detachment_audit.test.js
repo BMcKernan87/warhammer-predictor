@@ -88,7 +88,8 @@ test("leader benefit drops with the character and the Power Matrix reroll replac
   const a=run("Awakened Dynasty");
   assert.deepEqual(a.groups[0].ledMods,{hit:1});
   assert.deepEqual(a.groups[0].unledMods,{});
-  assert.deepEqual(a.groups[0].soloMods,{});
+  // A surviving attached Plasmancer still leads. A separate Character never did.
+  assert.deepEqual(a.groups[0].soloMods,{hit:1});
   assert.deepEqual(a.groups[2].mods,{});
   assert.deepEqual(a.rows[1].available,["Plasmancer + Immortals"]);
   delete match.found[0].enh;match.found[1].enh="Tools of Dominion";

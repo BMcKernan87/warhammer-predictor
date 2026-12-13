@@ -36,7 +36,7 @@
         if(j<0)return null;
       }
       const model=models.splice(j,1)[0];
-      result.push({index,oc:number(model.OC),wounds:number(model.W)});
+      result.push({index,ld:model.Ld??null,name:model.name||entry.unit.name,oc:number(model.OC),wounds:number(model.W)});
     }
     return result;
   }
@@ -45,6 +45,8 @@
     const slots=unit.allocation?.slice(lost);
     return slots&&slots.every(m=>m.oc!==null)?total(slots.map(m=>m.oc)):null;
   }
+  // 19.03. An attached unit has the keywords of the models still in it.
+  const keywords=members=>[...new Set(members.flatMap(e=>e.unit.keywords||[]).map(k=>k.toUpperCase()))];
   function units({game,match,side="A",deps={}}){
     if(!["40k","aos"].includes(game)||!match?.found?.length)return [];
     const {aos,attack,calc}=libs(game,deps);
@@ -53,7 +55,9 @@
       const weapons=aos?u.weapons:u.weapons.flatMap(w=>w.list);
       const allocation=aos?Array.from({length:u.models},()=>({index:0,oc:number(u.unit.stats?.Control),wounds:number(u.unit.stats?.Health)})):order(u,calc);
       const moves=aos?[]:u.members.flatMap(m=>(m.unit.models||[]).map(x=>parseInt(x.M)));
-      return {...u,game,side,static:!!u.static,members:aos?[u.e]:u.members,
+      const defence=!aos&&u.G.bodyguard&&allocation?
+        {...u.defence,target:{...u.defence.target,keywords:keywords(u.members)}}:u.defence;
+      return {...u,defence,game,side,static:!!u.static,members:aos?[u.e]:u.members,
         move:moves.length?(moves.every(Number.isFinite)?Math.min(...moves):null):u.move,
         allocation,oc:ocAt({...u,allocation},0),
         melee:weapons.some(w=>w.melee),ranged:weapons.some(w=>!w.melee),
@@ -85,25 +89,38 @@
     const r=remaining(unit,wounds);
     return r&&{models:r.models,oc:r.oc};
   }
+  // 19.01–19.04. The original attachment persists. Recompute defensive
+  // grants from surviving leaders only, keeping each model's own saves and
+  // listed allocation group, even when two characters have identical stats.
+  function leaderDefence(unit,t,slots,calc){
+    const indices=[...new Set(slots.map(s=>s.index))];
+    const members=indices.map(i=>unit.members[i]);
+    const leaders=members.map(e=>e.enhRule?{...e.unit,abilities:[...(e.unit.abilities||[]),e.enhRule]}:e.unit);
+    const byMember=new Map(indices.map((i,j)=>[i,calc.parseDefence(leaders[j],{leaders})]));
+    const perModel=t.perModel.map((p,i)=>{
+      const {fnp,fnpMortal,dr,halve}=byMember.get(slots[i].index);
+      return {...p,fnp,fnpMortal,dr,halve};
+    });
+    // Shared Stealth is parsed as a grant to the unit, including its source.
+    const {def}=byMember.get(indices[0]);
+    if(!def.stealth&&calc.parseDefence({},{leaders}).def.stealth)def.stealth=true;
+    return {...t,perModel,def,keywords:keywords(members),
+      notModelled:[...new Set([...byMember.values()].flatMap(d=>d.notModelled))]};
+  }
   function targetAt(unit,r,calc,notes){
     if(!r.lost)return unit;
     let t=unit.defence.target;
-    const slots=unit.allocation.slice(r.lost),front=slots[0].index;
+    const slots=unit.allocation.slice(r.lost);
     if(unit.game==="aos"){
       t={...t,models:r.models};
-    }else if(unit.G.bodyguard&&unit.members[front]!==unit.G.bodyguard){
-      // The former leader is now a separate target. Re-read its own rules
-      // without grants that depended on leading the destroyed bodyguard.
-      const e=unit.members[front],n=slots.filter(s=>s.index===front).length;
-      if(slots.slice(0,n).some(s=>s.index!==front))throw Error("Check the separate survivors' allocation order.");
-      const solo=e.enhRule?{...e.unit,abilities:[...(e.unit.abilities||[]),e.enhRule]}:e.unit;
-      t=calc.parseTarget(solo,"40k",{models:n,startingModels:e.models||1});
-      notes.add(e.unit.name+" defends independently after the last bodyguard fell.");
-      if(n<slots.length)notes.add("Only the first surviving character unit in the listed order is targeted.");
     }else{
       t={...t,models:r.models,modelWounds:t.modelWounds.slice(r.lost)};
       if(t.perModel){
         t.perModel=t.perModel.slice(r.lost);
+        if(unit.G.bodyguard&&!slots.some(s=>unit.members[s.index]===unit.G.bodyguard)){
+          t=leaderDefence(unit,t,slots,calc);
+          notes.add(unit.name+" · surviving leaders remain one unit. Use their highest Toughness.");
+        }
         // The kernel can collapse identical survivors to a uniform profile.
         // Its scalar fields must describe the new leading model as well.
         const p=t.perModel[0],bg=t.perModel.filter(x=>x.bodyguard!==false);
@@ -111,7 +128,7 @@
           toughness:Math.max(...(bg.length?bg:t.perModel).map(x=>x.T))});
       }
     }
-    if(t.compositionIssue||slots.slice(0,t.models).some((s,i)=>s.wounds!==(t.modelWounds?t.modelWounds[i]:t.wounds)))
+    if(t.compositionIssue||slots.length!==t.models||slots.some((s,i)=>s.wounds!==(t.modelWounds?t.modelWounds[i]:t.wounds)))
       throw Error("Survivors do not match the remaining defensive profiles.");
     return {...unit,models:t.models,defence:{...unit.defence,target:t,notModelled:t.notModelled||unit.defence.notModelled}};
   }
@@ -203,21 +220,19 @@
         throw Error("This volley exceeds the interactive calculation limit. Use Attack calc for "+U.name+".");
       if(sample)notes.add(U.name+" · "+active.filter(p=>sel[p.key]).map(p=>sel[p.key]+"× "+p.name).join(", ")+".");
       const bodyPresent=!aos&&U.G.bodyguard&&live[U.members.indexOf(U.G.bodyguard)]>0;
-      const leaderAlive=bodyPresent&&U.G.characters.some(c=>live[U.members.indexOf(c)]>0);
+      const leader=aos?[]:U.leader.filter((_,i)=>live[U.members.indexOf(U.G.characters[i])]>0);
       const solo=!aos&&U.G.bodyguard&&!bodyPresent;
       const groupMods=solo&&ctx.soloBuffs?.[side]!=null?ctx.soloBuffs[side]:ctx.buffs?.[side];
-      const buffs=aos?{...groupMods}:attack.mergeBuffs(groupMods,leaderAlive?ctx.ledBuffs?.[side]:null);
-      if(solo){
-        notes.add(U.name+" · surviving characters lose the group's leadership bonuses after the last bodyguard falls.");
-        if(live.filter(n=>n>0).length>1)notes.add(U.name+" · assume all surviving characters can respond before the check. Verify their separate activations.");
-      }
+      // Detachment modifiers can depend on lost keywords. The caller checks
+      // those separately. A live leader's own unit-wide rules remain active,
+      // including when no bodyguard weapon is firing (19.04).
+      const buffs=aos?{...groupMods}:attack.mergeBuffs(groupMods,
+        bodyPresent&&leader.length?ctx.ledBuffs?.[side]:null,...leader.map(b=>b[mode]));
+      if(solo)notes.add(U.name+" · surviving leaders keep their own leading abilities.");
       buffs.charged=melee&&ctx.charged===side;
       buffs.targetCharged=melee&&ctx.charged===other;
       delete buffs.halfRange;
-      // Keep profile keys aligned with their original roster indices. Clear
-      // the leadership link explicitly as soon as the last bodyguard falls.
-      const actor=aos||leaderAlive||!U.G.bodyguard?source:
-        {...source,G:{...source.G,bodyguard:null,characters:[]},leader:[]};
+      const actor=aos?source:{...source,leader};
       const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null},local);
       if(result.status!=="ok")throw Error(result.reason||"Attack unresolved.");
       if(result.overMelee?.length)throw Error(U.name+" · too many fighting models.");
@@ -256,8 +271,7 @@
       if(!actor?.models||!victim?.models)throw Error("Both groups need valid remaining wounds and a surviving model.");
       const {calc}=libs(ctx.game,ctx.deps);
       const target=targetAt(ctx[other],victim,calc,notes);
-      const sample={first:victim.first,lost:actor.lost,wounds:victim.first+
-        total(ctx[other].allocation.slice(victim.lost+1,victim.lost+target.models).map(x=>x.wounds))};
+      const sample={first:victim.first,lost:actor.lost,wounds:ctx[other+"Wounds"]};
       const pmf=prepare({...ctx,[other]:target},first,notes,sample)(actor.lost);
       let cumulative=0,wounds=0;
       for(let i=0;i<pmf.length;i++){
