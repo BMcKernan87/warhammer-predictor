@@ -697,3 +697,12 @@ Merged from PRs #42-#45; ROADMAP "Coaching and practice", "Reviewing the decisio
 ### Paired practice comparisons · 12 December 2026
 
 The six-pair review keeps twelve local replays in the active exercise. Each pair shares the same board, starting side and seed. A group is matched by army letter, group name and occurrence. The report separates opening order, incomplete mission awards, and group contributions through round three. Changing the scenario discards the previous series. No series results are persisted, sent to an assistant, used as labels or supplied to blind analysis. The existing evidence prompt version stays unchanged. These exercises use the same loaded profiles and rules limitations as the single replay. See the paired decision section in ROADMAP for scope and checks.
+
+## Worked list-analysis examples checked against Pip's engines (2026-12-13)
+
+An outside tournament analysis of the example Necron (Awakened Dynasty) and Ork lists quoted several numbers. Three are now pinned by tests so Pip's coaching can rely on them; the inputs are hand-typed profiles from the 2026-12-11 Wahapedia export (Orks there are still pre-December-update, so the Ork numbers carry that caveat).
+
+- `tests/js/reanimation_threshold.test.js`: three Canoptek Wraiths (one missing 2 W) and a Technomancer hold 7 OC against 8. Reanimation Protocols (D3) returns a fourth Wraith for 9 OC with probability 1/3; with a Canoptek Reanimator beam within 3″ (extra D3) it is 8/9. Uses `WHRoundCommand.recovery` and `WHBattleExchange.alive`, so it also checks that the page's recovery order (heal the wounded model, then return casualties) gives these odds.
+- `tests/test_ork_melee_checks.py`: Nazdreg plus 2/3/5 twin-killsaw Meganobz (riled, Bully Boyz Sustained Hits 1, all reaching melee) destroy a full Land Raider 12.6/24.0/50.4% and a Doomsday Ark 52.5/72.5/92.9% of the time in one activation. A charging Power Klaw Warboss leading Boyz in Green Tide averages 3.62 dead Terminators with Brutal But Kunnin' (+1 D) and 1.69 without.
+
+Not adopted: claims that rest on sources we cannot read (the December Ork points, a named tournament result).
