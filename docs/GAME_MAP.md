@@ -284,3 +284,32 @@ The session works without an assistant. The Ledger separates attempts,
 previously seen positions and retries, including after a source revision.
 Use the Today backup for attempts and bookmarks. Neither a successful result
 nor agreement with the player proves a move was optimal.
+
+## Trying an alternative at a decision
+
+Open **Games → Decision practice → Try an alternative**. In Study, pause at
+the last action you want to see and choose **Decision stops and playback →
+Try an alternative**. The worksheet opens immediately before the next action.
+Select an acting unit and choose one order. You can hold, move, change the
+target, or choose which unit activates next. Add an objective, resource,
+expected reply or assumption if it matters to your decision.
+
+For a move, enter a region, or tap the grid or type X and Y when measured
+board dimensions are available. The starting and proposed markers have
+distinct labels. The preview uses the information available at the pause.
+Distances use marker centres and the other units’ last observed positions.
+Their paths, bases, threat ranges and scoring eligibility still need checking.
+The VTT can supply simulated command-point balances at particular steps.
+
+Choose **Save alternative** to keep several possibilities at the same decision.
+**Commit this alternative** records the choice in practice history. Choose
+**Reveal the action** to compare your order with the recorded action and save
+a lesson. The comparison identifies the proposed input, the starting position
+and what the record actually showed one action later. A hypothetical move
+does not award points, transfer control, spend resources or roll combat dice.
+
+**Reset changes** restores the selected plan, or the starting worksheet for a
+new alternative. From the Games menu, **Saved alternatives** reopens the exact
+source, extraction, reviewed map and pre-action cutoff. Branches are personal
+coaching data and travel in the **Today** coaching-history backup. To move a
+device-only replay or a reviewed map, bring its replay backup as well.

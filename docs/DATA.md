@@ -900,3 +900,20 @@ or rules completeness. See [Games map](GAME_MAP.md) for limits and usage.
 - **List experiments** (`WHRecord.saveExperiment`, max 40). Needs a hypothesis, the before and after lists. `diff` shows added and removed lines and flags lines outside the stated change. Observations are text plus supports / against / unclear. Experiments and playbooks live in the private profile doc and the JSON backup; `validate` accepts records without them.
 - **Practice clock** (`practice.js`). No clock, 60 or 90 seconds. Attempts store `timed {limit, used}` and feedback says how long the answer took. Running out of time does not change the grade.
 - **Transcript import** (`web/game_import.js`, WHGameImport). The Games tab accepts several files and extracts them one at a time, with a status line per file and "Stop after this file". `plan()` skips: the 23 preregistered held-out videos ("kept private for the blind evaluation"), files without " vs " in the name, files under 5,000 bytes, files already imported (by source name or hash), other copies of the same video id, and War Room re-runs of a game already picked.
+
+## Alternative orders on the Games map
+
+An alternative stores the system, source hash, game, extraction and map
+revision, decision event, preceding event and player-selected inputs.
+Holding, moving, changing targets and choosing the next activation all use
+the visible replay prefix. Branches occupy independent private coaching
+documents and are included in coaching backups. Re-saving the same plan
+at the same decision reuses it. The original game, forecasts and source
+observations receive no branch writes.
+
+Measured comparisons use marker-to-marker geometry. Schematic comparisons
+retain regions. VTT simulations can supply observed command-point balances
+on either side of a decision. The proposal’s resource use and the opponent’s
+reply are player declarations. No simulation runs for an alternative.
+See [Games map](GAME_MAP.md#trying-an-alternative-at-a-decision) for use and
+limitations.

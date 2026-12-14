@@ -23,9 +23,16 @@
     const initial = g?.simulation && g.vtt?.initial;
     const score = e => g?.simulation && Number.isFinite(e.score?.a) && Number.isFinite(e.score?.b)
       ? {a:e.score.a,b:e.score.b} : null;
+    // A resolved simulation may supply a CP snapshot for this frame, including zero.
+    const resourceSnapshot = e => {
+      const cp = e.resources;
+      return g.simulation && g.vtt?.version === 1 && cp &&
+        [cp.a,cp.b].every(n => Number.isInteger(n) && n >= 0 && n <= 10000)
+        ? {commandPoints:{a:cp.a,b:cp.b}} : {};
+    };
     if (initial) out.push({kind:"opening",eventId:"start",phase:str(initial.phase,40),turn:side(initial.turn),
       round:int(initial.round),side:side(initial.side),score:score(initial),unit:str(initial.unit,120),
-      event:str(initial.event,400),result:str(initial.result,8000),spatial:initial.spatial});
+      event:str(initial.event,400),result:str(initial.result,8000),spatial:initial.spatial,...resourceSnapshot(initial)});
     else out.push({kind: "deploy", eventId:"start", round: 0, side: null, phase: "Deployment", text: str(g?.deployment, 1200), reserves, first: side(g?.first_turn)});
     const events = (Array.isArray(g?.events) ? g.events : []).filter(e => e && (str(e.event) || str(e.unit)));
     const early = e => int(e.round) === 0 || /^deploy/i.test(str(e.phase));
@@ -34,7 +41,7 @@
     for (const [index,e] of ordered.entries())
       out.push({kind: "event", eventId:ids?.[index] ?? e.eventId, turn:str(e.turn,30), round: Math.max(0, int(e.round) ?? 0), side: side(e.side), phase: str(e.phase, 40) || "Unstated phase",
         unit: str(e.unit, 120), event: str(e.event, 400), target: str(e.target, 120), objective: str(e.objective, 60), result: str(e.result, g?.simulation ? 8000 : 200), score:score(e), ts: str(e.ts, 20),
-        spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null});
+        spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null,...resourceSnapshot(e)});
     return out;
   }
   // What is known when step i is on screen: scores of completed rounds and units
@@ -54,7 +61,8 @@
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
     if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false});
     const fin = g?.final || {};
-    return {round, vp, destroyed, final: last ? {a: num(fin.a), b: num(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
+    return {round, vp, destroyed, ...(s.commandPoints ? {commandPoints:{...s.commandPoints}} : {}),
+      final: last ? {a: num(fin.a), b: num(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
   }
   // One boundary for answer choices, visible facts and coaching. Never pass
   // the raw record, unrevealed events or reserve arrival rounds to a coach.
@@ -147,6 +155,7 @@
         </div>
         <label>Round, turn and phase<select data-phase></select></label>
         <div class="coach-bar"><button type="button" class="go sm" data-practise>Practise the next action</button>
+        <button type="button" class="lnk" data-branch-next>Try an alternative</button>
         <button type="button" class="lnk" data-bookmark>Bookmark next action</button></div>
       </details>
       </div>
@@ -251,14 +260,14 @@
       if (!identity || !n) return;
       root.WHGameDecision?.seen(g.game,n === list.length-1 ? {...ref(n),eventId:"all"} : ref(n));
     }
-    function practise(n) {
+    function practise(n, branch) {
       if (destroyed || !list[n]) return;
       i = n-1;
       draw(false);
       const {side,phase,round} = list[n];
       const next = targets.find(j => j > n);
       decision = root.WHGameDecision.mount(box.querySelector("[data-decision]"), {
-        view:allowed,ref:ref(n),prompt:{side,phase,round},
+        view:allowed,ref:ref(n),prompt:{side,phase,round},branch,
         reveal() {
           if (destroyed) return null;
           i = n; draw(false); mark(n);
@@ -267,7 +276,9 @@
         },
         retry:() => practise(n), next:next ? () => practise(next) : null
       });
-      box.querySelector("[data-decision] select")?.focus({preventScroll:true});
+      const focus = box.querySelector('[data-branch-panel][open] [data-branch-field="unitId"]') ||
+        box.querySelector('[data-decision-plan] [name="unitId"]');
+      focus?.focus({preventScroll:true});
       el.closest("#replay-open")?.scrollIntoView?.({block:"start"});
     }
     function draw(focus) {
@@ -285,6 +296,7 @@
       if (pending === null) mark(i);
       phases.value = String(groups.filter(n => n <= i).at(-1));
       box.querySelector("[data-practise]").disabled = !opts.practise || i >= list.length-1;
+      box.querySelector("[data-branch-next]").disabled = !opts.practise || !root.WHGameBranchUI || i >= list.length-1;
       box.querySelector('[data-stop="compare"]').textContent = pausedAt === i+1 ? "After this action" : "Before this action";
       box.querySelector('[data-stop="compare"]').disabled = !i && pausedAt !== 1;
       box.querySelector('[data-stop="forward"]').disabled = !targets.some(n => n > (pausedAt || i));
@@ -370,6 +382,7 @@
         ? "Bookmarked. Reopen this decision from Games." : "Bookmarked for this session.";
     };
     controls.querySelector("[data-practise]").onclick = () => { stop(); opts.practise?.(i+1,review?.current.id); };
+    controls.querySelector("[data-branch-next]").onclick = () => { stop(); opts.practise?.(i+1,review?.current.id,{expanded:true}); };
     controls.querySelector("[data-step-seek]").oninput = e => { focusUnit = null; go(Number(e.target.value)); };
     controls.querySelector("[data-step-guess]").onchange = e => { guessing = e.target.checked; if (!guessing && pending !== null) { pending = null; draw(false); } };
     box.addEventListener("keydown", e => {
@@ -381,7 +394,7 @@
       else if (e.key === "Home") { e.preventDefault(); go("first"); }
       else if (e.key === "End") { e.preventDefault(); go("last"); }
     });
-    if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0]);
+    if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
     else draw(false);
     return {steps:list, stop, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};

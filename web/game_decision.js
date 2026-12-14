@@ -68,22 +68,23 @@
       ${updates.length ? '<p class="src">New observations · ' + esc(updates.join(" ")) + '</p>' : ""}
       <p><b>Your plan</b> · ${esc(plan.choice)}</p>
       <ul class="plan">
-        <li>Score · ${esc(plan.reason)}. ${e.objective ? "How does the recorded play at " + esc(e.objective) + " affect that goal?" : "Which scoring check could change?"}</li>
-        <li>Exposure · ${esc(plan.reply)}. Who could answer the recorded move?</li>
+        <li>Score · ${plan.reason ? esc(plan.reason) + ". " : ""}${e.objective ? "How does the recorded play at " + esc(e.objective) + " affect that goal?" : "Which scoring check could change?"}</li>
+        <li>Exposure · ${plan.reply ? esc(plan.reply) + ". " : ""}Who could answer the recorded move?</li>
         <li>Timing and cost · ${esc(plan.feasibility || "Unchecked")}. Verify eligibility, reach and resources for both plans.</li>
-        <li>Fallback · ${esc(plan.fallback)}. Would it survive the reply?</li>
+        <li>Fallback · ${plan.fallback ? esc(plan.fallback) + ". Would it survive the reply?" : "What could still score after the reply?"}</li>
       </ul>
       <p class="src">The recorded result cannot establish the best move. No legality or odds calculated.</p>
       <details><summary>Another line to test</summary><p>${esc(root.WHReplay.alternative(plan))}</p></details>`;
   }
 
-  function mount(host, {view, ref, prompt, reveal, next, retry}) {
+  function mount(host, {view, ref, prompt, reveal, next, retry, branch}) {
     const S = root.WHRecord, {game, frame} = view;
     if (!host || blocked() || !S?.replayPin || !["40k","aos"].includes(game)) return null;
     const {title, army, phase} = heading(view, prompt);
     const units = frame.units.map((u,i) => ({...u, label:"#" + (i+1) + " " + u.name + (u.status === "active" ? "" : " · " + u.status)}))
       .filter(u => !prompt.side || u.side === prompt.side);
     host.innerHTML = `<h4>${esc(title)}</h4><p class="src">${cue(game,army)}</p>
+      <div data-alternatives></div>
       <form data-decision-plan>
         <div class="row2">
           <label>Unit<select name="unitId"><option value="">Select on map or describe below</option>
@@ -109,22 +110,38 @@
     const current = () => host.isConnected && host.contains(review) && !blocked();
     const field = name => form.elements.namedItem(name);
     let committed = false;
-    form.onsubmit = e => {
-      e.preventDefault();
+    const alternatives = root.WHGameBranchUI?.mount(host.querySelector("[data-alternatives]"), {
+      view, ref, side:prompt.side, selectedId:branch?.selectedId, expanded:!!branch?.expanded, onCommit:commit
+    });
+    form.onsubmit = e => { e.preventDefault(); commit(); };
+    function commit(proposal, branchId) {
       if (!current() || committed) return;
       const answer = {};
       for (const k of ["choice","reason","reply","fallback","feasibility"]) {
         answer[k] = field(k).value.trim().slice(0,300);
-        if (field(k).required && !answer[k]) { field(k).focus(); return; }
+        if (!proposal && field(k).required && !answer[k]) { field(k).focus(); return; }
       }
-      const unit = units.find(u => u.id === field("unitId").value), region = field("region").value;
-      answer.choice = [answer.choice, unit?.label, regions[region]].filter(Boolean).join(" · ");
+      if (alternatives?.lock() === false) return;
+      const unit = units.find(u => u.id === (proposal?.unitId || field("unitId").value));
+      const region = proposal ? proposal.destination?.region : field("region").value;
+      if (proposal) {
+        const action = {move:"Move",hold:"Hold",target:"Target",activate:"Activate first"}[proposal.kind];
+        const target = frame.units.find(u => u.id === proposal.targetId);
+        const objective = frame.objectives.find(o => o.id === proposal.objectiveId);
+        const destination = proposal.destination?.pos?.map(n => n + "″").join(", ") || regions[region];
+        answer.choice = [action,unit?.label,target?.name,destination].filter(Boolean).join(" · ");
+        answer.reason ||= objective ? "Objective · " + objective.name : "";
+        answer.reply ||= proposal.reply || "";
+        answer.feasibility = [answer.feasibility,proposal.resource,proposal.assumption].filter(Boolean).join(". ");
+      } else {
+        answer.choice = [answer.choice, unit?.label, regions[region]].filter(Boolean).join(" · ");
+      }
       const packet = root.WHReasoning.snapshot({game, source:"game", skill:root.WHReplay.skillFor(phase),
         position:position(view,title,unit), ...answer});
       const pin = S.replayPin(game, ref);
       const roster = view.roster?.[prompt.side];
       const entry = {...pin, ...packet, confidence:Number(field("confidence").value) || null,
-        replay:{...pin.replay,unitId:unit?.id || null,region:region || null}};
+        replay:{...pin.replay,unitId:unit?.id || null,region:region || null,...(branchId ? {branchId} : {})}};
       committed = true;
       const logged = root.WHPractice.record({...entry, army:Array.isArray(roster) ? S.armyFor(game,army,roster.join("\n")) : null});
       form.remove();
@@ -150,6 +167,7 @@
           return;
         }
         S.revealReplay(logged.attemptId);
+        alternatives?.reveal(after);
         compare.innerHTML = comparison(view, after, {...packet, ...entry.replay}) + `
           <form data-decision-lesson>
             <label>My assessment<select name="assessment">
@@ -181,8 +199,12 @@
         if (retry) compare.querySelector("[data-decision-retry]").onclick = () => current() && retry();
         if (next && !after.known.final) compare.querySelector("[data-decision-next]").onclick = () => current() && next();
       };
-    };
-    return {select(id) { if (!committed && current() && units.some(u => u.id === id)) field("unitId").value = id; }};
+    }
+    return {select(id) {
+      if (committed || !current()) return;
+      alternatives?.select(id);
+      if (units.some(u => u.id === id)) field("unitId").value = id;
+    }};
   }
   const api = {mount, seen};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
