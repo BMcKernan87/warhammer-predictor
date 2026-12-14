@@ -282,6 +282,50 @@ Other units, friendly models, vertical distances, terrain and movement
 exceptions still need checking. Trials leave the source replay, corrections,
 coaching history and guesses unchanged.
 
+### Compare two paths through enemy screens
+
+Open **Inspect models → Detour**. Pick the opposing units to check. The
+two nearest supported enemies start selected when available. Set a direction,
+a straight distance and a bend to the left or right of travel at halfway.
+Both paths end in the same place. Every living model moves by the same
+offset, preserving the formation. **Trace** and **Zoom** change the diagram
+only. A selected enemy outside the close-up still counts.
+
+Predict which paths keep every base clear. **Reveal paths** identifies the
+enemy screens reached on each leg, the closest pair and the extra distance
+travelled. Try reversing the bend. A longer path can enter another screen.
+The check includes the starting position, so an already engaged unit has
+no clear path under this definition. Check Fall Back or retreat separately.
+
+### Compare bases at a marker
+
+Open **Inspect models → Marker count**. Pick an opposing unit and a marker.
+Predict both counts, including zero. **Reveal counts** shows each unit’s
+presence within 3″ of the marker edge. Expand **Measured gaps** to see each
+living base. Try removing the nearest base on either side to see how much
+coverage would remain. Each trial starts from the original placements.
+
+Base counts alone cannot establish an owner. Check marker activity, model OC
+and Battle-shock for 40K. Check battleplan timing, assignment, Control and
+previous control for AoS. No control observation or VP changes in the replay.
+
+### Choose between two losses
+
+Open **Inspect models → Loss choice** with at least two surviving models.
+Pick a marker and two different models. Compare one possible loss against
+the other. The exercise first requires coherency and then favours more
+remaining bases within 3″. Choose **Tie** for two coherent alternatives with
+equal counts or **Neither** if both break coherency. **Reveal comparison**
+explains the result. Switch between the diagrams to see the missing base,
+the links between survivors and the objective range.
+
+All three [practice checks](DATA.md#formation-decisions-in-vtt-practice)
+use the original simulation at the revealed step. They leave unsupported
+geometry ungraded. Check terrain, other units, movement allowances, special
+rules and casualty eligibility separately. **Try again** keeps the scenario
+and clears the answer. Changing exercises, steps or units discards the trial.
+A pending replay guess keeps its own text and score.
+
 ## Verification
 
 Use synthetic 40K and AoS records for these checks:

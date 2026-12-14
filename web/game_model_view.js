@@ -178,6 +178,18 @@
       view = lesson ? "objective" : "formation";
     }
     loadLesson();
+    // Each trial owns its inputs and drawing. Resolve the opposing placements
+    // only on demand at the captured step, never from the archive or roster.
+    const trials = new Map();
+    const addTrial = (id,label,render) => trials.set(id,{label,render});
+    if (opts.screen && root.WHGameScreenView)
+      addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
+    if (opts.screen && root.WHGameDetourView)
+      addTrial("detour", "Detour", (map,drill) => root.WHGameDetourView.mount(map,drill,opts.screen()));
+    if (objective && opts.screen && root.WHGamePressureView)
+      addTrial("pressure", "Marker count", (map,drill) => root.WHGamePressureView.mount(map,drill,opts.screen(),objective.id));
+    if (objective && living.length >= 2 && root.WHGameLossView)
+      addTrial("loss", "Loss choice", (map,drill) => root.WHGameLossView.mount(map,drill,snapshot,objective.id));
     const unitDamage = game === "aos" && Number.isFinite(snapshot.allocatedDamage)
       ? ' · ' + snapshot.allocatedDamage + ' damage allocated to the unit' : '';
     panel.insertAdjacentHTML("beforeend",
@@ -187,16 +199,17 @@
       '<button type="button" data-model-view="formation">Formation</button>' +
       '<button type="button" data-model-view="objective">Objective</button>' +
       (canCheck ? '<button type="button" data-model-view="coherency">Coherency</button>' : '') +
-      (opts.screen && root.WHGameScreenView ? '<button type="button" data-model-view="screen">Enemy screen</button>' : '') +
+      Array.from(trials, ([id,{label}]) =>
+        '<button type="button" data-model-view="' + id + '">' + label + '</button>').join("") +
       '<button type="button" data-model-view="route">Route</button>' +
       (routes.length >= 2 ? '<button type="button" data-model-view="compare">Compare routes</button>' : '') + '</div>' +
-      '<div data-screen-map hidden></div><figure><div data-model-plot></div><figcaption></figcaption></figure>' +
+      '<div data-trial-map hidden></div><figure data-original-models><div data-model-plot></div><figcaption></figcaption></figure>' +
       '<details data-formation-key hidden><summary>Recorded base positions</summary></details>' +
       '<div class="model-buttons" data-model-picker role="group" aria-label="Choose a model">' +
       living.map(m => '<button type="button" data-model-id="' + esc(m.id) + '" aria-label="Model ' + number(m.id) + '">' +
         number(m.id) + '</button>').join("") + '</div>' +
       '<div data-model-stats aria-live="polite"></div></div>' +
-      '<div><div data-model-drill></div><div data-route-drill hidden></div><div data-formation-drill hidden></div><div data-screen-drill hidden></div>' +
+      '<div><div data-model-drill></div><div data-route-drill hidden></div><div data-formation-drill hidden></div><div data-trial-drill hidden></div>' +
       '<p class="model-source">Flat VTT practice only. Check terrain, height, visibility, special rules and legal choices at the table.</p>' +
       '<p class="model-source">' + esc(snapshot.rulesVersion) + ' · ' + esc(snapshot.domainVersion) + '</p></div></div>');
 
@@ -220,15 +233,23 @@
           point(m.pos) + ')</span><span>' + footprint(m.base) + '</span></li>').join("") + '</ul>');
       }
       query("[data-route-drill]").hidden = !comparing;
-      const screening = view === "screen";
-      const screenMap = query("[data-screen-map]"), screenDrill = query("[data-screen-drill]");
-      query("[data-model-drill]").hidden = comparing || checking || screening;
-      query("[data-model-picker]").hidden = comparing || checking || screening;
-      query("figure").hidden = query("[data-model-stats]").hidden = screening;
-      screenMap.hidden = screenDrill.hidden = !screening;
-      if (!screening && screenDrill.hasChildNodes()) {
-        screenMap.replaceChildren();
-        screenDrill.replaceChildren();
+      const trial = trials.get(view);
+      const map = query("[data-trial-map]"), drill = query("[data-trial-drill]");
+      query("[data-model-drill]").hidden = comparing || checking || !!trial;
+      query("[data-model-picker]").hidden = comparing || checking || !!trial;
+      query("[data-original-models]").hidden = query("[data-model-stats]").hidden = !!trial;
+      map.hidden = drill.hidden = !trial;
+      // Replace both roots when switching so event listeners and answers
+      // from one exercise cannot be reused in another.
+      if (drill.dataset.trialDrill !== view) {
+        drill.dataset.trialDrill = view;
+        map.replaceChildren();
+        drill.replaceChildren();
+        if (trial) {
+          map.innerHTML = '<div data-' + view + '-map></div>';
+          drill.innerHTML = '<div data-' + view + '-drill></div>';
+          trial.render(map.firstChild,drill.firstChild);
+        }
       }
       for (const button of panel.querySelectorAll("[data-model-view]")) {
         const choice = button.dataset.modelView;
@@ -237,11 +258,7 @@
       }
       for (const button of panel.querySelectorAll("[data-model-id]"))
         button.setAttribute("aria-pressed", String(button.dataset.modelId === selected.id));
-      if (screening) {
-        if (!screenDrill.hasChildNodes())
-          root.WHGameScreenView.mount(screenMap,screenDrill,opts.screen(),selected.id);
-        return;
-      }
+      if (trial) return;
       query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view,
         comparing ? checked : revealed, number, pair, formation);
       const caption = view === "objective" ? " · Gold marker · " + objective.name + " (" + point(objective.pos) + ")" +
@@ -383,7 +400,7 @@
       query("[data-model-objective]").focus({preventScroll:true});
     });
     panel.addEventListener("click", event => {
-      if (event.target.closest("[data-formation-drill],[data-screen-drill]")) return;
+      if (event.target.closest("[data-formation-drill],[data-trial-map],[data-trial-drill]")) return;
       const target = event.target.closest("button, [data-model-pin]");
       if (!target) return;
       if (target.hasAttribute("data-route-reveal")) checkRoutes();
@@ -423,6 +440,6 @@
     practice();
     return controls;
   }
-  root.WHGameModelView = {mount};
+  root.WHGameModelView = {mount,diagram};
   if (typeof module !== "undefined") module.exports = root.WHGameModelView;
 })(typeof globalThis !== "undefined" ? globalThis : this);

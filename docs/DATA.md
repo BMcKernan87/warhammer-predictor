@@ -1062,3 +1062,41 @@ interval with a further 10⁻¹²″ rounding guard. Off-board trials, incomplet
 placements, living oval bases and recorded overlap beyond 10⁻⁹″ also receive
 no grade. No movement allowance, terrain, ability, legal action or unit
 coherency follows from this calculation.
+
+## Formation decisions in VTT practice
+
+Three [model exercises](GAME_MAP.md#compare-two-paths-through-enemy-screens)
+reuse the existing coach-replay v1 simulation and version checks. During a
+pending guess they use only the revealed source frame and earlier model
+deltas. Switching exercises discards the old controls, answers and diagrams.
+Trials are local to the inspector. They add no record fields, correction,
+forecast inputs, coaching attempts or scoring events.
+
+- **Detour** checks a coherent formation of round bases against one or more
+  selected opposing units. Each living member follows the same translation.
+  The bend is a perpendicular offset from the midpoint of the direct route.
+  This keeps every internal distance fixed even at the bend. Each leg reuses
+  the [enemy screen comparison](#enemy-screens-in-vtt-practice--december-14-2026)
+  independently for each moving model and selected opponent. A path is clear
+  only if every segment is clear, including both endpoints. Gaps use the
+  original coordinates. Disputed boundaries, unsupported bases, overlapping
+  starts and off-board trials get no grade. The inputs are distances for
+  practice. A clear path alone cannot establish movement legality.
+- **Marker count** checks two units from the same step against the same
+  source marker. Each uses the existing round-base range check independently.
+  The closest base is the one with the smallest non-negative edge gap, with
+  ties broken by original badge order. A hypothetical omission subtracts
+  one only if the omitted base was within range. No other base moves.
+- **Loss choice** checks two separate omissions from the selected unit.
+  Each calls the existing [formation check](#formation-spacing-and-contact--december-14-2026)
+  with the surviving count, including the AoS change at seven. The exercise
+  prioritizes a connected, coherent unit. Only when both alternatives pass
+  does the count of bases in marker range decide between them. The exercise
+  cannot determine which model must take damage or how many points it scores.
+
+Regression tests cover hidden deployments, rewind, wrong versions, changing
+the selected opponents, ties and overlays. The six synthetic practice
+recordings provided 9,844 supported path comparisons, 987 two-unit marker
+comparisons and 16,324 casualty comparisons against the pinned VTT movement,
+scoring and coherency functions. These checks measure agreement with that
+simulation. They do not validate real match outcomes or coaching effectiveness.
