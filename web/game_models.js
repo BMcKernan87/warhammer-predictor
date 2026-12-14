@@ -11,6 +11,17 @@
     p[0] >= 0 && p[0] <= 60 && p[1] >= 0 && p[1] <= 44;
   const valid = condition => { if (!condition) throw new Error("Incomplete source model data."); };
 
+  // coachReplay.modelRoute emits centre paths for these commands, only for
+  // models alive both before and after the action. A return is a placement.
+  function suppliesRoutes(game, {kind,phase}) {
+    if (kind === "tactical") return phase === "movement";
+    if (kind === "charge-end") return phase === "charge";
+    if (game === "40k") return phase === "fight" && kind === "40k-melee-move";
+    if (phase === "charge") return kind === "aos-counter-charge";
+    if (phase === "end") return kind === "aos-power-through";
+    return phase === "movement" && ["aos-run-move","aos-retreat","aos-at-the-double","aos-redeploy"].includes(kind);
+  }
+
   function sourceUnit(g, step, unit) {
     const facts = new Map();
     for (let i = 0; i <= step; i++) facts.set(i ? "f"+i : "start", {});
@@ -25,7 +36,7 @@
 
     // Health can change without a model delta (AoS damage on the unit).
     // Conversely, models can move without changing their group centre.
-    let state, health, pos, status, routeStep, placementOrder;
+    let state, health, pos, status, placementOrder, startingModels;
     for (let i = 0; i <= step; i++) {
       const f = i ? g.events[i-1] : g.vtt.initial, eventId = i ? "f"+i : "start";
       valid(f?.eventId === eventId && f.sourceFrame === "f"+i && rows(f.modelChanges,16));
@@ -42,10 +53,11 @@
       if ("health" in row) health = row.health;
       if ("position" in row) pos = row.position;
       if ("status" in row) status = row.status;
-      if (changes.length) routeStep = i;
       const models = changes.length ? changes[0].models : state.models;
       const current = {id:unit.id, name:unit.name, side:unit.side, models, pos, status, ...health};
       interchange().validateSimulationUnit(g.game,current,state,actor);
+      if (i === step && changes.length && state && suppliesRoutes(g.game,f))
+        startingModels = new Set(state.models.filter(m => m.hp > 0).map(m => m.id));
       placementOrder ??= models.map(m => m.id);
       state = current;
     }
@@ -54,10 +66,52 @@
     const byId = new Map(state.models.map(m => [m.id,m]));
     const models = placementOrder.map(id => byId.get(id)).map(({id,pos,hp,maxHp,base,path}) => ({
       id, pos:[...pos], hp, maxHp, base:{...base},
-      ...(routeStep === step && path ? {path:path.map(p => [...p])} : {})
+      ...(path && hp > 0 && startingModels?.has(id) ? {path:path.map(p => [...p])} : {})
     }));
     return {models, healthRemaining:state.healthRemaining, modelsRemaining:state.modelsRemaining, modelsLost:state.modelsLost,
       ...(g.game === "aos" ? {allocatedDamage:state.allocatedDamage} : {})};
+  }
+
+  // VTT aiFormationMovement.modelRouteDistance sums every segment. The v1
+  // export already converted its offsets to absolute board points in inches.
+  const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  function routes(snapshot) {
+    if (!snapshot || snapshot.reason || !interchange().matchesVersion(snapshot.game,snapshot) ||
+        !Number.isInteger(snapshot.step) || snapshot.step < 1 || snapshot.step > 816 ||
+        !rows(snapshot.models,snapshot.game === "40k" ? 5 : 20)) return [];
+    const ids = new Set(), measured = [];
+    for (const m of snapshot.models) {
+      if (typeof m?.id !== "string" || !/^[a-zA-Z0-9_.:-]{1,64}$/.test(m.id) || ids.has(m.id)) return [];
+      ids.add(m.id);
+      if (!Number.isInteger(m.maxHp) || m.maxHp < 1 || m.maxHp > 1000 ||
+          !Number.isInteger(m.hp) || m.hp < 0 || m.hp > m.maxHp) return [];
+      if (!m.hp || m.path === undefined) continue;
+      if (!point(m.pos) || !rows(m.path,51) || m.path.length < 2) return [];
+      const path = [];
+      for (const p of m.path) {
+        if (!point(p)) return [];
+        path.push([...p]);
+      }
+      if (distance(path.at(-1),m.pos) !== 0) return [];
+      const segments = path.slice(1).map((p,i) => distance(p,path[i]));
+      const length = segments.reduce((total,n) => total+n,0);
+      const direct = distance(path[0],path.at(-1));
+      measured.push({id:m.id,path,length,direct,extra:Math.max(0,length-direct),segments});
+    }
+    return measured;
+  }
+
+  // Round only the totals. Absorb floating-point noise at half a hundredth
+  // so distances like 1.005″ stay consistent after coordinate subtraction.
+  const hundredths = n => Math.round((n + 1e-12) * 100);
+  const roundInches = n => hundredths(n) / 100;
+  function compareRoutes(snapshot, firstId, secondId) {
+    if (firstId === secondId) return null;
+    const measured = routes(snapshot);
+    const first = measured.find(m => m.id === firstId), second = measured.find(m => m.id === secondId);
+    if (!first || !second) return null;
+    const delta = hundredths(first.length) - hundredths(second.length);
+    return {first, second, winner:delta > 0 ? "first" : delta < 0 ? "second" : "tie", difference:Math.abs(delta) / 100};
   }
 
   function inspect(g, step, unitId) {
@@ -115,7 +169,7 @@
     });
     return {radius,markerRadius,rows:results,checks};
   }
-  const api = {inspect,lesson};
+  const api = {inspect,lesson,routes,roundInches,compareRoutes};
   if (node) module.exports = api;
   else root.WHGameModels = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

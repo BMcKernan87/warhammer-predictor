@@ -154,6 +154,8 @@
           <label>Time per action<select data-speed><option value="4500">Slow</option><option value="2300" selected>Normal</option><option value="900">Fast</option></select></label>
         </div>
         <label>Round, turn and phase<select data-phase></select></label>
+        ${source.simulation && root.WHGameModels?.routes && root.WHGameInterchange?.matchesVersion(source.game,source.vtt) ?
+          '<button type="button" class="lnk" data-study-routes>Study next pair of routes</button><span class="src" data-route-status role="status"></span>' : ""}
         <div class="coach-bar"><button type="button" class="go sm" data-practise>Practise the next action</button>
         <button type="button" class="lnk" data-branch-next>Try an alternative</button>
         <button type="button" class="lnk" data-bookmark>Bookmark next action</button></div>
@@ -173,6 +175,34 @@
     let editorUI, inspector;
     const controls = box.querySelector("[data-study]"), status = box.querySelector("[data-save-status]");
     if (practice) controls.remove();
+    const routeJump = box.querySelector("[data-study-routes]"), routeStatus = box.querySelector("[data-route-status]");
+    function updateRouteJump() {
+      if (!routeJump) return;
+      routeJump.disabled = guessing || i === list.length-1;
+      routeStatus.textContent = guessing ? "Turn off guessing to jump ahead." : "";
+    }
+    // Scanning later frames is an explicit Study action. Never offer future
+    // unit names, numbers or even pair counts to a player making a guess.
+    if (routeJump) routeJump.onclick = () => {
+      if (destroyed || guessing || pending !== null) return;
+      stop();
+      for (let n = i+1; n < list.length; n++) {
+        const event = source.events[n-1], id = event?.spatial?.unitId;
+        if (!id || !Array.isArray(event.modelChanges)) continue;
+        const models = event.modelChanges.find(c => c?.unitId === id)?.models;
+        if (!Array.isArray(models) || models.filter(m => m?.path && m.hp > 0).length < 2) continue;
+        if (root.WHGameModels.routes(root.WHGameModels.inspect(source,n,id)).length < 2) continue;
+        // Follow the revealed actor. Pinning it would hint at the next
+        // mover after rewinding and turning guessing back on.
+        focusUnit = null;
+        go(n);
+        if (inspector?.unitId !== id || !inspector.view.compareRoutes) break;
+        inspector.view.compareRoutes();
+        openInspector();
+        return;
+      }
+      routeStatus.textContent = "No later move has two recorded model paths. Try again from Start.";
+    };
     const who = k => (k ? esc(names[k]) : "");
     function card(s) {
       if (s.kind === "deploy")
@@ -198,6 +228,13 @@
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
       return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
+    }
+    function openInspector() {
+      stop();
+      const details = inspector.panel.querySelector("[data-model-inspector]");
+      details.open = true;
+      details.querySelector("summary").focus({preventScroll:true});
+      details.scrollIntoView?.({block:"start"});
     }
     // Unit corrections affect the group map only. The lesson always uses the
     // recorded formation at the revealed cursor, even during a pending guess.
@@ -225,13 +262,7 @@
       const link = el.ownerDocument.createElement("button");
       link.type = "button"; link.className = "lnk"; link.dataset.inspectModels = "";
       link.textContent = "Inspect models";
-      link.onclick = () => {
-        stop();
-        const details = panel.querySelector("[data-model-inspector]");
-        details.open = true;
-        details.querySelector("summary").focus({preventScroll:true});
-        details.scrollIntoView?.({block:"start"});
-      };
+      link.onclick = openInspector;
       host.querySelector(".pip-gmap-detail").append(link);
       return inspector.snapshot;
     }
@@ -336,6 +367,7 @@
       info.innerHTML = knownHTML(allowed.known);
       drawMap();
       if (practice) return;
+      updateRouteJump();
       controls.querySelector("[data-bookmark]").disabled = !root.WHRecord?.bookmarkReplay || i >= list.length-1;
       if (pending === null) mark(i);
       phases.value = String(groups.filter(n => n <= i).at(-1));
@@ -428,7 +460,11 @@
     controls.querySelector("[data-practise]").onclick = () => { stop(); opts.practise?.(i+1,review?.current.id); };
     controls.querySelector("[data-branch-next]").onclick = () => { stop(); opts.practise?.(i+1,review?.current.id,{expanded:true}); };
     controls.querySelector("[data-step-seek]").oninput = e => { focusUnit = null; go(Number(e.target.value)); };
-    controls.querySelector("[data-step-guess]").onchange = e => { guessing = e.target.checked; if (!guessing && pending !== null) { pending = null; draw(false); } };
+    controls.querySelector("[data-step-guess]").onchange = e => {
+      guessing = e.target.checked;
+      updateRouteJump();
+      if (!guessing && pending !== null) { pending = null; draw(false); }
+    };
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
