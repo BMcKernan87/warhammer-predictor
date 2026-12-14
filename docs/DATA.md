@@ -917,3 +917,23 @@ on either side of a decision. The proposal’s resource use and the opponent’s
 reply are player declarations. No simulation runs for an alternative.
 See [Games map](GAME_MAP.md#trying-an-alternative-at-a-decision) for use and
 limitations.
+
+## VTT model inspection and range practice · December 14, 2026
+
+The [model lesson](GAME_MAP.md#inspect-models-and-practise-objective-range)
+uses the selected unit’s original model deltas and independent position,
+status and health observations through the revealed frame. The inspector
+shares the importer's version and unit checks. It stores no additional
+observations, quiz history or personal data. Existing coach-replay v1 imports
+and replay backups work without a migration.
+
+`web/game_models.js` follows the VTT practice
+[objective test](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/scoring.ts)
+and [base geometry](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/terrain.ts)
+for round bases. From the distance in inches between model and marker centres,
+subtract both radii in inches and clamp overlap to zero. The test uses the
+VTT's 3″ threshold with its 0.000001″ tolerance. A tie at 3″ is inside.
+Within 10⁻¹²″ of the outer tolerance boundary the answer is unresolved because
+pixel conversion can change the comparison. The activity and ownership of a
+marker are independent of this calculation. The 40K and AoS review prompts
+ask about their own scoring conditions.

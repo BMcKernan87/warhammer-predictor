@@ -124,13 +124,22 @@
       p === q+1 || (reaction && p === q), "Out-of-order round, turn or phase.");
   }
 
+  // Model inspection also reads restored records. Keep its supported versions
+  // and checks on the same path as a fresh coach-replay import.
+  function matchesVersion(game, vtt) {
+    return ["40k","aos"].includes(game) && vtt?.version === 1 &&
+      vtt.rulesVersion === systems[game].rules && vtt.domainVersion === systems[game].domain;
+  }
+  function validateSimulationUnit(game, current, previous, actorId) {
+    check(["40k","aos"].includes(game), "Unsupported game.");
+    validateUnit(current, previous, {unitId:actorId}, systems[game], new Map());
+  }
   function validate(data) {
     check(fields(data,["format","version","source","recordingId","checksum","game","domainVersion","rulesVersion","mission","board","sides","frames","winner"]) &&
       data.format === "coach-replay" && data.version === 1 && data.source === "simulation", "Choose a VTT coach-replay v1 simulation.");
     const {checksum:claimed, ...body} = data, {board, frames, game, sides} = data;
     const cfg = systems[game];
-    check(["40k","aos"].includes(game) && data.rulesVersion === cfg.rules && data.domainVersion === cfg.domain,
-      "Unsupported game or VTT rules revision.");
+    check(matchesVersion(game, data), "Unsupported game or VTT rules revision.");
     check(typeof data.recordingId === "string" && /^vtt-[0-9a-f]{8}$/.test(data.recordingId) && label(data.mission,200) &&
       fields(sides,["A","B"]) && [sides.A,sides.B].every(s => fields(s,["faction"]) && label(s.faction,80)), "Invalid recording ID, mission or sides.");
     check(fields(board,["width","height","units","origin","terrain"]) && board.units === "in" && board.origin === "upper-left" &&
@@ -271,14 +280,16 @@
   }
   // Rewind over model deltas, never forward. The original simulation and its
   // dice remain separate from any later hand-corrected group marker.
-  function details(g, i, focusUnitId) {
+  function details(g, i, focusUnitId, snapshot) {
     if (!g?.simulation || !g.vtt || !Number.isInteger(i) || i < 0 || i > g.events?.length) return "";
     const at = n => n === 0 ? g.vtt.initial : g.events?.[n-1];
     const e = at(i);
     if (!e || e.eventId !== (i ? "f"+i : "start")) return "";
     const unit = array(g.spatial?.units).find(u => u?.id === (focusUnitId || e.spatial?.unitId));
-    let models = [];
-    for (let n = i; unit && n >= 0; n--) {
+    // Prefer the same validated snapshot as the diagram. Keep the standalone
+    // text viewer available to callers without the model module.
+    let models = array(snapshot?.models);
+    for (let n = i; !snapshot && unit && n >= 0; n--) {
       const row = array(at(n)?.modelChanges).find(c => c?.unitId === unit.id);
       if (row) { models = array(row.models).filter(object); break; }
     }
@@ -287,7 +298,7 @@
       '<p>' + esc(g.vtt.mission) + ' · ' + esc(g.vtt.rulesVersion) + ' · ' + esc(g.vtt.domainVersion) + '</p>' +
       '<p>The simulation places each marker at the centre of the surviving models. Source models keep their original simulated positions.</p>' +
       (unit ? '<b>' + esc(unit.name) + '</b>' + (models.length ? '<ul>' + models.map(modelLine).join("") + '</ul>' :
-        '<p>No placement recorded yet.</p>') : '<p>Select a unit to inspect its models.</p>') +
+        '<p>' + esc(snapshot?.reason || "No placement recorded yet.") + '</p>') : '<p>Select a unit to inspect its models.</p>') +
       (g.game === "aos" ? '<p>Allocated damage belongs to the unit and is tracked separately from model HP.</p>' : "") +
       (e.resources ? '<p>Command points · A ' + esc(e.resources.a) + ' · B ' + esc(e.resources.b) + '</p>' : "") +
       `<p>${draws} random draw${draws === 1 ? '' : 's'} · ${dice.length} attack record${dice.length === 1 ? '' : 's'} this step</p>` +
@@ -295,7 +306,7 @@
       '<p class="src">The VTT exporter replays the recording. Pip checks the file, references, frame order and board bounds. A matching checksum cannot establish origin or tabletop legality.</p></details>';
   }
 
-  const api = {convert,details,MAX_BYTES};
+  const api = {convert,details,MAX_BYTES,matchesVersion,validateSimulationUnit};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameInterchange = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

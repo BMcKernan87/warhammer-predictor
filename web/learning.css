@@ -270,3 +270,43 @@
   .pip-branch .branch-compare{gap:.3rem}
   .pip-branch .branch-compare>div{display:grid;grid-template-columns:6.5rem 1fr;gap:.35rem}
 }
+
+/* Optional VTT source-model inspection and objective practice. */
+.pip-models{--model-side:var(--a);min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:.9rem}
+.pip-models.model-side-b{--model-side:var(--b)}
+.pip-models summary{min-height:44px;box-sizing:border-box;align-content:center;cursor:pointer;font-weight:600}
+.pip-models summary span,.pip-models .model-source,.pip-models figcaption{color:var(--muted);font-weight:400}
+.pip-models .model-source,.pip-models figcaption{font-size:.8rem}
+.pip-models p,.pip-models ul{margin:.45rem 0}
+.pip-models ul{padding-left:1.2rem}
+.pip-models .model-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:1rem}
+.pip-models .model-columns>div{min-width:0}
+.pip-models .model-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.pip-models button,.pip-models .model-buttons label{
+  box-sizing:border-box;min-height:44px;min-width:44px;border:1px solid var(--line);border-radius:6px;
+  background:var(--panel);color:var(--ink);padding:5px 9px;font:inherit;font-weight:600;cursor:pointer;
+}
+.pip-models button:hover,.pip-models .model-buttons label:hover{border-color:var(--model-side)}
+.pip-models [data-model-view]{flex:1;font-size:.84rem}
+.pip-models button[aria-pressed=true]{background:var(--model-side);border-color:var(--model-side);color:var(--panel)}
+.pip-models figure{margin:.5rem 0}
+.pip-models [data-model-board]{display:block;width:100%;border-radius:6px;background:var(--bg);border:1px solid var(--line);box-sizing:border-box}
+.pip-models .model-grid{fill:none;stroke:var(--line);stroke-width:1}
+.pip-models .model-marker,.pip-models .model-origin{fill:var(--brass-soft);stroke:var(--brass);stroke-width:3}
+.pip-models .model-marker-centre{fill:var(--brass)}
+.pip-models .model-route,.pip-models .model-range{fill:none;stroke:var(--brass);stroke-width:3;stroke-dasharray:8 5}
+.pip-models [data-model-pin]{cursor:pointer;fill:var(--panel);stroke:var(--model-side);stroke-width:2}
+.pip-models [data-model-pin] text{text-anchor:middle;dominant-baseline:central;font-weight:700;stroke:none;fill:var(--model-side)}
+.pip-models .model-selected{fill:var(--model-side)}
+.pip-models .model-selected text{fill:var(--panel)}
+.pip-models [data-model-drill]{padding:.75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pip-models fieldset{margin:.8rem 0;padding:0;border:0;min-width:0}
+.pip-models legend{font-weight:700;font-size:1rem;padding:0}
+.pip-models select{min-height:44px;background:var(--panel)}
+.pip-models .model-buttons label{display:flex;align-items:center;gap:.4rem;letter-spacing:normal}
+.pip-models input[type=checkbox]{width:18px;height:18px;accent-color:var(--model-side);margin:0;cursor:pointer}
+.pip-models [data-model-reveal]{width:100%;background:var(--ink);color:var(--panel)}
+.pip-models .model-distances{list-style:none;padding:0;font-size:.85rem;font-variant-numeric:tabular-nums}
+.pip-models .model-distances li{display:flex;flex-wrap:wrap;gap:.2rem .65rem;border-top:1px solid var(--line);padding:.35rem 0}
+.pip-models .model-distances li>span:first-child{margin-right:auto}
+.pip-models .model-distances li>span:last-child{color:var(--b);font-weight:600}
