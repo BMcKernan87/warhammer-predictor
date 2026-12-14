@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>Pip · Private frame labels</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.45 system-ui,sans-serif;background:#f1f4f6;color:#162a38;max-width:72rem;margin:auto;padding:1rem}
+h1,h2,p{margin:0 0 .6rem}h1{font-size:1.6rem}h2{font-size:1.1rem}
+section,article{background:white;border:1px solid #bccbd6;border-radius:.6rem;padding:1rem;margin:.6rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem}
+.row{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}
+label{display:block;min-width:0;flex:1 1 9rem;font-size:.94rem}
+input,select,button{font:inherit;border:1px solid #8799a5;background:white;border-radius:.3rem;min-height:44px;padding:.45rem}
+input,select{display:block;width:100%;margin-top:.25rem}button,summary{cursor:pointer}
+button{color:#1a4663}button:disabled{opacity:.5;cursor:default}
+#export,#add{background:#164969;color:white;font-weight:600}
+details,[role=status],.view,.row{margin:.65rem 0}summary{font-weight:600}
+[role=status]{color:#874209}
+.view{position:relative;max-width:100%}canvas{width:100%;display:block;cursor:crosshair}
+mark{position:absolute;pointer-events:none;background:transparent;border:2px solid #fadd25;box-shadow:0 0 0 2px #17262b, inset 0 0 0 1px #17262b}
+.dot{width:15px;height:15px;border-radius:50%;transform:translate(-50%,-50%)}
+.coords label{flex-basis:5rem}li{padding:.25rem 0;overflow-wrap:anywhere}
+li button{margin-left:.6rem}
+</style>
+</head>
+<body>
+<header>
+<h1>Private frame labels</h1>
+<p>Label the same unit in two views before seeing any matching suggestions. Use permitted material only. Exclude blind evaluation games and clips with identifying details.</p>
+<p><b>Exports contain image pixels.</b> Keep JSON private and outside Git. Everything here stays in this tab until export. Closing the tab clears your work.</p>
+</header>
+<div class="grid">
+<article id="previous"><h2>1 · Earlier frame</h2><p>Mark the visible unit’s centre.</p></article>
+<article id="current"><h2>2 · Later frame</h2><p>Tap opposite corners around the same unit, or choose no reliable target below.</p></article>
+</div>
+<section>
+<h2>3 · Independent label</h2>
+<div class="row">
+<label>System<select id="game"><option value="">Choose</option><option value="40k">40K</option><option value="aos">Age of Sigmar</option></select></label>
+<label>Challenge<select id="challenge"><option value="">Choose</option></select></label>
+<label>Viewpoint<select id="orientation"><option value="">Choose</option><option value="normal">Screen left is map left</option><option value="reversed">Screen left is map right</option><option value="unknown">Unknown</option></select></label>
+<label>Map region<select id="region"><option value="">Choose</option><option value="none">No reliable target</option><option value="left">Left</option><option value="centre">Centre</option><option value="right">Right</option></select></label>
+</div>
+<p>Enter coordinates as percentages from the top left. If the unit or its board region cannot be established, choose <b>No reliable target</b>.</p>
+<details id="burden"><summary>Paired review · optional</summary>
+<p>Enter actual measurements from both reviews or leave all four fields blank.</p>
+<div class="row">
+<label>Manual seconds<input type="number" id="manualTime" min="0" max="86400" step="any"></label>
+<label>Manual edits<input type="number" id="manualEdits" min="0" max="10000"></label>
+<label>Assisted seconds<input type="number" id="assistedTime" min="0" max="86400" step="any"></label>
+<label>Assisted edits<input type="number" id="assistedEdits" min="0" max="10000"></label>
+</div>
+</details>
+<button type="button" id="add">Add pair</button>
+<p role="status" id="message"></p>
+</section>
+<section>
+<h2>4 · Export private labels</h2>
+<p id="count"></p>
+<button type="button" id="export" disabled>Export labels</button>
+<ol id="pairs"></ol>
+<p>Finish all pairs before evaluating. This locks the labels in this tab. You can still export them.</p>
+<button type="button" id="finish" disabled>Finish labelling and evaluate</button>
+<div id="results" role="status"></div>
+<button type="button" id="summary" hidden>Download results without images</button>
+</section>
+<script src="../web/game_import.js"></script>
+<script src="../web/game_frame_media.js"></script>
+<script src="../web/game_frame_match.js"></script>
+<script src="../web/game_frame_review.js"></script>
+<script src="frame_benchmark.js"></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const challenges = {move:"Move",contrast:"Contrast change",hold:"Hold",camera:"Camera change",
+  occlusion:"Occlusion",duplicate:"Duplicate units",cut:"Cut",return:"Returning unit",
+  incomplete:"Incomplete view",unoriented:"Unclear orientation",substitute:"Look-alike replacement"};
+for (const [id,name] of Object.entries(challenges)) byId("challenge").add(new Option(name,id));
+
+function view(id,labels) {
+  const host = byId(id), one = labels.length === 2;
+  host.insertAdjacentHTML("beforeend", `
+    <label>${one ? "Earlier" : "Later"} screenshot or clip<input type="file" accept="image/png,image/jpeg,video/webm,video/mp4"></label>
+    <div hidden><div class="row"><label>Time in seconds<input type="number" min="0" step="any"></label><button>Show frame</button></div></div>
+    <p role="status"></p><div class="view"><mark hidden></mark></div>
+    <div class="row coords">${labels.map(label => `<label>${label} %<input type="number" min="0" max="100" step="any"></label>`).join("")}</div>`);
+  const get = selector => host.querySelector(selector);
+  const file = get("[type=file]"), time = get("[type=number]"), show = get("button");
+  const video = show.parentNode.parentNode, note = get("[role=status]"), area = get(".view"), marker = get("mark");
+  const inputs = [...host.querySelectorAll(".coords input")];
+  let reader, frame, controller;
+  function coords() {
+    const a = inputs.map(i => i.valueAsNumber/100);
+    return a.every(n => n >= 0 && n <= 1) && (one || (a[0] < a[2] && a[1] < a[3])) ? a : null;
+  }
+  function paint() {
+    let a = coords();
+    if (!a && !one && !inputs[2].value && !inputs[3].value && inputs.slice(0,2).every(i => i.value && i.validity.valid))
+      a = inputs.slice(0,2).map(i => i.valueAsNumber/100);
+    marker.hidden = !frame || !a;
+    if (marker.hidden) return;
+    marker.className = a.length === 2 ? "dot" : "";
+    marker.style.left = a[0]*100+"%"; marker.style.top = a[1]*100+"%";
+    marker.style.width = a.length === 2 ? "" : (a[2]-a[0])*100+"%";
+    marker.style.height = a.length === 2 ? "" : (a[3]-a[1])*100+"%";
+  }
+  for (const input of inputs) input.oninput = paint;
+  function reset() {
+    frame?.canvas.remove(); frame = null; marker.hidden = true; note.textContent = "";
+    for (const input of inputs) input.value = "";
+  }
+  function close() {
+    controller?.abort(); reader = null; reset(); video.hidden = true;
+    time.value = ""; time.disabled = show.disabled = false;
+  }
+  async function read() {
+    reset();
+    const source = reader, t = time.valueAsNumber;
+    if (!source) return;
+    if (source.kind === "video" && !(t >= 0 && t < source.duration)) {
+      note.textContent = "Enter a time from zero to just before " + source.duration + " seconds.";
+      return;
+    }
+    time.disabled = show.disabled = true;
+    try {
+      const result = await source.read(t);
+      if (source !== reader) return;
+      frame = result; area.prepend(frame.canvas);
+      note.textContent = result.seconds === null ? "Check the still." : "Check this preview at " + t + "s, especially near cuts.";
+      frame.canvas.onclick = e => {
+        const r = frame.canvas.getBoundingClientRect();
+        const x = Math.round(10000*(e.clientX-r.left)/r.width)/100, y = Math.round(10000*(e.clientY-r.top)/r.height)/100;
+        const [l,top] = inputs.map(i => i.valueAsNumber);
+        const values = one || !Number.isFinite(l+top) || inputs[2].value !== "" ? [x,y] :
+          [Math.min(x,l),Math.min(y,top),Math.max(x,l),Math.max(y,top)];
+        inputs.forEach((input,i) => input.value = values[i] ?? ""); paint();
+      };
+    } catch (error) {
+      if (source === reader) note.textContent = error.message;
+    } finally {
+      if (source === reader) time.disabled = show.disabled = false;
+    }
+  }
+  file.onchange = async () => {
+    close();
+    if (!file.files[0]) return;
+    controller = new AbortController();
+    const {signal} = controller;
+    try {
+      const source = await WHGameFrameMedia.open(file.files[0],{signal});
+      if (signal.aborted) return;
+      reader = source;
+      if (reader.kind === "image") await read();
+      else video.hidden = false;
+    } catch (error) { if (!signal.aborted) note.textContent = error.message; }
+  };
+  time.oninput = reset; show.onclick = read;
+  return {coords,frame:() => frame,file:() => file.files[0],clear() { close(); file.value = ""; }};
+}
+const before = view("previous",["X","Y"]), after = view("current",["Left","Top","Right","Bottom"]);
+function pixels({width,height,data}) {
+  let bytes = "";
+  for (let i = 0; i < data.length; i += 8192) bytes += String.fromCharCode(...data.subarray(i,i+8192));
+  return {width,height,rgba:btoa(bytes)};
+}
+const batch = {format:"pip-frame-pairs",version:1,cases:[]}, pairs = batch.cases;
+const say = text => byId("message").textContent = text;
+// All exported fields are fixed ASCII labels, numbers and base64 strings.
+// Keep the byte cost incremental, especially for large batches on phones.
+let serial = 0, bytes = JSON.stringify(batch).length;
+function update() {
+  byId("count").textContent = pairs.length + " of 100 pairs · " + (bytes/1048576).toFixed(2) + " of 32 MiB";
+  byId("finish").disabled = byId("export").disabled = !pairs.length;
+  byId("pairs").replaceChildren();
+  pairs.forEach((row,i) => {
+    const item = document.createElement("li"), button = document.createElement("button");
+    item.textContent = [row.id,row.game,challenges[row.challenge],row.expected?.region || "No reliable target"].join(" · ");
+    button.textContent = "Remove";
+    button.onclick = () => {
+      bytes -= JSON.stringify(row).length + (pairs.length > 1 ? 1 : 0);
+      pairs.splice(i,1); update(); say("Pair removed.");
+    };
+    item.append(" ",button); byId("pairs").append(item);
+  });
+}
+byId("add").onclick = () => {
+  const game = byId("game").value, challenge = byId("challenge").value;
+  const orientation = byId("orientation").value, region = byId("region").value;
+  const point = before.coords(), box = after.coords();
+  if (pairs.length >= 100) return say("Export this batch before starting another.");
+  if (!before.frame() || !after.frame()) return say("Load both frames.");
+  if (before.frame().seconds != null && after.frame().seconds != null &&
+      ["name","size","lastModified"].every(key => before.file()[key] === after.file()[key]) &&
+      before.frame().seconds >= after.frame().seconds)
+    return say("Use a later time for the second frame from the same clip.");
+  if (!point) return say("Mark the earlier target.");
+  if (!game || !challenge || !orientation || !region) return say("Complete the four label choices.");
+  if (region !== "none" && (orientation === "unknown" || !box))
+    return say("Mark the later target and confirm orientation, or choose no reliable target.");
+  const pair = {id:"pair-"+(serial+1),game,challenge,orientation:orientation === "unknown" ? null : orientation,
+    point,expected:region === "none" ? null : {box,region}};
+  const measurements = [...document.querySelectorAll("#burden input")];
+  if (measurements.some(e => e.value || !e.validity.valid)) {
+    if (measurements.some(e => !e.value || !e.validity.valid) || measurements.some((e,i) => !(i%2) && e.valueAsNumber <= 0))
+      return say("Supply positive times and edit counts for both reviews, or clear all four fields.");
+    const [m,n,a,b] = measurements.map(e => e.valueAsNumber);
+    pair.review = {manual:{seconds:m,edits:n},assisted:{seconds:a,edits:b}};
+  }
+  pair.previous = pixels(before.frame()); pair.current = pixels(after.frame());
+  const extra = JSON.stringify(pair).length + (pairs.length ? 1 : 0);
+  if (bytes + extra > 32*1048576) return say("This pair would exceed 32 MiB. Export the existing batch first.");
+  pairs.push(pair); bytes += extra;
+  serial++; update(); say("Added " + pair.id + ".");
+  before.clear(); after.clear();
+  for (const input of measurements) input.value = "";
+  for (const id of ["challenge","region","orientation"]) byId(id).value = "";
+};
+function download(data,name) {
+  const file = new Blob([JSON.stringify(data)],{type:"application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file); link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),1000);
+}
+byId("export").onclick = () => download(batch,"private-frame-labels.json");
+byId("finish").onclick = () => {
+  if (!pairs.length) return;
+  let report;
+  try { report = WHFrameBenchmark.run(batch); }
+  catch (err) { say(err.message); return; }
+  before.clear(); after.clear();
+  for (const element of document.querySelectorAll("article,section:has(#add)")) element.hidden = true;
+  for (const button of document.querySelectorAll("#pairs button,#finish")) button.disabled = true;
+  const {overall:r, measuredBurden:m} = report;
+  const summary = [
+    "Suggested a region on " + r.proposals + " of " + r.cases + " pairs.",
+    r.proposals ? r.correct + " of " + r.proposals + " suggestions matched both the unit and region." : "No suggestions to score.",
+    r.corrections.editOrReject + " needed correction or rejection. " + r.missed + " visible units needed manual entry.",
+    r.withheld + " correctly left unresolved.",
+    m.pairedCases ? "Timed pairs · " + m.pairedCases + ". Manual review took " + m.manual.seconds +
+      "s with " + m.manual.edits + " edits. Assisted review took " + m.assisted.seconds + "s with " + m.assisted.edits + " edits." :
+      "No paired timings. Time savings are unknown."
+  ];
+  for (const text of summary) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    byId("results").append(p);
+  }
+  byId("summary").hidden = false;
+  byId("summary").onclick = () => download(report,"frame-results.json");
+};
+update();
+</script>
+</body>
+</html>

@@ -310,3 +310,23 @@
 .pip-models .model-distances li{display:flex;flex-wrap:wrap;gap:.2rem .65rem;border-top:1px solid var(--line);padding:.35rem 0}
 .pip-models .model-distances li>span:first-child{margin-right:auto}
 .pip-models .model-distances li>span:last-child{color:var(--b);font-weight:600}
+
+/* Local screenshot review within the existing step editor. */
+.pip-frame{margin:.5rem 0 1rem;padding:.65rem .8rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-width:0;overflow-wrap:anywhere}
+.pip-frame summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.pip-frame .frame-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1rem}
+.pip-frame .frame-grid>div,.pip-frame label,.pip-frame input{min-width:0;max-width:100%}
+.pip-frame input,.pip-frame select{background:var(--panel);min-height:44px}
+.pip-frame [data-frame-video]{display:flex;align-items:end;flex-wrap:wrap;gap:.4rem}
+.pip-frame [data-frame-photo],.pip-frame .frame-prior-photo{position:relative;margin:.5rem auto;max-width:100%;width:fit-content;isolation:isolate}
+.pip-frame canvas{display:block;max-width:100%;height:auto;cursor:crosshair}
+.pip-frame canvas:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.pip-frame .frame-thirds::before,.pip-frame .frame-thirds::after{content:"";pointer-events:none;position:absolute;top:0;bottom:0;border-left:2px dashed white;filter:drop-shadow(0 0 1px #000);left:33.333%}
+.pip-frame .frame-thirds::after{left:66.667%}
+.pip-frame .frame-prior-photo canvas{cursor:default}
+.pip-frame [data-frame-dot],.pip-frame .frame-prior-photo span{position:absolute;z-index:1;pointer-events:none;width:24px;height:24px;border:3px solid #ffda53;border-radius:50%;box-shadow:0 0 0 2px #21252a,inset 0 0 0 2px #21252a;transform:translate(-50%,-50%)}
+.pip-frame [data-frame-match]{font-size:.88rem;margin:.5rem 0}
+.pip-frame .pip-out{display:flex;align-items:center;gap:.55rem;text-transform:none;letter-spacing:0;font-size:.9rem;min-height:44px;color:var(--ink)}
+.pip-frame .pip-out input{min-height:auto;min-width:18px;width:18px;height:18px;margin:0}
+.pip-frame [data-frame-change]{color:var(--ink);font-size:.9rem}
+@media(max-width:780px){.pip-frame .frame-grid{grid-template-columns:minmax(0,1fr);gap:.4rem}}

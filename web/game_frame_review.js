@@ -1,0 +1,313 @@
+/* Optional, local frame review. Raw media stays inside this Study session.
+ * Only a reviewed region estimate can enter the ordinary map edit history. */
+(function (root) {
+  "use strict";
+  const names = {left:"Left", centre:"Centre", right:"Right"};
+  const orientations = {normal:"Left on screen is map left", reversed:"Left on screen is map right"};
+  const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && n >= 0 && n <= 1);
+  function region(point, orientation) {
+    if (!validPoint(point) || !Object.hasOwn(orientations,orientation)) return null;
+    const x = orientation === "normal" ? point[0] : 1-point[0];
+    return x < 1/3 ? "left" : x < 2/3 ? "centre" : "right";
+  }
+  function seconds(raw) {
+    const text = typeof raw === "string" ? raw.trim().replace(/^\[(.+)\]$/,"$1") : "";
+    if (!/^\d{1,6}(?::[0-5]\d){0,2}(?:\.\d{1,3})?$/.test(text)) return null;
+    return text.split(":").reduce((n,v) => 60*n + Number(v),0);
+  }
+  function unique(frame, id) {
+    const normalize = name => name.toLowerCase().replace(/^\d+\s*x?\s+/,"").replace(/\s*\([^)]*\)$/, "")
+      .replace(/\s*[x×]\s*\d+$/,"").replace(/[^a-z0-9]+/g," ").trim();
+    const unit = frame.units.find(u => u.id === id);
+    return unit && frame.units.filter(u => u.side === unit.side && normalize(u.name) === normalize(unit.name)).length === 1 ? unit.id : "";
+  }
+  const sourceRef = image => (image.seconds == null ? "Still" : "Video " + image.seconds + "s") + " · SHA-256 " + image.hash;
+  const percent = n => +(100*n).toFixed(1) + "%";
+
+  // A reference is one reviewed, hand-marked patch from the preceding step.
+  // Never follow a previous machine suggestion recursively or cross a rewind.
+  function session() {
+    let anchor, cursor = -1;
+    function clear() {
+      anchor?.video?.destroy();
+      anchor = null;
+    }
+    function mount(host, {frame,focus,step,edits,save,stop}) {
+      const index = frame.stepIndex;
+      if (index < cursor || (anchor && (index > anchor.index+1 ||
+          !edits.observations.some(o => o.occurredAtEventId === anchor.eventId &&
+            o.subjectId === anchor.unitId && o.kind === "position" && o.sourceRef === anchor.ref &&
+            o.evidence === anchor.evidence && o.value === anchor.value)))) clear();
+      cursor = index;
+      if (frame.simulation || !frame.units.length || !["40k","aos"].includes(frame.system)) return;
+      let previous = anchor?.index === index-1 ? anchor : null;
+      const limit = seconds(step.ts);
+      const doc = host.ownerDocument;
+      const panel = doc.createElement("details");
+      panel.className = "pip-frame";
+      panel.dataset.frameReview = "";
+      if (anchor?.index === index) panel.dataset.anchor = "";
+      panel.innerHTML = `<summary>Review a screenshot or video frame</summary>
+        <p class="src">Use a local file you have permission to study. Check that the image belongs to this step. A hand-marked frame stays available for the next step in Study. Your saved map contains the reviewed change and reference only.</p>
+        <label>Screenshot or video<input type="file" data-frame-file accept="image/png,image/jpeg,video/mp4,video/webm"></label>
+        <div data-frame-video hidden>
+          <label>Video time at this step<input type="text" data-frame-time inputmode="decimal" placeholder="Seconds or MM:SS"></label>
+          <button type="button" class="lnk" data-frame-read>Show this frame</button>
+        </div>
+        <p class="src" role="status" data-frame-message></p>
+        <div data-frame-body hidden>
+          <div class="frame-grid">
+            <div>
+              <p class="src" data-frame-ref></p>
+              <div data-frame-photo><span data-frame-dot hidden></span></div>
+              <p class="src">Tap the centre of a visible unit, or focus the image and use the arrow keys. Shift moves farther.</p>
+              <p data-frame-match role="status"></p>
+              <details data-frame-before hidden><summary>Compare with the previous frame</summary>
+                <p class="src" data-frame-prior></p><div class="frame-prior-photo"><span hidden></span></div>
+              </details>
+            </div>
+            <div>
+              <label>Visible unit<select data-frame-unit></select></label>
+              <label>Full board view<select data-frame-orientation></select></label>
+              <p class="src">Use a straight overhead view with the full board filling the image. Leave cropped or angled views unresolved.</p>
+              <label>Estimated region<select data-frame-region></select></label>
+              <p class="src" data-frame-change></p>
+              <label class="pip-out" data-frame-return hidden><input type="checkbox" data-frame-active>I also verified that this unit is active again.</label>
+              <label class="pip-out"><input type="checkbox" data-frame-confirm>I checked the unit, region and timing at this step.</label>
+              <div class="coach-bar">
+                <button type="button" class="go sm" data-frame-save disabled>Accept estimate</button>
+                <button type="button" class="lnk" data-frame-skip>Leave unchanged</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="lnk" data-frame-clear hidden>Forget local frames</button>`;
+      host.append(panel);
+      const q = name => panel.querySelector("[data-frame-"+name+"]");
+      const option = (key,value,label) => {
+        const o = doc.createElement("option");
+        o.value = value; o.textContent = label; q(key).append(o);
+      };
+      option("unit","","Choose the visible squad");
+      frame.units.forEach((u,i) => option("unit",u.id,(i+1)+" · "+u.name+" · "+u.side));
+      option("orientation","","Unclear or partial view");
+      option("region","","No estimate");
+      for (const [k,v] of Object.entries(orientations)) option("orientation",k,v);
+      for (const [k,v] of Object.entries(names)) option("region",k,v);
+      const unit = () => frame.units.find(u => u.id === q("unit").value);
+      const say = text => { q("message").textContent = text; };
+      let image, point, matched, reader = previous?.video, busy = false, disposed = false;
+      const abort = new AbortController();
+      const live = () => !disposed && host.contains(panel);
+      function videoControls() {
+        q("video").hidden = reader?.kind !== "video";
+        q("time").value = limit == null ? "" : String(limit);
+        q("clear").hidden = !anchor && !reader;
+      }
+      videoControls();
+      if (previous) say("A reviewed sample is available. Choose the next frame from the same view.");
+      else if (anchor) say("Sample retained locally for comparison at the next step. Closing Study clears it.");
+      function resetImage() {
+        image = point = null;
+        matched = false;
+        q("photo").querySelector("canvas")?.remove();
+        q("before").querySelector("canvas")?.remove();
+        q("before").hidden = true;
+        q("before").open = false;
+        q("dot").hidden = q("body").hidden = true;
+        q("region").value = q("orientation").value = q("unit").value = "";
+        q("confirm").checked = q("active").checked = false;
+        q("save").disabled = true;
+        for (const k of ["ref","match","change","prior"]) q(k).textContent = "";
+      }
+      function closeReader() {
+        if (reader && reader !== anchor?.video) reader.destroy();
+        reader = null;
+      }
+      function forget() {
+        closeReader(); clear(); previous = null; resetImage();
+        q("file").value = "";
+        delete panel.dataset.anchor;
+        videoControls();
+        say("Local frames cleared. No map change made.");
+      }
+      function canSave() {
+        const u = unit();
+        return live() && !busy && image && region(point,q("orientation").value) &&
+          Object.hasOwn(names,q("region").value) && u && (u.status === "active" || q("active").checked) &&
+          q("confirm").checked && (!matched || (anchor && u.id === anchor.unitId && anchor.orientation === q("orientation").value));
+      }
+      const enable = () => { q("save").disabled = !canSave(); };
+      function preview() {
+        q("confirm").checked = false;
+        const u = unit(), estimate = q("region").value;
+        q("return").hidden = !u || u.status === "active";
+        q("photo").classList.toggle("frame-thirds",!!q("orientation").value);
+        const old = u?.pos ? "Board point" : names[u?.region] || (u?.region ? "Deployment zone" : "Unknown position");
+        let reason = !u ? "Choose a squad by its number. Similar names need your review." :
+          !point ? "Mark the unit in the image." :
+          !q("orientation").value ? "Confirm the full board orientation before estimating." :
+          matched && q("orientation").value !== anchor?.orientation ? "The viewpoint changed. Mark this unit yourself." :
+          !estimate ? "Choose a region or leave unchanged." :
+          matched ? "Previous frame · " + names[previous.value] + " → " + names[estimate] + " estimate. Current map · " + old + "." :
+          old + " → " + names[estimate] + " estimate.";
+        if (u && estimate && u.pos) reason += " This replaces the point with a broad region in your reviewed map.";
+        if (u && u.status !== "active") reason += " Current status · " + u.status + ". A picture alone cannot establish a return.";
+        q("change").textContent = reason;
+        enable();
+      }
+      function mark(p, automatic = false) {
+        point = p;
+        matched = automatic;
+        q("dot").hidden = false;
+        q("dot").style.left = percent(p[0]); q("dot").style.top = percent(p[1]);
+        q("region").value = region(p,q("orientation").value) || "";
+        q("match").textContent = (automatic ? "Possible match" : "Your mark") + " · " + percent(p[0]) + " across, " + percent(p[1]) + " down.";
+        preview();
+      }
+      function show(next) {
+        image = next;
+        const canvas = image.canvas;
+        q("photo").prepend(canvas);
+        canvas.tabIndex = 0;
+        canvas.setAttribute("aria-label","Mark the visible unit with arrow keys");
+        canvas.onclick = e => {
+          const b = canvas.getBoundingClientRect();
+          const p = [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height];
+          if (validPoint(p)) mark(p);
+        };
+        canvas.onkeydown = e => {
+          const delta = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+          if (!Array.isArray(delta)) return;
+          e.preventDefault();
+          mark((point || [.5,.5]).map((v,k) => Math.max(0,Math.min(1,v + delta[k]*(e.shiftKey ? .1 : .01)))));
+        };
+        q("ref").textContent = (image.seconds == null ? "Screenshot" : "Video · " + image.seconds + "s") +
+          " · Frame " + image.hash.slice(0,12) + " · Step " + (index+1);
+        q("body").hidden = false;
+        q("unit").value = unique(frame,focus || frame.action?.actorId) || "";
+        q("match").textContent = "Mark a distinct unit to compare it with the next step.";
+        if (previous && anchor === previous) {
+          const prior = frame.units.find(u => u.id === previous.unitId);
+          const photo = q("before").querySelector(".frame-prior-photo");
+          photo.prepend(previous.canvas);
+          const dot = photo.querySelector("span");
+          dot.style.left = percent(previous.point[0]); dot.style.top = percent(previous.point[1]);
+          dot.hidden = q("before").hidden = false;
+          q("prior").textContent = previous.name + " · " + names[previous.value] + " · Frame " + previous.hash.slice(0,12);
+          const later = previous.seconds == null || image.seconds == null || image.seconds > previous.seconds;
+          const match = prior?.status === "active" && later && image.hash !== previous.hash ?
+            root.WHGameFrameMatch.match(previous.pixels,image,previous.point) : null;
+          if (match?.point) {
+            q("unit").value = unique(frame,prior.id);
+            mark(match.point,true);
+          } else {
+            q("match").textContent = (match?.reason || "No eligible later view.") + " Mark manually or leave unchanged.";
+          }
+        }
+        preview();
+      }
+      function working(value) {
+        busy = value;
+        for (const key of ["file","time","read","clear"]) q(key).disabled = value;
+        enable();
+      }
+      async function load(replace) {
+        if (!live() || busy) return;
+        resetImage(); working(true); stop();
+        try {
+          if (replace) {
+            closeReader();
+            const file = q("file").files[0];
+            q("file").value = "";
+            if (!file) return;
+            say("Opening local file…");
+            const opened = await root.WHGameFrameMedia.open(file,{signal:abort.signal});
+            if (!live()) { opened.destroy(); return; }
+            reader = opened;
+            videoControls();
+            if (reader.kind === "video") {
+              say(limit == null ? "Choose a time known at this step." : "Use the replay time or an earlier frame from the same timeline.");
+              return;
+            }
+          }
+          if (!reader) return;
+          const time = reader.kind === "video" ? seconds(q("time").value) : null;
+          if (reader.kind === "video" && (time == null || time >= reader.duration || (limit != null && time > limit))) {
+            say("Choose a valid time within the video" + (limit == null ? "." : " up to " + limit + "s."));
+            return;
+          }
+          say("Reading one frame…");
+          const result = await reader.read(time);
+          if (!live()) return;
+          say("Similar units can look identical. Check the squad number and viewpoint." +
+            (time == null ? "" : " At a camera cut, verify the preview or use a screenshot."));
+          show(result);
+        } catch (err) {
+          if (live()) { resetImage(); say(err.message || "Could not read this frame."); }
+        } finally {
+          if (live()) {
+            if (reader?.kind === "image") closeReader();
+            q("clear").hidden = !image && !anchor && !reader;
+            q("video").hidden = reader?.kind !== "video";
+            working(false);
+          }
+        }
+      }
+      panel.addEventListener("focusin",stop);
+      panel.addEventListener("click",stop);
+      q("file").onchange = () => load(true);
+      q("read").onclick = () => load(false);
+      q("time").oninput = () => { resetImage(); say("Show the new frame before accepting an estimate."); };
+      q("unit").onchange = () => {
+        q("active").checked = false;
+        if (matched && unit()?.id !== previous?.unitId) {
+          point = null; matched = false; q("dot").hidden = true;
+          q("region").value = ""; q("match").textContent = "Unit changed. Mark it in the image.";
+        }
+        preview();
+      };
+      q("orientation").onchange = () => {
+        q("region").value = matched && anchor?.orientation !== q("orientation").value ? "" : region(point,q("orientation").value) || "";
+        preview();
+      };
+      q("active").onchange = q("region").onchange = preview;
+      q("confirm").onchange = enable;
+      q("clear").onclick = q("skip").onclick = forget;
+      q("save").onclick = () => {
+        if (!canSave()) return;
+        const u = unit(), value = q("region").value, orientation = q("orientation").value;
+        const ref = sourceRef(image);
+        const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
+          percent(point[0]) + " across, " + percent(point[1]) + " down", orientations[orientation],
+          region(point,orientation) !== value ? "Region adjusted in review" : "Approximate board third"].join(" · ");
+        const position = {kind:"position",subjectId:u.id,value,precision:"region",provenance:"user-estimate",sourceRef:ref,evidence};
+        const updates = [position];
+        if (u.status !== "active") updates.unshift({kind:"status",subjectId:u.id,value:"active",precision:"unknown",
+          provenance:"user-observation",sourceRef:ref,evidence:"I confirmed this unit was active at this step."});
+        const retained = edits.observations.filter(o => !(o.occurredAtEventId === step.eventId &&
+          o.availableAtEventId === step.eventId && o.subjectId === u.id && updates.some(row => row.kind === o.kind)));
+        const {width,height,data,seconds,hash,canvas} = image;
+        canvas.onclick = canvas.onkeydown = null;
+        canvas.removeAttribute("tabindex");
+        canvas.setAttribute("aria-label","Previous frame with the reviewed mark");
+        const video = !matched && reader?.kind === "video" ? reader : null;
+        if (anchor?.video !== video) clear();
+        anchor = matched ? null : {index,eventId:step.eventId,unitId:u.id,orientation,point,value,name:u.name,canvas,
+          pixels:{width,height,data},hash,seconds,video,ref,evidence};
+        save({...edits,observations:[...retained,...updates]});
+      };
+      return () => {
+        disposed = true;
+        if (!reader || reader !== anchor?.video) abort.abort();
+        previous = null;
+        closeReader();
+        resetImage();
+      };
+    }
+    return {mount,clear};
+  }
+  const api = {session,region,seconds};
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WHGameFrameReview = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

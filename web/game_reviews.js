@@ -91,7 +91,7 @@
       function save(edits,step,mode = "edit",parents = [current.id],restoreId) {
         const data = clone(edits);
         data.observations = data.observations.map(o => o.id ? o : {...o,
-          id:"fix-" + uid(),sourceHash:ref.sourceHash,sourceRef:step.ts || step.eventId,
+          id:"fix-" + uid(),sourceHash:ref.sourceHash,sourceRef:o.sourceRef || step.ts || step.eventId,
           occurredAtEventId:step.eventId,availableAtEventId:step.eventId});
         R.validate(g,data);
         const versions = heads(g,ref);

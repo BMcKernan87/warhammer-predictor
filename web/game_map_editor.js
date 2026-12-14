@@ -104,7 +104,7 @@
     return rows;
   }
 
-  function mount(host, {mapHost, frame, focus, step, edits, save, undo, redo, canUndo, canRedo}) {
+  function mount(host, {mapHost, frame, focus, step, edits, save, undo, redo, canUndo, canRedo, frameReview, stop}) {
     mounted.get(host)?.();
     const here = edits.observations.filter(o => o.occurredAtEventId === step.eventId && o.availableAtEventId === step.eventId);
     const pending = review(frame,step,here), measured = frame.mode === "measured";
@@ -117,6 +117,7 @@
     host.innerHTML = `<details class="pip-card" data-map-editor="${esc(step.eventId)}" ${open ? "open" : ""}>
       <summary>Place or correct at this step${pending.length ? " · Review " + pending.length : ""}</summary>
       <div data-map-review></div>
+      <div data-map-frames></div>
       <div ${subjects.length ? "" : "hidden"}>
         <label>Unit or objective<select data-map-subject>${option("", "Choose a marker")}${labels.map((name,i) => option(i,name)).join("")}</select></label>
         <div data-map-fields hidden>
@@ -290,8 +291,14 @@
       panel.querySelector("[data-map-edit]").onclick = () => { if (prepare()) kind.focus(); };
       panel.querySelector("[data-map-skip]").onclick = () => { panel.hidden = true; warn("No change made."); };
     }
-    mounted.set(host, stopPicking);
-    return {destroy:stopPicking};
+    const release = frameReview?.mount(q("frames"), {frame,focus,step,edits,save,stop});
+    function destroy() {
+      stopPicking();
+      release?.();
+      mounted.delete(host);
+    }
+    mounted.set(host, destroy);
+    return {destroy};
   }
 
   const api = {mount, context};

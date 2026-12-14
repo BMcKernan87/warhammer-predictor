@@ -290,6 +290,49 @@ a record with a matching source hash. An older record without that hash
 cannot be automatically linked. The workflow never retrieves a transcript on
 its own.
 
+### Reviewing a local screenshot or video frame
+
+In **Study on the map → Place or correct at this step**, open **Review a
+screenshot or video frame**. This optional experiment works with recorded
+games. It stays out of decision practice, pending guesses and VTT simulations.
+Only use permitted material. Leave blind evaluation games out.
+
+1. Select a PNG or JPEG still, or an MP4 or WebM video supported by the
+   browser. For a video, choose a time and use **Show this frame**. Where
+   the action has a readable timestamp, it supplies the latest permitted
+   offset on the same timeline. A browser may show an adjacent frame near
+   a cut. Check the preview, especially with clips, or use a screenshot.
+2. Check the squad number. Mark a distinctive feature at the unit's centre.
+   You can tap or use the arrow keys, with Shift for larger moves. Confirm
+   which side of the image corresponds to the map's left. A fully visible,
+   straight overhead board filling the frame can support a rough left,
+   centre or right third. Leave other views unresolved.
+3. Check the estimate or adjust the region. Approving it replaces any point
+   for this unit at this step on the reviewed map. The source stays intact.
+   For an inactive unit, verify a return separately. No image can establish
+   a casualty, legal return, distance in inches, scoring or control here.
+4. At the **next** step, open the same panel. Select another screenshot
+   or show the next time from the retained video. A similar image patch
+   may suggest a unit and mark. Expand **Compare with the previous frame**
+   to check both observations. A similar squad can replace the original
+   between frames. Choose a different unit or mark manually if needed.
+   Check the orientation again. **Leave unchanged** discards the proposal.
+
+The comparison uses only a hand-marked sample and one subsequent frame.
+Accepted machine hints never become automatic references. Undo, changing
+the source, rewinding, leaving Study or **Forget local frames** can clear
+the comparison. Returning to the saved map needs no media. To compare again,
+reselect the files. The replay stores the estimate, requested video offset
+when applicable and a SHA-256 digest of the decoded preview pixels. Unit
+details show the first 12 characters. The backup retains the full digest.
+A different browser may decode the same media differently.
+
+No media is sent to an assistant or saved with the game. Use a browser
+with Web Crypto on HTTPS, localhost or a supported local file. Still files
+are limited to 16 MiB and videos to 512 MiB. The comparison uses reduced
+images. The [evaluation guide](FRAME_EVALUATION.md) explains the limits and
+the separate, private export of labelled image pairs for testing.
+
 ## Decision practice
 
 Start directly from Games or stop in Study before an action. The phase menu
