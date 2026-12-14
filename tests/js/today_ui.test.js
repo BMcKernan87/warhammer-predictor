@@ -87,6 +87,134 @@ assert.equal(g.WHRecord.attempts("40k").length, 0);
 assert.equal(g.WHRecord.active("40k"), null);
 assert.match(el.querySelector("[data-today-msg]").textContent, /erased/);
 
+// Reuse a revealed Games cue without turning a self-report into a drill mark.
+let now = +new Date(2026, 11, 14, 12);
+const S = g.WHRecord = W.create({storage: mem(), now: () => now++});
+S.init();
+const necrons = S.saveArmy({game:"40k", faction:"Necrons", text:c.setup.la});
+const orks = S.saveArmy({game:"40k", faction:"Orks", text:c.setup.lb});
+function cue(game, text, faction, army) {
+  const ref = {gameId:game + "-abc", sourceHash:"abc", revisionId:"v1", mapRevision:"map1",
+    eventId:"event", cutoffId:"start", faction};
+  const {attemptId} = S.addAttempt({game, ...S.replayPin(game, ref), source:"game", skill:"Scoring"},
+    {army, bundle:{game, sha:"old-rules"}});
+  S.revealReplay(attemptId);
+  S.replayLesson(attemptId, text, "keep");
+  return attemptId;
+}
+const oldCue = cue("40k", "Remember a fallback");
+const currentCue = cue("40k", "Check <img src=x> before moving", "Necrons", {id:necrons.id, v:1});
+const otherCue = cue("aos", "Check priority", "Soulblight Gravelords");
+const beforeReview = S.progress("40k");
+g.WHPractice = {cases: () => items};
+S.pinLesson("40k", currentCue);
+S.pinLesson("aos", otherCue);
+const plan = () => el.querySelector("[data-today-game]");
+const review = () => el.querySelector("[data-today-result]");
+const counts = () => el.querySelector("[data-today-lessons]").textContent;
+const choose = id => {
+  const select = plan().elements.lessonId;
+  select.value = id;
+  select.dispatchEvent(new Event("change", {bubbles:true}));
+};
+T.render(el, c, h);
+assert.equal(S.active("40k").id, orks.id);
+assert.match(el.textContent, /different saved army/);
+assert.ok(!el.textContent.includes("before moving") && !el.textContent.includes("Check priority"));
+assert.equal(plan().elements.lessonId.value, "");
+assert.equal(plan().elements.opponent.value, "", "the active army is not suggested as its own opponent");
+S.setActive("40k", necrons.id);
+T.render(el, c, h);
+assert.equal(plan().elements.lessonId.value, currentCue);
+assert.match(el.querySelector("[data-today-preview]").textContent, /Pinned · Retry · Necrons/);
+assert.equal(el.querySelector("img"), null);
+plan().elements.custom.value = "Guard home";
+choose(oldCue);
+click("[data-today-pin]");
+assert.equal(S.pinnedLesson("40k").attemptId, oldCue);
+click("[data-today-unpin]");
+assert.equal(S.pinnedLesson("40k"), null);
+assert.equal(S.pinnedLesson("aos").attemptId, otherCue);
+assert.equal(plan().elements.custom.value, "Guard home", "changing a pin keeps form edits");
+g.IDX = {"40k":{snapshot_sha256:"new-rules"}};
+submit(plan());
+delete g.IDX;
+assert.equal(el.querySelector("[data-today-lessons]"), null);
+S.pinLesson("40k", currentCue);
+g.retryTableLesson = (...args) => { calls.push(args); return "Restore the original replay."; };
+T.render(el, c, h);
+click("[data-today-link]");
+assert.equal(S.games("40k").length, 1, "linking an existing plan must not duplicate it");
+assert.equal(S.games("40k")[0].goal, "Guard home");
+assert.equal(S.pinnedLesson("40k"), null);
+assert.match(review().textContent, /different exports/);
+assert.match(counts(), /Unrated 1 · Used 0/);
+assert.ok(review().querySelector("button[type=submit].go"));
+assert.equal(review().elements.lessonNote.rows, 2);
+click("[data-today-retry]");
+assert.deepEqual(calls.pop(), ["40k", currentCue]);
+assert.match(review().textContent, /Restore the original replay/);
+const note = 'Before moving\n</textarea><img src=x>';
+const originalCalls = calls.length;
+for (const [field, value] of [["lessonNote", note], ["lessonOutcome", "missed"], ["goalMet", "no"], ["result", "loss"]]) {
+  review().elements[field].value = value;
+  click("[data-today-retry]");
+  assert.equal(calls.length, originalCalls, "retry leaves the unsaved review alone");
+  assert.match(review().textContent, /Save your changes before retrying/);
+  assert.equal(review().elements[field].value, value);
+  review().elements[field].value = "";
+}
+review().elements.result.value = "win";
+review().elements.goalMet.value = "yes";
+review().elements.lessonNote.value = note;
+submit(review());
+assert.match(counts(), /Unrated 1 · Used 0/, "result, goal and note do not imply use");
+assert.equal(el.querySelector("img"), null);
+assert.equal(review().elements.lessonNote.value, note);
+click("[data-today-retry]");
+assert.deepEqual(calls.pop(), ["40k", currentCue], "saved notes permit a retry");
+delete g.retryTableLesson;
+review().elements.lessonOutcome.value = "missed";
+submit(review());
+assert.match(counts(), /Used 0 · Missed 1/);
+assert.equal(S.games("40k")[0].goalMet, "yes");
+assert.equal(S.progress("40k").total, beforeReview.total);
+assert.deepEqual(S.progress("40k").skills, beforeReview.skills);
+// A record sync can update the stored review without repainting an open form.
+S.saveGame({...S.games("40k")[0], lessonOutcome:"used", lessonNote:"Changed on another device"});
+review().elements.result.value = "draw";
+submit(review());
+assert.match(review().textContent, /has changed/);
+assert.equal(S.games("40k")[0].tableLesson.note, "Changed on another device");
+assert.equal(review().elements.lessonNote.value, note, "keep the open form on a stale write");
+
+// The standalone panel has neither a drill deck nor a bookmark workflow.
+T.renderTable(el, "aos");
+assert.equal(plan().elements.lessonId.value, otherCue);
+assert.ok(!el.textContent.includes("Necrons"));
+plan().elements.date.value = "2026-12-13";
+submit(plan());
+assert.equal(S.games("aos").length, 0);
+assert.match(plan().textContent, /Choose today/);
+plan().elements.date.value = "2026-12-15";
+submit(plan());
+assert.equal(review().elements.lessonOutcome, undefined);
+assert.equal(el.querySelector("[data-today-mark]"), null);
+assert.match(counts(), /Unrated 0 .*Upcoming 1/);
+now += 86400000;
+T.renderTable(el, "aos");
+review().elements.lessonOutcome.value = "no-chance";
+submit(review());
+assert.match(counts(), /Used 0 · Missed 0 · No chance 1/);
+for (let i = 0; i < 3; ++i) S.saveGame({game:"aos", next:true});
+T.renderTable(el, "aos");
+assert.match(el.textContent, /Earlier games with cues/);
+const older = el.querySelector("[name=lessonOutcome]");
+older.value = "used";
+submit(older.form);
+assert.match(counts(), /Used 1 · Missed 0 · No chance 0/);
+assert.equal(el.querySelector("[name=lessonOutcome]").closest("details").open, true);
+
 // benchmark mode hides personal history
 T.render(el, {...c, benchmark: true}, h);
 assert.match(el.textContent, /off in benchmark mode/);

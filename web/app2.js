@@ -492,6 +492,36 @@ async function backupMap(state,out) {
     out.textContent = "Backup offered. Keep the file private.";
   } catch (e) { out.textContent = "Could not export this replay. " + e.message; }
 }
+const actionAtPin = (list, pin) => list.findIndex((event, i) =>
+  i > 0 && event.eventId === pin.eventId && list[i-1].eventId === pin.cutoffId);
+
+// A history backup can travel without the corresponding replay or map edits.
+// Only open the exact source and preceding action that the player saw.
+window.retryTableLesson = function(game, attemptId) {
+  if (!mapReviews || benchmarkMode()) return "Decision practice is unavailable here.";
+  if (activeReplay) return "Go back to Games and close the open replay before retrying.";
+  const a = window.WHRecord?.attempts(game).find(row => row.attemptId === attemptId);
+  const pin = a?.replay;
+  if (!a?.lesson || !pin?.revealed || !pin.mapRevision) return "This lesson is unavailable.";
+  const source = replayRecords().find(g => {
+    if (g.game !== game) return false;
+    const ref = WHGameRecord.identity(g);
+    return ref.sourceHash === pin.sourceHash && ref.gameId === pin.gameId && ref.revisionId === pin.revisionId;
+  });
+  const target = source && actionAtPin(WHGameStepper.steps(source),pin);
+  if (!source || target < 1) return "Restore the original replay backup in Games to retry this decision.";
+  if (!openReplay(source,true,target,pin.mapRevision))
+    return "Restore the saved map revision in Games to retry this decision.";
+  if ($("#v-predict") && location.hash !== "#games") {
+    window.addEventListener("hashchange", () => {
+      if (location.hash !== "#games") return;
+      $("#replay-open [data-decision-plan] select")?.focus({preventScroll:true});
+      $("#replay-open").scrollIntoView?.({block:"start"});
+    }, {once:true});
+    location.hash = "#games";
+  }
+  return "";
+};
 function replayMenu() {
   const el = $("#replay-menu");
   if (!el || !mapReviews) return;
@@ -499,8 +529,6 @@ function replayMenu() {
   const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
   const alternatives = games.map(g => window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []);
   const steps = games.map(g => WHGameStepper.steps(g));
-  const actionAtPin = (list, pin) => list.findIndex((event, i) =>
-    i > 0 && event.eventId === pin.eventId && list[i-1].eventId === pin.cutoffId);
   const branchLabel = {hold:"Hold",move:"Move",target:"Change target",activate:"Activate first"};
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
     `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
@@ -578,6 +606,7 @@ function openReplay(g,practice = false,target,mapRevision,branch) {
   });
   if (!practice) host.querySelector(".pip-stepper")?.focus({preventScroll:true});
   host.scrollIntoView?.({block:"start"});
+  return true;
 }
 async function restoreReplay(e) {
   const file = e.target.files[0], out = $("#gx-restore-status");

@@ -353,6 +353,30 @@ previously seen positions and retries, including after a source revision.
 Use the Today backup for attempts and bookmarks. Neither a successful result
 nor agreement with the player proves a move was optimal.
 
+### Take a lesson to the table
+
+1. After revealing the action, save one cue you could act on during a game.
+   For example, before moving a unit off an objective, name who takes over.
+   Choose **Take to next game**, then **Open Today**. Each system has its
+   own pending cue. Replacing one leaves its original lesson in history.
+2. In **Next game**, add the cue to your existing plan or save a new game.
+   You can also select an older lesson here. Check your active army if a
+   saved list is missing. The game goal and the replay cue are separate.
+3. In **After a game**, mark the cue **Used**, **Missed** or **No chance**
+   and optionally write what happened. Leave it **Unrated** if unsure.
+   Choose **Save result**. Winning, meeting the goal and completing a drill
+   never mark a cue as used.
+4. **Retry this decision** reopens the original map immediately before
+   the action, with an empty plan. If the game or correction is missing,
+   restore that replay backup in Games. A Today backup alone preserves
+   the report, but cannot reconstruct the board.
+
+When you report a miss on a lesson with a skill to revisit, Today can
+suggest another exercise for that skill. For example, a counterplay cue
+uses the 40K counterplay exercises or the AoS priority exercises. A later
+successful exercise retires that suggestion and leaves the report intact.
+These are personal observations. The counts cannot establish improvement.
+
 ## Trying an alternative at a decision
 
 Open **Games → Decision practice → Try an alternative**. In Study, pause at

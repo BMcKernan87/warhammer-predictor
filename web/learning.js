@@ -285,9 +285,32 @@
       target.innerHTML=bits+'<p class="src">Historical labels may be shortened. Compare complete builds from Matchup before drawing conclusions.</p>';
     }
   }
-  let requestedTest=null;
+  let requestedTest=null, requestedTable=null;
+  async function openTable(game){
+    if(!ready || !["40k","aos"].includes(game) || state().benchmark)return;
+    // The Games archive can contain replays from either system.
+    closeReplay();
+    if(GAME!==game)await setGame(game);
+    if(GAME!==game || location.hash!=="#games" || state().benchmark)return;
+    requestedTable=game;
+    location.hash="#predict";
+  }
   function route(view){
     if(!ready)return;
+    if(requestedTable){
+      const game=requestedTable;
+      requestedTable=null;
+      if(view==="predict"&&GAME===game&&!state().benchmark){
+        mode="today";rendered="";refresh();
+        const card=q("pip-session").querySelector("[data-today-game]")?.closest(".pip-card");
+        if(card){
+          card.tabIndex=-1;
+          card.focus({preventScroll:true});
+          card.scrollIntoView?.({block:"start"});
+        }
+        return;
+      }
+    }
     if(view==="predict"&&requestedTest){
       mode="practice";rendered="";
       refresh();
@@ -381,7 +404,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open};
+  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

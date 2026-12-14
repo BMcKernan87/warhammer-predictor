@@ -174,6 +174,10 @@ test("private sync: loads remote attempts, uploads local ones, and falls back wh
   answer(f, q("Scoring", "A", 0, "l2"), true);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(f.savedLabel(), "Saved on this device · sync failed");
+  const blocked = W.create({storage: null});
+  blocked.init();
+  await blocked.connect(failing, {id: async () => "u-3"});
+  assert.equal(blocked.savedLabel(), "Session only · sync failed");
 });
 
 test("a challenged answer leaves progress, evidence and recommendations until withdrawn", () => {
@@ -200,4 +204,249 @@ test("a challenged answer leaves progress, evidence and recommendations until wi
   assert.equal(s.withdraw(a.attemptId), false);
   assert.equal(s.progress("40k").skills[0].confidentMiss, 1);
   assert.equal(K.evidence(mod, s.attempts("40k")).attempts, 1);
+});
+
+function replay(s, game, army) {
+  const ref = {sourceHash: "example", gameId: game + "-example", revisionId: "rev-a", mapRevision: "map-b",
+    cutoffId: "start", eventId: "move"};
+  return s.addAttempt({game, source: "game", skill: "Counterplay", ...s.replayPin(game, ref)}, {army});
+}
+function cue(s, game, text, army) {
+  const a = replay(s, game, army);
+  s.revealReplay(a.attemptId);
+  s.replayLesson(a.attemptId, text, "fallback");
+  return a.attemptId;
+}
+
+test("only a revealed cue can be pinned, independently per system and per attempt", () => {
+  const {s} = store();
+  const first = replay(s, "40k"), id = first.attemptId;
+  assert.equal(s.pinLesson("40k", id), false);
+  s.revealReplay(id);
+  assert.equal(s.pinLesson("40k", id), false);
+  s.replayLesson(id, "Check the home marker", "scoring");
+  assert.equal(s.pinLesson("aos", id), false);
+  assert.equal(s.pinLesson("40k", id), true);
+  s.pinnedLesson("40k").replay.eventId = "elsewhere";
+  assert.equal(s.pinnedLesson("40k").replay.eventId, "move");
+  const aos = cue(s, "aos", "Check priority"), retry = cue(s, "40k", "Name a backup");
+  s.pinLesson("aos", aos);
+  assert.equal(s.addAttempt(first), null, "no attempt id reuse");
+  assert.equal(s.saveGame({game: "40k", next: true, lessonId: aos}), null);
+  assert.equal(s.saveGame({game: "40k", lessonId: id}), null);
+  assert.equal(s.games().length, 0);
+  const g = s.saveGame({game: "40k", next: true, lessonId: retry});
+  assert.equal(g.tableLesson.text, "Name a backup");
+  assert.equal(s.pinnedLesson("40k").attemptId, id, "another cue does not consume the pin");
+  assert.equal(s.pinLesson("40k", null), true);
+  assert.equal(s.pinnedLesson("40k"), null);
+  assert.equal(s.pinnedLesson("aos").attemptId, aos);
+  assert.deepEqual(s.attempts("40k").map(a => a.seen), ["new", "retry"]);
+  assert.deepEqual(s.progress("40k").skills, []);
+});
+
+test("link the planned game once, preserving its goal, army and both rules contexts", () => {
+  const {s} = store();
+  const setup = {game: "40k", next: true, goal: "Cover home", opponent: "Orks"};
+  const army = s.saveArmy({game: "40k", faction: "Necrons", text: "6 Wraiths"});
+  globalThis.IDX = {"40k": {edition: "example", last_update: "first"}};
+  try {
+    const id = cue(s, "40k", "Keep a scorer", {id: army.id, v: 1});
+    s.pinLesson("40k", id);
+    const other = s.saveArmy({game: "40k", faction: "Orks", text: "10 Boyz"});
+    assert.equal(s.saveGame({...setup, lessonId: id}), null);
+    const wrong = s.saveGame(setup);
+    assert.equal(s.linkLesson(wrong.id, id), false);
+    s.setActive("40k", army.id);
+    for (const extra of [{date: "2026-12-13"}, {date: "2026-15-40"}, {result: "loss"}, {goalMet: "unsure"}]) {
+      assert.equal(s.saveGame({...setup, ...extra, lessonId: id}), null);
+      assert.equal(s.linkLesson(s.saveGame({...setup, ...extra}).id, id), false);
+    }
+    const older = s.saveGame(setup);
+    globalThis.IDX["40k"].last_update = "second";
+    const g = s.saveGame(setup);
+    assert.equal(s.canLinkLesson(older.id, id), false);
+    assert.equal(s.canLinkLesson(g.id, id), true);
+    assert.equal(s.linkLesson(g.id, id), true);
+    assert.equal(s.linkLesson(g.id, id), false);
+    assert.equal(s.pinnedLesson("40k"), null);
+    s.setActive("40k", other.id);
+    const linked = s.games().find(x => x.id === g.id);
+    assert.equal(linked.goal, g.goal);
+    assert.equal(linked.opponent, g.opponent);
+    assert.deepEqual(linked.army, {id: army.id, v: 1});
+    assert.equal(linked.tableLesson.attemptId, id);
+    assert.equal(linked.bundle.date, "second");
+    assert.equal(s.attempts("40k")[0].bundle.date, "first");
+  } finally { delete globalThis.IDX; }
+});
+
+test("review opens on the local game date and never derives lesson use from results or goal ratings", () => {
+  const {s, tick} = store({}, new Date(2026, 11, 14, 23, 59).getTime());
+  const id = cue(s, "aos", "Check the next priority roll");
+  s.pinLesson("aos", id);
+  assert.equal(s.today(), "2026-12-14");
+  const g = s.saveGame({game: "aos", next: true, date: "2026-12-15", lessonId: id});
+  assert.equal(s.pinnedLesson("aos"), null);
+  assert.equal(s.saveGame({...g, lessonOutcome: "used", result: "win"}), null);
+  assert.equal(s.saveGame({...g, lessonNote: "I remembered"}), null);
+  assert.equal(s.saveGame({...g, date: s.today(), lessonOutcome: "used"}), null);
+  assert.equal(s.games()[0].result, "");
+  tick(60000);
+  assert.equal(s.today(), "2026-12-15");
+  assert.equal(s.saveGame({...g, lessonOutcome: "yes"}), null);
+  assert.equal(s.saveGame({...g, result: "win", goalMet: "yes"}).tableLesson.outcome, "");
+  for (const lessonOutcome of ["missed", "no-chance", "used", ""]) {
+    const row = s.saveGame({...s.games()[0], lessonOutcome, lessonNote: "x".repeat(300)}).tableLesson;
+    assert.equal(row.outcome, lessonOutcome);
+    assert.equal(row.note.length, 240);
+    assert.equal(row.attemptId, id);
+  }
+  assert.equal(s.attempts("aos").length, 1);
+  assert.equal(s.saveGame({game: "aos", next: true, lessonId: id}).tableLesson.outcome, "");
+  assert.equal(s.games().length, 2);
+});
+
+test("a damaged, mismatched or conflicting lesson backup changes nothing", () => {
+  const {s} = store();
+  const id = cue(s, "aos", "Protect the flank"), second = cue(s, "aos", "Leave a screen");
+  const g = s.saveGame({game: "aos", next: true, lessonId: id});
+  s.pinLesson("aos", second);
+  const restored = store().s;
+  assert.equal(restored.importText(s.exportText()).ok, true);
+  const before = restored.record();
+  for (const mutate of [
+    (x, r) => { delete r.attempts[id]; },
+    (x, r) => { r.profile.lessonPins.aos.lesson.ref.eventId = "other"; },
+    (x, r) => { r.games[g.id].game = "40k"; },
+    x => { x.text = "Wrong text"; },
+    x => { x.outcome = "win"; },
+    x => { x.note = "x".repeat(241); },
+    x => { x.attemptId = second; x.text = "Leave a screen"; x.updated++; },
+    ...Object.keys(g.tableLesson.ref).map(k => x => { x.ref[k] = "changed"; })
+  ]) {
+    const data = JSON.parse(s.exportText());
+    mutate(data.record.games[g.id].tableLesson, data.record);
+    assert.equal(restored.importText(JSON.stringify(data)).ok, false);
+    assert.deepEqual(restored.record(), before);
+  }
+  const compacted = W.compact(restored.record(), 0);
+  const reloaded = store({[W.LOCAL_KEY]: JSON.stringify(compacted)}).s;
+  assert.equal(reloaded.pinnedLesson("aos").attemptId, second);
+  assert.deepEqual(reloaded.games()[0].tableLesson, g.tableLesson);
+  reloaded.eraseAll();
+  assert.equal(reloaded.pinnedLesson("aos"), null);
+  assert.deepEqual(reloaded.games(), []);
+});
+
+test("lesson reports and per-system pins survive stale profiles and private sync", async () => {
+  const {s} = store();
+  const id = cue(s, "40k", "Check the reply"), alt = cue(s, "aos", "Check reserve timing");
+  s.pinLesson("40k", id);
+  const g = s.saveGame({game: "40k", next: true});
+  const old = JSON.parse(s.exportText());
+  s.linkLesson(g.id, id);
+  s.saveGame({...g, lessonOutcome: "missed", lessonNote: "Moved too soon"});
+  s.pinLesson("aos", alt);
+  old.record.profile.updated += 10;
+  old.record.games[g.id].updated += 10;
+  old.record.games[g.id].result = "draw";
+  assert.equal(s.importText(JSON.stringify(old)).ok, true);
+  const docs = new Map();
+  const db = {collection(path) {
+    assert.equal(path, "data/users/test");
+    return {get: async () => ({docs: [...docs].map(([id, value]) => ({id, data: () => value}))}),
+      doc: id => ({set: async data => docs.set(id, data)})};
+  }};
+  const user = {id: async () => "test"};
+  assert.equal(await s.connect(db, user), true);
+  assert.equal([...docs.keys()].at(-1), "profile", "attempts are written before their links");
+  const other = store().s;
+  assert.equal(await other.connect(db, user), true);
+  assert.equal(other.pinnedLesson("40k"), null);
+  assert.equal(other.pinnedLesson("aos").attemptId, alt);
+  const current = other.games("40k")[0];
+  assert.equal(current.result, "draw");
+  assert.equal(current.tableLesson.outcome, "missed");
+  assert.equal(current.tableLesson.note, "Moved too soon");
+});
+
+test("an already open form in another tab cannot relink a game or lose its cue", () => {
+  const storage = memory();
+  const open = () => { const s = W.create({storage}); s.init(); return s; };
+  const one = open();
+  const first = cue(one, "aos", "Consider the double turn"), retry = cue(one, "aos", "Keep the screen");
+  const played = one.saveGame({game: "aos", next: true});
+  const earlier = open();
+  one.saveGame({...played, result: "draw"});
+  assert.equal(earlier.linkLesson(played.id, first), false);
+  const g = one.saveGame({game: "aos", next: true});
+  const stale = open();
+  assert.equal(one.linkLesson(g.id, first), true);
+  assert.equal(stale.linkLesson(g.id, retry), false);
+  const next = cue(stale, "40k", "Check control");
+  stale.pinLesson("40k", next);
+  const draft = stale.games().find(x => x.id === g.id);
+  one.saveGame({...g, lessonOutcome: "no-chance", lessonNote: "No push this round"});
+  assert.equal(stale.saveGame({...draft, result: "loss", lessonOutcome: "", lessonNote: ""}), null);
+  const current = stale.games().find(x => x.id === g.id);
+  assert.equal(stale.saveGame({...current, lessonUpdated: draft.tableLesson.updated, lessonOutcome: "used"}), null);
+  const restored = open();
+  const linked = restored.games().find(x => x.id === g.id);
+  assert.equal(linked.tableLesson.attemptId, first);
+  assert.equal(linked.tableLesson.outcome, "no-chance");
+  assert.equal(linked.tableLesson.note, "No push this round");
+  assert.equal(restored.pinnedLesson("40k").attemptId, next);
+  one.eraseAll();
+  assert.equal(stale.saveGame({...current, lessonOutcome: "used"}), null);
+  assert.equal(restored.pinLesson("40k", next), false);
+  assert.equal(open().games().length, 0);
+  assert.equal(open().attempts("40k").length, 0);
+});
+
+test("session-only plans can still be reviewed and backed up", () => {
+  const session = W.create({storage: null});
+  session.init();
+  const id = cue(session, "40k", "Name an alternative");
+  assert.equal(session.pinLesson("40k", id), true);
+  assert.equal(session.savedLabel(), "Session only");
+  const g = session.saveGame({game: "40k", next: true, lessonId: id});
+  session.saveGame({...g, lessonOutcome: "used", lessonNote: "Kept a spare unit back"});
+  const restored = store().s;
+  assert.equal(restored.importText(session.exportText()).ok, true);
+  assert.equal(restored.games()[0].tableLesson.outcome, "used");
+});
+
+test("practice on a second connected device cannot undo another device's pin or report", async () => {
+  const docs = new Map(), writes = [];
+  const db = {collection: () => ({
+    get: async () => ({docs: [...docs].reverse().map(([id, data]) => ({id, data: () => data}))}),
+    doc: id => ({set: async v => { writes.push(id); docs.set(id, v); }, delete: async () => docs.delete(id)})
+  })};
+  const user = {id: async () => "synthetic"};
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const {s:first, tick} = store(), second = store().s;
+  const source = cue(first, "40k", "Leave a scorer");
+  const game = first.saveGame({game:"40k", next:true, lessonId:source});
+  const next = cue(first, "aos", "Consider priority");
+  first.pinLesson("aos",next);
+  assert.ok(await first.connect(db,user));
+  assert.ok(await second.connect(db,user));
+  assert.equal(second.games()[0].tableLesson.outcome,"");
+  tick(100);
+  first.saveGame({...game,lessonOutcome:"used",lessonNote:"The backup held."});
+  first.pinLesson("aos",null);
+  await settle();
+  writes.length = 0;
+  second.addAttempt({game:"aos",source:"drill",skill:"Priority",id:"new",ok:true});
+  await settle();
+  assert.equal(writes.some(id => /^(table|cue)-/.test(id)),false);
+  const fresh = store().s;
+  assert.ok(await fresh.connect(db,user));
+  assert.equal(fresh.games()[0].tableLesson.outcome,"used");
+  assert.equal(fresh.games()[0].tableLesson.note,"The backup held.");
+  assert.equal(fresh.pinnedLesson("aos"),null);
+  fresh.eraseAll();
+  await settle();
+  assert.equal(docs.size,0);
 });
