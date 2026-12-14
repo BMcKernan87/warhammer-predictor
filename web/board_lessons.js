@@ -168,8 +168,8 @@
   const SOURCE = "Measured on this exact board (board_lessons.js) · sizes and permissions as stated";
   function cases(c, add) {
     const aos = c.game === "aos", list = lessons(c.game);
-    const name = (arr, fallback) => (arr || []).map(u => u && u.name).filter(Boolean)[0] || fallback;
-    const own = name(c.own, "your unit"), foe = name(c.enemy, "their unit");
+    // Generic names: the boards fix model counts and bases, which a named unit may not match.
+    const own = "your infantry unit", foe = "their unit";
     const R = aos ? "combat range (3″)" : "Engagement Range (2″)";
     for (const L of list) {
       if (L.kind === "reach") {
@@ -189,14 +189,14 @@
       } else if (L.kind === "contact") {
         const x = L.px, y = L.py, ans = x > y ? 0 : y > x ? 1 : 2;
         add("Measuring", "Which charge is more likely to connect?",
-          "Two of " + own + " (32 mm) can charge target X (one 80 mm model) or target Y (three 32 mm models). Nothing blocks either path. " + (aos ? "An AoS charge rolls 2D6 and must finish within ½″." : "A 40K charge rolls 2D6 and the target must be within the roll."),
+          "Two models of " + own + " (32 mm) can charge target X (one 80 mm model) or target Y (three 32 mm models). Nothing blocks either path. " + (aos ? "An AoS charge rolls 2D6 and must finish within ½″." : "A 40K charge rolls 2D6 and the target must be within the roll."),
           "Which target has the better chance of contact?", ["Target X", "Target Y", "The same"], ans,
           "Closest base edges: X " + L.gx.toFixed(2) + "″ (" + pct(x) + "), Y " + L.gy.toFixed(2) + "″ (" + pct(y) + "). Unit centres are " + fmt(L.cx) + "″ and " + fmt(L.cy) + "″" + ((L.cx > L.cy) !== (L.gx > L.gy) ? ", so measuring between centres would point to the wrong target." : ".") + " This is the chance of contact only; placement and the fight are not graded here.",
           "Measure from your closest base edge to their closest base edge, not between unit centres.", L.v, SOURCE, {board: L.board, grade: "exact"});
       } else if (L.kind === "control") {
         const ctl = aos ? "Control" : "OC", keep = L.keepOut.own > L.keepOut.enemy, words = ["", "one model", "two models", "three models"][L.losses];
         add("Measuring", "Which casualties keep the marker?",
-          "Five of " + own + " (" + ctl + " " + L.oc + " each) and " + foe + " (" + ctl + " " + L.theirs + ") contest marker M. " + L.inside + " of yours are within 3″. Before the attack you have " + L.before.own + " to their " + L.before.enemy + ". You lose " + words + " and choose which.",
+          "Five models of " + own + " (" + ctl + " " + L.oc + " each) and " + foe + " (" + ctl + " " + L.theirs + ") contest marker M. " + L.inside + " of yours are within 3″. Before the attack you have " + L.before.own + " to their " + L.before.enemy + ". You lose " + words + " and choose which.",
           "Which removal keeps M at the next control check?", ["Take them from models outside the range first", "Take them from models inside the range", "Neither keeps M"], keep ? 0 : 2,
           "Taking losses outside the range first leaves " + L.keepOut.own + " against " + L.keepOut.enemy + "; taking them inside leaves " + L.loseIn.own + " against " + L.loseIn.enemy + ". " + (keep ? "Remove the models that are out of range." : "Even the best removal falls short: plan another unit onto M or deny theirs."),
           "Note which models are in range before casualties. The control count is taken after them, so the two snapshots differ.", L.v, SOURCE, {board: L.board, grade: "exact"});
