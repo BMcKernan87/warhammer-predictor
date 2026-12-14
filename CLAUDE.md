@@ -23,7 +23,7 @@ npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # 
 for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 115 scripts
 ```
 
-- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (44 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (47 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
 - CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
 
