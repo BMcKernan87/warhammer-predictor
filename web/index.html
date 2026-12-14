@@ -352,6 +352,7 @@ fieldset.ot-pick{display:block}
     </div>
     <div class="pip-shortcuts" role="group" aria-label="Coaching options">
       <button type="button" data-pip="today" class="pip-today-btn"><b>Today</b><span>One recommended session, my army, my next game and progress</span></button>
+      <button type="button" data-pip="plans" class="pip-plans-btn"><b>Opponents and plans</b><span>Playbooks, battle cards, list tests</span></button>
       <button type="button" data-pip="learn"><b>Learn my army</b><span>Jobs and backups</span></button>
       <button type="button" data-pip="prepare"><b>Prepare a matchup</b><span>Threats and replies</span></button>
       <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
@@ -667,9 +668,9 @@ fieldset.ot-pick{display:block}
   <h2>Game records</h2>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
-  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out.</p>
+  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip skips non-battle-report videos, empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation.</p>
   <div class="card gx">
-    <div class="row2"><label for="gx-file">Transcript file<input type="file" id="gx-file" accept=".md,.txt,text/plain,text/markdown"></label>
+    <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,text/plain,text/markdown"></label>
     <label for="gx-title">Title (optional)<input id="gx-title" placeholder="e.g. Dark Angels vs Necrons"></label></div>
     <label for="gx-text" style="margin-top:10px">…or paste the transcript<textarea id="gx-text" placeholder="Paste a full transcript"></textarea></label>
     <div class="coach-bar"><button type="button" class="go sm" id="gx-go">Extract game record</button><span class="note" id="gx-status" style="margin:0"></span></div>
@@ -757,6 +758,7 @@ fieldset.ot-pick{display:block}
 <script src="free_wargear.js"></script>
 <script src="replay_practice.js"></script>
 <script src="game_stepper.js"></script>
+<script src="game_import.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>
 <script src="kte.js"></script>
@@ -799,6 +801,8 @@ fieldset.ot-pick{display:block}
 <script src="curriculum.js"></script>
 <script src="army_book.js"></script>
 <script src="today.js"></script>
+<script src="portfolio.js"></script>
+<script src="prep.js"></script>
 <script src="detachment_audit.js"></script>
 <script src="detachment_ui.js"></script>
 <script src="battle_exchange.js"></script>

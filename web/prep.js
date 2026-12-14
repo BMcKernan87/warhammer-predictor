@@ -1,0 +1,192 @@
+/* Opponents and plans (R5): the opponent portfolio, matchup playbooks written
+ * plan-first, a battle card to print or save with a timed brief, and list
+ * experiments. Everything personal is kept in the coaching record (coach_record.js).
+ * Nothing here estimates win rates; examples are practice, not results. */
+(function (root) {
+  "use strict";
+  const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const R = () => root.WHRecord, PF = () => root.WHPortfolio || (typeof module !== "undefined" && require("./portfolio.js"));
+  const sys = g => (g === "aos" ? "AoS" : "40K");
+  const SKILLS = {"40k": ["Scoring", "Denial", "Roles", "Delivery", "Counterplay", "Timing", "Precision", "Reserves", "Battle-shock", "Endgame", "Measuring", "Resources"],
+    aos: ["Scoring", "Roles", "Deployment", "Trading", "Priority", "Delivery", "Damage", "Magic", "Banish", "Movement", "Commands", "Timing", "Measuring"]};
+  // Turn-order branches: 40K picks who goes first for the whole game; AoS rolls priority each round.
+  const BRANCH = {"40k": ["If you go first", "If you go second"], aos: ["If you take the first turn", "If they take the first turn (or win priority when it hurts you)"]};
+  const FIELDS = ["firstOpen", "firstReply", "firstRevise", "secondOpen", "secondReply", "secondRevise", "failure", "endgame", "unverified"];
+  let ui = {open: null, timer: null, left: 0, expOpen: null};
+
+  // What a complete playbook needs (WC-045): both branches, a failure plan and named unverified facts.
+  function missing(b) {
+    const m = [];
+    if (!b?.plan) m.push("your plan");
+    if (!b?.firstOpen || !b?.secondOpen) m.push("both turn-order openings");
+    if (!b?.firstReply || !b?.secondReply) m.push("their reply in each branch");
+    if (!b?.failure) m.push("a failure plan");
+    if (!b?.unverified) m.push("the facts you have not checked");
+    return m;
+  }
+  // Line-level change between two lists; lines outside the target package are flagged (WC-042).
+  function diff(before, after, target = "") {
+    const norm = s => s.replace(/^[•\-\s]+/, "").replace(/\s+/g, " ").trim();
+    const count = text => { const m = new Map(); for (const l of String(text || "").split("\n").map(norm).filter(Boolean)) m.set(l, (m.get(l) || 0) + 1); return m; };
+    const a = count(before), b = count(after), out = [];
+    const tgt = String(target || "").toLowerCase().split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
+    const inTarget = l => tgt.some(t => l.toLowerCase().includes(t));
+    for (const [l, n] of a) for (let i = (b.get(l) || 0); i < n; i++) out.push({change: "removed", line: l, target: inTarget(l)});
+    for (const [l, n] of b) for (let i = (a.get(l) || 0); i < n; i++) out.push({change: "added", line: l, target: inTarget(l)});
+    return out;
+  }
+  function cardText(b, army) {
+    const [f, s] = BRANCH[b.game];
+    const ver = army ? army.name || army.faction : "army not saved";
+    const v = army?.versions?.length ? " v" + army.versions[army.versions.length - 1].v : "";
+    const rules = b.bundle?.date ? "rules data " + b.bundle.date : "rules data date unknown";
+    return [`PIP BATTLE CARD · ${sys(b.game)} · vs ${b.opponent}`, `${ver}${v} · ${rules}`, "",
+      "PLAN: " + b.plan, "",
+      f.toUpperCase() + ": " + (b.firstOpen || "—"), "  Their reply: " + (b.firstReply || "—"), "  Then: " + (b.firstRevise || "—"), "",
+      s.toUpperCase() + ": " + (b.secondOpen || "—"), "  Their reply: " + (b.secondReply || "—"), "  Then: " + (b.secondRevise || "—"), "",
+      "IF IT FAILS: " + (b.failure || "—"), "ENDGAME: " + (b.endgame || "—"), "NOT YET CHECKED: " + (b.unverified || "—"),
+      "PRACTICE FOCUS: " + (b.focus || "—")].join("\n");
+  }
+  async function save(text, name, msg) {
+    let downloads = null;
+    try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
+    try {
+      if (downloads) { await downloads.save({filename: name, data: text}); msg.textContent = "Offered as " + name + "."; return; }
+      const url = URL.createObjectURL(new Blob([text], {type: "text/plain"}));
+      const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      msg.textContent = "Saved as " + name + ".";
+    } catch (_) { msg.textContent = "The download was declined or blocked."; }
+  }
+
+  function portfolioHTML(c) {
+    return `<div class="pip-card"><h3>Opponents to prepare for · ${sys(c.game)}</h3>
+      <p class="src">Four different ways an opponent tries to win. Practise against all of them, not only mirror matches. ${esc(PF().NOTE)}</p>
+      ${PF().list(c.game).map(p => `<details class="pip-plan-opp"><summary><b>${esc(p.plan)}</b> · ${esc(p.faction)}${p.detachment ? " · " + esc(p.detachment) : ""}</summary>
+        <p><b>How it tries to win</b></p><ul>${p.goals.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
+        <p><b>Replies to expect</b></p><ul>${p.replies.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
+        <p><b>It punishes</b> · ${esc(p.punishes)}</p><p class="src">Practise · ${p.practise.map(esc).join(", ")}</p>
+        <div class="tools"><button type="button" class="go sm" data-prep-play="${esc(p.id)}">Write a playbook</button><button type="button" class="lnk" data-prep-load="${esc(p.id)}">Load as the opponent</button></div></details>`).join("")}</div>`;
+  }
+  function playbookForm(c, b, opp) {
+    const [f, s] = BRANCH[c.game], first = !b || !b.id;
+    const area = (k, label, ph) => `<label>${esc(label)}<textarea data-pb="${k}" rows="2" maxlength="600" placeholder="${esc(ph)}">${esc(b?.[k] || "")}</textarea></label>`;
+    if (first) return `<div class="pip-card" data-pb-form><h3>Playbook · vs ${esc(opp)}</h3>
+      <p>Write your plan first, before Pip shows anything else: how do you win this matchup?</p>${area("plan", "My plan", "Two or three sentences: what you score, what you deny, which units do it.")}
+      <div class="tools"><button type="button" class="go sm" data-prep-plan>Save my plan</button><button type="button" class="lnk" data-prep-cancel>Cancel</button></div></div>`;
+    const p = PF().byId(b.opponentId), miss = missing(b);
+    return `<div class="pip-card" data-pb-form><h3>Playbook · vs ${esc(b.opponent)}</h3>
+      <p><b>Your plan</b> · ${esc(b.plan)}</p>
+      ${p ? `<p class="src">Now compare: it tries to ${esc(p.goals[0].toLowerCase())}; expect it to ${esc(p.replies[0].charAt(0).toLowerCase() + p.replies[0].slice(1))}. It punishes: ${esc(p.punishes.toLowerCase())}</p>` : ""}
+      <div class="pip-fields"><fieldset><legend>${esc(f)}</legend>${area("firstOpen", "Opening", "Deployment and first moves")}${area("firstReply", "Their likely reply", "What they do next")}${area("firstRevise", "Then I", "The trigger and your change")}</fieldset>
+      <fieldset><legend>${esc(s)}</legend>${area("secondOpen", "Opening", "Deployment and first moves")}${area("secondReply", "Their likely reply", "What they do next")}${area("secondRevise", "Then I", "The trigger and your change")}</fieldset></div>
+      ${area("failure", "If the plan fails", "Which unit or score takes over")}${area("endgame", "Endgame task", "What you need on the board in the last round")}
+      ${area("unverified", "Facts I have not checked", "Their wargear, a rule, a distance, the mission")}
+      <label>Practice focus<select data-pb="focus"><option value="">Choose a skill</option>${SKILLS[c.game].map(k => `<option${b.focus === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
+      <p class="src" data-pb-check>${miss.length ? "Still missing: " + esc(miss.join(", ")) + "." : "Complete: both branches, their replies, a failure plan and unchecked facts."}</p>
+      <div class="tools"><button type="button" class="go sm" data-prep-savepb>Save playbook</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-cancel>Close</button></div></div>`;
+  }
+  function playbooksHTML(c) {
+    const list = R().playbooks(c.game);
+    return `<div class="pip-card"><h3>My playbooks</h3>${list.length ? `<ul class="pip-plan-list">${list.map(b => {
+      const m = missing(b);
+      return `<li><b>vs ${esc(b.opponent)}</b> <span class="src">${m.length ? "missing " + esc(m.join(", ")) : "complete"}</span>
+        <span class="tools"><button type="button" class="lnk" data-prep-edit="${esc(b.id)}">Open</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-delpb="${esc(b.id)}">Delete</button></span></li>`;
+    }).join("")}</ul>` : `<p class="note">No playbooks yet. Choose an opponent above, or write one for your next opponent:</p>`}
+      <div class="tools"><label>Opponent<input data-prep-custom maxlength="120" placeholder="Faction or player-free description"></label><button type="button" class="lnk" data-prep-customgo>New playbook</button></div></div>`;
+  }
+  function cardHTML(b, army) {
+    return `<div class="pip-card pip-battlecard" data-prep-cardview><h3>Battle card</h3><pre>${esc(cardText(b, army))}</pre>
+      <div class="tools"><button type="button" class="go sm" data-prep-brief>Rehearse a 60-second brief</button><button type="button" class="lnk" data-prep-savecard="${esc(b.id)}">Save as text</button><button type="button" class="lnk" data-prep-print>Print</button><button type="button" class="lnk" data-prep-cancel>Close</button></div>
+      <p class="src" role="status" data-prep-msg></p></div>`;
+  }
+  function experimentsHTML(c) {
+    const list = R().experiments(c.game), active = R().active(c.game);
+    const before = active?.versions?.[active.versions.length - 1]?.text || "", after = c.setup?.["l" + c.k] || "";
+    return `<div class="pip-card"><h3>List experiments</h3>
+      <p class="src">Test one change at a time. Write what should improve and what would make you change back. Pip shows every difference between the two lists, so changes outside the one you meant stay visible.</p>
+      ${list.map(x => {
+        const d = diff(x.before, x.after, x.target), outside = d.filter(z => !z.target);
+        const tally = r => x.observations.filter(o => o.result === r).length;
+        return `<details class="pip-exp"${ui.expOpen === x.id ? " open" : ""}><summary><b>${esc(x.title)}</b> <span class="src">${esc(x.status)} · ${x.observations.length} observation${x.observations.length === 1 ? "" : "s"}</span></summary>
+          <p><b>Hypothesis</b> · ${esc(x.hypothesis)}</p>${x.context ? `<p><b>Context</b> · ${esc(x.context)}</p>` : ""}<p><b>Change back if</b> · ${esc(x.reversal || "not set")}</p>
+          <p><b>Changes</b></p><ul>${d.map(z => `<li>${z.change === "added" ? "+" : "−"} ${esc(z.line)}${z.target ? "" : " <b>(outside the target)</b>"}</li>`).join("") || "<li>No differences</li>"}</ul>
+          ${outside.length && x.target ? `<p class="src">${outside.length} change${outside.length === 1 ? " is" : "s are"} outside the target package.</p>` : ""}
+          <p>Supports ${tally("supports")} · against ${tally("against")} · unclear ${tally("unclear")}</p>
+          ${x.observations.length ? `<ul>${x.observations.map(o => `<li>${esc(o.result)} · ${esc(o.text)}</li>`).join("")}</ul>` : ""}
+          <div class="pip-fields"><label>Observation<input data-exp-note="${esc(x.id)}" maxlength="400" placeholder="What happened in a game or a test"></label>
+          <label>It<select data-exp-result="${esc(x.id)}"><option value="supports">supports the change</option><option value="against">counts against it</option><option value="unclear">is unclear</option></select></label></div>
+          <div class="tools"><button type="button" class="lnk" data-exp-observe="${esc(x.id)}">Add observation</button>
+          <label>Status<select data-exp-status="${esc(x.id)}">${["open", "kept", "reverted"].map(s => `<option${s === x.status ? " selected" : ""}>${s}</option>`).join("")}</select></label>
+          <button type="button" class="lnk" data-exp-del="${esc(x.id)}">Delete</button></div></details>`;
+      }).join("")}
+      <details class="pip-exp-new"><summary>New experiment</summary>
+        <div class="pip-fields"><label>Title<input data-exp="title" maxlength="120"></label><label>Target package<input data-exp="target" maxlength="400" placeholder="Units you mean to change, comma separated"></label></div>
+        <label>Hypothesis<input data-exp="hypothesis" maxlength="400" placeholder="This change should …"></label>
+        <label>Fixed context<input data-exp="context" maxlength="300" placeholder="Opponent plan, mission, first or second"></label>
+        <label>Change back if<input data-exp="reversal" maxlength="300" placeholder="The result that would make you revert"></label>
+        <div class="pip-fields"><label>Before (your saved army)<textarea data-exp="before" rows="5">${esc(before)}</textarea></label><label>After (the list in setup)<textarea data-exp="after" rows="5">${esc(after)}</textarea></label></div>
+        <div class="tools"><button type="button" class="go sm" data-exp-save>Save experiment</button></div><p class="src" role="status" data-exp-msg></p></details></div>`;
+  }
+
+  function render(el, c, h = {}) {
+    if (!el) return;
+    if (!R() || !PF()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
+    if (c.benchmark) { el.innerHTML = '<p class="src">Personal plans are off in benchmark mode.</p>'; return; }
+    const draw = () => {
+      let top = "";
+      if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
+      else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, R().active(c.game)); }
+      el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
+      el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
+    };
+    const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.value]));
+    const stopTimer = () => { clearInterval(ui.timer); ui.timer = null; };
+    el.onclick = async e => {
+      const b = e.target.closest("button"); if (!b || !el.contains(b)) return;
+      const d = b.dataset;
+      if (d.prepPlay) { const p = PF().byId(d.prepPlay); ui.open = {kind: "form", b: {opponentId: p.id}, opp: p.plan + " · " + p.faction}; draw(); }
+      else if (d.prepCustomgo !== undefined) { const v = el.querySelector("[data-prep-custom]").value.trim(); if (v) { ui.open = {kind: "form", b: null, opp: v}; draw(); } }
+      else if (d.prepLoad) { const p = PF().byId(d.prepLoad); await h.loadArmy?.(c.opp, PF().asArmy(p, c.game)); }
+      else if (d.prepPlan !== undefined) {
+        const x = read(); if (!x.plan.trim()) return;
+        const saved = R().savePlaybook({game: c.game, opponent: ui.open.opp, opponentId: ui.open.b?.opponentId || "", plan: x.plan, army: c.army});
+        if (saved) { ui.open = {kind: "form", b: saved}; draw(); }
+      } else if (d.prepSavepb !== undefined) {
+        const saved = R().savePlaybook({...ui.open.b, ...read(), game: c.game});
+        if (saved) { ui.open = {kind: "form", b: saved}; draw(); el.querySelector("[data-pb-check]").textContent = "Saved. " + el.querySelector("[data-pb-check]").textContent; }
+      } else if (d.prepEdit) { ui.open = {kind: "form", b: R().playbooks(c.game).find(x => x.id === d.prepEdit)}; draw(); }
+      else if (d.prepDelpb) { R().removePlaybook(d.prepDelpb); if (ui.open?.b?.id === d.prepDelpb || ui.open?.id === d.prepDelpb) ui.open = null; draw(); }
+      else if (d.prepCard) { if (ui.open?.kind === "form" && ui.open.b?.id === d.prepCard) R().savePlaybook({...ui.open.b, ...read(), game: c.game}); ui.open = {kind: "card", id: d.prepCard}; stopTimer(); draw(); }
+      else if (d.prepCancel !== undefined) { ui.open = null; stopTimer(); draw(); }
+      else if (d.prepSavecard) { const pb = R().playbooks(c.game).find(x => x.id === d.prepSavecard); await save(cardText(pb, R().active(c.game)), "pip-battle-card-" + new Date().toISOString().slice(0, 10) + ".txt", el.querySelector("[data-prep-msg]")); }
+      else if (d.prepPrint !== undefined) { try { root.print?.(); } catch (_) { el.querySelector("[data-prep-msg]").textContent = "Printing is blocked here. Save as text instead."; } }
+      else if (d.prepBrief !== undefined) {
+        // WC-047: a timed pregame brief. Say the card aloud; the clock only paces you.
+        const msg = el.querySelector("[data-prep-msg]"); stopTimer(); ui.left = 60;
+        msg.textContent = "Brief your plan aloud: 60 seconds left.";
+        ui.timer = setInterval(() => {
+          ui.left -= 1;
+          if (ui.left > 0) { if (ui.left % 10 === 0) msg.textContent = ui.left + " seconds left."; return; }
+          stopTimer(); msg.textContent = "Time. Did you cover the plan, both branches, the failure plan and what you have not checked?";
+        }, 1000);
+      }
+      else if (d.expSave !== undefined) {
+        const v = k => el.querySelector('[data-exp="' + k + '"]').value;
+        const x = R().saveExperiment({game: c.game, faction: c.ownName, title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
+        if (x) draw(); else el.querySelector("[data-exp-msg]").textContent = "Add a hypothesis and both lists.";
+      } else if (d.expObserve) {
+        const t = el.querySelector('[data-exp-note="' + d.expObserve + '"]').value, r = el.querySelector('[data-exp-result="' + d.expObserve + '"]').value;
+        if (R().observe(d.expObserve, t, r)) { ui.expOpen = d.expObserve; draw(); }
+      } else if (d.expDel) { R().removeExperiment(d.expDel); draw(); }
+    };
+    el.onchange = e => {
+      const s = e.target.closest("[data-exp-status]");
+      if (s) { const x = R().experiments(c.game).find(y => y.id === s.dataset.expStatus); if (x) { R().saveExperiment({...x, status: s.value}); ui.expOpen = x.id; draw(); } }
+    };
+    draw();
+  }
+  const api = {render, missing, diff, cardText, BRANCH};
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WHPrep = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

@@ -454,6 +454,7 @@
       confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
       ok:typeof x.ok==="boolean"?x.ok:null};
     if(["exact","conditional","judgment"].includes(x.grade))entry.grade=x.grade;
+    if(x.timed&&[60,90].includes(x.timed.limit)&&Number.isFinite(x.timed.used)&&x.timed.used>=0)entry.timed={limit:x.timed.limit,used:Math.min(3600,Math.round(x.timed.used))};
     const R=reasoning();
     if(source==="drill"&&R){
       if(Object.hasOwn(R.axes,x.focus))entry.focus=x.focus;
@@ -581,6 +582,7 @@
       send.hidden=!r.saved;undo.hidden=!!r.saved;
     };
   }
+  let clock=0,ticking=null;
   function render(el,c,target="") {
     if(!el)return;
     if(blocked(c)||!validGame(c.game)) {
@@ -604,6 +606,7 @@
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
         '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p>'+(q.board&&root.WHBoardLessons?root.WHBoardLessons.svg(q.board):'')+'<p><b>'+esc(q.question)+'</b></p>'+
         '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
+        '<div class="pip-fields"><label>Clock<select name="clock"><option value="">No clock</option><option value="60"'+(clock===60?" selected":"")+'>60 seconds</option><option value="90"'+(clock===90?" selected":"")+'>90 seconds</option></select></label><p class="src" data-clock role="timer" aria-live="off"></p></div>'+
         '<label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
         (R?.questions(checks)||"")+
         '<details data-notes class="pip-extend"><summary>Explain my reasoning · optional written review</summary>'+
@@ -618,6 +621,17 @@
       const input=k=>form.elements.namedItem(k);
       if(focus)form.querySelector("h3").focus();
       input("position").onchange=()=>draw(+input("position").value,true);
+      // Timed decision (WC-047): the clock paces you; it never locks the answer.
+      clearInterval(ticking);ticking=null;
+      const shown=Date.now(),face=form.querySelector("[data-clock]");
+      const tick=()=>{
+        if(!clock||!form.isConnected){clearInterval(ticking);ticking=null;face.textContent="";return;}
+        const left=clock-Math.floor((Date.now()-shown)/1000);
+        face.textContent=left>0?left+" seconds left":"Time is up. Commit to your best answer.";
+        if(left<=0){clearInterval(ticking);ticking=null;}
+      };
+      input("clock").onchange=()=>{clock=+input("clock").value||0;draw(i,false);};
+      if(clock){tick();ticking=setInterval(tick,1000);}
       form.onsubmit=e=>{
         e.preventDefault();
         const value=input("pip-choice").value;
@@ -626,7 +640,9 @@
         const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),title:q.title,variant:!!q.variant,army:c.army||null,
           position:[q.title,q.scene,q.question].join(" "),choice:q.choices[+value],ok,
           reason:input("reason").value,feasibility:input("feasibility").value,reply:input("reply").value,
-          fallback:input("fallback").value,confidence:confidence?Number(confidence):null,grade:q.grade||null};
+          fallback:input("fallback").value,confidence:confidence?Number(confidence):null,grade:q.grade||null,
+          timed:clock?{limit:clock,used:Math.round((Date.now()-shown)/1000)}:null};
+        clearInterval(ticking);ticking=null;
         const r=record(entry);
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
         const rows=history(game);
@@ -645,7 +661,7 @@
         const follow=next===i?(i+1)%items.length:next;
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
-          (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
+          (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(entry.timed?" · answered in "+entry.timed.used+" s of "+entry.timed.limit:"")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
           '</b> '+esc(q.choices[q.answer])+'</p>'+also(q)+'<p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+
           (q.grade&&S?'<p class="src" data-grade="'+esc(q.grade)+'">Grade · '+esc(S.GRADES[q.grade])+'</p>':'')+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+
           (S&&r.attemptId?challengeHTML():'')+'</div>'+

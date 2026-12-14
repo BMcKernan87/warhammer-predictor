@@ -136,6 +136,16 @@ assert.doesNotMatch(el.textContent,/counterattack|8 VP/);
 check(3);
 assert.match(el.textContent,/10 and 6/);
 assert.equal(api.history("aos").length,1);
+// Timed decision: the clock paces the answer and is recorded, never locks it.
+api.render(el,{...base});
+q("[name=clock]").value="60";q("[name=clock]").dispatchEvent(new w.Event("change"));
+assert.match(q("[data-clock]").textContent,/60 seconds left|59 seconds left/);
+check(0);
+const timed=api.history("40k").at(-1).timed;
+assert.equal(timed.limit,60);assert.ok(timed.used>=0&&timed.used<5);
+assert.match(el.textContent,/answered in \d+ s of 60/);
+q("[data-retry]").click();q("[name=clock]").value="";q("[name=clock]").dispatchEvent(new w.Event("change"));
+assert.equal(q("[data-clock]").textContent,"");
 const detached=browser(false).WHPractice;
 assert.equal(detached.record(one).saved,false);
 assert.equal(detached.history("40k").length,1);

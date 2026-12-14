@@ -389,25 +389,56 @@ Side A is the first army introduced. 30 to 150 events, in game order: one event 
 ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
+const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = () => (window.WHGameImport ? window.WHGameImport.HELD_OUT : new Set());
+let extractStop = false;
+async function extractOne(sample, db, text, title, source) {
+  const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
+  if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
+  g.extracted = new Date().toISOString(); g.source = source; g.source_hash = await sha256(text);
+  const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
+  if (db) await db.doc("games/" + id).set({...g, id});
+  else { GAMES = [{...g, id}, ...GAMES]; renderGames(); }
+  return g;
+}
 async function runExtract() {
   const btn = $("#gx-go"), out = $("#gx-status");
   const sample = await askFor(), db = await DBP;
   if (!sample) { out.textContent = "Claude isn't available in this view."; return; }
-  let text = $("#gx-text").value.trim();
-  const f = $("#gx-file").files[0];
-  if (f) text = await f.text();
-  if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
+  const files = [...($("#gx-file").files || [])];
   const lim = await sample.limits().catch(() => null), cap = (lim && lim.inputBytes) || 262144;
+  if (files.length > 1) {
+    const plan = planImports(files, GAMES), todo = plan.filter(x => !x.skip);
+    const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
+    out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
+    $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
+    btn.disabled = true; extractStop = false;
+    const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
+    let done = 0;
+    for (const x of todo) {
+      if (extractStop) { mark(x.name, "not started"); continue; }
+      mark(x.name, "reading…");
+      try {
+        const text = await x.file.text();
+        if (new TextEncoder().encode(text).length > cap - 6000) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
+        const g = await extractOne(sample, db, text, "", "file: " + x.name);
+        mark(x.name, `saved with ${(g.events || []).length} events${db ? "" : " (not saved: sign in to keep records)"}`); done++;
+      } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
+    }
+    out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
+    $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
+    return;
+  }
+  let text = $("#gx-text").value.trim();
+  const f = files[0];
+  if (f) text = await f.text();
+  if (f && heldOut().has((f.name.match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1])) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   const bytes = new TextEncoder().encode(text).length;
   if (bytes > cap - 6000) { out.textContent = `That transcript is ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split it into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    const g = await sample.json(extractPrompt(text, $("#gx-title").value.trim()), {modelTier: "complex", cache: false});
-    if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
-    g.extracted = new Date().toISOString(); g.source = f ? "file: " + f.name : "pasted transcript"; g.source_hash = await sha256(text);
-    const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
-    if (db) { await db.doc("games/" + id).set({...g, id}); out.textContent = `Saved "${g.title}" with ${(g.events || []).length} events.`; }
-    else { GAMES = [{...g, id}, ...GAMES]; renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
+    const g = await extractOne(sample, db, text, $("#gx-title").value.trim(), f ? "file: " + f.name : "pasted transcript");
+    out.textContent = db ? `Saved "${g.title}" with ${(g.events || []).length} events.` : "Extracted, but not saved: sign in to keep records.";
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
