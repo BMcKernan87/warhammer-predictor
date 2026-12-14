@@ -199,3 +199,26 @@
   .pip-gmap-objective text{font-size:32px}
   .pip-gmap-empty-region{display:none}
 }
+/* Optional map controls. Keep taps on the board available to the point editor. */
+.pip-camera summary{cursor:pointer;font-size:.85rem;color:var(--brass);padding:6px 0}
+.pip-camera [role=group],.pip-camera [role=group]>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pip-camera [role=group]{gap:6px 16px}
+.pip-camera button{font:inherit;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--panel);cursor:pointer}
+.pip-camera button:not([data-camera=reset]){font-size:1.2rem}
+.pip-camera [role=status]{display:block;margin-top:4px}
+[data-map-editor] .lnk,[data-edit-selected]{min-height:44px}
+[data-map-editor] .row2{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+
+/* Keep the replay controls below the sticky application navigation. */
+#replay-open{scroll-margin-top:60px;min-width:0}
+#replay-open>.coach-bar .lnk,#replay-menu button,.pip-stepper :is([data-study],[data-editor],[data-decision]) button{min-height:44px}
+#replay-menu .card{overflow-wrap:anywhere;margin:8px 0}
+.pip-stepper :is([data-decision-plan],[data-decision-lesson],[data-map-fields]:not([hidden]),[data-step-flow][open]){display:grid;gap:8px}
+.pip-stepper [data-decision] button{justify-self:start}
+.pip-stepper summary{cursor:pointer;padding:6px 0}
+.pip-stepper .row2>*{min-width:0}
+.pip-stepper [data-study]{min-width:0}
+@media(max-width:520px){
+  #replay-open .pip-stepper{padding:0;border:0}
+  .pip-stepper :is([data-editor],[data-decision]) :is(input,select):not([type=checkbox]){font-size:1rem;min-height:44px}
+}

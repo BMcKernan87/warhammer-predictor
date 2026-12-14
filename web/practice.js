@@ -443,7 +443,8 @@
     return JSON.parse(JSON.stringify(session.get(game)));
   }
   function record(x={}) {
-    const game=x.game, id=clean(x.id,180), source=x.source;
+    const game=x.game, source=x.source, pin = source === "game" && x.replay && store()?.replayPin(game,x.replay);
+    const id=pin?.id || clean(x.id,180);
     if(blocked(x)||!validGame(game)||!id||!["manual","game","drill"].includes(source))return {saved:false,retry:false};
     const rows=history(game);
     const retry=rows.some(r=>r.id===id&&r.source===source);
@@ -453,6 +454,7 @@
       reply:clean(x.reply),fallback:clean(x.fallback),
       confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
       ok:typeof x.ok==="boolean"?x.ok:null};
+    if(pin)entry.replay=x.replay;
     if(["exact","conditional","judgment"].includes(x.grade))entry.grade=x.grade;
     const R=reasoning();
     if(source==="drill"&&R){
@@ -502,14 +504,16 @@
       ' · latest six '+count(first.slice(-6))+'. The mix of skills may differ.</p>':"";
     const skills=[...new Set(first.map(r=>r.skill))].map(skill=>'<li>'+esc(skill)+' · '+count(first.filter(r=>r.skill===skill))+'</li>').join("");
     const list=rows.slice(-12).reverse().map(r=>{
-      const notes=[["Position",r.position],["Choice",r.choice],["Reason",r.reason],["Feasibility",r.feasibility],["Expected reply",r.reply],["Fallback",r.fallback]]
+      const notes=[["Position",r.position],["Choice",r.choice],["Reason",r.reason],["Feasibility",r.feasibility],["Expected reply",r.reply],["Fallback",r.fallback],["Next game",r.lesson]]
         .filter(([,v])=>v).map(([k,v])=>"<li><b>"+k+"</b> · "+esc(v)+"</li>").join("");
       const result=r.ok==null?"Self-review":r.ok?(r.source==="drill"?"Met goal":"Self-rated success"):"Revisit";
       const R=reasoning(),review=R?.accepted(r.review,r),checks=R?.results(r.checks,true)||"";
-      const prefix=r.focus?"Separate test · ":"";
-      return '<li><details><summary>'+prefix+esc(r.skill)+" · "+result+" · "+(r.retry?"Retry":"First try")+
+      const prefix=r.focus?"Separate test · ":r.replay?(r.replay.revealed?"Revealed":"Committed")+" · ":"";
+      const drill=fromLedger&&r.replay&&Object.hasOwn(R?.axes||{},r.gap)?
+        '<button type="button" class="lnk" data-practice-target="'+esc(r.gap)+'">Practise '+esc(R.axes[r.gap][0].toLowerCase())+'</button>':"";
+      return '<li><details><summary>'+prefix+esc(r.skill)+" · "+result+" · "+(r.retry?"Retry":r.seen==="viewed"?"Previously seen":"First try")+
         (r.confidence==null?"":" · "+esc(r.confidence)+"% confidence")+'</summary><span class="src">'+
-        esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul>'+checks+(review?R.critiqueHTML(review):'')+'</details></li>';
+        esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul>'+drill+checks+(review?R.critiqueHTML(review):'')+'</details></li>';
     }).join("");
     return '<div class="pip-progress" style="overflow-wrap:anywhere"><h3>My practice · '+(game==="aos"?"AoS":"40K")+'</h3>'+
       '<p>Drill goals met on first attempts <b>'+count(first)+'</b> · retries <b>'+
