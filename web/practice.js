@@ -160,6 +160,8 @@
     if(aos)sigmarCourse(c,own,enemy,add);else fortyCourse(c,own,enemy,add);
     timing(c,add);
     sequence(c,add);
+    const boards=root.WHBoardLessons||(node&&require("./board_lessons.js"));
+    if(boards)boards.cases(c,add);
     // Every case passes the scenario contract (scenario_contract.js) or is dropped.
     const S=contract();
     return S?S.filter(out,c.contractReport):out;
@@ -223,6 +225,7 @@
     Endgame:"Scoring windows from the mission planner, including round five",
     Magic:"Casting and unbinding odds (aos_magic.js), including a double 1 miscast",
     Banish:"Banishing and casting odds (aos_magic.js)",
+    Measuring:"Measured on this exact board (board_lessons.js)",
     Deployment:"AoS charge odds (2D6, finish within ½″) after the stated move",
     Movement:"AoS core rule: a unit that runs cannot charge unless a rule says it can",
     Damage:"Attack kernel used by the odds table (hit, wound, rend and save)",
@@ -599,7 +602,7 @@
       const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
       el.innerHTML=style+'<form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
-        '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p><p><b>'+esc(q.question)+'</b></p>'+
+        '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p>'+(q.board&&root.WHBoardLessons?root.WHBoardLessons.svg(q.board):'')+'<p><b>'+esc(q.question)+'</b></p>'+
         '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
         '<label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
         (R?.questions(checks)||"")+

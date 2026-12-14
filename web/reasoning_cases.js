@@ -331,6 +331,29 @@
         "Charge again with the same unit","It can't charge again this turn.")
     ];
   }
+  // Measuring lessons on exact boards (board_lessons.js). Generic to the four slices.
+  function measureChecks({v,foe}) {
+    return [
+      check("Two plans differ by one marker at the next control check. What do you count?",
+        "Control from models within range at that check","Only models within range when control is checked add to it.",
+        "Every model in the unit","Models out of range add nothing to that marker."),
+      v?check("A route looks short on the ruler. What proves the move is possible?",
+        "Measure around the terrain from the base edge","A straight line through a wall overstates what can reach.",
+        "Measure from the unit's centre","A centre point ignores the base and the route."):
+      check("Where do you measure a charge from?",
+        "The closest base edge to their closest base edge","That is the distance the roll has to cover.",
+        "Between the two unit centres","Centres can point to the wrong target."),
+      check("How can "+foe+" get past a screen?",
+        "Through a gap wider than the no-go circles allow","Each screening model blocks only a circle around itself.",
+        "By moving through your models","Models cannot pass through enemy models."),
+      v?check("The measured plan falls short by a fraction of an inch. What next?",
+        "Choose a plan that still works if the move is short","A plan that depends on a fraction has no margin.",
+        "Assume the opponent measures generously","The measurement decides it, not goodwill."):
+      check("Your best removal still loses the marker. What is the fallback?",
+        "Bring another unit into range or deny their score","The control count can change only by adding or removing models in range.",
+        "Remove different models","The best removal is already counted."),
+    ];
+  }
   function moveChecks({v}) {
     return [
       check("Why decide before running whether the unit must charge?",
@@ -469,7 +492,7 @@
       Resources:aos?null:resources,Trading:aos?trading:null,
       "Battle-shock":aos?null:shockChecks,Reserves:aos?null:reserveChecks,Precision:aos?null:precisionChecks,Endgame:aos?null:endgameChecks,
       Magic:aos?magicChecks:null,Banish:aos?banishChecks:null,Deployment:aos?deployChecks:null,Commands:aos?commandChecks:null,
-      Movement:aos?moveChecks:null,Damage:aos?damageChecks:null};
+      Movement:aos?moveChecks:null,Damage:aos?damageChecks:null,Measuring:measureChecks};
     if(!Object.hasOwn(families,q.skill)||!families[q.skill])return [];
     const name=(list,pattern,fallback)=>{
       const all=(list||[]).filter(u=>typeof u?.name==="string"&&u.name.trim());

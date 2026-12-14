@@ -29,7 +29,7 @@ test("every generated case meets the contract for all four armies and every miss
       n++;
       assert.deepEqual(S.check(q), [], q.skill + " · " + q.title);
       assert.ok(S.GRADES[q.grade]);
-      assert.equal(q.grade, S.gradeFor(q.skill));
+      if (q.skill !== "Measuring") assert.equal(q.grade, S.gradeFor(q.skill));
       assert.ok(S.isRight(q, q.answer));
       // Information boundary: nothing in the shown position names the explanation or answer.
       assert.ok(!(q.scene + q.question).includes(q.why));

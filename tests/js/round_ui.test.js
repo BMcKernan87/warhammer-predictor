@@ -422,3 +422,35 @@ test("the other opening reuses the same seed, step, group and plan, and the even
   assert.match(text("opening"),/seed 43/);
   assert.equal(get("seed").value,"41");
 });
+
+test("plan first asks before your turn, shows the automatic move beside yours and can test it",async t=>{
+  const {get,click,text,q,finish}=mount(t);
+  click("deploy");
+  get("planFirst").checked=true;
+  click("next");
+  assert.equal(get("planAsk").hidden,false);
+  assert.match(text("planAsk"),/Plan first · round 1/);
+  assert.match(text("current"),/Deployment/,"the turn is not shown before the plan");
+  const goal=get("planGoal");goal.value="hold";
+  click("planShow");
+  assert.match(text("current"),/Round 1 · Your turn/);
+  assert.match(text("planAsk"),/Your plan: hold position\. Automatic plan: (hold position\. They agree|approach \S+\. They differ)/);
+  const differs=/They differ/.test(text("planAsk"));
+  // The opponent's turn is not asked about.
+  click("next");
+  assert.equal(get("planAsk").hidden,true);
+  assert.match(text("current"),/Opponent’s turn/);
+  // Skip still advances.
+  click("next");
+  assert.equal(get("planAsk").hidden,false);
+  click("planSkip");
+  assert.match(text("current"),/Round 2 · Your turn/);
+  if(differs){
+    click("back");click("back");click("back");
+    get("planFirst").checked=true;click("next");get("planGoal").value="hold";click("planShow");
+    assert.ok(get("planTest"));
+    click("planTest");await finish();
+    assert.equal(get("try").open,true);
+    assert.equal(get("goal").value,"hold");
+  }
+});
