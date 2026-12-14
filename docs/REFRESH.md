@@ -22,16 +22,23 @@ them so `app/` matches `main`. The list tools read `app/rules` and `app/listpars
 
 ## 1. New Tabletop Herald events (results)
 
-1. Open `https://www.tabletop-herald.com/en/warhammer-40k/de/tournaments` and the AoS equivalent; list singles events
-   (8+ players) finished since the newest event already under `data/private/tabletop_herald/` (40K) or
-   `data/private/aos_tabletop_herald/` (AoS), going by each folder's `meta.json` date.
-2. For each event run `rankings()` on `/rankings`, then `pairings()` on each `/pairings/<round>` (`tools/herald_collect.js`;
-   AoS uses the hashed variant in the scratch collector notes, see `tools/aos_split.py`).
+1. Open `https://www.tabletop-herald.com/warhammer-40000/de/tournaments?view=past&page=1` and the `age-of-sigmar`
+   equivalent; list singles events ("Klassisch", not Team or 2 vs 2) with 8+ ranked players finished since the newest
+   event already under `data/private/tabletop_herald/` (40K) or `data/private/aos_tabletop_herald/` (AoS), going by each
+   folder's `meta.json` date, or since the newest collection still waiting in the browser's localStorage
+   (`__refresh_<date>_40k` / `_aos`). The past view also lists some future events at the top; skip those, and skip
+   events whose last round has no results yet.
+2. For each event run `heraldEvent(game, {id, date, name})` from `tools/herald_collect.js` (current site; it hashes
+   players in the page and skips painting badges). Check that every pairing's W/L/D agrees between the two players.
+   Use one browser tab: opening another page in the collecting tab stops the run.
 3. Download the collected JSON (ask first), then:
    - 40K: `python tools/herald_from_browser.py <file> data/private/tabletop_herald`
    - AoS: `python tools/aos_split.py <file> app/rules/aos data/private/aos_tabletop_herald`
 
 ## 2. Army lists
+
+Collect each new event's public lists with `heraldLists(game, id)` (`tools/herald_collect.js`): it drops the dialog
+header, any free text and the list title, keeps the unit lines, and retries dialogs that open late. Then:
 
 - **AoS:** run `aosLists(id)` for every new event (from any tabletop-herald.com page), then `aosEncode` and download
   (ask first). Merge the new events into the newest `data/private/aos_lists_*.json`, then

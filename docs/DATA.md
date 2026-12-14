@@ -726,3 +726,36 @@ Not adopted: claims that rest on sources we cannot read (the December Ork points
 - **Backup.** Export writes a JSON file through the viewer's download prompt, or a normal download in the local copy. Import validates the whole file first and merges it. Existing entries are kept, and a damaged file changes nothing. Erase removes every record here and in private storage after a second click.
 
 Two new exercises join Practice. **Is the beam needed here?** (40K, Necron armies only) uses a Technomancer leading six Canoptek Wraiths at 7 OC against 8. Its odds come from the replay's Reanimation helper: 1 in 3 alone and 8 in 9 with the Reanimator's beam. The changed fact, one fewer wound lost, gives 2 in 3 and certain. **Charge now or hold?** (AoS) gives a stated 4 VP reward and 3 VP punishment. At 9″ the charge needs 9+ (27.8%, average −1.06 VP, so hold). At 7″ it needs 7+ (58.3%, +1.08 VP, so charge). Both carry reasoning checks and are pinned in `tests/js/coach_exercises.test.js`.
+
+## Weekly refresh (2026-12-13): collected, waiting for download
+
+Unattended run. Everything was collected in the built-in browser and is held in its localStorage; nothing was downloaded,
+because no one was there to approve a download. `data/private/` is not in the cloud workspace, so the page data, the
+unit-frequency files and the published page are unchanged. Listhammer was not read (its robots.txt still disallows
+Claude; see 2026-12-08).
+
+- **Herald results** (`__refresh_20261213_40k`, `__refresh_20261213_aos` on tabletop-herald.com), singles events with
+  8+ ranked players finished 7-13 Dec, all on 12 Dec: 40K 3 events, 42 players, 63 games (3. Anhalt Battle, Taunus
+  Takedown V, Tabletop Nord Weihnachtsturnier); AoS 2 events, 36 players, 47 games (33th Blue and White Wolves Games
+  Clash, Fumble Bowle VII). Every pairing matched a ranked player and every W/L/D pair agreed. Battle points were read
+  for some games only. Two 40K events are stored but marked `skip`: 11. Editions Bootcamp 5 (round 3 had no results
+  yet; 8 of 10 players show no army) and 4. Gamerook (6 ranked players). Team and 2 vs 2 events were left out.
+- **Army lists** (`__refresh_20261213_lists`): 43 40K lists from the 3 events and 37 AoS lists from the 2 events, every
+  list on the public Lists tab.
+- **Tabletop Titans** (`__tt_20261213` on youtube.com): one new 11th-edition battle report, Custodes v Grey Knights
+  (published 12 Dec, 565 transcript segments). Not in the frozen fresh-game set. Once saved to
+  `transcripts_tabletop_titans/` it becomes development material like the rest of that catalogue.
+
+**Fixes to the 2026-12-06 collection (still waiting in localStorage).**
+- Some Herald cards carry a painting badge ("Battle ready") before the army; that run stored the badge as the army for
+  all 12 players of 5. AoS Hansecup. The event was collected again and replaced; its results are unchanged.
+- That run's list cleaner replaced unit names with "List (N Points)" in 38 of 159 lists (German app exports) and kept
+  some player-written list titles and notes. All 159 lists were read again with the new cleaner.
+
+**Collector.** `tools/herald_collect.js` now has `heraldEvent` and `heraldLists` for the current site (German pages,
+cards without @handles). Players are kept only as SHA-256 prefixes of event id + name; list texts lose the dialog
+header, any free text above the list and the list title. Dialogs that open late are read again (a single fast pass
+lost about 1 list in 6). `tests/js/herald_clean.test.js` checks the cleaner on synthetic texts.
+
+Checks: `pytest` 50 passed; 84 JS test scripts passed. The staged page (main, rules bundle from the published page)
+loaded the 40K and AoS examples at 400 px and 1280 px with no script errors and no horizontal overflow.
