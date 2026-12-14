@@ -190,3 +190,35 @@ Use synthetic 40K and AoS records for these checks:
 
 These checks establish the replay's data handling and presentation. They do not
 measure prediction accuracy or player improvement.
+
+## Observation and revision boundary (December 13 update)
+
+The current map accepts legacy records, spatial v1, and spatial v2 with an
+`observations` array. A v2 row identifies one fact by `id`, `subjectId` and
+`kind`. Values are positions (inch pair, region or null), status, health
+(modelsRemaining, modelsLost, healthRemaining or allocatedDamage), objective
+position or control. Each has an evidence excerpt, sourceRef, sourceHash,
+provenance and precision. Position accuracy is not guaranteed by numeric input.
+The inline bridge also accepts positionEvidence, statusEvidence,
+targetStatusEvidence and controlEvidence. A change of status or control leaves
+the location evidence and its date alone.
+
+`occurredAtEventId` says when to apply the fact. `availableAtEventId` says
+when it can first be shown. Both refer to the selected extraction, with
+`start` denoting deployment. A late report of an earlier fact enters only at
+disclosure and cannot override a more recent move. Import time has no bearing on
+either boundary. WHGameStepper.view returns only revealed history, frame,
+scores, roster and choices. The next side and phase can cue an exercise.
+The source title, later unit names, raw event metadata and reserve arrival
+rounds are excluded from this view. Statements in the supplied deployment
+and roster must themselves be pregame facts.
+
+WHGameRecord groups extractions by system and full source hash. New extractions
+get content-based document IDs. Old documents are still readable and retain
+their IDs. A repeated identical extraction reuses its revision. Explicit event
+IDs are supported. Otherwise stable action keys include timing, participants
+and text, with occurrence suffixes for repeated actions in a single revision.
+Local keys are references, never signatures. Reconciliation also checks action
+content and unique subject matches. Missing, ambiguous or changed matches stay
+on the previous revision. Backups pair the source with separate reviewed
+observations, and are checked before restoration. No raw transcript is stored.

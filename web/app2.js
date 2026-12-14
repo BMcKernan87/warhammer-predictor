@@ -395,7 +395,7 @@ The zeros above describe numeric field types, never default coordinates. Omit te
 
 Give separate squads stable unique IDs (A1, A2, B1, etc.), including squads with identical names; a model count is not a count of squads. Match an event to an ID only when the transcript identifies that squad unambiguously. Keep unresolved IDs absent, never select an arbitrary duplicate. Initial spatial.units contains deployment facts only: do not backfill it with later positions, arrivals or casualties. Initial objective ownership also describes deployment only. Later observations belong only to the event when they happened.
 
-An event may add "spatial":{"unitId":"A1","targetId":"B1","to":[0,0],"region":"centre","evidence":"<short exact transcript quote>","status":"active|reserve|destroyed|unknown","targetStatus":"active|reserve|destroyed|unknown","objectiveId":"O1","owner":"A|B|neutral|unknown","path":[[0,0],[0,0]]}. Include only fields supported by that event. status applies to the acting unit; targetStatus applies to the identified target; owner applies to objectiveId. Give a short exact evidence quote for EVERY spatial claim, including initial positions, regions, status, ownership and geometry. Quotes must omit player names and personal details. Never treat intended moves, forecasts or conditional statements as completed actions. A hit, wound or lost model does not mean the whole unit was destroyed.
+An event may add "spatial":{"unitId":"A1","targetId":"B1","to":[0,0],"region":"centre","evidence":"<short exact transcript quote>","status":"active|reserve|destroyed|unknown","targetStatus":"active|reserve|destroyed|unknown","objectiveId":"O1","owner":"A|B|neutral|unknown","path":[[0,0],[0,0]]}. Include only fields supported by that event. status applies to the acting unit; targetStatus applies to the identified target; owner applies to objectiveId. Use positionEvidence, statusEvidence, targetStatusEvidence and controlEvidence separately when different quotations support these facts. If a later comment describes a past state, do not backfill it at the earlier action. Give a short exact evidence quote for EVERY spatial claim, including initial positions, regions, status, ownership and geometry. Quotes must omit player names and personal details. Never treat intended moves, forecasts or conditional statements as completed actions. A hit, wound or lost model does not mean the whole unit was destroyed.
 
 Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", or null. Use one only when explicitly stated and the viewpoint is unambiguous. Map own/enemy deployment to the correct army only if identified. Ambiguous left/right, "over here", "toward centre", or a target's location cannot establish the acting unit's destination. Most transcripts should produce an unscaled schematic with unknown positions. Preserve missing information rather than manufacture a complete map.
 
@@ -418,9 +418,13 @@ async function runExtract() {
     const g = await sample.json(prompt, {modelTier: "complex", cache: false});
     if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
     g.extracted = new Date().toISOString(); g.source = f ? "file: " + f.name : "pasted transcript"; g.source_hash = await sha256(text);
-    const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
-    if (db) { await db.doc("games/" + id).set({...g, id}); out.textContent = `Saved "${g.title}" with ${(g.events || []).length} events.`; }
-    else { GAMES = [{...g, id}, ...GAMES]; renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
+    const previous = GAMES.find(x => x.source_hash === g.source_hash && x.game === g.game);
+    const record = WHGameRecord.revision(g, previous), id = record.id;
+    WHGameRecord.validate(record);
+    const same = GAMES.find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
+    if (same) { out.textContent = "This extraction already exists. The saved replay is unchanged."; return; }
+    if (db) { await db.doc("games/" + id).set(record); out.textContent = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
+    else { GAMES = [record, ...GAMES]; renderGames(); out.textContent = "Extracted, but not saved: sign in to keep records."; }
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
@@ -431,8 +435,8 @@ function renderGames() {
   if (!GAMES.length) { el.innerHTML = `<p class="empty">No game records yet. Upload a battle-report transcript above to extract one.</p>`; return; }
   el.innerHTML = GAMES.map(g => {
     const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
-    const byR = {}; (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
-    return `<details class="card game"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · ${fin.a != null ? `final ${fin.a}–${fin.b}` : "final score not stated"}${fin.verified ? "" : " (unverified)"}</span></summary>
+    const byR = Object.create(null); (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
+    return `<details class="card game"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · ${fin.a != null ? `final ${esc(fin.a)}–${esc(fin.b)}` : "final score not stated"}${fin.verified ? "" : " (unverified)"}</span></summary>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}</td></tr>`).join("")}</tbody></table></div>` : ""}

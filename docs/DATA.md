@@ -838,3 +838,18 @@ coherency, line of sight, range, objective award or tactical quality follows fro
 these display coordinates. Personal game records and map observations remain
 outside the pregame forecast and benchmark inputs. No source game or private
 rules bundle was added to the repository.
+
+## Games replay cutoff and revisions · December 13, 2026
+
+The replay now builds guess choices from the roster and the revealed prefix.
+Independent evidence and delayed disclosures use the [v2 observation contract](GAME_MAP.md).
+Repeated extraction retains the earlier record. Exact, unambiguous matches can
+carry corrections between source revisions. Neither import time nor array index
+is a decision identity. No new game data enters forecast prompts or benchmarks.
+
+Chromium checks at 400 and 1366 pixels used synthetic 40K and AoS catalogs.
+These included a long roster, a crowded marker, unknowns, measured and
+schematic boards, a pending guess, and keyboard and touch navigation.
+The public viewer observed during this check showed build ea50f1919def,
+rules export 2026-12-11 22:06:35. The permitted compiled release catalog,
+aggregate files and a signed-in publishing session were unavailable.
