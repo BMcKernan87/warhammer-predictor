@@ -118,3 +118,7 @@
 .pip-today .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
 .pip-today ol.plan li{margin-bottom:8px}.pip-today ol.plan li .src{margin:2px 0 6px}
 .pip-table{border-collapse:collapse;font-size:.9rem;min-width:100%}.pip-table th,.pip-table td{overflow-wrap:normal;word-break:normal}.pip-table th,.pip-table td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
+.pip-course li{margin-bottom:10px}.pip-course .tools{margin-top:4px}
+.pip-gloss{display:grid;grid-template-columns:minmax(0,max-content) 1fr;gap:4px 12px;margin:8px 0 0}.pip-gloss dt{font-weight:600}.pip-gloss dd{margin:0}
+@media (max-width:520px){.pip-gloss{grid-template-columns:1fr}.pip-gloss dd{margin-bottom:6px}}
+#pip-book-box{margin:10px 0}#pip-book-box>summary{cursor:pointer;font-weight:600}
