@@ -1,7 +1,7 @@
 /* Step through an extracted game record one move at a time (R4).
  * The record comes from the transcript extractor in the Games tab. Later moves,
  * later scores and the final result stay hidden until the player reaches them.
- * Transcripts carry no table positions, so this is a move list, never a map.
+ * The same cursor drives an evidence-based map, with a schematic fallback.
  * Sides are shown by faction only. No player names are read or shown. */
 (function (root) {
   "use strict";
@@ -22,7 +22,8 @@
     const early = e => int(e.round) === 0 || /^deploy/i.test(str(e.phase));
     for (const e of [...events.filter(early), ...events.filter(e => !early(e))])
       out.push({kind: "event", round: Math.max(0, Math.min(5, int(e.round) ?? 0)), side: side(e.side), phase: str(e.phase, 40) || "Unstated phase",
-        unit: str(e.unit, 120), event: str(e.event, 400), target: str(e.target, 120), objective: str(e.objective, 60), result: str(e.result, 200), ts: str(e.ts, 20)});
+        unit: str(e.unit, 120), event: str(e.event, 400), target: str(e.target, 120), objective: str(e.objective, 60), result: str(e.result, 200), ts: str(e.ts, 20),
+        spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null});
     return out;
   }
   // What is known when step i is on screen: scores of completed rounds and units
@@ -62,10 +63,10 @@
     if (!el || !g) return null;
     const list = steps(g), names = {A: label(g, "A"), B: label(g, "B")};
     const rounds = [...new Set(list.map(s => s.round))].sort((a, b) => a - b);
-    let i = 0, guessing = !!opts.guess, pending = null;
+    let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
     const tally = {tried: 0, unit: 0};
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
-      <p class="src">One move at a time, in the order the transcript describes them. Later moves, scores and the result stay hidden until you reach them. Transcripts give no positions, so there is no map. Use the arrow keys or the buttons.</p>
+      <p class="src">One move at a time, in the order the transcript describes them. The map follows the revealed move; missing positions stay unknown. Later moves, scores and the result stay hidden within this replay until you reach them. Use the arrow keys or the buttons.</p>
       <label class="pip-out"><input type="checkbox" data-step-guess ${guessing ? "checked" : ""}> Guess each move before it is shown</label>
       <div class="coach-bar" role="group" aria-label="Move controls">
         <button type="button" class="lnk" data-step-go="first">Start</button>
@@ -74,7 +75,9 @@
         <button type="button" class="lnk" data-step-go="last">End</button>
       </div>
       <div class="pip-step-rounds" role="group" aria-label="Jump to a round">${rounds.map(r => `<button type="button" class="lnk" data-step-round="${r}">${r ? "Round " + r : "Deployment"}</button>`).join("")}</div>
+      <label>Replay step<input type="range" data-step-seek min="0" max="${list.length - 1}" value="0" aria-label="Replay step"></label>
       <div data-step-body aria-live="polite"></div>
+      <div data-step-map></div>
       <div data-step-known></div>
     </div>`;
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
@@ -82,7 +85,7 @@
     function card(s) {
       if (s.kind === "deploy")
         return `<h4>Deployment${s.first ? " · " + who(s.first) + " takes the first turn" : ""}</h4><p>${esc(s.text || "The transcript did not describe deployment.")}</p>` +
-          (s.reserves.length ? `<p><b>Held back</b> · ${s.reserves.map(r => esc(r.unit) + " (" + who(r.side) + (r.round ? ", arrives round " + r.round : "") + ")").join(" · ")}</p>` : "");
+          (s.reserves.length ? `<p><b>Held back</b> · ${s.reserves.map(r => esc(r.unit) + " (" + who(r.side) + ")").join(" · ")}</p>` : "");
       return `<h4>${s.round ? "Round " + s.round : "Before the game"} · ${who(s.side) || "Side not stated"} · ${esc(s.phase)}</h4>
         <p><b>${esc(s.unit || "Unit not stated")}</b> ${esc(s.event)}</p>
         ${s.target || s.objective ? `<p class="src">${s.target ? "Target · " + esc(s.target) : ""}${s.target && s.objective ? " · " : ""}${s.objective ? "Objective · " + esc(s.objective) : ""}</p>` : ""}
@@ -104,6 +107,15 @@
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
       return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p><p><b>Destroyed in earlier rounds</b> · ${lost}</p>${fin}${t}`;
     }
+    function drawMap(restoreFocus = false) {
+      const host = box.querySelector("[data-step-map]");
+      if (!root.WHGameMap || !root.WHGameMapView) { host.textContent = "The map viewer is unavailable in this build."; return; }
+      const frame = root.WHGameMap.frame(g, list, i);
+      if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
+      host.innerHTML = root.WHGameMapView.render(frame, {focus: focusUnit || frame.action?.actorId});
+      host.dataset.mapStep = String(i);
+      if (restoreFocus) [...host.querySelectorAll("button[data-game-map-unit]")].find(b => b.dataset.gameMapUnit === focusUnit)?.focus({preventScroll: true});
+    }
     function draw(focus) {
       const s = list[i];
       if (pending !== null) {
@@ -111,6 +123,9 @@
         body.querySelector("[data-step-reveal]").onclick = reveal;
       } else body.innerHTML = card(s);
       info.innerHTML = knownHTML(known(g, list, i));
+      drawMap();
+      const seek = box.querySelector("[data-step-seek]");
+      seek.value = String(i); seek.setAttribute("aria-valuetext", "Move " + (i + 1) + " of " + list.length);
       for (const b of box.querySelectorAll("[data-step-round]")) b.setAttribute("aria-pressed", String(+b.dataset.stepRound === s.round));
       box.querySelector('[data-step-go="prev"]').disabled = i === 0 && pending === null;
       box.querySelector('[data-step-go="next"]').disabled = i === list.length - 1 || pending !== null;
@@ -138,13 +153,18 @@
       draw(false);
     }
     box.addEventListener("click", e => {
+      const unit = e.target.closest("[data-game-map-unit]");
+      if (unit && box.contains(unit)) { focusUnit = unit.dataset.gameMapUnit; drawMap(true); return; }
       const b = e.target.closest("button");
       if (!b || !box.contains(b)) return;
       if (b.dataset.stepGo) go(b.dataset.stepGo);
       else if (b.dataset.stepRound !== undefined) go(list.findIndex(s => s.round === +b.dataset.stepRound));
     });
+    box.querySelector("[data-step-seek]").oninput = e => { focusUnit = null; go(Number(e.target.value)); };
     box.querySelector("[data-step-guess]").onchange = e => { guessing = e.target.checked; if (!guessing && pending !== null) { pending = null; draw(false); } };
     box.addEventListener("keydown", e => {
+      const unit = e.target.closest("[data-game-map-unit]");
+      if (unit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focusUnit = unit.dataset.gameMapUnit; drawMap(true); return; }
       if (e.target.closest("input,select,textarea")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); go("next"); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go("prev"); }

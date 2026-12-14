@@ -1,0 +1,192 @@
+# Games map replay
+
+**Games → Transcript import → Replay on the map** follows the recorded actions
+in a saved game. The action card, battlefield view and round controls share one
+revealed step. Guess mode keeps the map at the current step until the next action
+is revealed. Going back or jumping to a round reconstructs that same revealed
+history; it does not continue from the final board.
+
+This replay describes the imported record. The separate **Play five rounds on the
+map** exercise generates its own deployment, terrain, choices and outcomes. Its
+snapshots are not evidence of what happened in an imported game, and neither
+view establishes legal movement, line of sight or a stronger forecast.
+
+## Older records and missing positions
+
+The original Games schema contains army lists, deployment prose, event text,
+round scores and losses, but no measured positions. Those records remain valid.
+They use an unscaled schematic, with unknown locations kept explicit. A token's
+arrangement for readability is not a measurement of its place on the table.
+
+Only an explicit completed move onto the centre or an identified army's
+deployment area can support a legacy relative destination. A stated intention,
+movement toward an area, a charge distance, or the location of a shooting target
+does not establish the acting unit's destination. Legacy left/right descriptions
+are left unresolved because the speaker's viewpoint can change. An unsupported
+move clears the current location; any retained earlier observation is a last-seen
+location, not a claim that the unit remains there.
+
+Army lists may contain several squads with the same name. A name alone must not
+arbitrarily select one of those squads. An ambiguous action remains unresolved.
+Likewise, a hit, wound or model loss does not establish destruction of a unit.
+
+The score and loss summaries retain the stepper's conservative timing: an
+aggregate row with only a round number becomes known after that round is
+complete, or at the final step. A sufficiently identified event can record a
+status change when it happens. Later events and reserve arrival rounds must not
+move tokens ahead of the revealed step. The surrounding game archive continues
+to expose the full recorded result separately from the replay.
+
+## Optional spatial schema, version 1
+
+The existing record fields are unchanged. A record may add `spatial`, and an
+individual event may add its own `spatial` object. Absence of this extension is
+normal. Unknown coordinates and regions are `null` or omitted, never zero-filled.
+
+### Record-level spatial data
+
+| Field | Shape | Meaning |
+| --- | --- | --- |
+| `version` | `1` | The supported extension version. |
+| `width`, `height` | Positive numbers, optional | Explicitly supplied battlefield dimensions in inches. Do not assume a usual board size. |
+| `evidence` | String, optional | A short source quote establishing dimensions and the coordinate frame, when present. |
+| `units` | Array | Stable unit identities and only their initial deployment observations. |
+| `objectives` | Array | Stable objective identities and supported initial observations. |
+| `terrain` | Array | Explicitly supplied axis-aligned rectangles. |
+| `zones` | Array | Explicitly supplied deployment polygons assigned to an army. |
+
+Unit rows have this shape:
+
+```js
+{
+  id: "A1",                 // Unique within the record; never a player name.
+  side: "A",                // "A" or "B".
+  name: "Example squad",
+  pos: null,                // Or an explicit [x, y] in the supplied frame.
+  region: null,             // Or one of the region values below.
+  evidence: "Source quote", // Required for a spatial/status claim.
+  status: "reserve"         // Optional: "active" or "reserve" at deployment.
+}
+```
+
+Use distinct IDs for distinct squads, including identical names. A ten-model
+squad is one unit, not ten squads. Reuse the same ID throughout its events. A
+generated ID is an identifier, not evidence of a location. Do not fill the
+initial position from a later movement, arrival or casualty description.
+
+Objective rows contain `id`, `name`, `pos: null | [x, y]`, optional `region`,
+`evidence`, and optional `owner`. `owner` is `"A"`, `"B"`, `"neutral"` or
+`"unknown"`. The initial owner must describe deployment. Neutral is a reported
+uncontrolled state; unknown means the record does not establish control. Being
+near or standing on an objective does not by itself establish ownership.
+
+Terrain rows contain `{x, y, w, h, name, evidence}`. Zone rows contain
+`{side, points, evidence}`, with `points` holding at least three `[x, y]` pairs.
+Unsupported shapes must not be replaced with guessed rectangles or polygons.
+Do not borrow the generated replay's practice terrain to fill missing history.
+
+### Event-level spatial data
+
+| Field | Shape | Meaning at this event |
+| --- | --- | --- |
+| `unitId` | String, optional | Acting unit, if unambiguously identified. |
+| `targetId` | String, optional | Target unit, if unambiguously identified. |
+| `to` | `[x, y]`, optional | The acting unit's explicitly supplied destination. |
+| `region` | Region value, optional | The acting unit's explicitly reported relative destination. |
+| `evidence` | String | A short exact quote supporting the event's spatial claims. |
+| `status` | Status value, optional | New status of the acting unit. |
+| `targetStatus` | Status value, optional | New status of the identified target. |
+| `objectiveId` | String, optional | The objective affected by this event. |
+| `owner` | `"A"`, `"B"`, `"neutral"`, `"unknown"` | A supported ownership change for `objectiveId`, when supplied. |
+| `path` | Array of `[x, y]`, optional | Explicitly supplied route points; not an inferred legal path. |
+
+Event status values are `"active"`, `"reserve"`, `"destroyed"` and `"unknown"`.
+An event must identify the entity to which a change applies. A target status
+change needs an explicit ID or an unambiguous recorded target name, as well as
+evidence. Do not assign the acting unit's status to its target or vice versa.
+
+Region values are `"a-deployment"`, `"left"`, `"centre"`, `"right"` and
+`"b-deployment"`. Use `null` or omission when the region is unknown. Left and right
+require an explicitly established viewpoint. Map "our deployment" or "enemy
+deployment" to an army only when the speaker's side is clear. Region positions
+remain schematic even if the record also names an official layout.
+
+### Evidence and coordinates
+
+The extractor in `web/app2.js` asks for a short exact transcript quote for every
+spatial claim: initial placement, region, status, control, dimensions, terrain,
+zones and later movement. A shared quote may support several fields only when it
+actually states each claim. Quotes omit player names and personal details. A
+nonempty evidence string is provenance supplied by the extractor, not independent
+proof that the transcript or extraction is correct.
+
+Measured coordinates use inches from an explicitly supplied upper-left origin:
+x increases right and y increases down. A source in another coordinate frame
+needs an explicit conversion before import. Do not use coordinates when the
+dimensions, units or origin are missing or ambiguous. Moving 6 inches, needing a
+9-inch charge, or standing within 3 inches of a marker does not give `[x, y]`.
+Most transcripts therefore remain unscaled.
+
+The replay boundary must validate version, field shapes, finite numbers, board
+bounds, unique IDs, references and evidence before using spatial data. Malformed
+or unsupported geometry must remain unresolved rather than become a plausible
+location. Record data is untrusted text and must be escaped when rendered.
+
+## Import and persistence
+
+`extractPrompt()` describes this optional extension. `runExtract()` counts the
+UTF-8 bytes of the complete request, including these instructions and the title,
+against the assistant's advertised input limit. It submits that same counted
+prompt. The existing source hash and Games persistence path remain unchanged.
+An older record is not re-extracted or migrated merely by opening the map.
+
+The stepper's normalized event list must retain supported spatial data and keep
+its relationship to the source event. Preserve extraction order, with the
+existing deployment-first treatment, rather than sorting events by inferred
+coordinates or phases. Reconstruct the visual state from the revealed prefix.
+Future positions, ownership or casualties cannot initialize earlier steps.
+
+## VTT reference and future adapter
+
+The interaction reference is
+[BMcKernan87/warhammer-vtt at 54db28cd4bdca1f585dbf04dc04fe29e32615410](https://github.com/BMcKernan87/warhammer-vtt/tree/54db28cd4bdca1f585dbf04dc04fe29e32615410).
+The relevant review points are
+[`AutonomousMatchSpectator.tsx`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/components/AutonomousMatchSpectator.tsx),
+[`AiDuelViewer.tsx`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/components/AiDuelViewer.tsx)
+and
+[`autonomousSpectator.ts`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/domain/autonomousSpectator.ts).
+The useful pattern is a selected step with a corresponding board state and
+event explanation. The Games implementation adapts that interaction pattern;
+there is no direct VTT engine importer in this change.
+
+A future adapter should explicitly map VTT entity IDs to record unit IDs, source
+coordinates to the documented inch frame, source snapshots to chronological
+events, and source references to evidence. It must distinguish an observed game
+from a simulated match. Do not merge model-level positions into a single unit
+point without retaining that limitation, and do not assume a 40K engine supplies
+AoS rules or timing. Importing a file must not start a remote match or overwrite
+an existing game implicitly.
+
+Unsupported geometry includes model bases, coherency, facing, height,
+multi-level terrain, line of sight, legal reach, screening, pile-ins and
+consolidation. A displayed connection indicates a recorded interaction; it is
+not a range check. Objective ownership is a reported observation, not a computed
+OC or Control result.
+
+## Verification
+
+Use synthetic 40K and AoS records for these checks:
+
+- Legacy records work with unknown positions and an unscaled caption.
+- Back, round jumps and replaying the same step reconstruct the same state.
+- Guess mode reveals no upcoming coordinate, destination, result or casualty.
+- Duplicate names, missing evidence and ambiguous targets stay unresolved.
+- An unsupported movement clears the current location without inventing one.
+- Invalid coordinates, paths, bounds, ownership and zone shapes cannot create
+  misleading measured geometry.
+- An AoS record stays AoS regardless of the application's current system tab.
+- Names, event text and evidence cannot inject markup.
+- Phone and desktop layouts keep the map, event description and controls usable.
+
+These checks establish the replay's data handling and presentation. They do not
+measure prediction accuracy or player improvement.
