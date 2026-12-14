@@ -165,6 +165,7 @@
     const plan=plans.get(planKey),top=best(units,u=>u.outputShare||0);
     const strength=c.profile?.rangedShare;
     el.innerHTML=`<p class="pip-note">${safe(c.ownName)} · ${units.length} independent groups. ${strength==null?"":`Shooting supplies ${Math.round(strength*100)}% of measured output across the reference targets. `}${top?.outputShare>0?`${safe(top.name)} supplies ${Math.round(top.outputShare*100)}% of total output. Plan for losing it.`:""}</p>
+    <details id="pip-book-box" open><summary>Army book · themes, lessons and my notes</summary><div id="pip-book"></div></details>
     <h3>Staff the next scoring check</h3>
     <p class="note">These are suggested jobs. Move a job, assign a different group or mark a loss to see who can take over. Only units free from other assignments count as backups. Check positioning, timing and actual eligibility at the table.</p>
     <div class="pip-grid" id="pip-jobs"></div>
@@ -212,6 +213,7 @@
     };
     q("pip-reset").onclick=()=>{plans.delete(planKey);learn(el,c);};
     update();
+    root.WHArmyBook?.render(q("pip-book"),c,{start,job});
   }
 
   function mission(c,k){
@@ -310,7 +312,7 @@
     if(!c.own.length&&mode!=="practice"&&mode!=="today")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy});
+    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
     else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
     rendered=key+mode;
   }

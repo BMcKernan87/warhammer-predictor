@@ -154,6 +154,227 @@
         "Move into the open next to the target","That invites the punishment without the reward.")
     ];
   }
+  // ---------- R2 course families ----------
+  function shockChecks({v,foe}) {
+    return [
+      check("You force the test. When does it decide control of their marker?",
+        "In their Command phase, before their end-of-phase scoring","The test happens in their Battle-shock step, before that primary check.",
+        "At the end of your own turn","The test is taken in their Command phase, not yours."),
+      v?check("Their Leadership is now 6+. What changes in your sums?",
+        "Fewer failing rolls, so the denial is worth less","They fail only on 2 to 5, which is 10 rolls in 36.",
+        "Nothing, because any test can fail","The chance of failure is what makes the split worth it."):
+      check("What has to be true after your shooting to force the test?",
+        "Five or fewer of the ten models remain","Half strength or below triggers the test.",
+        "At least one model was removed","One casualty does not reach half strength."),
+      check("Assume "+foe+"'s player has a command point left. What can cancel your plan?",
+        "Insane Bravery to pass the test automatically","A stratagem can pass the test, so the denial never happens.",
+        "Moving the unit off the marker","Moving it away gives you the marker without any test."),
+      v?check("The split is no longer worth it. What keeps pressure on their marker?",
+        "Take the 2 VP and plan a unit that can contest it next turn","You bank the points and still threaten the marker later.",
+        "Shoot them to half anyway and hope","The average says the certain points are worth more."):
+      check("Your shooting leaves six models, not five. What now?",
+        "Use another unit to remove one more model","The test needs half strength, so one more casualty matters.",
+        "Assume they test anyway","Above half strength they do not test.")
+    ];
+  }
+  function reserveChecks({v}) {
+    return [
+      check("Why does the arrival spot matter for scoring?",
+        "It decides which marker the unit can reach or threaten","Reserves are worth their points only if they reach a job in time.",
+        "It changes how many points the unit costs","Cost does not change with where it arrives."),
+      v?check("Your spot is exactly 8″ away. What can still make it legal?",
+        "Find a spot more than 8″ from every enemy unit","Moving the spot a little further away satisfies the rule.",
+        "Measure from the centre of their unit instead","You measure to the closest enemy model."):
+      check("What do you measure to confirm the arrival?",
+        "Horizontal distance to the closest enemy model","The rule is about every enemy unit, measured horizontally.",
+        "Distance to the objective marker","The marker distance doesn't decide whether it can arrive."),
+      check("How can your opponent stop the arrival before your turn?",
+        "Spread units so no spot is more than 8″ away","Screening the space denies every legal spot.",
+        "Hold their units on their own markers","Staying back leaves room to arrive."),
+      v?check("No legal spot is close enough to charge. What is your fallback?",
+        "Arrive further back to score or screen next turn","The unit still has a job even if it can't charge.",
+        "Keep it in reserve past round three","Ordinary reserves must arrive by the end of round three."):
+      check("You arrive 9″ away and the charge fails. What protects the unit?",
+        "Plan its arrival behind cover or near support","A failed long charge leaves it exposed, so plan the cover first.",
+        "Charge a different target the same turn","A unit makes one charge move in a turn.")
+    ];
+  }
+  function precisionChecks({v,foe}) {
+    return [
+      check("Why aim Precision at the leader of "+foe+"?",
+        "Removing it removes the buff or ability it gives","The value of sniping is in what the leader enables.",
+        "Characters always give the most VP","VP depend on the mission, not on being a Character."),
+      v?check("Only the bodyguard is visible. Where can you shoot from instead?",
+        "A position with sight to the Character model itself","Precision needs the Character to be visible.",
+        "Any position that sees the unit","Seeing the unit is not enough for Precision."):
+      check("Before allocating, what do you check?",
+        "That the Character is visible to the attacking models","Visibility is required to pick its allocation group.",
+        "That the bodyguard is at half strength","Precision does not depend on the bodyguard's strength."),
+      check("How can your opponent protect the leader?",
+        "Keep the Character out of sight behind its bodyguard and terrain","Blocking sight to the Character removes Precision targeting.",
+        "Put the unit on an objective","Being on an objective does not protect against Precision."),
+      v?check("You can't see the Character this turn. What else keeps its buff in check?",
+        "Shoot the bodyguard so the Character is exposed next turn","Thinning the unit can open sight lines later.",
+        "Skip shooting the unit entirely","Doing nothing leaves the buff and the unit intact."):
+      check("The Character dies with attacks left over. What happens to them?",
+        "They go back to normal allocation against the bodyguard","Remaining Precision attacks return to the normal order.",
+        "They are lost","Leftover attacks still resolve against the unit.")
+    ];
+  }
+  function endgameChecks({v}) {
+    return [
+      check("What decides whether the marker you leave still scores?",
+        "When this round's primary is checked","The timing of the check decides which positions count.",
+        "How many markers you hold at the start of the turn","The count at the start doesn't matter if the check comes later."),
+      v?check("It is round five. When should your scorers be in place?",
+        "At the end of your turn","In round five this primary is checked at the end of your turn.",
+        "At the end of your Command phase","That window applies before round five for this primary."):
+      check("It is round three. When should your scorers be in place?",
+        "At the end of your Command phase","The primary is checked then, so you can move afterwards.",
+        "At the end of your turn","This primary is checked earlier in round three."),
+      check("What can your opponent do about a marker you take in round five?",
+        "Contest or remove your scorer before your turn ends","Only your own turn remains, so their last chance is in the turn before.",
+        "Score it themselves at the end of the battle","Your end-of-turn check is what counts for you."),
+      v?check("Your round-five scorer may die before the end of your turn. What do you prepare?",
+        "A second unit that can reach the marker by the end of your turn","A backup keeps the last check covered.",
+        "Rely on the end of the Command phase","That window is not used for this primary in round five."):
+      check("In round three you score, then move off. What do you check next?",
+        "Whether the opponent can take the marker you left","Moving off can hand them points at their next check.",
+        "Whether you scored twice","You score once per check.")
+    ];
+  }
+  function magicChecks({v}) {
+    return [
+      check("What two rolls decide whether your spell takes effect?",
+        "Your casting roll, then their unbinding roll against it","Both rolls count: cast, then survive the unbind.",
+        "Your casting roll only","An unbinder can still stop a successful cast."),
+      v?check("You now have +1 to cast. Why does it help twice?",
+        "It makes the cast likelier and raises the total they must beat","A higher casting roll is also harder to unbind.",
+        "It only helps you reach 7","The bonus also raises the total the unbinder must beat."):
+      check("What do you check before casting?",
+        "Range and visibility to the target, and whether their Wizard is in unbind range","These decide if the spell can be cast and unbound.",
+        "Whether the target is on an objective","Objectives don't change casting or unbinding."),
+      check("How can your opponent make the spell fail more often?",
+        "Keep a Wizard in range to unbind","An unbinder takes a share of your successful casts.",
+        "Move their units onto objectives","That doesn't affect casting."),
+      v?check("The spell is unbound. What is your fallback?",
+        "A second plan that doesn't need the spell","A backup stops one roll from deciding the turn.",
+        "Cast the same spell again with the same Wizard","A Wizard usually can't repeat the same spell in one phase."):
+      check("Your plan depends on this spell. What lowers the risk?",
+        "Cast with a modifier or from out of their unbind range","Removing the unbind makes success much more likely.",
+        "Cast it last","Order alone doesn't change these odds.")
+    ];
+  }
+  function banishChecks({v}) {
+    return [
+      check("When both actions matter equally, what decides between them?",
+        "The chance each one succeeds","With equal value, take the likelier success.",
+        "Which one sounds stronger","Without a value difference, the odds decide."),
+      v?check("The banishment value drops to 6. What changes?",
+        "Banishing becomes likelier than casting at 7","6+ on 2D6 succeeds more often than 7+.",
+        "Nothing, casting is always better","The numbers now favour banishing."):
+      check("What roll does banishing at 8 need?",
+        "8 or more on 2D6","You need the banishment value or more on 2D6.",
+        "More than 8 on 2D6","Equal to the banishment value is enough."),
+      check("How can your opponent punish you for banishing?",
+        "Use the turn you didn't cast to strengthen another threat","Your choice gives up the spell's effect.",
+        "Recast the same manifestation immediately","Recasting is their next turn's choice, not an instant reply."),
+      v?check("The banish fails. What is your fallback?",
+        "Keep units clear of the manifestation's reach","Positioning limits its effect while it remains.",
+        "Try again with the same Wizard this phase","One Wizard usually gets one attempt."):
+      check("The cast fails. What is your fallback?",
+        "A unit that can do the spell's job another way","A backup covers the failed roll.",
+        "Assume it worked","A failed cast has no effect.")
+    ];
+  }
+  function deployChecks({v,foe}) {
+    return [
+      check("Why measure their charge threat at deployment?",
+        "It decides who gets to strike first","Staying out of reach lets you choose the first fight.",
+        "It changes the battleplan","The battleplan is fixed."),
+      v?check("You deploy 22″ away. What can still bring them in?",
+        "A rule that adds movement or a charge bonus","Extra movement shortens the gap you measured.",
+        "Your own unit's size","Your size doesn't change their reach."):
+      check("They need 8+ after moving. What gives that number?",
+        "8″ left after their 10″ move, finishing within ½″","The remaining gap sets the roll.",
+        "18″ minus 2D6","They move first, then roll for the remaining distance."),
+      check("How can "+foe+" get closer than you planned?",
+        "A pre-game or redeploy move","Extra moves before the charge close the gap.",
+        "Charging a different unit","A different target doesn't change your unit's distance."),
+      v?check("Staying 22″ back leaves an objective uncovered. What do you do?",
+        "Send a cheap unit forward and keep the main unit back","A screen covers the marker without exposing the key unit.",
+        "Move the main unit up anyway","That throws away the safe distance you planned."):
+      check("You can't stay out of reach. What is your fallback?",
+        "Screen the approach with a cheap unit","A screen absorbs the charge instead of the key unit.",
+        "Hope the charge fails","A 41.7% chance is not a plan.")
+    ];
+  }
+  function commandChecks({v}) {
+    return [
+      check("What do you compare before spending the point?",
+        "The re-roll's chance times its value against the point's later value","Both sides need a value to compare.",
+        "Only the chance of the re-roll","Without the value of keeping it, the chance alone doesn't decide."),
+      v?check("The charge needed 10. Why keep the point now?",
+        "The re-roll succeeds too rarely to beat its later value","1 in 6 times 4 VP is less than 1 VP.",
+        "Re-rolls never work on 10s","They work, just not often enough here."):
+      check("When can Forward to Victory be used?",
+        "After the charge roll","It re-rolls a charge roll that has been made.",
+        "Before the charge roll","It is used after you see the roll."),
+      check("What does your opponent gain if you spend the point?",
+        "You can't use All-out Defence in their turn","Spending it now removes a later option.",
+        "They gain a command point","Your spending doesn't give them points."),
+      v?check("You keep the point. What do you do with the unit that failed?",
+        "Keep it safe and ready for next turn","It still threatens later if it survives.",
+        "Leave it in the open","A failed charger is already exposed."):
+      check("The re-roll fails too. What is your fallback?",
+        "Another unit that can contest the marker","A backup covers both failed rolls.",
+        "Charge again with the same unit","It can't charge again this turn.")
+    ];
+  }
+  function moveChecks({v}) {
+    return [
+      check("Why decide before running whether the unit must charge?",
+        "Running usually stops it charging that turn","The choice to run closes the charge option.",
+        "Running costs a command point","Running is free; At the Double is the command."),
+      v?check("The warscroll allows run and charge. What do you still check?",
+        "The charge distance after the run","Running further still leaves a charge roll to make.",
+        "Whether it shot this turn","Shooting doesn't decide this rule."):
+      check("Where does the rule allowing run and charge come from?",
+        "The unit's own warscroll or another stated ability","Only a specific rule overrides the core restriction.",
+        "Any unit with high Move","Speed alone doesn't allow it."),
+      check("How can your opponent exploit a unit that ran?",
+        "Catch it in the open on their turn","A unit that ran and didn't charge is easier to reach.",
+        "Ignore it","A unit in position still matters to them."),
+      v?check("The run comes up short. What then?",
+        "Charge a closer target or hold the position","The charge roll still needs a target in reach.",
+        "Run again","A unit runs once a turn."):
+      check("You need both distance and a charge. What is the alternative to running?",
+        "A normal move plus the charge roll","Moving without running keeps the charge open.",
+        "Run and then try the charge anyway","Without a rule, it can't charge after running.")
+    ];
+  }
+  function damageChecks({v}) {
+    return [
+      check("What decides which weapon does more damage here?",
+        "The chance per attack after hit, wound and save","Multiply the three steps.",
+        "The weapon with Rend always wins","Rend helps less against a poor save."),
+      v?check("Against a 6+ save, why does Rend 1 add little?",
+        "The save barely stops anything already","Removing a 6+ save adds only one sixth.",
+        "Rend doesn't apply to 6+ saves","It applies, but it adds little."):
+      check("Against a 3+ save, why does Rend 1 help?",
+        "It turns a 3+ save into a 4+","A good save loses a lot from one point of Rend.",
+        "It improves the hit roll","Rend changes the save, not the hit."),
+      check("What can the target do to change your choice?",
+        "Use a ward or a save bonus","A save bonus favours Rend; a ward cuts both equally.",
+        "Move onto an objective","Objectives don't change saves."),
+      v?check("Both weapons are close. What else decides?",
+        "Which one leaves your unit better placed afterwards","Position and the next turn can matter more than a small damage edge.",
+        "Always the cheaper one","Cost doesn't change the fight now."):
+      check("You switch to the Rend weapon and still don't kill it. What then?",
+        "Plan a second unit to finish the job","A backup covers the average shortfall.",
+        "Assume the average happened","Dice vary around the average.")
+    ];
+  }
   function delivery({v,naz,hammer,foe}) {
     const unit=naz?"Nazdreg’s group":hammer;
     return [
@@ -245,7 +466,10 @@
     const aos=c.game==="aos";
     const families={Scoring:aos?battleplan:primary,Delivery:delivery,Roles:roles,Timing:timing,
       Priority:aos?priority:null,Denial:aos?null:denial,Counterplay:aos?null:intervention,
-      Resources:aos?null:resources,Trading:aos?trading:null};
+      Resources:aos?null:resources,Trading:aos?trading:null,
+      "Battle-shock":aos?null:shockChecks,Reserves:aos?null:reserveChecks,Precision:aos?null:precisionChecks,Endgame:aos?null:endgameChecks,
+      Magic:aos?magicChecks:null,Banish:aos?banishChecks:null,Deployment:aos?deployChecks:null,Commands:aos?commandChecks:null,
+      Movement:aos?moveChecks:null,Damage:aos?damageChecks:null};
     if(!Object.hasOwn(families,q.skill)||!families[q.skill])return [];
     const name=(list,pattern,fallback)=>{
       const all=(list||[]).filter(u=>typeof u?.name==="string"&&u.name.trim());

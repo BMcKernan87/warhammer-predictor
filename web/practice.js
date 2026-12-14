@@ -101,9 +101,9 @@
   function cases(c) {
     if(!validGame(c.game)||blocked(c)) return [];
     const out=[], own=c.own||[], enemy=c.enemy||[], aos=c.game==="aos";
-    function add(skill,title,scene,question,choices,answer,why,cue,variant) {
+    function add(skill,title,scene,question,choices,answer,why,cue,variant,source) {
       const id="v1-"+fingerprint(JSON.stringify([c.game,c.side,skill,scene,question,choices,answer,why]));
-      out.push({id,skill,title,scene,question,choices,answer,why,cue,variant});
+      out.push({id,skill,title,scene,question,choices,answer,why,cue,variant,source:source||SOURCES[skill]||""});
     }
     (aos?sigmar:battle)({...c,own,enemy},add);
     const [hammer]=names(own,[/Meganobz|Skorpekh|Gore.gruntas|Blood Knights/i]);
@@ -153,6 +153,7 @@
     }
     if(!aos&&/^necrons$/i.test(c.ownName||""))reanimation(add);
     if(aos)commit(c,own,enemy,add);
+    if(aos)sigmarCourse(c,own,enemy,add);else fortyCourse(c,own,enemy,add);
     timing(c,add);
     return out;
   }
@@ -200,6 +201,160 @@
         ["Charge now","Hold back","They are equal"],Math.abs(ev)<1e-9?2:ev>0?0:1,
         "A "+d+"″ charge needs "+Math.ceil(d-0.5)+"+ on 2D6, because you finish within ½″: "+pct(p)+". Average swing = "+pct(p)+" × 4 − "+pct(1-p)+" × 3 = "+(ev>=0?"+":"−")+Math.abs(ev).toFixed(2)+" VP against 0 for holding.",
         "Before you commit, name the swing if it fails. A long charge is only worth it when the reward is far larger than the punishment.",v);
+    }
+  }
+  // Where each family's answer comes from. Shown with the feedback.
+  const SOURCES={
+    Scoring:"Mission card on this page and the scoring planner",Denial:"Mission card on this page and the scoring planner",
+    Delivery:"Charge odds from 2D6, and the stated outcome after contact",Roles:"Stated position · count of available units",
+    Counterplay:"Heroic Intervention check from the core rules (tactics.js)",Timing:"Your matched datasheets",
+    Priority:"Stated VP swings · hypothetical",Resources:"Reanimation recovery helper used by the five-round replay",
+    Trading:"AoS charge odds (2D6, finish within ½″) and the stated VP swings",
+    "Battle-shock":"Battle-shock test from the Command-phase helper (2D6 against Leadership)",
+    Reserves:"Strategic reserves and Deep Strike checks from the core rules (tactics.js)",
+    Precision:"Precision allocation check from the core rules (tactics.js)",
+    Endgame:"Scoring windows from the mission planner, including round five",
+    Magic:"Casting and unbinding odds (aos_magic.js), including a double 1 miscast",
+    Banish:"Banishing and casting odds (aos_magic.js)",
+    Deployment:"AoS charge odds (2D6, finish within ½″) after the stated move",
+    Movement:"AoS core rule: a unit that runs cannot charge unless a rule says it can",
+    Damage:"Attack kernel used by the odds table (hit, wound, rend and save)",
+    Commands:"Core command list on this page (Forward to Victory) and AoS charge odds"};
+  const Rc=()=>root.WHRoundCommand||(node&&require("./round_command.js"));
+  const Ex=()=>root.WHBattleExchange||(node&&require("./battle_exchange.js"));
+  const Mg=()=>root.WHMagic||(node&&require("./aos_magic.js"));
+  const Ot=()=>root.WHOddsTable||(node&&require("./odds_table.js"));
+  const share=p=>pct(p);
+  // ---------- 40K course families ----------
+  function fortyCourse(c,own,enemy,add){
+    const [foe]=names(enemy,[/Boyz|Immortals|Warriors|Gretchin|Intercessors/i]);
+    const them=foe||"their unit";
+    // Battle-shock: deny a marker by forcing a test.
+    const C=Rc(),E=Ex();
+    if(C&&E) {
+      for(const v of [0,1]){
+        const ld=v?6:7;
+        const model={name:them,M:"6",T:"4",Sv:"5",inv_sv:"",W:"1",Ld:ld+"+",OC:"2"};
+        const g=E.units({game:"40k",match:{found:[{unit:{name:them,keywords:["Infantry"],abilities:[],models:[model],composition:["10 "+them],points:[{models:"10 models",cost:"0"}],weapons:[]},models:10}]}})?.[0];
+        if(!g)break;
+        let fail=0,known=true;
+        for(let a=1;a<=6;a++)for(let b=1;b<=6;b++){const r=C.shock({group:g,wounds:5,shocked:false,dice:[a,b]});if(r.passed==null)known=false;else if(!r.passed)fail++;}
+        if(!known)break;
+        const p=fail/36,ev=p*5;
+        add("Battle-shock","Shoot them below half?",
+          "Reference exercise. Ten "+them+" (Leadership "+ld+"+) hold a marker worth 5 VP to them at the end of their next Command phase. Nothing else contests it. Your shooting can either leave exactly five of them, forcing a Battle-shock test in their Command phase, or destroy a different unit for a certain 2 VP. A Battle-shocked unit has no control. Assume they cannot use Insane Bravery.",
+          "Which choice gives the better average swing?",["Shoot them to half","Take the certain 2 VP","They are equal"],
+          Math.abs(ev-2)<1e-9?2:ev>2?0:1,
+          "They fail on a roll below "+ld+": "+fail+" of 36 rolls, "+share(p)+". Denial is worth "+share(p)+" × 5 = "+ev.toFixed(2)+" VP against a certain 2 VP.",
+          "Before splitting fire to force a test, check their Leadership and whether they have CP for Insane Bravery.",v);
+      }
+    }
+    // Reserves: the 8-inch rule.
+    const reserves=T()?.reserves;
+    if(reserves) for(const v of [0,1]){
+      const d=v?8:9,r=reserves({round:2,method:"deep-strike",onReserve:true,embarked:false,allDeepStrike:true,enemyDistance:d,placementLegal:true,phase:"own-movement"});
+      const ok=r.status!=="ineligible"&&!/requires more than 8/.test(r.reason||r.message||JSON.stringify(r));
+      add("Reserves","Can they arrive here?",
+        "A unit waits in Deep Strike. Every model has Deep Strike. It is battle round 2, your Movement phase. The spot you want is "+d+"″ horizontally from the nearest enemy unit, with room for every model.",
+        "Can it arrive there under the base rule?",["Yes","No"],ok?0:1,
+        ok?"Arrivals must be more than 8″ horizontally from every enemy unit. At 9″ that holds. A charge from there needs a 9: "+share(T().chargeChance(9))+"."
+          :"Arrivals must be more than 8″ horizontally from every enemy unit. Exactly 8″ is not more than 8″.",
+        "Measure from the closest enemy model, horizontally, before you commit the unit to reserves for that spot.",v);
+    }
+    // Precision: visibility of the Character itself.
+    const precision=T()?.precision;
+    if(precision) for(const v of [0,1]){
+      const r=precision({weaponPrecision:true,characterInTarget:true,visible:!v,attackEligible:true,allocationStep:true});
+      const ok=!/unavailable/i.test(JSON.stringify(r));
+      add("Precision","Can you snipe the leader?",
+        "Your weapon has Precision. You target "+them+", which a Character is leading. "+(v?"The bodyguard models are visible, but the Character model is fully hidden behind terrain.":"Both the Character and the bodyguard models are visible."),
+        "Can your Precision attacks be allocated to the Character?",["Yes","No"],ok?0:1,
+        ok?"Precision lets you pick a visible Character's allocation group until it is destroyed. Leftover attacks go back to normal allocation."
+          :"Precision needs the Character itself to be visible. Seeing only the bodyguard is not enough.",
+        "Before you shoot, check sight to the Character model itself, not just to its unit.",v);
+    }
+    // Endgame: when the primary is checked in round five.
+    const m=M();
+    if(m?.clauses){
+      const s=c.setup||{},pair=c.deck?m.pair(c.deck,s.ma,s.mb):null,sel=pair?.status==="selected"&&pair.possibilities[0];
+      const primary=sel?.[c.side==="B"?"B":"A"]||"Battlefield Dominance";
+      for(const v of [0,1]){
+        const round=v?5:3,early=(m.clauses(primary,round,"command")||[]).length>0;
+        add("Endgame","Does the old marker still score?",
+          primary+(sel?"":" · practice mission")+". Battle round "+round+", your turn. Your unit holds a marker at the start of the turn. In your Movement phase it can leave to take an empty marker elsewhere. Nothing else changes.",
+          "Does the marker it leaves still count for this round's primary?",["Yes · it is checked before you move","No · it is checked after you move"],early?0:1,
+          early?"In round "+round+" this primary is checked at the end of your Command phase, before the Movement phase.":"In round "+round+" this primary is checked at the end of your turn, after you move. Leaving the marker gives it up.",
+          "In the last round, plan your scorers for the end of your turn, not the Command phase.",v);
+      }
+    }
+  }
+  // ---------- AoS course families ----------
+  function sigmarCourse(c,own,enemy,add){
+    const [wizard]=names(own,[/Vampire Lord|Weirdnob|Swampcalla|Necromancer|Shaman/i]);
+    const [runner]=names(own,[/Ardboyz|Skeletons|Dire Wolves|Hobgrot/i]);
+    const [fast]=names(enemy,[/Blood Knights|Gore.gruntas|Dire Wolves|Kragnos/i]);
+    const caster=wizard||"Your Wizard",G=Mg(),odds=A()?.chargeChance;
+    if(G){
+      // Casting into an unbinder.
+      for(const v of [0,1]){
+        const r=G.castOdds(7,v?1:0,{mod:0});
+        const p=r.goesOff,bands=[["About 1 in 3",1/3],["About 1 in 2",1/2],["About 2 in 3",2/3]];
+        const pick=bands.reduce((best,b,i)=>Math.abs(b[1]-p)<Math.abs(bands[best][1]-p)?i:best,0);
+        add("Magic","Cast into an unbinder?",
+          caster+" casts a spell with casting value 7"+(v?", with +1 to the casting roll":"")+". An enemy Wizard in range will try to unbind it: 2D6, and it is unbound if their roll beats your casting roll. A double 1 on your casting roll is a miscast and fails.",
+          "Which is closest to the chance the spell takes effect?",bands.map(b=>b[0]),pick,
+          "It is cast "+share(r.cast)+" of the time, and then unbound "+share(r.unbound)+" of the time overall. It takes effect "+share(p)+".",
+          "Against an unbinder, a higher casting roll matters twice: once to cast and again to stay ahead of the unbind roll.",v);
+      }
+      // Banish or cast.
+      for(const v of [0,1]){
+        const bv=v?6:8,b=G.banishOdds(bv),cst=G.castOdds(7,0,null).cast;
+        add("Banish","Banish it or cast?",
+          caster+" can do one of two things this phase, and both matter the same to you: banish an enemy manifestation with banishment value "+bv+" (2D6, need "+bv+"+), or cast a spell with casting value 7 that nobody can unbind.",
+          "Which is more likely to succeed?",["Banish","Cast","Equal chance"],Math.abs(b-cst)<1e-9?2:b>cst?0:1,
+          "Banishing needs "+bv+"+ on 2D6: "+share(b)+". Casting value 7 needs 7+ on 2D6: "+share(cst)+".",
+          "When two actions are worth the same, take the one you are more likely to complete.",v);
+      }
+    }
+    if(odds){
+      // Deployment: stay out of a turn-one charge.
+      for(const v of [0,1]){
+        const gap=v?22:18,left=gap-10,p=odds(left);
+        add("Deployment","How far back?",
+          "Reference exercise. You deploy "+gap+"″ from "+(fast||"their fast unit")+". It can move 10″ and then charge on 2D6, finishing within ½″. It does not run. No other movement or charge rules.",
+          "Is its turn-one charge more likely than 1 in 3?",["Yes","No"],p>1/3?0:1,
+          "After 10″ of movement, "+left+"″ remain, so it needs "+Math.ceil(left-0.5)+"+ on 2D6: "+share(p)+".",
+          "About their Move plus 7″ is where a charge becomes more likely than not. Deploy beyond that when you want to take the first hit on your terms.",v);
+      }
+      // Commands: re-roll a failed charge.
+      for(const v of [0,1]){
+        const need=v?10:9,p=odds(need),ev=p*4;
+        add("Commands","Re-roll the charge?",
+          "Your charge needed a "+need+" and failed. Forward to Victory costs 1 command point and re-rolls the charge roll. A successful charge is worth a 4 VP swing. Keeping the point is worth 1 VP to you later, from All-out Defence.",
+          "Which gives the better average result?",["Re-roll now","Keep the point","They are equal"],Math.abs(ev-1)<1e-9?2:ev>1?0:1,
+          "The re-roll succeeds "+share(p)+" of the time, worth "+share(p)+" × 4 = "+ev.toFixed(2)+" VP against 1 VP for keeping the point.",
+          "Decide before the game what a command point is worth to you in each round. It makes re-roll decisions quick.",v);
+      }
+    }
+    // Movement: running and charging.
+    for(const v of [0,1]){
+      add("Movement","Run, then charge?",
+        (runner||"Your unit")+" ran this turn in the Movement phase. "+(v?"Its warscroll says it can use a Run ability and still use Charge abilities in the same turn.":"It has no rule that lets it charge after running."),
+        "Can it charge this turn?",["Yes","No"],v?0:1,
+        v?"The warscroll rule overrides the core restriction, so it can still charge.":"Under the core rules, a unit that ran cannot charge in the same turn.",
+        "Before you run for position, check whether the unit needs to charge this turn.",v);
+    }
+    // Damage: accuracy against rend.
+    const O=Ot();
+    if(O){
+      for(const v of [0,1]){
+        const save=v?6:3,a=O.perAttack("aos",3,3,save),b=O.perAttack("aos",4,3,save,["ap"]);
+        add("Damage","Rend or accuracy?",
+          "Two weapon options with the same number of attacks and Damage 1. Option one hits on 3+ and wounds on 3+ with no Rend. Option two hits on 4+ and wounds on 3+ with Rend 1. The target saves on "+save+"+.",
+          "Which option does more damage on average?",["Option one","Option two","Equal"],Math.abs(a-b)<1e-9?2:a>b?0:1,
+          "Per attack: option one "+a.toFixed(3)+" damage, option two "+b.toFixed(3)+". Rend helps most against a good save and little against a poor one.",
+          "Look at the target's save before choosing a weapon. Rend matters against armour, accuracy against hordes.",v);
+      }
     }
   }
   function timing(c,add) {
@@ -418,7 +573,7 @@
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
-          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p></div>'+
+          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+'</div>'+
           (R?.results(entry.checks)||"")+'<div data-written></div>'+
           '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
           '</button><button type="button" class="lnk" data-retry>Retry</button><button type="button" class="lnk" data-test-focus hidden></button></div><div data-last-history>'+progressHTML(game)+'</div>';

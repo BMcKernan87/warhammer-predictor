@@ -104,6 +104,36 @@
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p></div>`;
   }
 
+  function courseCard(c, items) {
+    const K = root.WHCurriculum || (node && require("./curriculum.js"));
+    if (!K) return "";
+    const S = R(), game = c.game, attempts = S.attempts(game), current = S.lib?.bundle?.(game) || null;
+    const mods = K.course(game, attempts, S.assignments(game), current);
+    const quick = K.quickCheck(game, items, attempts);
+    const done = quick.filter(x => x.result === "right" || x.result === "missed").length;
+    const chip = r => ({right: "Right", missed: "Missed · start here", open: "Not tried", unavailable: "Not available for this list"})[r];
+    const title = id => mods.find(m => m.id === id)?.title || "";
+    const tool = m => m.tool[1].startsWith("#") ? `<a href="${esc(m.tool[1])}">${esc(m.tool[0])}</a>` : `<button type="button" class="lnk" data-today-open="${esc(m.tool[1])}">${esc(m.tool[0])}</button>`;
+    return `<div class="pip-card"><h3>My course · ${sys(game)}</h3>
+      <details${done ? "" : " open"}><summary>Quick check · ${done} of ${quick.length} answered</summary>
+        <p class="src">One short decision per module. Skip any of them. A miss points to where to start. One answer is not a skill level.</p>
+        <ol class="plan">${quick.map(x => `<li>${esc(x.module.title)} · <span class="${x.result === "missed" ? "miss" : "src"}">${esc(chip(x.result))}</span>
+          ${x.result === "open" ? ` <button type="button" class="lnk" data-today-start="${esc(items[x.index].id)}">Start</button>` : ""}</li>`).join("")}</ol></details>
+      <ol class="plan pip-course">${mods.map(m => {
+        const e = m.evidence, i = K.pickFor(m, items, q => S.seen(q));
+        return `<li><details><summary><b>${esc(m.title)}</b> · <span class="gtag">${esc(e.label)}</span>${e.changed ? ' <span class="miss">Rules changed since your last answer</span>' : ""}</summary>
+          <div class="src">${esc(m.competency.name)}${m.pre ? " · after " + esc(title(m.pre)) : ""} · ${m.skills.length ? e.attempts + " answers · right first time on " + e.types + " position type" + (e.types === 1 ? "" : "s") + " over " + e.dates + " day" + (e.dates === 1 ? "" : "s") : "Practised through list comparisons, not drills"}</div>
+          <div>${esc(m.objective)}</div><div class="src">At the table · ${esc(m.cue)}</div>
+          <div class="tools">${i >= 0 ? `<button type="button" class="lnk" data-today-start="${esc(items[i].id)}">Practise</button>` : ""}${tool(m)}</div></details></li>`;
+      }).join("")}</ol>
+      <p class="src">“Independent” needs right first answers on three different position types over two days, with your latest answer right. “Supported at the table” also needs a game follow-up answered right. These are counts, not a rating.</p>
+      <p><button type="button" class="lnk" data-today-open="learn">Open my army book</button></p></div>`;
+  }
+  function glossaryCard() {
+    const K = root.WHCurriculum || (node && require("./curriculum.js"));
+    if (!K) return "";
+    return `<details class="pip-card"><summary>Glossary</summary><dl class="pip-gloss">${K.GLOSSARY.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
+  }
   function backupCard() {
     const st = R().status();
     return `<div class="pip-card"><h3>Backup</h3>
@@ -137,13 +167,14 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c)}</div>
-      ${reviewCard(c, items)}${progressCard(c)}${backupCard()}</div>`;
+      ${courseCard(c, items)}${reviewCard(c, items)}${progressCard(c)}${glossaryCard()}${backupCard()}</div>`;
     const redraw = () => render(el, c, h);
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
       if (d.todayLength) { length = +d.todayLength; redraw(); }
       else if (d.todayStart) h.start?.(d.todayStart);
+      else if (d.todayOpen) h.open?.(d.todayOpen);
       else if (d.todayLoad) { const a = R().active(c.game); if (a) await h.loadArmy?.(d.todayLoad, a); }
       else if (d.todaySave) {
         const k = d.todaySave, text = c.setup["l" + k] || "";

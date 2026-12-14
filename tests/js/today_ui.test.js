@@ -19,7 +19,7 @@ const c = {game: "40k", side: "A", k: "a", opp: "b", deck, ownName: "Necrons", e
   setup: {fa: "Necrons", fb: "Orks", la: "10 Immortals\nTechnomancer", lb: "20 Boyz", da: "Awakened Dynasty", db: "", ma: "Take and Hold", mb: "Take and Hold"},
   own: [{name: "Immortals"}, {name: "Canoptek Wraiths"}], enemy: [{name: "Boyz"}]};
 const calls = [];
-const h = {start: id => calls.push(["start", id]), loadArmy: (side, army) => calls.push(["load", side, army.faction])};
+const h = {start: id => calls.push(["start", id]), loadArmy: (side, army) => calls.push(["load", side, army.faction]), open: m => calls.push(["open", m])};
 const click = sel => el.querySelector(sel).dispatchEvent(new dom.window.MouseEvent("click", {bubbles: true}));
 const submit = form => form.dispatchEvent(new dom.window.Event("submit", {bubbles: true, cancelable: true}));
 
@@ -37,6 +37,16 @@ assert.equal(el.querySelectorAll(".pip-today-main li").length, 3);
 click('[data-today-length="5"]');
 assert.equal(el.querySelectorAll(".pip-today-main li").length, 1);
 
+// course and quick check
+globalThis.WHCurriculum = require("../../web/curriculum.js");
+T.render(el, c, h);
+assert.match(el.textContent, /My course · 40K/);
+assert.match(el.textContent, /Quick check · 0 of 7 answered/);
+assert.equal(el.querySelectorAll(".pip-course > li").length, 8);
+assert.match(el.querySelector(".pip-course > li").textContent, /Mission literacy · Not started/);
+assert.match(el.textContent, /Expected value/, "glossary");
+el.querySelector("[data-today-open]").dispatchEvent(new dom.window.MouseEvent("click", {bubbles: true}));
+assert.equal(calls.pop()[0], "open");
 // my army
 click('[data-today-save="a"]');
 assert.match(el.querySelector("[data-today-msg]").textContent, /Saved My Necrons · version 1/);
