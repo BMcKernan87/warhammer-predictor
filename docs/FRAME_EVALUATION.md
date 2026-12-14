@@ -1,0 +1,114 @@
+# Checking frame suggestions
+
+Run from the repository root with Node 22. The first command uses invented
+pixels. The second reads an optional private set of selected frame pairs.
+Both write an aggregate JSON report to stdout.
+
+```sh
+node tools/frame_benchmark.js --synthetic
+node tools/frame_benchmark.js --labels data/private/frame-pairs.json
+```
+
+The evaluator passes two small images and a previously marked point to
+`WHGameFrameMatch.match`. It uses `WHGameFrameReview.region` with the supplied
+view orientation. The matcher never receives target labels, scenario tags,
+army names, future actions or outcomes. This measures the visual hint before
+the player's decision. The Study interface has additional checks for the
+replay step, timestamp, unit status, duplicate names and changed viewpoint.
+
+## Synthetic results
+
+The [fixture generator](../tests/js/fixtures/frame_pairs.js) builds 11 scenes
+per system with opposite left/right orientations. The 22 pairs produced eight
+visual matches. Two lacked confirmed orientation, leaving six region hints.
+Four matched both the target and region. In both substitution cases the
+original unit left and one identical squad appeared elsewhere. Pixel
+similarity alone could not distinguish them. **Check the squad even when the
+hint looks confident.**
+
+| Check | Result |
+| --- | --- |
+| Region hints across all cases | 6 of 22 |
+| Hints on independently locatable targets | 4 of 10 |
+| Correct target and region among hints | 4 of 6 |
+| Hints needing rejection | 2 |
+| Visible targets needing manual entry | 6 |
+| Appropriate abstentions | 10 |
+
+The simple move and hold worked in each system. Changing the background
+contrast, turning the camera around or reappearing on a darker area caused
+misses. The method withheld regions on cuts, occlusions, simultaneous
+duplicates, incomplete views and unknown orientations. The return case tests
+appearance only. No status, legal return or tabletop distance follows.
+
+These are regression scenes with intentionally difficult negatives. Their
+mix cannot establish real footage accuracy or how much work the tool saves.
+
+## Preparing private pairs
+
+Use only authorized development material. Keep source files, labels,
+measurements and case keys outside Git. Exclude reserved blind evaluations.
+The tool rejects known reserved video IDs in case names but cannot identify
+the origin of pixels. Choose adjacent observations for which a player could
+have marked the first frame. Before running the matcher, independently label
+the same unit in the second frame or indicate that its location is unsafe to
+infer. Include ambiguous cases and camera changes.
+
+Open [the local label tool](../tools/frame_labels.html) from a checkout.
+It displays no matcher suggestions during labelling.
+
+1. Choose the earlier and later files separately. For two times from the
+   same clip, select it twice. For video, enter seconds and use **Show frame**.
+2. Mark the unit on the earlier image. On the later image, select opposite
+   corners of a tight rectangle around the same unit or choose **No reliable
+   target**. The percentage fields also work with a keyboard.
+3. Identify the system, challenge and later camera orientation. Supply the
+   map region independently when the target is identifiable. Leave uncertain
+   positions unlabelled by choosing **No reliable target**.
+4. Optionally enter matched measurements under **Paired review**. Choose
+   **Add pair**, check the queue and use **Export labels** before closing.
+   The queue exists in memory only. The exported JSON contains private
+   image pixels. Store it securely.
+4. Choose **Finish labelling and evaluate** to lock edits for this session
+   and run the same evaluator locally. **Download results without images**
+   exports aggregate metrics and case numbers. This report omits file
+   names, image data and private case IDs. The original label export remains
+   available until you close the tab.
+
+## Private set format
+
+Use a JSON object with `format` set to `pip-frame-pairs`, numeric `version` 1
+and a `cases` array of 1–100 rows, up to 32 MiB total. Each row contains the
+following fields.
+
+| Field | Value |
+| --- | --- |
+| `id` | Unique private code of 1–64 letters, digits, hyphens or underscores. |
+| `game` | `40k` or `aos`. |
+| `challenge` | `move`, `hold`, `contrast`, `camera`, `occlusion`, `duplicate`, `cut`, `return`, `incomplete`, `unoriented` or `substitute`. |
+| `previous`, `current` | Each is an object with `width` 240, `height` 60–480, and `rgba`, base64 of the row-major 8-bit RGBA bytes. |
+| `point` | Prior mark as `[x,y]` fractions of image width and height from the upper left. |
+| `orientation` | `normal` if screen left is map left, `reversed` if screen left is map right. Use `null` for unclear or partial views. |
+| `expected` | `{"box":[0.45,0.12,0.51,0.26],"region":"centre"}` for a visible target. Box edges are left, top, right, bottom in normalized image fractions. Region is `left`, `centre` or `right`. Use `null` when a hint must be withheld. |
+| `review` | Optional paired observations in the form `{"manual":{"seconds":27,"edits":1},"assisted":{"seconds":33,"edits":2}}`. Values here are examples. |
+
+## Reading the report
+
+- `coverage` divides region hints by all cases. `labelledCoverage` counts
+  hints on locatable targets divided by the number of those targets.
+- `accuracy` divides correct hints by all hints. A different unit in the same
+  third counts as `wrongTarget`. A hint when abstention was required counts
+  as `unsafe`. A zero denominator produces `null`.
+- `corrections` counts suggestions needing an edit or rejection and missed
+  locations needing manual entry. Every hint still needs human review.
+  `caseNumbers` identifies outcomes by one-based input order.
+- `measuredBurden` totals paired observations only. Use the same transcript,
+  cutoff and acceptance criteria with and without assistance. Include frame
+  selection and verification time. Count actual manual entries, corrections
+  and rejections. Counterbalance order across reviewers and check the final
+  annotations against independent labels. Missing measurements remain absent.
+
+Before broader use, evaluate a representative authorized set for both
+systems. Check the error cases separately and compare paired workload with
+transcript enrichment plus manual correction. A synthetic run or a lower
+edit count alone cannot demonstrate a net benefit.

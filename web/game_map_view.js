@@ -211,8 +211,11 @@
       const when = Number.isInteger(o.occurredAt) ? "step " + (o.occurredAt + 1) : "exact step unknown";
       const available = Number.isInteger(o.availableAt) && o.availableAt !== o.occurredAt ? " · disclosed at step " + (o.availableAt + 1) : "";
       const ref = text(o.sourceRef);
-      const source = ref && ref.toLowerCase() !== when && ref !== "Deployment" ? " · " + esc(ref) : "";
-      return `<small class="pip-gmap-evidence"><b>${esc(label)}</b> · ${esc(sourceLabel[o.provenance] || "Source")} · ${when}${available}${source}<br>${esc(o.evidence)}</small>`;
+      const frame = /^(Still|Video [\d.]+s) · SHA-256 ([a-f0-9]{64})$/.exec(ref);
+      const source = frame ? " · " + frame[1] + " · " + frame[2].slice(0,12) :
+        ref && ref.toLowerCase() !== when && ref !== "Deployment" ? " · " + esc(ref) : "";
+      const proof = frame ? text(o.evidence).replace(/^Reviewed visual match to ([a-f0-9]{12})[a-f0-9]{52}/,"Reviewed visual match to $1") : o.evidence;
+      return `<small class="pip-gmap-evidence"><b>${esc(label)}</b> · ${esc(sourceLabel[o.provenance] || "Source")} · ${when}${available}${source}<br>${esc(proof)}</small>`;
     }
     function unitEvidence(u) {
       const last = u.observedAt == null && (u.positionObservation?.value ? u.positionObservation : u.lastPositionObservation);

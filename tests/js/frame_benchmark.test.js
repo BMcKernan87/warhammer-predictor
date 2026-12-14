@@ -1,0 +1,92 @@
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const {run,main} = require("../../tools/frame_benchmark.js");
+const pairs = require("./fixtures/frame_pairs.js")();
+const select = (...challenges) => ({...pairs,cases:pairs.cases.filter(p => p.game === "40k" && challenges.includes(p.challenge))});
+
+test("Paired synthetic scenes exercise both systems without scoring abstentions as successes", () => {
+  const report = main(["--synthetic"]);
+  assert.equal(report.sample,"synthetic");
+  assert.deepEqual(report.measuredBurden,{pairedCases:0,manual:null,assisted:null});
+  for (const game of ["40k","aos"]) {
+    const r = report.byGame[game];
+    assert.equal(r.cases,11);
+    assert.equal(r.labelled,5);
+    assert.equal(r.proposals+r.abstentions,r.cases);
+    assert.equal(r.withheld+r.missed,r.abstentions);
+    assert.equal(r.corrections.manualEntry,r.missed);
+    assert.equal(r.corrections.editOrReject,r.wrongRegion+r.wrongTarget+r.unsafe);
+    assert.equal(r.accuracy,r.correct/r.proposals);
+    assert.equal(r.coverage,r.proposals/r.cases);
+    assert.equal(r.labelledCoverage,(r.proposals-r.unsafe)/r.labelled);
+  }
+  const groups = report.byChallenge;
+  assert.equal(groups.hold.correct,2);
+  assert.equal(groups.move.correct,2);
+  for (const label of ["camera","cut","duplicate","incomplete","occlusion","unoriented"]) {
+    assert.equal(groups[label].proposals,0,label);
+    assert.equal(groups[label].accuracy,null);
+  }
+  assert.equal(groups.unoriented.visualMatches,2);
+  // A lone identical replacement exposes a failure mode. Never treat the
+  // resulting suggestion as a confirmed identification.
+  assert.equal(groups.substitute.unsafe,2);
+  assert.equal(groups.substitute.labelledCoverage,null);
+  assert.equal(groups.substitute.accuracy,0);
+});
+
+test("Wrong targets, wrong regions, unsafe proposals and manual entries are separate costs", () => {
+  const input = structuredClone(select("move","hold","camera","cut","substitute"));
+  input.cases[0].expected.region = "left";
+  input.cases[1].expected.box = [0.1,0.1,0.2,0.2];
+  const {overall:r,caseNumbers} = run(input);
+  assert.equal(r.wrongTarget,1);
+  assert.equal(r.wrongRegion,1);
+  assert.equal(r.missed,1);
+  assert.equal(r.unsafe,1);
+  assert.equal(r.withheld,1);
+  assert.equal(r.coverage,3/5);
+  assert.equal(r.accuracy,0);
+  assert.deepEqual(r.corrections,{editOrReject:3,manualEntry:1});
+  assert.deepEqual(caseNumbers,{wrongRegion:[1],wrongTarget:[2],missed:[3],withheld:[4],unsafe:[5]});
+});
+
+test("Offline CLI reads local labels, reports only paired observations and omits private data", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),"pip-frames-"));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const file = path.join(dir,"sample.json");
+  const input = structuredClone(select("move","hold"));
+  const review = {manual:{seconds:18,edits:1},assisted:{seconds:21,edits:2}};
+  input.cases[0].review = review;
+  input.cases[0].id = "untouched-private-id";
+  fs.writeFileSync(file,JSON.stringify(input));
+  const report = main(["--labels",file]);
+  assert.equal(report.sample,"private");
+  assert.deepEqual(report.measuredBurden,{pairedCases:1,...review});
+  assert.doesNotMatch(JSON.stringify(report),/untouched-private-id|rgba|\.json/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,"utf8")),input);
+  fs.writeFileSync(file,"private-invalid-json");
+  assert.throws(() => main(["--labels",file]),/Expected a local JSON/);
+  assert.throws(() => main(["--labels",dir]),/Expected a local JSON/);
+  assert.throws(() => main(["--synthetic","--labels",file]),/Use --synthetic/);
+});
+
+test("Malformed inputs are rejected instead of deflating the denominator", () => {
+  const input = select("move");
+  for (const edit of [
+    a=>a.version++, a=>a.cases=[], a=>a.cases.push(a.cases[0]),
+    a=>a.cases[0].id="bad id", a=>a.cases[0].game="other", a=>a.cases[0].challenge="other",
+    a=>a.cases[0].id=[...require("../../web/game_import.js").HELD_OUT][0]+"-frame",
+    a=>a.cases[0].point=[0,1.1], a=>a.cases[0].point=[NaN,0], a=>a.cases[0].orientation="north",
+    a=>delete a.cases[0].expected, a=>a.cases[0].expected.box=[0,0,0,1],
+    a=>a.cases[0].expected.region="none", a=>a.cases[0].previous.height=10000,
+    a=>a.cases[0].current.rgba="bad", a=>a.cases[0].current.url="external",
+    a=>a.cases[0].review={manual:{seconds:3,edits:1}},
+    a=>a.cases[0].review={manual:{seconds:3,edits:1},assisted:{seconds:-1,edits:2}}
+  ]) {
+    const copy = structuredClone(input);
+    edit(copy);
+    assert.throws(() => run(copy),Error,String(edit));
+  }
+});

@@ -168,6 +168,7 @@
     </div>`;
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
     const camera = root.WHGameCamera?.create(box.querySelector("[data-camera-host]"));
+    const frameReview = !practice && !source.simulation && review ? root.WHGameFrameReview?.session() : null;
     const phases = box.querySelector("[data-phase]"), play = box.querySelector("[data-play]");
     let editorUI, inspector;
     const controls = box.querySelector("[data-study]"), status = box.querySelector("[data-save-status]");
@@ -275,8 +276,12 @@
             conflict.append(b);
           }
         }
-        if (pending !== null || changed || versions.length > 1) editor.replaceChildren();
+        if (pending !== null || changed || versions.length > 1) {
+          frameReview?.clear();
+          editor.replaceChildren();
+        }
         else editorUI = root.WHGameMapEditor.mount(editor,{mapHost:host,frame,focus:focusUnit,step:list[i],
+          frameReview,stop,
           edits:review.current.edits,canUndo:review.canUndo,canRedo:review.canRedo,
           save:edits => amend(() => review.save(edits,list[i])),undo:() => amend(review.undo),redo:() => amend(review.redo)});
       }
@@ -435,7 +440,7 @@
     });
     if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
     else draw(false);
-    return {steps:list, stop, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); },
+    return {steps:list, stop, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
   const api = {steps, known, units, matches, view, reference, decisions, render};

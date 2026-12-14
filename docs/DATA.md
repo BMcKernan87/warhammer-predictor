@@ -937,3 +937,22 @@ Within 10⁻¹²″ of the outer tolerance boundary the answer is unresolved bec
 pixel conversion can change the comparison. The activity and ownership of a
 marker are independent of this calculation. The 40K and AoS review prompts
 ask about their own scoring conditions.
+
+## Selected frame review · December 14, 2026
+
+The [frame reviewer](GAME_MAP.md#reviewing-a-local-screenshot-or-video-frame)
+accepts a local still or a manually selected video time. The browser checks
+the type, dimensions, supported time and known held-out filename IDs. It
+never fetches a video URL. A matched image patch is a suggestion only. The
+reviewer writes an approved region through the existing per-user correction
+history with an event ID, frame reference, evidence and estimate provenance.
+Confirming an observed return adds a distinct status observation. Rewinding
+or restoring a backup cannot replay the media.
+
+The [private evaluation tool](FRAME_EVALUATION.md) runs independently of the
+Games page. Its labels contain reduced images and must stay private. The
+synthetic set yielded six region suggestions on 22 pairs. Four were correct
+and two were lookalike substitutions. Ten pairs correctly had no region hint
+and six visible targets needed manual entry. No representative footage or
+paired human timings were supplied. This experiment establishes neither
+real-world accuracy nor a reduction in review effort.

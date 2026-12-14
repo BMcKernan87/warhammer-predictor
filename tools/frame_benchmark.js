@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+/* Offline evaluation of selected frame pairs, never a game reconstruction.
+ * The matcher gets the two pixel buffers and the prior click only. */
+(function (root) {
+"use strict";
+const node = typeof module !== "undefined" && module.exports;
+const {match} = node ? require("../web/game_frame_match.js") : root.WHGameFrameMatch;
+const {region} = node ? require("../web/game_frame_review.js") : root.WHGameFrameReview;
+const {HELD_OUT} = node ? require("../web/game_import.js") : root.WHGameImport;
+
+const challenges = ["move","contrast","hold","camera","occlusion","duplicate","cut","return","incomplete","unoriented","substitute"];
+const check = (ok, message) => { if (!ok) throw Error(message); };
+const fields = (row, keys) => !!row && typeof row === "object" && !Array.isArray(row) &&
+  Object.keys(row).every(key => keys.includes(key));
+const normalized = (a,n) => Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v) && v >= 0 && v <= 1);
+function image(frame) {
+  check(fields(frame,["width","height","rgba"]) && frame.width === 240 &&
+    Number.isInteger(frame.height) && frame.height >= 60 && frame.height <= 480, "Invalid frame dimensions.");
+  const {width,height,rgba} = frame;
+  const bytes = width*height*4;
+  check(typeof rgba === "string" && rgba.length === bytes/3*4 && /^[A-Za-z0-9+/]+$/.test(rgba),
+    "Expected base64 RGBA pixels.");
+  return {width,height,data:node ? new Uint8ClampedArray(Buffer.from(rgba,"base64")) :
+    Uint8ClampedArray.from(root.atob(rgba), c => c.charCodeAt(0))};
+}
+
+function evaluate(pair) {
+  check(fields(pair,["id","game","challenge","orientation","previous","current","point","expected","review"]) &&
+    ["40k","aos"].includes(pair.game) && challenges.includes(pair.challenge), "Invalid system, challenge or field.");
+  const {game,challenge,orientation,point,expected,review} = pair;
+  check(normalized(point,2) && ["normal","reversed",null].includes(orientation), "Invalid click or orientation.");
+  if (expected !== null) {
+    check(fields(expected,["box","region"]) && ["left","centre","right"].includes(expected.region) &&
+      normalized(expected.box,4) && expected.box[0] < expected.box[2] && expected.box[1] < expected.box[3],
+      "Expected a labelled target and region, or null for required abstention.");
+  }
+  if (review !== undefined) {
+    check(fields(review,["manual","assisted"]) && [review.manual,review.assisted].every(r =>
+      fields(r,["seconds","edits"]) && Number.isFinite(r.seconds) && r.seconds > 0 && r.seconds <= 86400 &&
+      Number.isInteger(r.edits) && r.edits >= 0 && r.edits <= 10000), "Invalid or incomplete review pair.");
+  }
+  const result = match(image(pair.previous),image(pair.current),point);
+  check(result.point === null || normalized(result.point,2), "Invalid matcher output.");
+  const proposal = result.point && region(result.point,orientation);
+  let outcome;
+  if (!proposal) outcome = expected ? "missed" : "withheld";
+  else if (!expected) outcome = "unsafe";
+  else {
+    const [x,y] = result.point, [l,t,r,b] = expected.box;
+    // A different unit in the same third is still a miss.
+    if (x < l || x > r || y < t || y > b) outcome = "wrongTarget";
+    else outcome = proposal === expected.region ? "correct" : "wrongRegion";
+  }
+  return {game,challenge,outcome,matched:!!result.point,review};
+}
+
+const ratio = (n,d) => d ? n/d : null;
+function metrics(rows) {
+  const count = kind => rows.filter(r => r.outcome === kind).length;
+  const correct = count("correct"), unsafe = count("unsafe"), missed = count("missed"), withheld = count("withheld");
+  const wrongTarget = count("wrongTarget"), wrongRegion = count("wrongRegion");
+  const proposals = correct + unsafe + wrongTarget + wrongRegion;
+  const labelled = rows.length - unsafe - withheld;
+  return {
+    cases:rows.length, labelled, visualMatches:rows.filter(r => r.matched).length,
+    proposals, abstentions:missed+withheld, correct, wrongTarget, wrongRegion, unsafe, missed, withheld,
+    coverage:ratio(proposals,rows.length), labelledCoverage:ratio(proposals-unsafe,labelled),
+    accuracy:ratio(correct,proposals),
+    corrections:{editOrReject:proposals-correct, manualEntry:missed}
+  };
+}
+
+function run(input) {
+  check(fields(input,["format","version","cases"]) && input.format === "pip-frame-pairs" && input.version === 1 &&
+    Array.isArray(input.cases) && input.cases.length && input.cases.length <= 100, "Expected 1–100 frame pairs, version 1.");
+  const ids = new Set();
+  const rows = input.cases.map((pair,i) => {
+    check(typeof pair?.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(pair.id) && !ids.has(pair.id),
+      "Invalid or duplicate case ID.");
+    check(![...HELD_OUT].some(id => pair.id.includes(id)), "Keep reserved videos out of development.");
+    ids.add(pair.id);
+    try { return evaluate(pair); }
+    catch (err) { throw Error("Case " + (i+1) + ". " + err.message); }
+  });
+  const by = key => Object.fromEntries([...new Set(rows.map(r => r[key]))].map(k =>
+    [k,metrics(rows.filter(r => r[key] === k))]));
+  const paired = rows.filter(r => r.review);
+  const caseNumbers = {};
+  rows.forEach(({outcome},i) => (caseNumbers[outcome] ??= []).push(i+1));
+  const totals = mode => paired.length ? {
+    seconds:paired.reduce((n,r) => n+r.review[mode].seconds,0),
+    edits:paired.reduce((n,r) => n+r.review[mode].edits,0)
+  } : null;
+  return {overall:metrics(rows), byGame:by("game"), byChallenge:by("challenge"), caseNumbers,
+    measuredBurden:{pairedCases:paired.length,manual:totals("manual"),assisted:totals("assisted")}};
+}
+
+if (!node) {
+  root.WHFrameBenchmark = {run};
+  return;
+}
+
+function main(args) {
+  const fs = require("node:fs");
+  const synthetic = args.length === 1 && args[0] === "--synthetic";
+  check(synthetic || args.length === 2 && args[0] === "--labels",
+    "Use --synthetic or --labels <local.json>.");
+  let input;
+  if (synthetic) input = require("../tests/js/fixtures/frame_pairs.js")();
+  else {
+    // Keep malformed JSON excerpts, filenames and sample IDs out of logs.
+    try {
+      const stat = fs.statSync(args[1]);
+      check(stat.isFile() && stat.size <= 32*1024*1024, "Invalid file.");
+      input = JSON.parse(fs.readFileSync(args[1],"utf8"));
+    } catch { throw Error("Expected a local JSON file up to 32 MiB."); }
+  }
+  return {sample:synthetic ? "synthetic" : "private", ...run(input)};
+}
+
+module.exports = {run,main};
+if (require.main === module) {
+  try { console.log(JSON.stringify(main(process.argv.slice(2)),null,2)); }
+  catch (err) { console.error(err.message); process.exitCode = 1; }
+}
+})(typeof globalThis !== "undefined" ? globalThis : this);

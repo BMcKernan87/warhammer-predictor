@@ -300,9 +300,13 @@ deployment card.
   hidden future actions, stable identities, missing/invalid coordinates, return
   after destruction, overlapping labels, escaping and keyboard interaction.
   Chromium checks at 400 and 1366 pixels passed with synthetic staging data.
-  The public Claude artifact still reported ea50f1919def at the release check.
+  The public Claude artifact reported d188faa1f4d7 on December 14.
   The compiled release catalog, permitted aggregates and a signed-in publisher
   are needed to verify and publish that separate build.
+- A local, single-step frame reviewer can suggest a broad region after a
+  hand-marked reference. Require human confirmation for every change.
+  [Independent labels and paired workloads](FRAME_EVALUATION.md) on authorized
+  footage remain prerequisites for expanding the experiment.
 
 See [Games map contract and usage](GAME_MAP.md) for evidence rules, bounds and
 the pinned VTT references.
