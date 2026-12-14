@@ -151,8 +151,56 @@
         ["Yes","No"],check.status==="eligible"?0:1,check.reason,
         "Keep track of which unit made a charge move. A different option may have a different CP cost and distance limit.",v);
     }
+    if(!aos&&/^necrons$/i.test(c.ownName||""))reanimation(add);
+    if(aos)commit(c,own,enemy,add);
     timing(c,add);
     return out;
+  }
+  // Reference Necron group: a Technomancer leading six Canoptek Wraiths (W4, OC1 and W4, OC2).
+  // Exact odds come from the same Command-phase recovery helper as the five-round replay.
+  function wraithGroup(){
+    const E=root.WHBattleExchange||(node&&require("./battle_exchange.js"));
+    const model=(name,W,OC)=>({name,M:"6",T:"5",Sv:"4",inv_sv:"",W:String(W),Ld:"7",OC:String(OC)});
+    const unit=(name,n,W,OC,kw)=>({name,keywords:kw,abilities:[{name:"Reanimation Protocols",text:""}],models:[model(name,W,OC)],
+      composition:[n+" "+name],points:[{models:n+" models",cost:"0"}],weapons:[]});
+    return E?.units({game:"40k",match:{found:[
+      {unit:unit("Technomancer",1,4,1,["Infantry","Character"]),models:1,role:"leader",group:1},
+      {unit:unit("Canoptek Wraiths",6,4,2,["Beast"]),models:6,role:"bodyguard",group:1}]}})?.[0]||null;
+  }
+  function reanimation(add){
+    const C=root.WHRoundCommand||(node&&require("./round_command.js")),g=C&&wraithGroup();
+    if(!g)return;
+    for(const v of [0,1]){
+      const wounds=v?15:14,args={group:g,wounds,faction:"Necrons"};
+      const plain=C.recoveryOdds(args),beam=C.recoveryOdds({...args,beam:true});
+      if(!plain||!beam)return;
+      const a=plain.ocAtLeast(9),b=beam.ocAtLeast(9);
+      const answer=a>0.5?0:b>0.5?1:2;
+      const frac=p=>{if(p===1)return "certain";if(p===0)return "no chance";const n=Math.round(p*9),k=n%3===0?3:1;return n/k+" in "+9/k;};
+      add("Resources","Is the beam needed here?",
+        "Reference exercise. A Technomancer (W4, OC 1) leads six Canoptek Wraiths (W4, OC 2). Three Wraiths and the Technomancer survive, and one Wraith has lost "+(v?"1 wound":"2 wounds")+". On their marker they have 7 OC against 8 enemy OC. Reanimation Protocols restores D3 wounds in your Command phase. The Canoptek Reanimator's beam can add another D3 to this group or to a unit elsewhere. The primary is checked at the end of your Command phase.",
+        "Do you need the beam here to be more likely than not to take the marker?",
+        ["No · Reanimation alone is enough","Yes · the beam makes it likely","No · even the beam leaves it unlikely"],answer,
+        "You need 9 OC, which means a fourth Wraith back. "+(v?"Two wounds repair the injured Wraith and return one more":"Three wounds repair the injured Wraith and return one more")+
+        ". Reanimation alone: "+frac(a)+". With the beam: "+frac(b)+". Wounds go to the injured model first, then return a model.",
+        "Before spending the beam, count the wounds a model needs to come back. Send it where it changes control, not just where it heals.",v);
+    }
+  }
+  // AoS: an all-or-nothing charge with a stated reward and punishment.
+  function commit(c,own,enemy,add){
+    const odds=A()?.chargeChance;
+    if(!odds)return;
+    const [rider]=names(own,[/Gore.gruntas|Blood Knights|Dire Wolves|Ardboyz/i]);
+    const [foe]=names(enemy,[/Skeletons|Ardboyz|Gretchin|Hobgrot|Wolves/i]);
+    for(const v of [0,1]){
+      const d=v?7:9,p=odds(d),gain=4,loss=3,ev=p*gain-(1-p)*loss;
+      add("Trading","Charge now or hold?",
+        "Hypothetical position. "+(rider||"Your fast unit")+" can charge "+(foe||"the unit")+" holding a marker. If the charge succeeds you gain a 4 VP swing. If it fails, the unit is left exposed and you lose a 3 VP swing on their turn. Holding back changes nothing either way. No rerolls or charge modifiers.",
+        "The gap is "+d+"″. Which choice gives the better average swing?",
+        ["Charge now","Hold back","They are equal"],Math.abs(ev)<1e-9?2:ev>0?0:1,
+        "A "+d+"″ charge needs "+Math.ceil(d-0.5)+"+ on 2D6, because you finish within ½″: "+pct(p)+". Average swing = "+pct(p)+" × 4 − "+pct(1-p)+" × 3 = "+(ev>=0?"+":"−")+Math.abs(ev).toFixed(2)+" VP against 0 for holding.",
+        "Before you commit, name the swing if it fails. A long charge is only worth it when the reward is far larger than the punishment.",v);
+    }
   }
   function timing(c,add) {
     const fromList=(c.ownMatch||c.match)?.found?.map(e=>e.unit).filter(Boolean);
@@ -180,6 +228,9 @@
   // Separate, bounded local history. Never write practice text to shared forecasts.
   const session = new Map();
   const reasoning = () => root.WHReasoning;
+  // The durable coaching record (coach_record.js) holds history across devices when it is loaded.
+  const store = () => root.WHRecord && root.WHRecord.ready ? root.WHRecord : null;
+  const validRow = (x,game) => x&&x.game===game&&typeof x.skill==="string"&&typeof x.id==="string"&&["manual","game","drill"].includes(x.source)&&Number.isFinite(x.at);
   let serial=0;
   function persist(game,rows){
     const recent=rows.slice(-120);
@@ -192,12 +243,13 @@
   const key = game => "pip-practice-v1-" + game;
   function history(game) {
     if(!validGame(game)||blocked()) return [];
+    const S=store();
+    if(S) return S.attempts(game).filter(x=>validRow(x,game));
     if(!session.has(game)) {
       let records=[];
       try {
         const data=JSON.parse(root.localStorage.getItem(key(game)));
-        if(Array.isArray(data))records=data.filter(x=>x&&x.game===game&&typeof x.skill==="string"&&
-          typeof x.id==="string"&&["manual","game","drill"].includes(x.source)&&Number.isFinite(x.at)).slice(-120);
+        if(Array.isArray(data))records=data.filter(x=>validRow(x,game)).slice(-120);
       } catch (_) { /* The artifact may run without storage access. */ }
       session.set(game,records);
     }
@@ -221,6 +273,11 @@
     }
     const review=R?.accepted(x.review,entry);
     if(review)entry.review=review;
+    const S=store();
+    if(S){
+      const a=S.addAttempt(entry,{title:clean(x.title,120),variant:!!x.variant,army:x.army||null});
+      return {saved:!!a&&S.status().local,retry,attemptId,label:S.savedLabel(),seen:a?.seen||null};
+    }
     return {saved:persist(game,[...rows,entry]),retry,attemptId};
   }
   // A delayed review belongs only to the exact attempt that requested it.
@@ -230,6 +287,8 @@
     if(!row||row.review)return {saved:false};
     const review=reasoning()?.accepted(value,row);
     if(!review)return {saved:false};
+    const S=store();
+    if(S)return {saved:S.attachReview(attemptId,review)};
     row.review=review;
     return {saved:persist(game,rows)};
   }
@@ -256,12 +315,17 @@
     return '<div class="pip-progress" style="overflow-wrap:anywhere"><h3>My practice · '+(game==="aos"?"AoS":"40K")+'</h3>'+
       '<p>Drill goals met on first attempts <b>'+count(first)+'</b> · retries <b>'+
       count(drills.filter(r=>r.retry))+'</b> · separate game and manual reviews <b>'+reviews.length+'</b></p>'+
-      '<p class="src">Up to 120 attempts on this device. Drill goals, reasoning checks and game self-reviews are counted separately.</p>'+
+      '<p class="src">'+(store()?esc(store().savedLabel())+'. Older attempts keep their counts after their notes are trimmed.':'Up to 120 attempts on this device.')+' Drill goals, reasoning checks and game self-reviews are counted separately.</p>'+
       (reasoning()?.summary(rows,fromLedger)||"")+
       trend+(skills?'<details><summary>First attempts by skill</summary><ul class="plan">'+skills+'</ul></details>':'')+
       (list?'<details><summary>Recent decisions</summary><ul class="plan">'+list+'</ul></details>':'')+'</div>';
   }
-  function suggest(items,rows) {
+  function suggest(items,rows,game) {
+    const S=store();
+    if(S&&game){
+      const pick=S.recommend(game,items,1)[0];
+      if(pick)return pick.index;
+    }
     const focus=reasoning()?.focus(rows);
     if(focus){
       const probe=items.findIndex(q=>q.focus===focus&&!rows.some(r=>r.id===q.id));
@@ -331,14 +395,14 @@
         const value=input("pip-choice").value;
         if(!value||form.querySelector(".pip-feedback")||blocked(c))return;
         const ok=+value===q.answer, confidence=input("confidence").value;
-        const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),
+        const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),title:q.title,variant:!!q.variant,army:c.army||null,
           position:[q.title,q.scene,q.question].join(" "),choice:q.choices[+value],ok,
           reason:input("reason").value,feasibility:input("feasibility").value,reply:input("reply").value,
           fallback:input("fallback").value,confidence:confidence?Number(confidence):null};
         const r=record(entry);
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
         const rows=history(game);
-        const next=q.focus||q.variant?suggest(items,rows):i+1;
+        const next=q.focus||q.variant?suggest(items,rows,game):i+1;
         const firstHalf=!q.focus&&!q.variant;
         function offerProbe(){
           const latest=history(game),axis=R?.focus(latest);
@@ -353,7 +417,7 @@
         const follow=next===i?(i+1)%items.length:next;
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
-          (r.saved?" · Saved on this device":" · Session only")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
+          (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
           '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p></div>'+
           (R?.results(entry.checks)||"")+'<div data-written></div>'+
           '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
@@ -371,8 +435,8 @@
         form.querySelector(".pip-feedback").focus();
       };
     }
-    const preferred=target?items.findIndex(item=>item.focus===target):-1;
-    draw(preferred<0?suggest(items,history(game)):preferred);
+    const preferred=!target?-1:String(target).startsWith("id:")?items.findIndex(item=>item.id===String(target).slice(3)):items.findIndex(item=>item.focus===target);
+    draw(preferred<0?suggest(items,history(game),game):preferred);
   }
   const api={render,record,history,progressHTML,cases,suggest,attachReview};
   if(node)module.exports=api;

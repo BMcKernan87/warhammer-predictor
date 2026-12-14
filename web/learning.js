@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   const q = id => document.getElementById(id);
-  const modes = {learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
+  const modes = {today:"Today",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
   const safe = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const opt = (id,label,current) => `<option value="${safe(id)}"${id===current?" selected":""}>${safe(label)}</option>`;
   const best = (list,score) => list.slice().sort((a,b)=>score(b)-score(a))[0];
@@ -149,6 +149,7 @@
     return {game:GAME,setup:s,side,k,opp,deck:deck(),benchmark:s.benchmark,own,enemy,profile,opProfile,
       ownName:s["f"+k],enemyName:s["f"+opp],match:{A:MATCH.a,B:MATCH.b},ownMatch:MATCH[k],
       battleplan:extra.battleplan||null,formation:extra.formation,magic:extra.magic,
+      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k])||null,
       deps:GAME==="40k"?{loadout:urLoadout}:{}};
   }
 
@@ -306,10 +307,11 @@
     const c=context(s),el=q("pip-session");
     el.onchange=null;el.replaceChildren();
     q("pip-title").textContent=modes[mode]+" · "+c.ownName;
-    if(!c.own.length&&mode!=="practice")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
+    if(!c.own.length&&mode!=="practice"&&mode!=="today")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else root.WHPractice.render(el,c,requestedTest);
+    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy});
+    else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
     rendered=key+mode;
   }
   function refresh(){
@@ -330,6 +332,19 @@
     if(location.hash==="#tactics"&&deliveryKey!==key){
       root.WHDelivery?.render(q("pip-delivery"),context(s));deliveryKey=key;
     }
+  }
+  // Today hands over one exercise by id, or loads the saved army into a side.
+  function start(id){requestedTest="id:"+id;mode="practice";rendered="";refresh();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
+  async function loadArmy(side,army){
+    const v=army?.versions?.[army.versions.length-1];
+    if(!v||state().benchmark)return;
+    if(army.game!==GAME)await setGame(army.game);
+    clearTimeout(mt);clearMatchAdvice();
+    q("f"+side).value=army.faction;
+    await fillDets(q("d"+side),army.faction,v.detachments||"");
+    ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";
+    saved(side,{text:v.text,faction:army.faction,name:army.name});
+    rendered="";await refreshMatches();render();refresh();
   }
   async function open(action){
     if(action==="flip"){

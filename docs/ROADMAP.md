@@ -267,4 +267,4 @@ Regression checks use synthetic cards in the round plans, trials, review, decisi
 
 ## Personal coaching program · 14 December 2026
 
-A plan to turn Pip into a coaching loop for four personal armies (two per system) is tracked in `docs/COACHING_PROGRAM.md`, with its backlog in `docs/coaching_backlog_2026-12-13.csv`. R0 (baseline checks) is recorded there: the live page matches `main`, staging reproduces it, and all four coaching journeys run in both systems at phone and desktop widths. R1 (durable records, backup, Today, game goal and first exercises) is proposed and not yet built.
+A plan to turn Pip into a coaching loop for four personal armies (two per system) is tracked in `docs/COACHING_PROGRAM.md`, with its backlog in `docs/coaching_backlog_2026-12-13.csv`. R0 (baseline checks) is recorded there: the live page matches `main`, staging reproduces it, and all four coaching journeys run in both systems at phone and desktop widths. R1 is built: the Today screen, the private coaching record with backup, My armies, the game goal and bookmark, progress counts, and two new exercises (Necron beam and AoS charge-or-hold). See DATA.md, "Coaching record and Today".

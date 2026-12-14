@@ -109,6 +109,51 @@
         "Use your preferred order and save the rerun for after the game","That postpones the risk check until the decision has passed.")
     ];
   }
+  function resources({v}) {
+    return [
+      check("The primary is checked at the end of your Command phase. Which group state decides whether the beam paid off?",
+        "Its OC on the marker at that check","Control at the scoring check is what the beam is buying.",
+        "How many wounds it restored in total","Healing that returns no model can leave OC unchanged.",
+        "How many points the Wraiths cost","Points spent on models are separate from victory points."),
+      v?check("Only one wound is missing from the injured Wraith. What do you count before choosing where the beam goes?",
+        "Wounds needed to finish it and return one more Wraith","Two wounds bring a fourth Wraith back, so the plain roll may already be enough.",
+        "The Reanimator's distance to the enemy","Its safety matters later. It does not change the wounds this group needs."):
+      check("The Reanimator must be in range of the group it beams. What do you check before relying on it?",
+        "Its range to this group and that it has not already used the beam","A beam out of range or already spent adds nothing.",
+        "That the Wraiths can see the Reanimator","The check is about the beam's own range and use, not the Wraiths' sight."),
+      check("Your opponent can shoot the group before your next Command phase. What can undo the Reanimation plan?",
+        "Removing enough models that no roll gets back to 9 OC","Fewer survivors raise the wounds needed past what the dice can give.",
+        "Shooting a different unit on another marker","That changes a different fight and leaves this count as it was."),
+      v?check("Reanimation alone is now likely to be enough. Where should the beam go?",
+        "To a unit where one more D3 changes control or saves a model","Spend it where it changes an outcome rather than adding a small margin.",
+        "Here anyway, because more wounds are always better","The extra margin here is small compared with a change elsewhere."):
+      check("You spend the beam here and the roll still falls short. What keeps the marker in play?",
+        "A second unit that can add OC before the check","Another contributor covers the one-in-nine miss.",
+        "Rerolling the Reanimation roll next turn","The check happens this phase. Next turn is too late.")
+    ];
+  }
+  function trading({v,hammer,foe}) {
+    return [
+      check("You compare charging with holding back. Which result do you compare at the end?",
+        "The VP swing after their reply","Both lines should be judged at the same point, after the punishment can happen.",
+        "Damage dealt if the charge connects","Damage that changes no VP swing is not the stated goal."),
+      v?check("The gap is now 7 inches. What do you measure before trusting the new odds?",
+        "The whole path to a legal position within ½″ of the target","A shorter straight line can still mean a longer legal path.",
+        "The distance from your General to the charger","That distance does not change the charge roll needed."):
+      check("A charge needs the roll plus finishing within ½″. What turns 9 inches into the roll you need?",
+        "Subtract the ½″ and round up, so 9+ on 2D6","You must finish within ½″, so 8½″ rounds up to a 9.",
+        "Add 1 for the base size, so 10+","Base size is already inside the measured gap."),
+      check("Assume "+foe+" acts before your next activation. What makes a failed charge expensive?",
+        "Their unit can reach the stranded charger","The stated 3 VP punishment depends on that reply.",
+        "Their unit stays on its own marker","Staying put leaves your failed charger alone."),
+      v?check("You charge and fail. What reduces the 3 VP punishment?",
+        "A second unit that can screen the stranded charger","Covering the exposed unit cuts the opponent's reward.",
+        "Another long charge with a different unit","A second gamble adds risk without covering the first unit."):
+      check("You hold back with "+hammer+". What should it do this turn?",
+        "Stay out of reach and threaten the marker next turn","Holding keeps the unit and the threat for later.",
+        "Move into the open next to the target","That invites the punishment without the reward.")
+    ];
+  }
   function delivery({v,naz,hammer,foe}) {
     const unit=naz?"Nazdreg’s group":hammer;
     return [
@@ -199,7 +244,8 @@
       (typeof benchmarkMode==="function" && benchmarkMode()))return [];
     const aos=c.game==="aos";
     const families={Scoring:aos?battleplan:primary,Delivery:delivery,Roles:roles,Timing:timing,
-      Priority:aos?priority:null,Denial:aos?null:denial,Counterplay:aos?null:intervention};
+      Priority:aos?priority:null,Denial:aos?null:denial,Counterplay:aos?null:intervention,
+      Resources:aos?null:resources,Trading:aos?trading:null};
     if(!Object.hasOwn(families,q.skill)||!families[q.skill])return [];
     const name=(list,pattern,fallback)=>{
       const all=(list||[]).filter(u=>typeof u?.name==="string"&&u.name.trim());
