@@ -384,7 +384,7 @@ Reply with only one JSON object:
  "round_vp":[{"round":1,"a":null,"b":null}],
  "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
  "decisive":["<the 2-4 decisions players said mattered most>"]}
-Side A is the first army introduced. 20 to 80 events, in game order, covering every unit destroyed, every reserve arrival, objective swings and key stratagems. "verified" is true only when the final score is stated after the game ends.
+Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends.
 
 ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
@@ -426,9 +426,18 @@ function renderGames() {
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
-      <div class="tools" style="margin:-4px 0 4px"><button type="button" class="lnk" data-simgame="${esc(g.id)}">Simulate this game's matchup</button><span class="src">plays the same lists in the simulator and checks it against what really happened (Ledger → Simulation checks)</span></div>`;
+      <div class="tools" style="margin:-4px 0 4px"><button type="button" class="go sm" data-stepgame="${esc(g.id)}">Step through the moves</button><button type="button" class="lnk" data-simgame="${esc(g.id)}">Simulate this game's matchup</button><span class="src">plays the same lists in the simulator and checks it against what really happened (Ledger → Simulation checks)</span></div>
+      <div data-stepper-host="${esc(g.id)}" hidden></div>`;
   }).join("");
   el.querySelectorAll("[data-simgame]").forEach(b => b.addEventListener("click", () => simulateGame(b.dataset.simgame)));
+  el.querySelectorAll("[data-stepgame]").forEach(b => b.addEventListener("click", () => {
+    const g = GAMES.find(x => x.id === b.dataset.stepgame), host = [...el.querySelectorAll("[data-stepper-host]")].find(h => h.dataset.stepperHost === b.dataset.stepgame);
+    if (!g || !host || !window.WHGameStepper) return;
+    host.hidden = !host.hidden;
+    b.textContent = host.hidden ? "Step through the moves" : "Close the move list";
+    if (!host.hidden) { WHGameStepper.render(host, g); host.querySelector(".pip-stepper")?.focus({preventScroll: true}); }
+    else host.replaceChildren();
+  }));
 }
 
 // ---------------- Ledger: grading ----------------

@@ -65,3 +65,12 @@ Built 14 December 2026, after the go-ahead to start R3. See DATA.md, under "Scen
 - Critique grounding (WC-031): an optional review is rejected if it uses a number that the submitted decision does not contain. The quote checks were already in place.
 - Not done: knowledge-cutoff and capability fields on cases, propagating unknown states into grades, and deeper AoS magic, prayer and manifestation interactions.
 
+## R4: board practice and game step-through
+
+Built 14 December 2026, after Bryan's go-ahead ("Begin"). Bryan also asked to be able to load a transcript and step through every move, so that was added to R4. See DATA.md, under "Measuring lessons, move step-through and plan first".
+
+- Step through the moves (Bryan's request; WC-039): every game record in the Games tab has a "Step through the moves" button. It shows one move at a time with buttons and arrow keys. Scores and destroyed units count only rounds that are finished, and the result appears only at the last move. An optional guess mode hides each move until you pick the unit you expect to act. Transcripts give no positions, so this is a move list, not a map. The extractor prompt now asks for one event per unit action (30 to 150 events).
+- Measuring lessons (WC-033 to WC-037): `web/board_lessons.js` adds four exact boards per system. They cover reach around a wall, whether a screen holds, charge contact from closest base edges, and which casualties keep a marker. Each has a changed fact that flips the answer. The page measures every verdict on a 0.1″ route grid, and a test checks that each verdict holds by a margin larger than the grid error.
+- Plan first (WC-039): the five-round replay can ask for your selected group's move before each of your turns. It then shows the automatic move beside yours and can test your plan with the same dice.
+- Not done: deployment zones and coherency on the boards, which models fight, equipment per model, stable replay ids and saved checkpoints (WC-038), and dragging models on a board.
+

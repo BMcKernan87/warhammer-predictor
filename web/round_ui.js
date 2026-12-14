@@ -57,6 +57,8 @@
       <div data-round="viewer" hidden>
         <div class="coach-bar">${button("back","Previous") }${button("next","Next turn",true)}${button("replay","Replay")}
           <span data-round="current" aria-live="polite"></span></div>
+        <label class="pip-out"><input type="checkbox" data-round="planFirst">Plan my selected group's move before each of my turns</label>
+        <div data-round="planAsk" class="pip-plan-ask" hidden></div>
         <div data-round="rail" class="pip-rail"></div>
         <div data-round="totals"></div>
         <div data-round="view"></div>
@@ -213,6 +215,7 @@
       ++epoch;stop();busy=false;runs=[];index=selected=0;focus="";
       study=null;get("studyOutput").replaceChildren();get("cancel").hidden=true;
       get("viewer").hidden=true;
+      if(get("planAsk")){get("planAsk").hidden=true;get("planAsk").replaceChildren();get("planAsk").dataset.mode="";}
       for(const field of ["rail","totals","stage","view"])get(field).replaceChildren();
       out("");
     }
@@ -234,6 +237,45 @@
       get("stage").innerHTML=stage(run,index,focus);
       root.WHRoundControl.mount(get("stage").querySelector("[data-control-host]"),run,index,focus);
       get("viewer").hidden=false;
+    }
+    // Plan first (WC-039): before one of your turns, ask for the selected group's
+    // move, then show the automatic move beside it. The automatic plan is not a
+    // model answer; "Test my plan" replays the same dice with your order.
+    let pending=null;
+    function askPlan(){
+      const box=get("planAsk");
+      if(box.dataset.mode==="show"){box.hidden=true;box.replaceChildren();box.dataset.mode="";}
+      if(!get("planFirst").checked||runs.length!==1||!box.hidden)return false;
+      const run=runs[0],f=run.frames[index],nextOwn=(index===run.frames.length-1?null:run.frames[index+1]);
+      const u=f.units.find(x=>x.id===focus&&x.side==="own"&&x.pos);
+      // Only ask when the coming turn is yours. An unplayed turn follows the run's priority.
+      const t=index+1,r=Math.ceil(t/2),lead=run.priority?.[r]||run.first,other=lead==="own"?"enemy":"own";
+      const ownNext=(nextOwn?nextOwn.active:(t%2?lead:other))==="own";
+      if(!u||!ownNext)return false;
+      const round=Math.floor(index/2)+1;
+      box.innerHTML=`<p><b>Plan first · round ${round}</b> · What should ${esc(u.id+" · "+u.name)} do this turn?</p>
+        <label>Your plan<select data-round="planGoal">${option("hold","Hold position")}${f.markers.map(m=>option(m.id,"Approach "+m.id+" · "+m.name)).join("")}</select></label>
+        <div class="coach-bar">${button("planShow","Show the turn",true)}${button("planSkip","Skip")}</div>`;
+      box.dataset.unit=u.id;box.dataset.roundNo=String(round);box.dataset.mode="ask";box.hidden=false;
+      box.querySelector("select").focus({preventScroll:true});
+      return true;
+    }
+    function readPlan(){
+      const box=get("planAsk");
+      if(box.hidden)return null;
+      const p={id:box.dataset.unit,round:+box.dataset.roundNo,goal:get("planGoal").value};
+      box.hidden=true;box.replaceChildren();
+      return p;
+    }
+    function showPlan(p){
+      const f=runs[0].frames[index],box=get("planAsk");
+      const held=f.events.some(e=>e.id===p.id&&e.kind==="hold"),u=f.units.find(x=>x.id===p.id);
+      const auto=!u?.pos?"destroyed":held?"hold":u.goal||"hold";
+      const say=g=>g==="hold"?"hold position":g==="destroyed"?"(group destroyed)":"approach "+g;
+      pending=p;box.dataset.mode="show";
+      box.innerHTML=`<p><b>Round ${p.round}</b> · Your plan: ${esc(say(p.goal))}. Automatic plan: ${esc(say(auto))}.${p.goal===auto?" They agree.":" They differ. The automatic plan is a simple rule, not the best move."}</p>
+        <div class="coach-bar">${p.goal!==auto&&get("try")&&auto!=="destroyed"?button("planTest","Test my plan with the same dice",true):""}${button("planSkip","Close")}</div>`;
+      box.hidden=false;
     }
     function configureOrder(){
       if(!get("try"))return;
@@ -397,6 +439,17 @@
           get("focus").focus();return;
         }
         if(k==="replay"){play();return;}
+        if(k==="planSkip"){
+          const asking=get("planAsk").dataset.mode==="ask";
+          get("planAsk").hidden=true;get("planAsk").replaceChildren();get("planAsk").dataset.mode="";
+          if(!asking||index>=10)return;
+          if(index===runs[0].frames.length-1)for(const run of runs)run.next();
+          index++;render();return;
+        }
+        if(k==="planTest"&&get("try")){
+          const p=pending;get("unit").value=p.id;get("round").value=String(p.round);get("goal").value=p.goal;get("try").open=true;
+          start(true,{id:p.id,round:p.round,goal:p.goal},"order");return;
+        }
         if(d.roundUnit){selectUnit(d.roundUnit);return;}
         if(d.step!=null||d.jump!=null){
           index=+(d.step??d.jump);
@@ -410,12 +463,15 @@
           selected=+d.build;
           focus=runs[selected].frames[0].units.find(x=>JSON.stringify(x.key)===JSON.stringify(identity))?.id||"";
         }
-        else if(k==="next"&&index<10){
+        else if(k==="next"&&index<10&&askPlan())return;
+        else if((k==="next"||k==="planShow")&&index<10){
+          const plan=k==="planShow"?readPlan():null;
           if(index===runs[0].frames.length-1)for(const run of runs)run.next();
           index++;
+          if(plan){render();showPlan(plan);return;}
           if(index===10)out("Five rounds complete. Seed "+runs[0].seed+".");
         }
-        else if(k==="back"&&index>0)index--;
+        else if(k==="back"&&index>0){index--;const b=get("planAsk");b.hidden=true;b.replaceChildren();b.dataset.mode="";}
         else return;
         render();
       }catch(err){failure(err);}

@@ -122,3 +122,15 @@
 .pip-gloss{display:grid;grid-template-columns:minmax(0,max-content) 1fr;gap:4px 12px;margin:8px 0 0}.pip-gloss dt{font-weight:600}.pip-gloss dd{margin:0}
 @media (max-width:520px){.pip-gloss{grid-template-columns:1fr}.pip-gloss dd{margin-bottom:6px}}
 #pip-book-box{margin:10px 0}#pip-book-box>summary{cursor:pointer;font-weight:600}
+/* Game step-through (game_stepper.js) */
+.pip-stepper{display:grid;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.pip-stepper:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.pip-stepper h4{margin:0 0 4px}
+.pip-stepper [data-step-body]{border-left:3px solid var(--brass);padding:6px 10px;background:var(--bg)}
+.pip-step-rounds{display:flex;flex-wrap:wrap;gap:4px 10px}
+.pip-step-rounds [aria-pressed="true"]{font-weight:700;text-decoration:underline}
+.pip-stepper label{display:grid;gap:4px;min-width:0}
+.pip-stepper select,.pip-stepper input:not([type=checkbox]){max-width:100%}
+/* Exact boards (board_lessons.js) */
+.pip-board{margin:8px 0}
+.pip-board svg{display:block;width:100%;max-width:560px;height:auto}
