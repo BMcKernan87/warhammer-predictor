@@ -238,7 +238,7 @@
     const coherent = !overSpan && groups.length === 1 && members.every(m => m.neighbors.length >= required);
     return {near,required,coherent,groups,rows:members,pairs,widest,overSpan};
   }
-  const api = {inspect,lesson,routes,roundInches,compareRoutes,formation};
+  const api = {inspect,lesson,routes,roundInches,compareRoutes,formation,validModels};
   if (node) module.exports = api;
   else root.WHGameModels = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

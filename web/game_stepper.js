@@ -249,6 +249,8 @@
         const sameUnit = prior?.unitId === unitId;
         const view = root.WHGameModelView.mount(panel,snapshot,{
           open:prior?.view.open,
+          // Capture the revealed step. A pending guess must not advance the exercise.
+          screen:root.WHGameScreen && (() => root.WHGameScreen.read(source,snapshot.step,unitId)),
           objectiveId:sameUnit ? prior?.view.chosenObjectiveId : undefined,
           modelId:sameUnit ? prior?.view.chosenModelId : undefined
         });

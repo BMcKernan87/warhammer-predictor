@@ -259,6 +259,29 @@ measure flat, round bases within one unit. They cannot establish engagement
 with an enemy, casualty eligibility, timing, compulsory removals or special
 rules. Incomplete or unsupported geometry gets no grade.
 
+### Test an enemy screen
+
+In **Inspect models → Enemy screen**, choose one opposing unit, a model
+from your selected unit, a direction and a length. The diagram keeps the
+recorded bases fixed. The dashed circle marks the hypothetical endpoint.
+The length is an exercise input. Check the model’s actual allowance separately.
+
+Predict whether the units start in range and whether the selected model
+is in range at any point along its line. **Reveal screen** shows the
+closest pairs, the minimum gap along the line and the ending gap. A unit
+can start in range even if the selected model is clear. A path can also
+cross a screen between two clear endpoints.
+
+When another direction at the same distance changes the answer, use the
+suggested direction to try it. **Try again** clears the answers. Changing
+the unit or step discards the trial. Rewind, unrevealed actions and
+decision retries use only the models visible at that step.
+
+This is a [pairwise spacing exercise](DATA.md#enemy-screens-in-vtt-practice--december-14-2026).
+Other units, friendly models, vertical distances, terrain and movement
+exceptions still need checking. Trials leave the source replay, corrections,
+coaching history and guesses unchanged.
+
 ## Verification
 
 Use synthetic 40K and AoS records for these checks:

@@ -169,7 +169,7 @@ function viewer(t) {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only",url:"https://example.invalid/#games"});
   t.after(() => w.close());
   const $ = selector => w.document.querySelector(selector);
-  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_model_view",
+  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -425,3 +425,79 @@ for (const game of ["40k","aos"]) test(game+" · trial loss stays at the reveale
   assert.equal(R.exportText(source),original);
   stepper.destroy();
 });
+
+for (const game of ["40k","aos"]) {
+  test(game+" · enemy screening uses the revealed prefix and cannot alter scores, maps or guesses", t => {
+    const {w,$,select,render} = viewer(t);
+    const record = R.restore(R.exportText(I.convert(fixture(game)))).record;
+    const move = record.events.findIndex(f => f.event === "Move")+1;
+    const original = R.exportText(record);
+    const stepper = render(record,{guess:true});
+    const open = () => $('[data-model-view="screen"]').click();
+    if (game === "aos") {
+      select("uA"); open();
+      assert.match($("[data-screen-drill]").textContent,/No opposing/);
+      assert.equal($("[data-screen-foe]"),null);
+      assert.doesNotMatch($("[data-screen-drill]").textContent,/Blood Knights/);
+    }
+    stepper.go(move-1);
+    select("uA");
+    $("[data-inspect-models]").click();
+    open();
+    assert.equal($("[data-screen-foe]").value,"uB");
+    assert.equal($("[data-screen-reveal]").disabled,true);
+    assert.equal($(".screen-zone"),null);
+    assert.match($("[data-screen-drill]").textContent,game==="40k" ? /engagement range · 2″/ : /combat range · 3″/);
+    assert.match($("[data-screen-map]").textContent,/8.00, 8.00/);
+    $('[data-screen-unit][value=no]').click();
+    assert.equal($("[data-screen-reveal]").disabled,true);
+    stepper.go("next");
+    assert.equal(stepper.pending(),move);
+    $("[data-step-plan]").value = "Hold this space";
+    $('[data-screen-line][value=no]').click();
+    $("[data-screen-reveal]").click();
+    assert.match($("[data-screen-start]").textContent,/Correct/);
+    assert.equal($("[data-screen-path]").dataset.screenPath,"false");
+    assert.ok($(".screen-zone"));
+    assert.equal(stepper.at(),move-1);
+    assert.equal($("[data-step-plan]").value,"Hold this space");
+    assert.doesNotMatch($("[data-screen-map]").textContent,/14.00, 9.00/);
+    $("[data-screen-reset]").click();
+    assert.equal(w.document.activeElement,$("[data-screen-unit]"));
+    assert.equal($(".screen-zone"),null);
+    assert.equal($("[data-screen-start]"),null);
+    assert.equal(stepper.tally().tried,0);
+    $("[data-step-reveal]").click();
+    assert.equal($("[data-screen-board]"),null);
+    open();
+    assert.match($("[data-screen-map]").textContent,/14.00, 9.00/);
+    stepper.go("last");
+    select("uA"); open();
+    assert.equal($("[data-screen-foe]"),null);
+    assert.ok($("[data-screen-drill]").textContent.includes("No opposing"));
+    assert.equal(w.WHRecord.attempts(game).length,0);
+    assert.equal(R.exportText(record),original);
+    stepper.destroy();
+  });
+
+  test(game+" · committing a decision leaves the enemy screen on the earlier position until reveal", t => {
+    const {$,render,select} = viewer(t);
+    const source = R.revision(I.convert(fixture(game)));
+    const move = source.events.findIndex(f => f.event === "Move")+1;
+    const stepper = render(source,{practice:true,target:move});
+    const inspect = () => {
+      select("uB");
+      $('[data-model-view="screen"]').click();
+      return $("[data-screen-map]").textContent;
+    };
+    assert.match(inspect(),/E1\(8.00, 8.00\)/);
+    for (const k of ["choice","reason","reply","fallback"]) $('[name="'+k+'"]').value = "My "+k;
+    $("[data-decision-plan] button").click();
+    assert.doesNotMatch(inspect(),/14.00, 9.00/);
+    $("[data-decision-reveal]").click();
+    assert.match(inspect(),/E1\(14.00, 9.00\)/);
+    $("[data-decision-retry]").click();
+    assert.doesNotMatch(inspect(),/14.00, 9.00/);
+    stepper.destroy();
+  });
+}

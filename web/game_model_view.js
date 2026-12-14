@@ -187,15 +187,16 @@
       '<button type="button" data-model-view="formation">Formation</button>' +
       '<button type="button" data-model-view="objective">Objective</button>' +
       (canCheck ? '<button type="button" data-model-view="coherency">Coherency</button>' : '') +
+      (opts.screen && root.WHGameScreenView ? '<button type="button" data-model-view="screen">Enemy screen</button>' : '') +
       '<button type="button" data-model-view="route">Route</button>' +
       (routes.length >= 2 ? '<button type="button" data-model-view="compare">Compare routes</button>' : '') + '</div>' +
-      '<figure><div data-model-plot></div><figcaption></figcaption></figure>' +
+      '<div data-screen-map hidden></div><figure><div data-model-plot></div><figcaption></figcaption></figure>' +
       '<details data-formation-key hidden><summary>Recorded base positions</summary></details>' +
       '<div class="model-buttons" data-model-picker role="group" aria-label="Choose a model">' +
       living.map(m => '<button type="button" data-model-id="' + esc(m.id) + '" aria-label="Model ' + number(m.id) + '">' +
         number(m.id) + '</button>').join("") + '</div>' +
       '<div data-model-stats aria-live="polite"></div></div>' +
-      '<div><div data-model-drill></div><div data-route-drill hidden></div><div data-formation-drill hidden></div>' +
+      '<div><div data-model-drill></div><div data-route-drill hidden></div><div data-formation-drill hidden></div><div data-screen-drill hidden></div>' +
       '<p class="model-source">Flat VTT practice only. Check terrain, height, visibility, special rules and legal choices at the table.</p>' +
       '<p class="model-source">' + esc(snapshot.rulesVersion) + ' · ' + esc(snapshot.domainVersion) + '</p></div></div>');
 
@@ -219,8 +220,16 @@
           point(m.pos) + ')</span><span>' + footprint(m.base) + '</span></li>').join("") + '</ul>');
       }
       query("[data-route-drill]").hidden = !comparing;
-      query("[data-model-drill]").hidden = comparing || checking;
-      query("[data-model-picker]").hidden = comparing || checking;
+      const screening = view === "screen";
+      const screenMap = query("[data-screen-map]"), screenDrill = query("[data-screen-drill]");
+      query("[data-model-drill]").hidden = comparing || checking || screening;
+      query("[data-model-picker]").hidden = comparing || checking || screening;
+      query("figure").hidden = query("[data-model-stats]").hidden = screening;
+      screenMap.hidden = screenDrill.hidden = !screening;
+      if (!screening && screenDrill.hasChildNodes()) {
+        screenMap.replaceChildren();
+        screenDrill.replaceChildren();
+      }
       for (const button of panel.querySelectorAll("[data-model-view]")) {
         const choice = button.dataset.modelView;
         button.hidden = (choice === "route" && !routeFor(selected)) || (choice === "objective" && !lesson);
@@ -228,6 +237,11 @@
       }
       for (const button of panel.querySelectorAll("[data-model-id]"))
         button.setAttribute("aria-pressed", String(button.dataset.modelId === selected.id));
+      if (screening) {
+        if (!screenDrill.hasChildNodes())
+          root.WHGameScreenView.mount(screenMap,screenDrill,opts.screen(),selected.id);
+        return;
+      }
       query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view,
         comparing ? checked : revealed, number, pair, formation);
       const caption = view === "objective" ? " · Gold marker · " + objective.name + " (" + point(objective.pos) + ")" +
@@ -369,7 +383,7 @@
       query("[data-model-objective]").focus({preventScroll:true});
     });
     panel.addEventListener("click", event => {
-      if (event.target.closest("[data-formation-drill]")) return;
+      if (event.target.closest("[data-formation-drill],[data-screen-drill]")) return;
       const target = event.target.closest("button, [data-model-pin]");
       if (!target) return;
       if (target.hasAttribute("data-route-reveal")) checkRoutes();

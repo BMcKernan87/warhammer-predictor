@@ -1038,3 +1038,27 @@ has no such tolerance. Withhold a grade within 10⁻¹²″ of either comparison
 boundary because converting from pixels can flip the result. Decide from
 unrounded gaps before formatting. Height, terrain, faction exceptions,
 enemy engagement and action legality remain outside this check.
+
+## Enemy screens in VTT practice · December 14, 2026
+
+[Enemy screen](GAME_MAP.md#test-an-enemy-screen) pairs two source formations
+at the same revealed step. It reads placements from model deltas and uses
+the inspector’s replay and practice version checks. Destroyed models are
+excluded. Group corrections and alternative orders never move these bases.
+Only the selected enemy contributes to a trial.
+
+The [VTT movement checks](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/turnEngine.ts)
+test the closest opposing pair at the start. The [path check](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/legalMovement.ts)
+projects every living enemy centre onto the chosen model’s closed line
+segment. Subtract both round base radii from each centre distance and keep
+the smallest gap. Measure the endpoint independently. The closest enemy can
+change along the line. The shaded area includes the moving base radius.
+
+The practice distances are 2″ in 40K and 3″ in AoS. The strict movement
+comparison subtracts 0.001 pixels at 20 pixels per inch. The pinned
+[melee comparison](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/meleeMovement.ts)
+includes 0.000001″ above the distance. Withhold a result in the disagreement
+interval with a further 10⁻¹²″ rounding guard. Off-board trials, incomplete
+placements, living oval bases and recorded overlap beyond 10⁻⁹″ also receive
+no grade. No movement allowance, terrain, ability, legal action or unit
+coherency follows from this calculation.
