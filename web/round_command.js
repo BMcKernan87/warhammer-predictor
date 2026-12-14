@@ -89,7 +89,25 @@
       (restored===1?" wound":" wounds")+(returned?", returning "+returned+(returned===1?" model":" models"):"")+"."+note;
     return {eligible:true,wounds:next,restored,reason};
   }
-  const api={leadership,shock,recovery,reanimator};
+  // Exact odds before rolling: every D3 (and beam D3) outcome, each equally likely.
+  // Returns null when recovery can't be resolved for this group.
+  function recoveryOdds({group,wounds,faction,beam=false,assume=false}={}){
+    const E=exchange(),start=E?.alive(group,wounds);
+    if(!start)return null;
+    const outcomes=[];
+    for(const roll of [1,2,3])for(const bonus of beam?[1,2,3]:[0]){
+      const r=recovery({group,wounds,faction,roll,bonus,assume});
+      if(r.eligible!==true)return null;
+      const a=E.alive(group,r.wounds);
+      if(!a)return null;
+      outcomes.push({wounds:r.wounds,models:a.models,oc:a.oc});
+    }
+    const p=test=>outcomes.filter(test).length/outcomes.length;
+    return {start,outcomes,
+      returnChance:p(o=>o.models>start.models),
+      ocAtLeast:n=>outcomes.some(o=>o.oc===null)?null:p(o=>o.oc>=n)};
+  }
+  const api={leadership,shock,recovery,reanimator,recoveryOdds};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHRoundCommand=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

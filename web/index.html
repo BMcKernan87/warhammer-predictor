@@ -753,6 +753,7 @@ fieldset.ot-pick{display:block}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
 <script src="calc.js"></script>
 <script src="listparse.js"></script>
+<script src="free_wargear.js"></script>
 <script src="replay_practice.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>
@@ -1022,6 +1023,7 @@ function listCheck(m, side, s = state()) {
     else { const lim = kw.includes("battleline") ? B.lim * 2 : B.lim; if (c > lim) issues.push(`${c}x ${n}; the limit is ${lim}${kw.includes("battleline") ? " (Battleline)" : ""}${kw.includes("dedicated transport") ? " (check whether Dedicated Transports are exempt)" : ""}`); } }
   for (const e of m.found) if ((e.unit.abilities || []).some(a => /^support$/i.test(a.name || "")) && e.group == null) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
+  if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
   return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp} DP · ${enhs.length} / ${B.enh} enhancements`};
 }
 function listCheckHtml(m, side) {

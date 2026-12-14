@@ -89,6 +89,19 @@ test("skipping either command rule leaves the other enabled",()=>{
   assert.equal(centre(wounded.command).owner,"enemy");
 });
 
+test("recovery states exact odds before rolling, including a contested marker",()=>{
+  const steady=exercise(contest(),{seed:2,shock:false},3)[3];
+  const [plain]=events(steady,"recovery");
+  assert.deepEqual(plain.odds,{returnChance:1,returnChanceBeam:1,beamInRange:false,marker:null});
+  assert.match(plain.text,/^Odds before rolling: 100% to return a model/);
+  // A stronger Patrol (OC 7) holds the centre against 2 surviving Guards (OC 4).
+  const o=contest();
+  o.enemy.match.found[0].unit.models[0].OC="7";
+  const f=exercise(o,{seed:2,shock:false},3)[3],[rec]=events(f,"recovery");
+  assert.deepEqual(rec.odds.marker,{id:centre(f).id,need:8,chance:2/3,chanceBeam:1});
+  assert.match(rec.text,/needs OC 8 here\): 66\.7%, 100% with the beam/);
+});
+
 test("an earlier failure persists through healing and a new turn until a successful re-test",()=>{
   const o=contest();
   o.before.match.found[0].unit.models[0].Ld="7+";
