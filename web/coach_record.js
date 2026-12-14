@@ -19,7 +19,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {},
       profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -104,8 +104,8 @@
       for (const v of x.versions || []) if (!versions.has(v.v)) versions.set(v.v, clone(v));
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
-    out.notes = out.notes || {};
-    for (const kind of ["games", "assignments", "notes"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {};
+    for (const kind of ["games", "assignments", "notes", "experiments", "playbooks"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
     out.profile = clone(newer(out.profile, b.profile || null) || out.profile);
     if (!out.migrated && b.migrated) out.migrated = clone(b.migrated);
@@ -126,6 +126,9 @@
         return {ok: false, error: "A saved army is damaged."};
     for (const x of Object.values(rec.exposure)) if (!isObj(x) || !Number.isFinite(x.first)) return {ok: false, error: "The seen-positions list is damaged."};
     if (rec.notes !== undefined && (!isObj(rec.notes) || Object.values(rec.notes).some(n => !isObj(n) || typeof n.text !== "string"))) return {ok: false, error: "The unit notes are damaged."};
+    for (const k of ["experiments", "playbooks"])
+      if (rec[k] !== undefined && (!isObj(rec[k]) || Object.entries(rec[k]).some(([id, x]) => !isObj(x) || x.id !== id || !GAMES.includes(x.game))))
+        return {ok: false, error: "The saved " + (k === "experiments" ? "list experiments are" : "playbooks are") + " damaged."};
     return {ok: true};
   }
   function compact(rec, keep = KEEP_DETAIL) {
@@ -527,6 +530,45 @@
         dirty.add("profile"); save();
         return true;
       },
+      // List experiments (R5): a hypothesis, both list versions, the fixed context,
+      // observations and a reversal rule. Kept in the profile document.
+      experiments(game) { return Object.values(rec.experiments || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
+      saveExperiment(x) {
+        if (!isObj(x) || !GAMES.includes(x.game) || !str(x.hypothesis, 400) || !str(x.before, 20000) || !str(x.after, 20000)) return null;
+        rec.experiments = rec.experiments || {};
+        const old = x.id && rec.experiments[x.id], t = now();
+        if (!old && Object.keys(rec.experiments).length >= 40) return null;
+        const e = {id: old ? old.id : newId("x"), game: x.game, faction: str(x.faction, 80), title: str(x.title, 120) || str(x.hypothesis, 60),
+          hypothesis: str(x.hypothesis, 400), target: str(x.target, 400), before: str(x.before, 20000), after: str(x.after, 20000),
+          context: str(x.context, 300), reversal: str(x.reversal, 300), status: ["open", "kept", "reverted"].includes(x.status) ? x.status : old?.status || "open",
+          observations: old ? old.observations : [], created: old ? old.created : t, updated: t};
+        rec.experiments[e.id] = e; dirty.add("profile"); save();
+        return clone(e);
+      },
+      observe(id, text, result) {
+        const e = rec.experiments?.[id];
+        if (!e || !str(text, 400) || !["supports", "against", "unclear"].includes(result) || e.observations.length >= 50) return false;
+        e.observations.push({at: now(), text: str(text, 400), result}); e.updated = now(); dirty.add("profile"); save();
+        return true;
+      },
+      removeExperiment(id) { if (!rec.experiments?.[id]) return false; delete rec.experiments[id]; dirty.add("profile"); save(); return true; },
+      // Matchup playbooks (R5): your plan first, then both turn-order branches,
+      // a failure plan, the endgame task and the facts you have not checked.
+      playbooks(game) { return Object.values(rec.playbooks || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
+      savePlaybook(x) {
+        if (!isObj(x) || !GAMES.includes(x.game) || !str(x.opponent, 120) || !str(x.plan, 600)) return null;
+        rec.playbooks = rec.playbooks || {};
+        const old = x.id && rec.playbooks[x.id], t = now();
+        if (!old && Object.keys(rec.playbooks).length >= 40) return null;
+        const f = k => str(x[k], 600);
+        const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,
+          plan: f("plan"), firstOpen: f("firstOpen"), firstReply: f("firstReply"), firstRevise: f("firstRevise"),
+          secondOpen: f("secondOpen"), secondReply: f("secondReply"), secondRevise: f("secondRevise"),
+          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
+        rec.playbooks[b.id] = b; dirty.add("profile"); save();
+        return clone(b);
+      },
+      removePlaybook(id) { if (!rec.playbooks?.[id]) return false; delete rec.playbooks[id]; dirty.add("profile"); save(); return true; },
       assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
       recommend(game, items, limit) { return recommend(rec, game, items, now(), limit); },
       progress(game) { return progress(rec, game); },

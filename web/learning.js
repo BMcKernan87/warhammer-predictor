@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   const q = id => document.getElementById(id);
-  const modes = {today:"Today",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
+  const modes = {today:"Today",plans:"Opponents and plans",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
   const safe = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const opt = (id,label,current) => `<option value="${safe(id)}"${id===current?" selected":""}>${safe(label)}</option>`;
   const best = (list,score) => list.slice().sort((a,b)=>score(b)-score(a))[0];
@@ -309,10 +309,11 @@
     const c=context(s),el=q("pip-session");
     el.onchange=null;el.replaceChildren();
     q("pip-title").textContent=modes[mode]+" · "+c.ownName;
-    if(!c.own.length&&mode!=="practice"&&mode!=="today")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
+    if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
+    else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
     else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
     rendered=key+mode;
   }

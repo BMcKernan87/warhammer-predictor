@@ -111,7 +111,7 @@
 .pip-rounds [hidden]{display:none!important}
 @media(max-width:480px){.pip-study :is(td,th){padding:7px 4px;font-size:.85rem}.pip-study{margin-inline:-6px}}
 
-.pip-shortcuts .pip-today-btn{grid-column:1/-1}
+.pip-shortcuts .pip-today-btn,.pip-shortcuts .pip-plans-btn{grid-column:span 2}
 .pip-today{display:grid;gap:12px;min-width:0}.pip-today .pip-card{display:grid;gap:8px}.pip-today .pip-card>*{margin:0}
 .pip-today-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
 .pip-today .pip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
@@ -144,6 +144,16 @@
 /* Exact boards (board_lessons.js) */
 .pip-board{margin:8px 0}
 .pip-board svg{display:block;width:100%;max-width:560px;height:auto}
+/* Opponents and plans (prep.js) */
+.pip-prep{display:grid;gap:12px}
+.pip-prep ul{margin:4px 0 8px 18px}
+.pip-prep fieldset{border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+.pip-prep label{display:grid;gap:4px;min-width:0}
+.pip-prep textarea,.pip-prep input,.pip-prep select{max-width:100%}
+.pip-prep textarea[data-pb]{min-height:4.2em;height:auto}
+.pip-plan-list li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.pip-battlecard pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.92rem;background:var(--bg);padding:10px;border-radius:6px}
+@media print{body *{visibility:hidden}.pip-battlecard,.pip-battlecard *{visibility:visible}.pip-battlecard{position:absolute;left:0;top:0;width:100%}.pip-battlecard .tools{display:none}}
 /* Games replay map: supplied coordinates or explicitly schematic regions. */
 .pip-game-map{--gmap-a:#247985;--gmap-b:#b25042;--gmap-focus:#b48a36;display:grid;gap:12px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow-wrap:anywhere}
 .pip-game-map *{box-sizing:border-box}

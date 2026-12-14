@@ -74,3 +74,14 @@ Built 14 December 2026, after Bryan's go-ahead ("Begin"). Bryan also asked to be
 - Plan first (WC-039): the five-round replay can ask for your selected group's move before each of your turns. It then shows the automatic move beside yours and can test your plan with the same dice.
 - Not done: deployment zones and coherency on the boards, which models fight, equipment per model, stable replay ids and saved checkpoints (WC-038), and dragging models on a board.
 
+
+## R5: matchups, playbooks and list experiments
+
+Built 14 December 2026, after Bryan's go-ahead ("Go for R5"). Train with Pip has a new mode, "Opponents and plans". See DATA.md, under "Opponents, playbooks, battle cards and list experiments".
+
+- Opponent portfolio (WC-041): four opposing plans per system, each with its goals, its usual replies and what it punishes. Every unit name is checked against the rules bundle. "Load as the opponent" puts the example list into the matchup page. The lists are examples of a plan; they are not claimed to be strong.
+- Playbooks (WC-045): you write the plan first, then Pip asks for the branches: the opening, the enemy reply and what makes you change course, both going first and going second, plus a sign the plan is failing and the endgame job. Pip shows what is missing but does not write the plan for you.
+- Battle cards (WC-048, WC-047): a compact card per playbook, with versions, a 60-second brief timer, Save as text and Print. Practice can run on a 60 or 90 second clock, and the time taken is saved with the attempt.
+- List experiments (WC-042): hypothesis, before and after lists, what changed (lines outside the change are flagged), fixed context, observations marked supports/against/unclear, and a reversal criterion. Stored in the private record and its backup.
+- Transcript import: the Games tab takes several files at once and skips held-out evaluation games, duplicate copies, War Room re-runs and short files.
+- Not done: Bryan's own experiments (WC-043), the benefit and resource audit (WC-044), and knowledge cutoffs for battle-report studies (WC-046).

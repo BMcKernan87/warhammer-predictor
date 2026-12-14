@@ -402,36 +402,68 @@ Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", o
 ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
+const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = () => (window.WHGameImport ? window.WHGameImport.HELD_OUT : new Set());
+const videoId = name => (String(name || "").match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1];
+let extractStop = false;
+// One extraction: returns a status sentence. Shared by the single and multi-file paths.
+async function extractOne(sample, db, text, title, source, selected) {
+  const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
+  if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
+  g.extracted = new Date().toISOString(); g.source = source; g.source_hash = await sha256(text);
+  const previous = selected || replayRecords().find(x => x.source_hash === g.source_hash && x.game === g.game);
+  const record = WHGameRecord.revision(g, previous), id = record.id;
+  WHGameRecord.validate(record);
+  const same = replayRecords().find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
+  if (same) return "This extraction already exists. The saved replay is unchanged.";
+  let msg;
+  if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
+  else { msg = mapReviews.remember(record); renderGames(); }
+  if (previous) {
+    try { msg += " " + await mapReviews.carry(previous, record); }
+    catch { msg += " The original corrections are preserved. Check the new map separately."; }
+  }
+  return msg;
+}
+async function runMany(sample, db, files, cap, btn, out) {
+  const plan = planImports(files, replayRecords()), todo = plan.filter(x => !x.skip);
+  const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
+  out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
+  $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
+  btn.disabled = true; extractStop = false;
+  const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
+  let done = 0;
+  for (const x of todo) {
+    if (extractStop) { mark(x.name, "not started"); continue; }
+    mark(x.name, "reading…");
+    try {
+      const text = await x.file.text();
+      if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
+      mark(x.name, await extractOne(sample, db, text, "", "file: " + x.name)); done++;
+    } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
+  }
+  out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
+  $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
+}
 async function runExtract(options = {}) {
   const selected = options.record, btn = options.button || $("#gx-go"), out = options.out || $("#gx-status");
   const sample = await askFor(), db = await DBP;
   if (!sample) { out.textContent = "Claude isn't available in this view."; return; }
-  let text = $("#gx-text").value.trim();
-  const f = options.file || $("#gx-file").files[0];
-  if (f) text = await f.text();
-  if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   const lim = await sample.limits().catch(() => null), cap = (lim && lim.inputBytes) || 262144;
+  const files = options.file ? [options.file] : [...($("#gx-file").files || [])];
+  if (!selected && files.length > 1) return runMany(sample, db, files, cap, btn, out);
+  let text = $("#gx-text").value.trim();
+  const f = files[0];
+  if (f) text = await f.text();
+  if (f && !selected && heldOut().has(videoId(f.name))) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   if (selected && await sha256(text) !== selected.source_hash) {
     out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
   }
-  const prompt = extractPrompt(text, selected ? selected.title : $("#gx-title").value.trim()), bytes = new TextEncoder().encode(prompt).length;
+  const title = selected ? selected.title : $("#gx-title").value.trim(), bytes = new TextEncoder().encode(extractPrompt(text, title)).length;
   if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    const g = await sample.json(prompt, {modelTier: "complex", cache: false});
-    if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
-    g.extracted = new Date().toISOString(); g.source = f ? "file: " + f.name : "pasted transcript"; g.source_hash = await sha256(text);
-    const previous = selected || replayRecords().find(x => x.source_hash === g.source_hash && x.game === g.game);
-    const record = WHGameRecord.revision(g, previous), id = record.id;
-    WHGameRecord.validate(record);
-    const same = replayRecords().find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
-    if (same) { out.textContent = "This extraction already exists. The saved replay is unchanged."; return; }
-    if (db) { await db.doc("games/" + id).set(record); out.textContent = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
-    else { out.textContent = mapReviews.remember(record); renderGames(); }
-    if (previous) {
-      try { out.textContent += " " + await mapReviews.carry(previous,record); }
-      catch { out.textContent += " The original corrections are preserved. Check the new map separately."; }
-    }
+    out.textContent = await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected);
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
