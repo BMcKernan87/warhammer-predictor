@@ -169,7 +169,8 @@ function viewer(t) {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only",url:"https://example.invalid/#games"});
   t.after(() => w.close());
   const $ = selector => w.document.querySelector(selector);
-  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view","game_model_view",
+  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view",
+    "game_detour","game_detour_view","game_pressure","game_pressure_view","game_loss","game_loss_view","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -501,3 +502,71 @@ for (const game of ["40k","aos"]) {
     stepper.destroy();
   });
 }
+
+for (const game of ["40k","aos"]) test(game+" · tactics drills share only the revealed formation and discard trial state", t => {
+  const {w,$,select,render} = viewer(t);
+  const replay = fixture(game);
+  // Two living bases remain linked before and after the hidden move.
+  for (const f of replay.frames) {
+    const unit = f.units.find(u => u.id === "uA");
+    const m = unit.models[0], pos = [m.pos[0]+1.5,m.pos[1]];
+    unit.models.push({...m,id:"wing",pos,...(m.path ? {path:[[9.5,8],pos]} : {})});
+    unit.pos = [m.pos[0]+.75,m.pos[1]];
+    unit.healthRemaining = 6;
+    unit.modelsRemaining = 2;
+    delete f.path;
+  }
+  const record = R.restore(R.exportText(I.convert(seal(replay)))).record;
+  const before = R.exportText(record), move = record.events.findIndex(e => e.event === "Move")+1;
+  const stepper = render(record,{guess:true});
+  const show = id => $('[data-model-view="'+id+'"]').click();
+  if (game === "aos") {
+    select("uA");
+    for (const name of ["detour","pressure"]) {
+      show(name);
+      assert.match($("[data-trial-drill]").textContent,/No opposing/);
+      assert.doesNotMatch($("[data-trial-drill]").textContent,/Blood Knights/);
+    }
+  }
+  stepper.go(move-1);
+  select("uA");
+  $("[data-inspect-models]").click();
+  show("detour");
+  $('[data-detour-guess][value=both]').click();
+  stepper.go("next");
+  $("[data-step-plan]").value = "Keep my existing decision";
+  $("[data-detour-reveal]").click();
+  assert.equal($("[data-detour-answer]").dataset.detourAnswer,"both");
+  show("pressure");
+  assert.equal($("[data-detour-answer],.screen-zone"),null);
+  for (const k of ["own","enemy"]) {
+    const input = $("[data-pressure-"+k+"]");
+    input.value = "0";
+    input.dispatchEvent(new w.Event("change",{bubbles:true}));
+  }
+  $("[data-pressure-reveal]").click();
+  assert.equal(($("[data-pressure-result]").textContent.match(/Correct/g)||[]).length,2);
+  show("loss");
+  assert.equal($("[data-pressure-loss]"),null);
+  $('[data-loss-guess][value=tie]').click();
+  $("[data-loss-reveal]").click();
+  assert.equal($("[data-loss-winner]").dataset.lossWinner,"tie");
+  $('[data-loss-show="second"]').click();
+  assert.equal($("[data-loss-board] .formation-omitted").dataset.modelPin,"wing");
+  assert.doesNotMatch($("[data-trial-map]").textContent,/14.00, 9.00/);
+  assert.equal(stepper.at(),move-1);
+  assert.equal(stepper.pending(),move);
+  assert.equal($("[data-step-plan]").value,"Keep my existing decision");
+  assert.equal(stepper.tally().tried,0);
+  assert.equal(w.WHRecord.attempts(game).length,0);
+  show("detour");
+  assert.equal($("[data-detour-reveal]").disabled,true);
+  $("[data-step-reveal]").click();
+  assert.equal($("[data-detour-map]"),null);
+  show("loss");
+  assert.match($("[data-trial-map]").textContent,/14.00, 9.00/);
+  stepper.go("prev");
+  assert.equal($("[data-loss-map]"),null);
+  assert.equal(R.exportText(record),before);
+  stepper.destroy();
+});
