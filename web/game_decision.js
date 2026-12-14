@@ -77,6 +77,35 @@
       <details><summary>Another line to test</summary><p>${esc(root.WHReplay.alternative(plan))}</p></details>`;
   }
 
+  function saveLesson(form, game, attemptId, text, assessment, current) {
+    const S = root.WHRecord, saved = S.replayLesson(attemptId,text,assessment);
+    const gap = root.WHReasoning.axes[assessment], system = game === "aos" ? "AoS" : "40K";
+    const box = form.ownerDocument.createElement("div");
+    box.innerHTML = `<p role="status"></p><div class="coach-bar"><button type="button" class="go sm" data-decision-pin>
+      ${S.pinnedLesson(game) ? "Replace next " + system + " cue" : "Take to next game"}</button></div>`;
+    const msg = box.querySelector("p"), button = box.querySelector("button");
+    msg.textContent = (saved ? "Lesson saved" : "Session only") + " · " + text +
+      (gap ? " Find the " + gap[0].toLowerCase() + " drill in Ledger → Recent decisions." : "");
+    form.replaceWith(box);
+    button.focus({preventScroll:true});
+    button.onclick = () => {
+      if (!current() || !box.isConnected) return;
+      if (!S.pinLesson(game,attemptId)) {
+        msg.textContent = "This lesson is unavailable. Check the coaching record in Today.";
+        return;
+      }
+      msg.textContent = (S.status().local ? "Ready" : "Session only") + " · " + text +
+        " · Attach this cue to your " + system + " game in Today → Next game.";
+      if (!root.WHLearning?.openTable) { button.remove(); return; }
+      delete button.dataset.decisionPin;
+      button.dataset.decisionToday = "";
+      button.textContent = "Open Today · " + system;
+      button.onclick = () => {
+        if (current() && box.isConnected) root.WHLearning.openTable(game);
+      };
+    };
+  }
+
   function mount(host, {view, ref, prompt, reveal, next, retry, branch}) {
     const S = root.WHRecord, {game, frame} = view;
     if (!host || blocked() || !S?.replayPin || !["40k","aos"].includes(game)) return null;
@@ -141,7 +170,7 @@
       const pin = S.replayPin(game, ref);
       const roster = view.roster?.[prompt.side];
       const entry = {...pin, ...packet, confidence:Number(field("confidence").value) || null,
-        replay:{...pin.replay,unitId:unit?.id || null,region:region || null,...(branchId ? {branchId} : {})}};
+        replay:{...pin.replay,faction:army.slice(0,120),unitId:unit?.id || null,region:region || null,...(branchId ? {branchId} : {})}};
       committed = true;
       const logged = root.WHPractice.record({...entry, army:Array.isArray(roster) ? S.armyFor(game,army,roster.join("\n")) : null});
       form.remove();
@@ -188,13 +217,7 @@
           if (!current() || !compare.contains(lesson)) return;
           const text = lesson.elements.lesson.value.trim(), assessment = lesson.elements.assessment.value;
           if (!text) { lesson.elements.lesson.focus(); return; }
-          const saved = S.replayLesson(logged.attemptId,text,assessment);
-          const gap = root.WHReasoning.axes[assessment];
-          const msg = host.ownerDocument.createElement("p");
-          msg.setAttribute("role","status");
-          msg.textContent = (saved ? "Lesson saved" : "Session only") + " · " + text +
-            (gap ? " Find the " + gap[0].toLowerCase() + " drill in Ledger → Recent decisions." : "");
-          lesson.replaceWith(msg);
+          saveLesson(lesson, game, logged.attemptId, text, assessment, current);
         };
         if (retry) compare.querySelector("[data-decision-retry]").onclick = () => current() && retry();
         if (next && !after.known.final) compare.querySelector("[data-decision-next]").onclick = () => current() && next();

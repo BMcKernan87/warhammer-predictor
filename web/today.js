@@ -51,34 +51,118 @@
       <p class="src">Each reason comes from your own record. Skipping one does not clear it.</p></div>`;
   }
 
+  const outcomes = [["", "Unrated"], ["used", "Used"], ["missed", "Missed"], ["no-chance", "No chance"]];
+  const status = '<div data-today-status role="status" tabindex="-1"></div>';
+
   function nextCard(c) {
     const S = R(), game = c.game, next = S.record().profile.nextGame?.[game];
-    const today = new Date().toISOString().slice(0, 10);
-    const g = next?.gameId && S.games(game).find(x => x.id === next.gameId);
+    const today = S.today();
+    const opponent = c.setup?.["f" + c.opp];
+    const suggested = opponent && opponent !== S.active(game)?.faction ? opponent : "";
+    const g = next?.gameId && S.games(game).find(x => x.id === next.gameId && x.date >= today &&
+      !x.result && !x.goalMet && !x.bookmarks?.length && !x.tableLesson?.outcome && !x.tableLesson?.note);
     return `<div class="pip-card"><h3>Next game</h3>
-      ${g && g.date >= today ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>` : ""}
-      <form data-today-game class="pip-fields">
-        <label>Date<input type="date" name="date" value="${esc(g?.date || today)}"></label>
-        <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g?.opponent || c.setup["f" + c.opp] || "")}"></label>
-        <label>Mission<input name="mission" maxlength="80" value="${esc(g?.mission || "")}"></label>
-        <label>One goal for the table<select name="goal">${opt("", "Choose a goal…", g?.goal || "")}${GOALS.map(x => opt(x, x, g?.goal || "")).join("")}</select></label>
-        <label>Or write your own<input name="custom" maxlength="200" placeholder="One habit to practise"></label>
-        <div class="tools"><button type="submit" class="go sm">Save next game</button></div>
+      ${g ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>
+        ${g.tableLesson ? `<p class="pip-table-lesson"><b>At the table</b> · ${esc(g.tableLesson.text)}</p>` : ""}` : ""}
+      <form data-today-game="${esc(g?.id)}">
+        <div class="pip-table-lesson" data-today-cues></div>
+        ${g ? '<details><summary>Plan another game</summary>' : ""}
+        <div class="pip-fields">
+          <label>Date<input type="date" name="date" value="${esc(g?.date || today)}"></label>
+          <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g?.opponent || suggested)}"></label>
+          <label>Mission<input name="mission" maxlength="80" value="${esc(g?.mission || "")}"></label>
+          <label>One goal for the table<select name="goal">${opt("", "Choose a goal…", g?.goal || "")}${GOALS.map(x => opt(x, x, g?.goal || "")).join("")}</select></label>
+          <label>Or write your own<input name="custom" maxlength="200" placeholder="One habit to practise"></label>
+          <div class="tools"><button type="submit" class="go sm">${g ? "Save another game" : "Save next game"}</button></div>
+        </div>${g ? "</details>" : ""}${status}
       </form></div>`;
   }
 
+  // A pin suggests a cue. Attaching one takes an explicit action.
+  function lessonPicker(form, game, redraw) {
+    const S = R(), box = form.querySelector("[data-today-cues]"), planned = form.dataset.todayGame;
+    const active = S.active(game), pin = S.pinnedLesson(game);
+    const choices = S.attempts(game).reverse().filter(a => a.replay?.revealed && a.lesson &&
+      (!a.army?.id || !active || active.id === a.army.id));
+    if (!choices.length && !pin) { box.replaceChildren(); return; }
+    const label = a => [a.replay.faction, a.lesson].filter(Boolean).join(" · ");
+    box.innerHTML = `${choices.length ? `<label>Replay cue · ${sys(game)}<select name="lessonId">${opt("", "No cue for this game")}
+      ${choices.map(a => opt(a.attemptId, label(a), pin?.attemptId)).join("")}</select></label>` : ""}
+      <div data-today-preview aria-live="polite"></div><div class="tools" data-today-actions></div>`;
+    const select = form.elements.lessonId;
+    const message = form.querySelector("[data-today-status]");
+    function preview() {
+      const a = choices.find(x => x.attemptId === select?.value);
+      const pinned = pin && pin.attemptId === a?.attemptId;
+      const waiting = pin && !choices.some(x => x.attemptId === pin.attemptId);
+      const opponent = form.elements.opponent;
+      if (!planned && opponent.value === opponent.defaultValue && opponent.value === a?.replay.faction)
+        opponent.value = "";
+      box.querySelector("[data-today-preview]").innerHTML = `${a ? `<p>${esc(a.lesson)}</p>
+        <p class="src">${pinned ? "Pinned · " : ""}${a.retry ? "Retry" : a.seen === "viewed" ? "Previously seen" : "First attempt"}${a.replay.faction ? " · " + esc(a.replay.faction) : ""}</p>` : ""}
+        ${waiting ? '<p class="src">A cue is pinned for a different saved army.</p>' : ""}`;
+      box.querySelector("[data-today-actions]").innerHTML = `
+        ${a && planned && S.canLinkLesson(planned, a.attemptId) ? '<button type="button" class="go sm" data-today-link>Add cue to planned game</button>' : ""}
+        ${a && !pinned ? `<button type="button" class="lnk" data-today-pin>${pin ? "Replace pin" : "Pin for later"}</button>` : ""}
+        ${pin ? '<button type="button" class="lnk" data-today-unpin>Unpin</button>' : ""}`;
+    }
+    if (select) select.onchange = () => { message.textContent = ""; preview(); };
+    preview();
+    box.onclick = e => {
+      const b = e.target.closest("button");
+      if (!b || !box.contains(b)) return;
+      if (b.hasAttribute("data-today-link")) {
+        if (S.linkLesson(planned, select.value)) { redraw("Cue added to your planned game."); return; }
+      } else if (S.pinLesson(game, b.hasAttribute("data-today-unpin") ? null : select.value)) {
+        lessonPicker(form, game, redraw);
+        message.textContent = S.savedLabel();
+        form.elements.lessonId?.focus();
+        return;
+      }
+      message.textContent = "This cue or game has changed. Reopen your plan to check it.";
+    };
+  }
+
+  function lessonReview(g, today, attempts) {
+    const l = g.tableLesson;
+    if (!l) return "";
+    const a = attempts.get(l.attemptId);
+    const catalog = b => esc([b?.edition, b?.date, b?.sha].filter(Boolean).join(" · ") || "unknown");
+    const changed = a?.bundle?.sha && g.bundle?.sha && a.bundle.sha !== g.bundle.sha;
+    return `<div class="pip-table-lesson" data-today-lesson="${esc(l.attemptId)}" data-updated="${esc(l.updated)}">
+      <p><b>Replay cue</b> · ${esc(l.text)}</p>
+      ${a?.bundle || g.bundle ? `<details class="src"><summary>Rules in Pip${changed ? " · different exports" : ""}</summary>
+        Replay practice · ${catalog(a?.bundle)}<br>Game plan · ${catalog(g.bundle)}<br>Check which rules were used at the table.</details>` : ""}
+      ${g.date > today ? `<p class="src">Review this cue from ${esc(g.date)}.</p>` :
+        `<div class="pip-fields"><label>Did you use this cue?<select name="lessonOutcome">${outcomes.map(([v, name]) => opt(v, name, l.outcome)).join("")}</select></label>
+        <label>What happened? (optional)<textarea name="lessonNote" rows="2" maxlength="240" placeholder="One moment from the game">${esc(l.note)}</textarea></label></div>`}
+    </div>`;
+  }
+
+  function lessonSummary(games, today) {
+    const linked = games.filter(g => g.tableLesson);
+    if (!linked.length) return "";
+    const past = linked.filter(g => g.date <= today);
+    const counts = outcomes.map(([v, name]) => name + " " + past.filter(g => g.tableLesson.outcome === v).length);
+    if (linked.length > past.length) counts.push("Upcoming " + (linked.length - past.length));
+    return `<p data-today-lessons><b>Replay cues · self-reported</b><br>${counts.join(" · ")}<span class="src">These reports track what you noticed. They do not grade your play.</span></p>`;
+  }
+
   function reviewCard(c, items) {
-    const S = R(), game = c.game, games = S.games(game).slice(0, 3);
+    const S = R(), game = c.game, today = S.today(), games = S.games(game);
     const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
-    if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above. Afterwards, rate your goal and bookmark one decision to turn it into practice.</p></div>`;
-    const open = S.assignments(game).filter(a => !a.done);
-    return `<div class="pip-card"><h3>After a game</h3>
-      ${games.map(g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
+    if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above. Afterwards, review your goal and any replay cue you chose.</p></div>`;
+    const open = skills.length ? S.assignments(game).filter(a => !a.done) : [];
+    const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
+    const review = g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
         <form data-today-result="${esc(g.id)}" class="pip-fields">
           <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
-          <div class="tools"><button type="submit" class="lnk">Save result</button></div></form>
-        <details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
+          ${lessonReview(g, today, attempts)}
+          <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
+            ${g.tableLesson && root.retryTableLesson ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
+          </div>${status}</form>
+        ${skills.length ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
           <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
           <label>Round<input name="round" inputmode="numeric" maxlength="2"></label>
           <label>Phase<select name="phase">${PHASES[game].map(p => opt(p, p, "")).join("")}</select></label>
@@ -88,10 +172,15 @@
           <label>What I knew<input name="known" maxlength="400"></label>
           <label>What I didn't know<input name="unknown" maxlength="400"></label>
           <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
-          <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>
+          <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>` : ""}
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
-      </details>`).join("")}
-      <p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p></div>`;
+      </details>`;
+    const older = games.slice(3).filter(g => g.tableLesson);
+    return `<div class="pip-card"><h3>After a game</h3>
+      ${lessonSummary(games, today)}
+      ${games.slice(0, 3).map(review).join("")}
+      ${older.length ? `<details><summary>Earlier games with cues · ${older.length}</summary>${older.map(review).join("")}</details>` : ""}
+      ${skills.length ? `<p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p>` : ""}</div>`;
   }
 
   function progressCard(c) {
@@ -167,7 +256,7 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c)}</div>
-      ${courseCard(c, items)}${reviewCard(c, items)}${progressCard(c)}${glossaryCard()}${backupCard()}</div>`;
+      ${reviewCard(c, items)}${courseCard(c, items)}${progressCard(c)}${glossaryCard()}${backupCard()}</div>`;
     const redraw = () => render(el, c, h);
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -201,26 +290,69 @@
         });
       }
     };
+    bindTable(el, c.game, redraw);
+  }
+
+  // Keep the tabletop journey usable without the practice deck.
+  function renderTable(el, game) {
+    const c = {game};
+    el.innerHTML = `<div class="pip-today">${nextCard(c)}${reviewCard(c, [])}</div>`;
+    bindTable(el, game, () => renderTable(el, game));
+  }
+
+  function bindTable(el, game, redraw) {
+    const S = R();
+    function done(text, id) {
+      redraw();
+      const form = id && [...el.querySelectorAll("[data-today-result]")].find(f => f.dataset.todayResult === id);
+      if (form) {
+        for (let p = form.parentElement; p && p !== el; p = p.parentElement)
+          if (p.tagName === "DETAILS") p.open = true;
+      }
+      const message = (form || el.querySelector("[data-today-game]")).querySelector("[data-today-status]");
+      message.textContent = text + " " + S.savedLabel();
+      message.focus({preventScroll: true});
+    }
+    lessonPicker(el.querySelector("[data-today-game]"), game, done);
+    for (const b of el.querySelectorAll("[data-today-retry]")) {
+      const fields = [...b.form.querySelectorAll("select, textarea")].map(field => [field, field.value]);
+      b.onclick = () => {
+        const message = b.form.querySelector("[data-today-status]");
+        message.textContent = fields.some(([field, value]) => field.value !== value)
+          ? "Save your changes before retrying." : root.retryTableLesson(game, b.dataset.todayRetry);
+      };
+    }
     el.onsubmit = e => {
       e.preventDefault();
       const f = e.target, v = k => f.elements.namedItem(k)?.value || "";
+      const message = f.querySelector("[data-today-status]");
       if (f.dataset.todayGame !== undefined) {
-        R().saveGame({game: c.game, date: v("date"), opponent: v("opponent"), mission: v("mission"), goal: v("custom").trim() || v("goal"), next: true});
+        const g = S.saveGame({game, date: v("date"), opponent: v("opponent"), mission: v("mission"),
+          goal: v("custom").trim() || v("goal"), next: true, lessonId: v("lessonId")});
+        if (g) done(g.tableLesson ? "Game and replay cue recorded." : "Game recorded.");
+        else message.textContent = "Choose today or a later date and a cue for your active army. The game was not saved.";
       } else if (f.dataset.todayResult) {
-        const g = R().games(c.game).find(x => x.id === f.dataset.todayResult);
-        if (g) R().saveGame({...g, result: v("result"), goalMet: v("goalMet")});
+        const g = S.games(game).find(x => x.id === f.dataset.todayResult);
+        const lesson = f.querySelector("[data-today-lesson]");
+        const lessonUpdated = lesson ? Number(lesson.dataset.updated) : undefined;
+        if (g && g.tableLesson?.attemptId === lesson?.dataset.todayLesson &&
+          g.tableLesson?.updated === lessonUpdated &&
+          S.saveGame({...g, result: v("result"), goalMet: v("goalMet"), lessonUpdated,
+            ...(f.elements.lessonOutcome ? {lessonOutcome: v("lessonOutcome"), lessonNote: v("lessonNote")} : {})})) {
+          done("Review recorded.", g.id);
+        } else message.textContent = "This game or cue has changed. Reopen it before saving your review.";
       } else if (f.dataset.todayMark) {
         if (!v("did").trim()) return;
-        R().bookmark(f.dataset.todayMark, {round: v("round"), phase: v("phase"), score: v("score"), did: v("did"), alternative: v("alternative"), known: v("known"), unknown: v("unknown"), skill: v("skill")});
-      } else return;
-      redraw();
+        S.bookmark(f.dataset.todayMark, {round: v("round"), phase: v("phase"), score: v("score"), did: v("did"), alternative: v("alternative"), known: v("known"), unknown: v("unknown"), skill: v("skill")});
+        redraw();
+      }
     };
   }
   // Keep the sync label current without redrawing forms that may be half filled.
   if (!node && root.addEventListener) root.addEventListener("pip-record", () => {
     for (const s of document.querySelectorAll("[data-today-sync]")) s.textContent = R()?.savedLabel() || "";
   });
-  const api = {render, GOALS};
+  const api = {render, renderTable, GOALS};
   if (node) module.exports = api;
   else root.WHToday = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -956,3 +956,34 @@ and two were lookalike substitutions. Ten pairs correctly had no region hint
 and six visible targets needed manual entry. No representative footage or
 paired human timings were supplied. This experiment establishes neither
 real-world accuracy nor a reduction in review effort.
+
+## Replay lessons in a later tabletop game · December 14, 2026
+
+The [tabletop follow-up](GAME_MAP.md#take-a-lesson-to-the-table) extends
+the existing private v2 coaching record. Older attempts and games need no
+migration. A revealed attempt with a written lesson can be selected in
+Today or pinned from Games. The optional `profile.lessonPins` keeps one
+selection or explicit clear per system. A planned game's `tableLesson`
+keeps its own attempt ID, lesson text, source hash, game ID, extraction,
+map revision, cutoff and event. A new selection cannot replace a linked
+lesson. If both sides identify a saved army, the army IDs must match.
+
+Planning dates use the local calendar. A cue can be attached to an upcoming
+unreviewed plan. From the game date onward a report can include a note of
+up to 240 characters and one of `used`, `missed`, `no-chance` or blank.
+Counts use one report per linked game. Upcoming games are separate.
+Recommendations use the latest used or missed report per attempt. A miss
+can bring back an existing skill drill after earlier practice. Self-reports
+stay separate from drill grades, model inputs and the game's outcome.
+
+Where available, practice and planning each retain the loaded rules
+edition, update date and short export hash. These identify Pip's data
+at the time of entry. The actual tabletop rules remain unverified.
+Private sync writes attempts first, then stores each linked game and
+system pin under separate `table-…` and `cue-…` documents in the same
+private collection. Answering a drill on another device does not rewrite
+those documents. Two offline devices editing the same report can still
+overwrite each other's changes. Backup merge checks the cue against its
+original attempt and rejects conflicting links before applying changes. Replay files do not carry
+coaching notes. Local persistence and private sync tests use synthetic
+records and a simulated private store.

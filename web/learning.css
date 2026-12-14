@@ -114,7 +114,15 @@
 .pip-shortcuts .pip-today-btn,.pip-shortcuts .pip-plans-btn{grid-column:span 2}
 .pip-today{display:grid;gap:12px;min-width:0}.pip-today .pip-card{display:grid;gap:8px}.pip-today .pip-card>*{margin:0}
 .pip-today-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.pip-today .pip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.pip-today .pip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;align-items:end}
+.pip-today .pip-fields>*{min-width:0}
+.pip-today .pip-card:has([data-today-game]){scroll-margin-top:5rem}
+.pip-table-lesson{grid-column:1/-1;min-width:0;overflow-wrap:anywhere;border-left:3px solid var(--brass);padding-left:12px}
+.pip-table-lesson:empty{display:none}
+.pip-table-lesson p{margin:4px 0}
+.pip-table-lesson textarea{display:block;min-height:0;height:auto;margin-top:4px;font:.9rem/1.4 var(--f-body)}
+.pip-today [data-today-result]>.tools{grid-column:1/-1}
+.pip-today [data-today-status]:not(:empty){grid-column:1/-1}
 .pip-today .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
 .pip-today ol.plan li{margin-bottom:8px}.pip-today ol.plan li .src{margin:2px 0 6px}
 .pip-table{border-collapse:collapse;font-size:.9rem;min-width:100%}.pip-table th,.pip-table td{overflow-wrap:normal;word-break:normal}.pip-table th,.pip-table td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}

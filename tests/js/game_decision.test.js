@@ -162,3 +162,22 @@ test("offline lessons and reveals advance the same private attempt on reconnect"
   assert.equal(rows().length,1);
   w.close();
 });
+
+test("the browser's lexical rules index supplies separate practice and planning snapshots",()=>{
+  const {window:w}=new JSDOM("",{url:"https://example.invalid",runScripts:"outside-only"});
+  w.eval('let IDX={aos:{edition:"exercise",last_update:"A",snapshot_sha256:"0123456789abcdef"}};\n'+
+    fs.readFileSync(path.join(__dirname,"../../web/coach_record.js"),"utf8")+
+    '\nwindow.changeRules=()=>{IDX.aos.last_update="B";};');
+  assert.equal(w.IDX,undefined);
+  const S=w.WHRecord;
+  const game="aos",pin=S.replayPin(game,{sourceHash:"sample",gameId:"aos-sample",revisionId:"rev-sample",
+    mapRevision:"original",cutoffId:"start",eventId:"movement"});
+  const a=S.addAttempt({game,source:"game",skill:"Movement",...pin});
+  assert.equal(a.bundle.sha,"0123456789ab");
+  S.revealReplay(a.attemptId);S.replayLesson(a.attemptId,"Keep the screen","keep");
+  w.changeRules();
+  const planned=S.saveGame({game,next:true,lessonId:a.attemptId});
+  assert.equal(planned.bundle.date,"B");
+  assert.equal(S.attempts(game)[0].bundle.date,"A");
+  w.close();
+});

@@ -14,7 +14,10 @@
   const num = x => (Number.isFinite(x) ? x : null);
   const norm = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
   const clone = x => JSON.parse(JSON.stringify(x));
-  const day = t => new Date(t).toISOString().slice(0, 10);
+  // Game dates come from a calendar input in the player's local time.
+  const day = t => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const gameDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
   let serial = 0;
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
@@ -40,15 +43,52 @@
       r.eventId !== "all" && r.eventId !== "start" && r.eventId !== r.cutoffId && a.id === replayKeys(a.game, r).id &&
       (a.lesson == null || (r.revealed && typeof a.lesson === "string" && a.lesson.length <= 240));
   }
-  const branchRefKeys = ["sourceHash","gameId","revisionId","mapRevision","cutoffId","eventId"];
+  const replayRefKeys = ["sourceHash","gameId","revisionId","mapRevision","cutoffId","eventId"];
+  const reference = r => Object.fromEntries(replayRefKeys.map(k => [k, r[k]]));
+  const sameRef = (a, b) => replayRefKeys.every(k => a[k] === b[k]);
+  const lessonOutcomes = ["", "used", "missed", "no-chance"];
+  const tableId = id => typeof id === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(id) && id !== "__proto__";
+
+  // Keep the exact commitment and its text. A second answer to the same
+  // action, even on the same map, is a different lesson.
+  function lessonFor(rec, game, id) {
+    const a = typeof id === "string" && rec.attempts[id];
+    if (!a || a.attemptId !== id || a.game !== game || !GAMES.includes(game) ||
+        !a.replay?.revealed || !validReplay(a) || !str(a.lesson, 240) ||
+        a.replay.gameId !== game + "-" + a.replay.sourceHash || a.replay.cutoffId === "all") return null;
+    return {attemptId: id, text: a.lesson, ref: reference(a.replay)};
+  }
+  function matchesLesson(rec, game, row) {
+    const source = lessonFor(rec, game, row?.attemptId);
+    return source && row.text === source.text && isObj(row.ref) &&
+      Object.keys(row.ref).length === replayRefKeys.length && sameRef(row.ref, source.ref);
+  }
+  function compatibleArmy(rec, g, lesson) {
+    const army = rec.attempts[lesson.attemptId].army;
+    return !army || !g.army || army.id === g.army.id;
+  }
+  function validLessons(rec) {
+    const pins = rec.profile.lessonPins;
+    if (pins !== undefined && (!isObj(pins) || Object.entries(pins).some(([game, pin]) =>
+      !GAMES.includes(game) || !Number.isSafeInteger(pin?.updated) ||
+      (pin.lesson !== null && !matchesLesson(rec, game, pin.lesson))))) return false;
+    for (const [id, g] of Object.entries(rec.games)) {
+      const row = g?.tableLesson;
+      if (row === undefined) continue;
+      if (g.id !== id || !tableId(id) || !gameDate(g.date) || !matchesLesson(rec, g.game, row) ||
+          !compatibleArmy(rec, g, row) || !Number.isSafeInteger(row.updated) ||
+          !lessonOutcomes.includes(row.outcome) || typeof row.note !== "string" || row.note.length > 240) return false;
+    }
+    return true;
+  }
   function makeBranch(game, ref, plan, created) {
     if (!GAMES.includes(game) || !Number.isSafeInteger(created) || created < 0 ||
-        !branchRefKeys.every(k => typeof ref?.[k] === "string" && /^[a-zA-Z0-9_.:-]{1,200}$/.test(ref[k])) ||
+        !replayRefKeys.every(k => typeof ref?.[k] === "string" && /^[a-zA-Z0-9_.:-]{1,200}$/.test(ref[k])) ||
         ref.gameId !== game + "-" + ref.sourceHash || ref.cutoffId === ref.eventId ||
         ref.cutoffId === "all" || ["start","all"].includes(ref.eventId)) {
       throw new Error("The alternative needs a game, source revision, map revision and decision cutoff.");
     }
-    const pin = Object.fromEntries(branchRefKeys.map(k => [k,ref[k]]));
+    const pin = reference(ref);
     const branches = node ? require("./game_branch.js") : root.WHGameBranch;
     const records = node ? require("./game_record.js") : root.WHGameRecord;
     const input = branches.normalizePlan(plan);
@@ -70,7 +110,7 @@
       if (row && (!into[id] || row.created < into[id].created)) into[id] = row;
     }
   }
-  function bundle(game, idx = root.IDX) {
+  function bundle(game, idx = typeof IDX !== "undefined" ? IDX : root.IDX) {
     const g = idx?.[game];
     if (!g) return null;
     return {game, edition: str(g.edition, 20) || null, date: str(String(g.last_update || ""), 30) || null,
@@ -96,7 +136,7 @@
   }
 
   // ---------- merge and validation ----------
-  const newer = (a, b) => ((b?.updated || 0) > (a?.updated || 0) ? b : a);
+  const newer = (a, b) => (b && (!a || (b.updated || 0) > (a.updated || 0)) ? b : a);
   function merge(a, b) {
     const out = clone(a || empty());
     if (!b) return out;
@@ -107,7 +147,7 @@
       if (x.replay && y?.replay) {
         // An AI review may arrive independently of the local reveal or lesson.
         // Merge only those one-way transitions for the very same commitment.
-        if (x.id !== y.id || ["revisionId", "eventId", "mapRevision", "cutoffId"].some(k => x.replay[k] !== y.replay[k])) continue;
+        if (x.id !== y.id || !sameRef(x.replay, y.replay)) continue;
         const a = y.compact && !x.compact ? clone(x) : y;
         a.replay.revealed = !!(x.replay.revealed || y.replay.revealed);
         if (!a.review && x.review) a.review = clone(x.review);
@@ -137,9 +177,26 @@
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
     out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {};
-    for (const kind of ["games", "assignments", "notes", "experiments", "playbooks"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    for (const kind of ["assignments", "notes", "experiments", "playbooks"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
-    out.profile = clone(newer(out.profile, b.profile || null) || out.profile);
+    // A newer result or bookmark from another device cannot erase a review,
+    // or silently move it to a different attempt.
+    for (const [id, x] of Object.entries(b.games || {})) {
+      const y = out.games[id], old = y?.tableLesson, incoming = x.tableLesson;
+      if (y && (old || incoming) && (x.game !== y.game || x.date !== y.date ||
+          (old && incoming && old.attemptId !== incoming.attemptId))) throw Error("Conflicting game or lesson.");
+      const g = out.games[id] = clone(newer(y, x));
+      if (y?.bundle || x.bundle) g.bundle = clone(y?.bundle || x.bundle);
+      if (old || incoming) g.tableLesson = clone(newer(old, incoming));
+    }
+    const profile = clone(newer(out.profile, b.profile || null) || out.profile);
+    // Pending choices (including explicit clears) sync independently per system.
+    for (const game of GAMES) {
+      const pin = newer(out.profile.lessonPins?.[game], b.profile?.lessonPins?.[game]);
+      if (pin) (profile.lessonPins ||= {})[game] = clone(pin);
+    }
+    out.profile = profile;
+    if (!validLessons(out)) throw Error("The linked replay lesson is unavailable or changed.");
     if (!out.migrated && b.migrated) out.migrated = clone(b.migrated);
     return out;
   }
@@ -164,6 +221,7 @@
     if (rec.branches !== undefined && (!isObj(rec.branches) ||
         Object.entries(rec.branches).some(([id,row]) => !readBranch(id,row))))
       return {ok:false, error:"A saved alternative or its replay reference is damaged."};
+    if (!validLessons(rec)) return {ok:false, error:"A replay lesson or its link to a game is damaged."};
     return {ok: true};
   }
   function compact(rec, keep = KEEP_DETAIL) {
@@ -205,8 +263,25 @@
     // A self-reported gap can suggest an exercise, without creating a game
     // result, grading this decision or counting it towards tabletop evidence.
     const skills = {scoring:"Scoring", feasibility:"Timing", counterplay:game === "aos" ? "Priority" : "Counterplay", fallback:game === "aos" ? "Trading" : "Roles"};
+    // A missed cue can bring back a previously practised skill. Ignore games
+    // without an opportunity and consider only the latest report per cue.
+    const reports = new Map();
+    for (const g of Object.values(rec.games)) {
+      const cue = g.tableLesson;
+      if (g.game !== game || !["used","missed"].includes(cue?.outcome) || g.date > day(now)) continue;
+      const previous = reports.get(cue.attemptId);
+      if (!previous || g.date > previous.date || (g.date === previous.date && g.created > previous.created))
+        reports.set(cue.attemptId, g);
+    }
+    const needsPractice = (a, since) => a?.replay && Object.hasOwn(skills, a.gap) &&
+      !rows.some(r => r.at > since && r.ok && r.skill === skills[a.gap]);
+    const missed = [...reports.values()].filter(g => g.tableLesson.outcome === "missed")
+      .sort((a,b) => b.tableLesson.updated - a.tableLesson.updated)
+      .find(g => needsPractice(rec.attempts[g.tableLesson.attemptId], g.tableLesson.updated));
+    const follow = missed && rec.attempts[missed.tableLesson.attemptId];
+    if (follow) push(bySkill(skills[follow.gap]), "table", "You marked this cue missed on " + missed.date + " · " + str(follow.lesson, 160));
     const replay = Object.values(rec.attempts).filter(a => a.game === game && a.replay && Object.hasOwn(skills, a.gap))
-      .sort((a,b) => b.at - a.at).find(a => !rows.some(r => r.at > a.at && r.ok && r.skill === skills[a.gap]));
+      .sort((a,b) => b.at - a.at).find(a => a.gap !== follow?.gap && needsPractice(a,a.at));
     if (replay) push(bySkill(skills[replay.gap]), "replay", "Your replay lesson · " + str(replay.lesson, 160));
     // 2. Confident misses, then 3. misses whose revisit is due.
     const misses = rows.filter(r => !r.ok && !laterOk(r)).reverse();
@@ -271,16 +346,42 @@
     const listeners = new Set();
     const notify = () => { listeners.forEach(f => { try { f(); } catch (_) {} }); if (root.dispatchEvent && typeof root.Event === "function") root.dispatchEvent(new root.Event("pip-record")); };
 
-    function writeLocal() {
-      localSaved = false;
-      if (!storage) return false;
+    // A second tab can add a cue to a plan while its form is still open.
+    // Check for that change before linking and before overwriting storage.
+    let lastLocal = null;
+    function refreshLocal() {
+      let value;
+      try { value = storage?.getItem(LOCAL_KEY); } catch (_) { return true; }
+      if (!value || value === lastLocal) return true;
       try {
-        // Another open tab may have saved an alternative since we loaded.
-        const previous = storage.getItem(LOCAL_KEY);
-        if (previous) {
-          try { mergeBranches(rec.branches, JSON.parse(previous)?.branches); } catch (_) {}
+        const data = JSON.parse(value);
+        if (data?.migrated?.erased && (!rec.migrated?.erased || data.migrated.resetId !== rec.migrated.resetId)) {
+          // Another tab erased the record. Discard its stale form submission
+          // and any queued writes from before that reset.
+          if (!validate(data).ok) return false;
+          rec = merge(empty(), data);
+          dirty.clear(); deleted.clear();
+          lastLocal = value; localSaved = true;
+          return false;
         }
-        storage.setItem(LOCAL_KEY, JSON.stringify(rec));
+        if (data?.profile?.lessonPins || Object.keys(data?.games || {}).length) {
+          if (!validate(data).ok) return false;
+          const merged = merge(rec, data);
+          for (const a of Object.values(merged.attempts))
+            if (a.lesson && !rec.attempts[a.attemptId]?.lesson) dirty.add("att:" + a.attemptId);
+          rec = compact(merged);
+        } else mergeBranches(rec.branches, data?.branches);
+        lastLocal = value;
+        return true;
+      } catch (_) { return false; }
+    }
+    function writeLocal(reset = false) {
+      localSaved = false;
+      if (!storage || (!reset && !refreshLocal())) return false;
+      try {
+        const value = JSON.stringify(rec);
+        storage.setItem(LOCAL_KEY, value);
+        lastLocal = value;
         localSaved = true;
       } catch (_) {}
       return localSaved;
@@ -288,8 +389,8 @@
     function loadLocal() {
       if (!storage) return;
       try {
-        const data = JSON.parse(storage.getItem(LOCAL_KEY));
-        if (data && validate(data).ok) { rec = merge(empty(), data); localSaved = true; }
+        const value = storage.getItem(LOCAL_KEY), data = JSON.parse(value);
+        if (data && validate(data).ok) { rec = merge(empty(), data); lastLocal = value; localSaved = true; }
       } catch (_) {}
     }
     // Copy older per-system practice history once. It keeps its own label and cannot
@@ -321,14 +422,33 @@
       return ok;
     }
 
-    // Attempts and saved alternatives sync independently of the profile.
+    // A second device may still have the profile it opened yesterday. A
+    // drill on that device must not overwrite a newer report or pin.
+    function* tableDocs(record) {
+      for (const game of Object.values(record.games))
+        if (game.tableLesson) yield ["table-" + game.id, game];
+      for (const [system, pin] of Object.entries(record.profile.lessonPins || {}))
+        yield ["cue-" + system, pin];
+    }
+    const tableVersion = row => row.tableLesson?.updated ?? row.updated;
     let flushing = null, again = false;
     function docs() {
       const out = [];
       for (const k of dirty) {
-        if (k === "profile") { const {attempts, branches, ...rest} = rec; out.push(["profile", rest, k]); }
-        else if (k.startsWith("att:") && rec.attempts[k.slice(4)]) out.push(["att-" + k.slice(4), rec.attempts[k.slice(4)], k]);
+        if (k.startsWith("att:") && rec.attempts[k.slice(4)]) out.push(["att-" + k.slice(4), rec.attempts[k.slice(4)], k]);
         else if (k.startsWith("branch-") && rec.branches[k]) out.push([k, rec.branches[k], k]);
+      }
+      // Publish references only after their attempts. Snapshot the profile
+      // now so a pin made mid-flush waits for its own batch.
+      if (dirty.has("profile")) {
+        const {attempts, branches, ...rest} = rec;
+        const profile = clone(rest);
+        delete profile.profile.lessonPins;
+        for (const [key, row] of tableDocs(rec)) {
+          if (row.tableLesson) delete profile.games[row.id].tableLesson;
+          if (remote.versions.get(key) !== tableVersion(row)) out.push([key, clone(row), "profile"]);
+        }
+        out.push(["profile", profile, "profile"]);
       }
       return out;
     }
@@ -341,8 +461,14 @@
           const batch = docs(), gone = [...deleted];
           dirty.clear(); deleted.clear();
           try {
-            for (const [k, v] of batch) await remote.col.doc(k).set(JSON.parse(JSON.stringify(v)));
-            for (const k of gone) await remote.col.doc(k).delete();
+            for (const [k, v] of batch) {
+              await remote.col.doc(k).set(clone(v));
+              if (k.startsWith("table-") || k.startsWith("cue-")) remote.versions.set(k, tableVersion(v));
+            }
+            for (const k of gone) {
+              await remote.col.doc(k).delete();
+              remote.versions.delete(k);
+            }
             remoteState = "synced"; lastSync = now();
           } catch (e) {
             remoteState = "error";
@@ -363,17 +489,22 @@
         const id = await user.id();
         if (!id) { remoteState = "off"; notify(); return false; }
         const col = db.collection("data/users/" + id);
-        remote = {col};
         remoteState = "loading"; notify();
         const snap = await col.get();
-        const got = empty();
+        const got = empty(), table = empty();
+        table.profile.lessonPins = {};
         for (const d of snap.docs || []) {
           const v = d.data();
           if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts, branches: got.branches});
           else if (d.id.startsWith("att-") && isObj(v) && v.attemptId) got.attempts[v.attemptId] = v;
           else if (d.id.startsWith("branch-")) mergeBranches(got.branches, {[d.id]:v});
+          else if (tableId(v?.id) && d.id === "table-" + v.id && v.tableLesson)
+            table.games[v.id] = v;
+          else if (d.id.startsWith("cue-") && GAMES.includes(d.id.slice(4)))
+            table.profile.lessonPins[d.id.slice(4)] = v;
         }
-        rec = merge(rec, got);
+        rec = merge(merge(rec, got), table);
+        remote = {col, versions:new Map([...tableDocs(table)].map(([k,row]) => [k, tableVersion(row)]))};
         for (const branch of Object.values(rec.branches)) {
           if (!got.branches[branch.id] || branch.created < got.branches[branch.id].created) dirty.add(branch.id);
         }
@@ -395,6 +526,26 @@
       }
     }
 
+    function setPin(game, lesson, t) {
+      const pins = rec.profile.lessonPins ||= {};
+      pins[game] = {lesson, updated: Math.max(t, (pins[game]?.updated ?? -1) + 1)};
+      dirty.add("profile");
+    }
+    function linkable(g, id, t) {
+      const lesson = g && lessonFor(rec, g.game, id);
+      return lesson && tableId(g.id) && gameDate(g.date) && g.date >= day(t) && !g.tableLesson &&
+        !g.result && !g.goalMet && !g.bookmarks?.length && compatibleArmy(rec, g, lesson) ? lesson : null;
+    }
+    function attachLesson(g, lesson, t) {
+      g.tableLesson = {...lesson, outcome: "", note: "", updated: t};
+      g.updated = t;
+      if (rec.profile.lessonPins?.[g.game]?.lesson?.attemptId === lesson.attemptId) setPin(g.game, null, t);
+      dirty.add("profile");
+    }
+    function plannedGame(id) {
+      const g = rec.games[id];
+      return g && rec.profile.nextGame?.[g.game]?.gameId === id ? g : null;
+    }
     const api = {
       ready: true,
       init() { loadLocal(); const n = migrateLegacy(); if (n || dirty.size) writeLocal(); return n; },
@@ -404,8 +555,8 @@
         return {local:localSaved, remote:remoteState, lastSync, migrated:rec.migrated};
       },
       savedLabel() {
-        return remoteState === "synced" ? "Saved to your private record" : remoteState === "error" ? "Saved on this device · sync failed" :
-          api.status().local ? "Saved on this device" : "Session only";
+        if (remoteState === "synced") return "Saved to your private record";
+        return (localSaved ? "Saved on this device" : "Session only") + (remoteState === "error" ? " · sync failed" : "");
       },
       record: () => clone(rec),
       attempts(game) { return Object.values(rec.attempts).filter(a => a.game === game).sort((a, b) => a.at - b.at).map(clone); },
@@ -432,7 +583,7 @@
         return clone(rec.branches[branch.id]);
       },
       branches(game, ref) {
-        const keys = ref && branchRefKeys.filter(k => Object.hasOwn(ref,k));
+        const keys = ref && replayRefKeys.filter(k => Object.hasOwn(ref,k));
         if (!GAMES.includes(game) || (ref && !keys.length)) return [];
         return Object.values(rec.branches).filter(b => b.game === game &&
           (!keys || keys.every(k => b.ref[k] === ref[k])))
@@ -476,6 +627,7 @@
         const game = entry.game;
         if (!GAMES.includes(game) || typeof entry.id !== "string" || !entry.id || (entry.replay && !validReplay(entry))) return null;
         const attemptId = str(entry.attemptId, 120) || newId("a");
+        if (attemptId in rec.attempts) return null;
         const fam = meta.title ? family({skill: entry.skill, title: meta.title, variant: meta.variant}) : null;
         const sawId = !!rec.exposure["id:" + entry.id], sawFam = fam && !!rec.exposure["f:" + fam];
         const seen = sawId ? "retry" : entry.replay ? (entry.replay.previouslySeen ? "viewed" : "new") :
@@ -555,20 +707,61 @@
         return null;
       },
       // Games and follow-ups
+      today: () => day(now()),
+      pinLesson(game, attemptId) {
+        if (!GAMES.includes(game) || !refreshLocal()) return false;
+        const lesson = lessonFor(rec, game, attemptId);
+        if (attemptId !== null && !lesson) return false;
+        setPin(game, lesson, now()); save();
+        return true;
+      },
+      pinnedLesson(game) {
+        const pin = rec.profile.lessonPins?.[game]?.lesson;
+        return matchesLesson(rec, game, pin) ? clone(rec.attempts[pin.attemptId]) : null;
+      },
+      canLinkLesson(gameId, attemptId) { return !!linkable(plannedGame(gameId), attemptId, now()); },
+      linkLesson(gameId, attemptId) {
+        if (!refreshLocal()) return false;
+        const g = plannedGame(gameId), t = now(), lesson = linkable(g, attemptId, t);
+        if (!lesson) return false;
+        attachLesson(g, lesson, t); save();
+        return true;
+      },
       setNextGame(game, x) {
         if (!GAMES.includes(game)) return false;
         rec.profile.nextGame = {...rec.profile.nextGame, [game]: x ? {date: str(x.date, 10), opponent: str(x.opponent, 80), gameId: str(x.gameId, 80)} : null};
         rec.profile.updated = now(); dirty.add("profile"); save(); return true;
       },
       saveGame(x) {
-        if (!GAMES.includes(x.game)) return null;
-        const t = now(), id = x.id && rec.games[x.id] ? x.id : newId("game"), old = rec.games[id] || {bookmarks: [], created: t};
-        rec.games[id] = {...old, id, game: x.game, date: str(x.date, 10) || day(t), opponent: str(x.opponent, 80), mission: str(x.mission, 80),
-          goal: str(x.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
+        if (!GAMES.includes(x.game) || !refreshLocal()) return null;
+        const t = now(), prior = x.id && rec.games[x.id];
+        if (x.id && prior?.game !== x.game) return null;
+        const id = prior ? x.id : newId("game"), old = prior || {bookmarks: [], created: t, bundle: bundle(x.game)};
+        const active = rec.profile.active?.[x.game];
+        const g = {...old, id, game: x.game, date: str(x.date ?? old.date, 10) || day(t),
+          opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
+          goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
-          army: x.army || old.army || (rec.profile.active?.[x.game] ? {id: rec.profile.active[x.game], v: rec.armies[rec.profile.active[x.game]]?.versions.slice(-1)[0]?.v} : null),
-          updated: t};
-        if (x.next) rec.profile.nextGame = {...rec.profile.nextGame, [x.game]: {date: rec.games[id].date, opponent: rec.games[id].opponent, gameId: id}};
+          army: prior ? old.army : x.army ? clone(x.army) : active ? {id: active, v: rec.armies[active]?.versions.at(-1)?.v} : null,
+          updated: Math.max(t, (old.updated ?? -1) + 1)};
+        if (old.tableLesson && (g.date !== old.date ||
+            (x.tableLesson && x.tableLesson.attemptId !== old.tableLesson.attemptId))) return null;
+        if (x.lessonOutcome !== undefined || x.lessonNote !== undefined) {
+          const row = old.tableLesson, displayed = x.lessonUpdated ?? x.tableLesson?.updated;
+          if (!row || (displayed !== undefined && displayed !== row.updated)) return null;
+          const outcome = x.lessonOutcome === undefined ? row.outcome : x.lessonOutcome;
+          const note = x.lessonNote === undefined ? row.note : str(x.lessonNote, 240);
+          if (!lessonOutcomes.includes(outcome) || ((outcome || note) && g.date > day(t))) return null;
+          if (outcome !== row.outcome || note !== row.note)
+            g.tableLesson = {...row, outcome, note, updated: Math.max(t, row.updated + 1)};
+        }
+        if (x.lessonId) {
+          const lesson = !x.id && x.next && linkable(g, x.lessonId, t);
+          if (!lesson) return null;
+          attachLesson(g, lesson, t);
+        }
+        rec.games[id] = g;
+        if (x.next) rec.profile.nextGame = {...rec.profile.nextGame, [x.game]: {date: g.date, opponent: g.opponent, gameId: id}};
         rec.profile.updated = t;
         dirty.add("profile"); save();
         return clone(rec.games[id]);
@@ -647,7 +840,8 @@
         if (!v.ok) return {ok: false, error: v.error + " Nothing was changed."};
         const before = Object.keys(rec.attempts).length, beforeArmies = Object.keys(rec.armies).length, beforeGames = Object.keys(rec.games).length;
         const priorBranches = rec.branches;
-        rec = merge(rec, data.record);
+        try { rec = merge(rec, data.record); }
+        catch (_) { return {ok: false, error: "A saved game or replay lesson conflicts with this record. Nothing was changed."}; }
         for (const branch of Object.values(rec.branches)) {
           if (!priorBranches[branch.id] || branch.created < priorBranches[branch.id].created) {
             deleted.delete(branch.id);
@@ -660,13 +854,15 @@
           games: Object.keys(rec.games).length - beforeGames};
       },
       eraseAll() {
+        refreshLocal();
         for (const id of Object.keys(rec.attempts)) deleted.add("att-" + id);
         for (const id of Object.keys(rec.branches)) deleted.add(id);
+        for (const [key] of tableDocs(rec)) deleted.add(key);
         deleted.add("profile");
-        rec = empty(); rec.migrated = {at: now(), count: 0, erased: true};
+        rec = empty(); rec.migrated = {at: now(), count: 0, erased: true, resetId: newId("reset")};
         dirty.clear();
         if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) storage.removeItem("pip-practice-v1-" + g); } catch (_) {} }
-        writeLocal(); flush(); notify();
+        writeLocal(true); flush(); notify();
         return true;
       }
     };
