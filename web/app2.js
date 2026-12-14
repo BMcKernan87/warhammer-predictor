@@ -629,9 +629,8 @@ async function initData() {
 }
 function initApp2() {
   initStepper();
-  window.addEventListener("pip-practice", () => {
-    if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME,true);
-  });
+  const log = () => { if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME,true); };
+  window.addEventListener("pip-practice", log); window.addEventListener("pip-record", log);
   $("#gx-go").addEventListener("click", runExtract);
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();

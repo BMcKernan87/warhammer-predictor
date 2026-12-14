@@ -1,0 +1,195 @@
+/* Today: one recommended exercise with its reason, my saved army, the next game's goal,
+ * a decision bookmark after the game, progress counts and backup. Local and private:
+ * no outside calls, no player names. Exposes WHToday. */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const R = () => root.WHRecord;
+  const P = () => root.WHPractice || (node && require("./practice.js"));
+  const LENGTHS = [[5, 1], [15, 3], [30, 6]];
+  const GOALS = [
+    "Before each important move, name the next scoring check",
+    "Before one major commitment, predict the strongest reply",
+    "Before moving a scorer, name who takes over its job",
+    "Keep a fallback before committing a key unit",
+    "Say what each key unit's job is before deployment"
+  ];
+  const PHASES = {"40k": ["Deployment", "Command", "Movement", "Shooting", "Charge", "Fight", "Reaction"],
+    aos: ["Deployment", "Start of turn", "Hero", "Movement", "Shooting", "Charge", "Combat", "End of turn", "Priority roll"]};
+  let length = 5;
+
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+  const pct = (a, b) => b ? a + " / " + b : "–";
+  const sys = g => g === "aos" ? "AoS" : "40K";
+
+  function armyCard(c, h) {
+    const S = R(), game = c.game, act = S.active(game), others = S.armies(game).filter(a => !act || a.id !== act.id);
+    const v = act?.versions[act.versions.length - 1];
+    const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
+    const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k])?.id === act.id);
+    return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
+      ${act ? `<p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
+        <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
+        <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>`
+        : `<p class="note">No army saved for ${sys(game)} yet. Paste your current list in setup, then save it here.</p>`}
+      <div class="tools">${sides.map(([k, f]) => `<button type="button" class="lnk" data-today-save="${k}">Save Army ${k.toUpperCase()} (${esc(f || "no faction")}) as my army</button>`).join("")}</div>
+      ${others.length ? `<label>Switch my army<select data-today-switch>${opt("", "Choose a saved army…", "")}${others.map(a => opt(a.id, a.name + " · " + a.faction, "")).join("")}</select></label>` : ""}
+    </div>`;
+  }
+
+  function recsCard(c, items) {
+    const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
+    const recs = S.recommend(c.game, items, count);
+    return `<div class="pip-card pip-today-main"><h3>Your next session</h3>
+      <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
+      ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
+        const q = items[r.index];
+        return `<li><b>${esc(q.skill)} · ${esc(q.title)}</b>${q.variant ? " · changed fact" : ""}<div class="src">${esc(r.reason)}</div>
+          <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}">${i ? "Start this one" : "Start"}</button></li>`;
+      }).join("")}</ol>` : `<p class="note">Load the mission and tactic tools before practising.</p>`}
+      <p class="src">Each reason comes from your own record. Skipping one does not clear it.</p></div>`;
+  }
+
+  function nextCard(c) {
+    const S = R(), game = c.game, next = S.record().profile.nextGame?.[game];
+    const today = new Date().toISOString().slice(0, 10);
+    const g = next?.gameId && S.games(game).find(x => x.id === next.gameId);
+    return `<div class="pip-card"><h3>Next game</h3>
+      ${g && g.date >= today ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>` : ""}
+      <form data-today-game class="pip-fields">
+        <label>Date<input type="date" name="date" value="${esc(g?.date || today)}"></label>
+        <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g?.opponent || c.setup["f" + c.opp] || "")}"></label>
+        <label>Mission<input name="mission" maxlength="80" value="${esc(g?.mission || "")}"></label>
+        <label>One goal for the table<select name="goal">${opt("", "Choose a goal…", g?.goal || "")}${GOALS.map(x => opt(x, x, g?.goal || "")).join("")}</select></label>
+        <label>Or write your own<input name="custom" maxlength="200" placeholder="One habit to practise"></label>
+        <div class="tools"><button type="submit" class="go sm">Save next game</button></div>
+      </form></div>`;
+  }
+
+  function reviewCard(c, items) {
+    const S = R(), game = c.game, games = S.games(game).slice(0, 3);
+    const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
+    if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above. Afterwards, rate your goal and bookmark one decision to turn it into practice.</p></div>`;
+    const open = S.assignments(game).filter(a => !a.done);
+    return `<div class="pip-card"><h3>After a game</h3>
+      ${games.map(g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
+        <form data-today-result="${esc(g.id)}" class="pip-fields">
+          <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
+          <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
+          <div class="tools"><button type="submit" class="lnk">Save result</button></div></form>
+        <form data-today-mark="${esc(g.id)}" class="pip-fields">
+          <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
+          <label>Round<input name="round" inputmode="numeric" maxlength="2"></label>
+          <label>Phase<select name="phase">${PHASES[game].map(p => opt(p, p, "")).join("")}</select></label>
+          <label>Score then<input name="score" maxlength="40" placeholder="e.g. 32–28"></label>
+          <label>What I did<input name="did" maxlength="400" required></label>
+          <label>What I considered instead<input name="alternative" maxlength="400"></label>
+          <label>What I knew<input name="known" maxlength="400"></label>
+          <label>What I didn't know<input name="unknown" maxlength="400"></label>
+          <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
+          <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form>
+        ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
+      </details>`).join("")}
+      <p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p></div>`;
+  }
+
+  function progressCard(c) {
+    const p = R().progress(c.game);
+    const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
+    return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New position type, met</th><th>Seen type before, met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.</p>
+      <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
+      <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p></div>`;
+  }
+
+  function backupCard() {
+    const st = R().status();
+    return `<div class="pip-card"><h3>Backup</h3>
+      <p><span data-today-sync>${esc(R().savedLabel())}</span>${st.migrated?.count ? ` · ${st.migrated.count} older practice attempts brought in` : ""}</p>
+      <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy.</p>
+      <div class="tools"><button type="button" class="go sm" data-today-export>Export backup</button>
+        <label class="lnk" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-today-import hidden></label>
+        <button type="button" class="lnk" data-today-erase>Erase all coaching records</button></div>
+      <div data-today-msg role="status" class="src"></div></div>`;
+  }
+
+  async function exportBackup(el) {
+    const text = R().exportText(), name = "pip-coaching-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    const msg = el.querySelector("[data-today-msg]");
+    let downloads = null;
+    try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
+    try {
+      if (downloads) { await downloads.save({filename: name, data: text}); msg.textContent = "Backup offered as " + name + "."; return; }
+      const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+      const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      msg.textContent = "Backup saved as " + name + ".";
+    } catch (e) {
+      msg.textContent = "The download was declined or blocked. Nothing was changed.";
+    }
+  }
+
+  function render(el, c, h = {}) {
+    if (!el) return;
+    if (!R()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
+    if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
+    const items = P()?.cases(c) || [];
+    el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c)}</div>
+      ${reviewCard(c, items)}${progressCard(c)}${backupCard()}</div>`;
+    const redraw = () => render(el, c, h);
+    el.onclick = async e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const d = b.dataset;
+      if (d.todayLength) { length = +d.todayLength; redraw(); }
+      else if (d.todayStart) h.start?.(d.todayStart);
+      else if (d.todayLoad) { const a = R().active(c.game); if (a) await h.loadArmy?.(d.todayLoad, a); }
+      else if (d.todaySave) {
+        const k = d.todaySave, text = c.setup["l" + k] || "";
+        const a = R().saveArmy({game: c.game, faction: c.setup["f" + k], detachments: c.setup["d" + k], name: "My " + (c.setup["f" + k] || "army"), text});
+        redraw();
+        el.querySelector("[data-today-msg]").textContent = a ? "Saved " + a.name + " · version " + a.versions.length + "." : "Paste a list for Army " + k.toUpperCase() + " first.";
+      }
+      else if (d.todayExport !== undefined) exportBackup(el);
+      else if (d.todayErase !== undefined) {
+        b.outerHTML = '<span class="miss">This removes every attempt, army, game and follow-up here and in your private storage. </span><button type="button" class="lnk" data-today-erase-yes>Yes, erase everything</button>';
+      }
+      else if (d.todayEraseYes !== undefined) { R().eraseAll(); redraw(); el.querySelector("[data-today-msg]").textContent = "All coaching records erased."; }
+    };
+    el.onchange = e => {
+      const t = e.target;
+      if (t.dataset.todaySwitch !== undefined && t.value) { R().setActive(c.game, t.value); redraw(); }
+      if (t.dataset.todayImport !== undefined && t.files?.[0]) {
+        const f = t.files[0];
+        if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }
+        f.text().then(text => {
+          const r = R().importText(text);
+          redraw();
+          el.querySelector("[data-today-msg]").textContent = r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.` : r.error;
+        });
+      }
+    };
+    el.onsubmit = e => {
+      e.preventDefault();
+      const f = e.target, v = k => f.elements.namedItem(k)?.value || "";
+      if (f.dataset.todayGame !== undefined) {
+        R().saveGame({game: c.game, date: v("date"), opponent: v("opponent"), mission: v("mission"), goal: v("custom").trim() || v("goal"), next: true});
+      } else if (f.dataset.todayResult) {
+        const g = R().games(c.game).find(x => x.id === f.dataset.todayResult);
+        if (g) R().saveGame({...g, result: v("result"), goalMet: v("goalMet")});
+      } else if (f.dataset.todayMark) {
+        if (!v("did").trim()) return;
+        R().bookmark(f.dataset.todayMark, {round: v("round"), phase: v("phase"), score: v("score"), did: v("did"), alternative: v("alternative"), known: v("known"), unknown: v("unknown"), skill: v("skill")});
+      } else return;
+      redraw();
+    };
+  }
+  // Keep the sync label current without redrawing forms that may be half filled.
+  if (!node && root.addEventListener) root.addEventListener("pip-record", () => {
+    for (const s of document.querySelectorAll("[data-today-sync]")) s.textContent = R()?.savedLabel() || "";
+  });
+  const api = {render, GOALS};
+  if (node) module.exports = api;
+  else root.WHToday = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
