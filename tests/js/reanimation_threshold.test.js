@@ -37,3 +37,15 @@ test("reaching 9 OC is 1 in 3 without the Reanimator beam and 8 in 9 with it",()
   assert.equal(chance(g,14,9,false),1/3);
   assert.equal(chance(g,14,9,true),8/9);
 });
+test("recoveryOdds gives the same answer the page shows before rolling",()=>{
+  const g=wraithGroup(),args={group:g,wounds:14,faction:"Necrons"};
+  const plain=C.recoveryOdds(args),beam=C.recoveryOdds({...args,beam:true});
+  assert.deepEqual(plain.start,{models:4,oc:7});
+  assert.equal(plain.outcomes.length,3);
+  assert.equal(beam.outcomes.length,9);
+  assert.equal(plain.ocAtLeast(9),1/3);
+  assert.equal(beam.ocAtLeast(9),8/9);
+  assert.equal(plain.returnChance,1/3);
+  assert.equal(C.recoveryOdds({...args,faction:"Orks"}),null);
+  assert.equal(C.recoveryOdds({...args,wounds:99}),null);
+});

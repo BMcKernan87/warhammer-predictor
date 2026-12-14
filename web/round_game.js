@@ -265,6 +265,29 @@
     const rolls=(u,key,n=2,faces=6)=>Array.from({length:n},(_,i)=>1+Math.floor(draw(seed,turn,u.key,key,i)*faces));
     const pivotal=u=>u.oc>0&&markers.some(m=>m.owner===u.side&&cost(u,m)<=3+1e-8&&
       m[u.side+"OC"]-u.oc<=m[other(u.side)+"OC"]);
+    // Before rolling: the exact chance Reanimation returns a model, with and
+    // without a Reanimator beam, and the chance it wins back a marker this
+    // group is contesting before the end-of-Command-phase scoring check.
+    function reanimationOdds(u,faction,beamInRange){
+      const args={group:pieces.get(u.id),wounds:u.wounds,faction,assume:cfg.assumeProtocols===true};
+      const plain=commandRules.recoveryOdds(args),beamed=commandRules.recoveryOdds({...args,beam:true});
+      if(!plain||!beamed)return null;
+      const pct=x=>Math.round(x*1000)/10+"%";
+      const facts={returnChance:plain.returnChance,returnChanceBeam:beamed.returnChance,beamInRange,marker:null};
+      let text="Odds before rolling: "+pct(plain.returnChance)+" to return a model ("+pct(beamed.returnChance)+
+        " with a Reanimator beam"+(beamInRange?", which is in range":"")+").";
+      const foe=other(u.side);
+      const m=u.shocked||!on(u)?null:markers.find(m=>m.owner!==u.side&&pointDistance(u.pos,m.pos)<=3+1e-8);
+      if(m&&Number.isFinite(m[u.side+"OC"])&&Number.isFinite(m[foe+"OC"])&&Number.isFinite(u.oc)){
+        const need=m[foe+"OC"]-(m[u.side+"OC"]-u.oc)+1;
+        const a=plain.ocAtLeast(need),b=beamed.ocAtLeast(need);
+        if(a!==null&&b!==null&&need>u.oc){
+          facts.marker={id:m.id,need,chance:a,chanceBeam:b};
+          text+=" Chance to take "+m.id+" before scoring (needs OC "+need+" here): "+pct(a)+", "+pct(b)+" with the beam, if the returning models fit in range.";
+        }
+      }
+      return {text,facts};
+    }
     function commandPhase(){
       for(const k of sides)cp[k]++;
       const friends=live(active);
@@ -299,6 +322,7 @@
       for(const u of friends){
         if(u.wounds>=u.max)continue;
         const beam=beams.find(b=>rangedTo(u,b)<=3+1e-8);
+        const odds=reanimationOdds(u,faction,!!beam);
         const roll=rolls(u,"reanimate",1,3)[0],bonus=beam?rolls(u,"beam",1,3)[0]:0;
         const rec=commandRules.recovery({group:pieces.get(u.id),wounds:u.wounds,faction,roll,bonus,assume:cfg.assumeProtocols===true});
         if(rec.eligible===null)checks.add(u.id+" · "+rec.reason);
@@ -306,8 +330,8 @@
         const before=u.models;
         u.wounds=rec.wounds;
         const change=update(u);
-        describe("recovery",u,rec.reason+change+(u.shocked?" Still Battle-shocked.":""),
-          {restored:rec.restored,returned:u.models-before,roll,bonus,beam:beam?.id});
+        describe("recovery",u,(odds?odds.text+" ":"")+rec.reason+change+(u.shocked?" Still Battle-shocked.":""),
+          {restored:rec.restored,returned:u.models-before,roll,bonus,beam:beam?.id,odds:odds?.facts||null});
       }
     }
     function disembark(timing){
