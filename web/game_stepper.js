@@ -169,7 +169,7 @@
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
     const camera = root.WHGameCamera?.create(box.querySelector("[data-camera-host]"));
     const phases = box.querySelector("[data-phase]"), play = box.querySelector("[data-play]");
-    let editorUI;
+    let editorUI, inspector;
     const controls = box.querySelector("[data-study]"), status = box.querySelector("[data-save-status]");
     if (practice) controls.remove();
     const who = k => (k ? esc(names[k]) : "");
@@ -198,6 +198,42 @@
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
       return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
     }
+    // Unit corrections affect the group map only. The lesson always uses the
+    // recorded formation at the revealed cursor, even during a pending guess.
+    function drawModels(host, unitId) {
+      if (!source.simulation || !root.WHGameModels || !root.WHGameModelView) return;
+      const prior = inspector;
+      if (!prior || prior.step !== i || prior.unitId !== unitId) {
+        inspector = null;
+        const snapshot = root.WHGameModels.inspect(source,i,unitId);
+        if (!snapshot || snapshot.reason) return snapshot;
+        const panel = el.ownerDocument.createElement("div");
+        const sameUnit = prior?.unitId === unitId;
+        const view = root.WHGameModelView.mount(panel,snapshot,{
+          open:prior?.view.open,
+          objectiveId:sameUnit ? prior?.view.chosenObjectiveId : undefined,
+          modelId:sameUnit ? prior?.view.chosenModelId : undefined
+        });
+        if (!view) return;
+        panel.addEventListener("focusin",stop);
+        panel.addEventListener("click",stop);
+        inspector = {view,panel,unitId,step:i,snapshot};
+      }
+      const {panel} = inspector;
+      host.querySelector(".pip-gmap-layout").after(panel);
+      const link = el.ownerDocument.createElement("button");
+      link.type = "button"; link.className = "lnk"; link.dataset.inspectModels = "";
+      link.textContent = "Inspect models";
+      link.onclick = () => {
+        stop();
+        const details = panel.querySelector("[data-model-inspector]");
+        details.open = true;
+        details.querySelector("summary").focus({preventScroll:true});
+        details.scrollIntoView?.({block:"start"});
+      };
+      host.querySelector(".pip-gmap-detail").append(link);
+      return inspector.snapshot;
+    }
     function drawMap(restoreFocus = null) {
       const host = box.querySelector("[data-step-map]");
       if (!root.WHGameMap || !root.WHGameMapView) { host.textContent = "The map viewer is unavailable in this build."; return; }
@@ -207,9 +243,12 @@
       const selector = "[data-game-map-unit]";
       const active = restoreFocus ? [...host.querySelectorAll(selector)].indexOf(restoreFocus) : -1;
       if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
-      host.innerHTML = root.WHGameMapView.render(frame, {focus: focusUnit || frame.action?.actorId});
-      if (g.simulation && root.WHGameInterchange)
-        host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(g,i,focusUnit || frame.action?.actorId));
+      const selected = focusUnit || frame.action?.actorId;
+      host.innerHTML = root.WHGameMapView.render(frame, {focus:selected});
+      if (source.simulation && root.WHGameInterchange) {
+        const snapshot = drawModels(host,selected);
+        host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(source,i,selected,snapshot));
+      }
       host.dataset.mapStep = String(i);
       camera?.update(host,frame,focusUnit);
       if (restoreFocus) decision?.select(focusUnit);
@@ -388,7 +427,7 @@
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
-      if (practice || e.defaultPrevented || e.target.closest("input,select,textarea,[data-camera-host],[data-editor]")) return;
+      if (practice || e.defaultPrevented || e.target.closest("input,select,textarea,[data-camera-host],[data-editor],[data-model-inspector]")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); go("next"); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go("prev"); }
       else if (e.key === "Home") { e.preventDefault(); go("first"); }

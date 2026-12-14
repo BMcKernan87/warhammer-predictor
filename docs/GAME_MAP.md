@@ -186,6 +186,31 @@ or whether a tabletop move is legal.
 | 40K | 40k-11e-autonomous-practice-1 | 40k-11e-practice-4 | 4 | 5 |
 | AoS | aos-4e-autonomous-practice-15 | aos-4e-practice-9 | 8 | 20 |
 
+### Inspect models and practise objective range
+
+Select a group marker or its entry in the unit list. Under **Unit details**,
+choose **Inspect models**. The numbered buttons select individual survivors.
+**Formation** shows the supplied bases on a one-inch grid. **Route** appears
+when the selected model has a path at this step. AoS tracks allocated damage
+on the unit, so a model can still show full health while the unit has damage.
+The original group view stays available above the close-up.
+
+Choose **Objective** and select a marker. Estimate which bases are within
+3″ of its edge, check their numbers and use **Reveal distances**. Leave all
+boxes empty to predict none. **Try again** clears the answers. Move forward
+or back to see how casualties or movement change the formation. A pending
+guess or committed decision keeps the current models until the action is
+revealed. The distance exercise is local to that step and does not count as
+a new attempt in the coaching history.
+
+The exercise uses the two VTT practice versions above. It measures planar
+gaps between surviving round bases and a 40 mm marker, including markers
+that may be inactive. It leaves oval bases unresolved. The measurement alone
+cannot establish OC, Control, scoring, coherency, visibility, legal movement
+or the effects of height, terrain and special rules. A reviewed group position
+or alternative order never moves the source models. Transcript records and
+units awaiting placement have no model diagram.
+
 ## Verification
 
 Use synthetic 40K and AoS records for these checks:

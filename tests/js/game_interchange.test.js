@@ -163,3 +163,139 @@ test("Simulation details rewind model records and dice without revealing later p
   assert.equal(I.details(g,-1,"uA"),"");
   assert.equal(I.details({},0),"");
 });
+
+function viewer(t) {
+  const {JSDOM} = require("jsdom"), fs = require("node:fs"), path = require("node:path");
+  const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only",url:"https://example.invalid/#games"});
+  t.after(() => w.close());
+  const $ = selector => w.document.querySelector(selector);
+  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_model_view",
+    "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
+    w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
+  return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
+    render:(g,options) => w.WHGameStepper.render($("main"),g,options)};
+}
+
+for (const game of ["40k","aos"]) {
+  test(game+" · a model lesson follows the revealed cursor, including guesses and losses", t => {
+    const {w,$,select,render} = viewer(t);
+    const source = R.restore(R.exportText(I.convert(fixture(game)))).record;
+    const original = JSON.stringify(source);
+    const move = source.events.findIndex(e => e.spatial.path)+1;
+    const shot = source.events.findIndex(e => e.dice.length)+1;
+    const stepper = render(source,{guess:true});
+    const panel = () => $("[data-model-inspector]");
+    if (game === "aos") {
+      select("uB");
+      assert.equal(panel(),null);
+      assert.doesNotMatch($("[data-vtt-details]").innerHTML,/mB|24″/);
+    }
+    stepper.go(move-1); select("uA");
+    assert.equal(panel().open,false);
+    $("[data-play]").click();
+    $("[data-inspect-models]").click();
+    assert.equal($("[data-play]").textContent,"Play");
+    assert.equal(panel().open,true);
+    assert.match($("[data-model-stats]").textContent,/8″, 8″/);
+    $("[data-model-reveal]").dispatchEvent(new w.KeyboardEvent("keydown",{key:"End",bubbles:true}));
+    assert.equal(stepper.at(),move-1);
+    $("[data-model-reveal]").click();
+    stepper.go("next");
+    assert.equal(stepper.pending(),move);
+    assert.ok($("[data-model-reset]"));
+    assert.doesNotMatch($("[data-step-map]").innerHTML,/14″, 9″|Recorded route/);
+    $("[data-step-reveal]").click();
+    assert.ok(panel().open);
+    assert.equal($("[data-model-reset]"),null);
+    assert.match($("[data-model-stats]").textContent,/14″, 9″.*Recorded route/);
+    stepper.go(move+1);
+    assert.doesNotMatch($("[data-model-stats]").textContent,/Recorded route/);
+    select("uB"); stepper.go(shot-1); stepper.go("next");
+    assert.doesNotMatch(panel().textContent,/2\/3 wounds|1 damage allocated/);
+    $("[data-step-reveal]").click();
+    assert.match(panel().textContent,game==="aos" ? /1 damage allocated.*3\/3 health/ : /2\/3 wounds/);
+    stepper.go("last");
+    assert.equal($("[data-model-pin]"),null);
+    assert.equal($("[data-model-reveal]"),null);
+    stepper.go(shot-1);
+    assert.ok($('[data-model-pin="mB"]'));
+    assert.match(panel().textContent,/3\/3/);
+    assert.doesNotMatch(panel().textContent,/1 damage allocated/);
+    assert.equal(JSON.stringify(source),original);
+    stepper.destroy();
+  });
+
+  test(game+" · decision practice hides routes through commitment and on retry", t => {
+    const {w,$,select,render} = viewer(t);
+    const source = R.revision(I.convert(fixture(game)));
+    const move = source.events.findIndex(e => e.spatial.path)+1;
+    const stepper = render(source,{practice:true,target:move});
+    select("uA");
+    $("[data-inspect-models]").click();
+    $("[data-model-reveal]").click();
+    for (const k of ["choice","reason","reply","fallback"]) $('[name="'+k+'"]').value = "My "+k;
+    $("[data-decision-plan] button").click();
+    assert.equal(stepper.at(),move-1);
+    assert.doesNotMatch($("main").innerHTML,/14″, 9″|Recorded route/);
+    assert.doesNotMatch(JSON.stringify(w.WHRecord.attempts(game)),/mA"|14″, 9″|Recorded route|vtt-model/);
+    $("[data-decision-reveal]").click();
+    assert.match($("[data-model-stats]").textContent,/Recorded route/);
+    $("[data-decision-retry]").click();
+    assert.doesNotMatch($("main").innerHTML,/14″, 9″|Recorded route/);
+    assert.equal($("[data-model-reset]"),null);
+    stepper.destroy();
+  });
+}
+
+test("Group edits never move source models, and a transcript cannot open the model lesson", t => {
+  const {$,select,render} = viewer(t);
+  const source = I.convert(fixture("40k"));
+  const reviewed = structuredClone(source);
+  reviewed.spatial.observations.find(o => o.subjectId==="uA" && o.kind==="position").value = [20,30];
+  const stepper = render(source,{review:{reviewed:()=>reviewed,current:{id:"reviewed"}}});
+  select("uA");
+  assert.match($(".pip-gmap-detail").textContent,/20″.*30″/);
+  assert.match($("[data-model-stats]").textContent,/8″, 8″/);
+  stepper.destroy();
+  const transcript = render({...source,simulation:false});
+  select("uA");
+  assert.equal($("[data-inspect-models]"),null);
+  assert.equal($("[data-model-board]"),null);
+  transcript.destroy();
+});
+
+test("Rewind recalculates the nearest marker and remembers only explicit preferences", t => {
+  const {w,$,select,render} = viewer(t);
+  const g = fixture("40k");
+  for (const f of g.frames) {
+    f.objectives[0].pos = [8,7];
+    f.objectives.push({id:"o2",name:"Other marker",pos:[14,10],owner:"unknown"});
+  }
+  const source = I.convert(seal(g));
+  const move = source.events.findIndex(e => e.spatial.path)+1;
+  const stepper = render(source);
+  const marker = () => $("[data-model-objective]");
+  select("uA");
+  stepper.go(move);
+  assert.equal(marker().value,"o2");
+  stepper.go(0);
+  assert.equal(marker().value,"o1");
+  $("[data-inspect-models]").click();
+  marker().value = "o2";
+  marker().dispatchEvent(new w.Event("change",{bubbles:true}));
+  stepper.go(1);
+  assert.equal(marker().value,"o2");
+  stepper.destroy();
+});
+
+test("An incomplete restored formation cannot leak into the source text view", t => {
+  const {$,select,render} = viewer(t);
+  const source = I.convert(fixture("40k"));
+  delete source.vtt.initial.modelChanges[0].models[0].base;
+  const stepper = render(source);
+  select("uA");
+  assert.equal($("[data-model-board]"),null);
+  assert.match($("[data-vtt-details]").textContent,/Unresolved model data/);
+  assert.doesNotMatch($("[data-vtt-details]").textContent,/mA · At|undefined/);
+  stepper.destroy();
+});
