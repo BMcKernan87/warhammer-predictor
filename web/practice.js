@@ -10,6 +10,7 @@
   const pct = p => (100 * p).toFixed(1) + "%";
   const clean = (x, n=300) => (typeof x === "string" ? x.trim().slice(0,n) : "");
   const validGame = g => g === "40k" || g === "aos";
+  const contract = () => root.WHScenario || (node && require("./scenario_contract.js"));
   const blocked = c => c?.benchmark || c?.setup?.benchmark || (typeof benchmarkMode === "function" && benchmarkMode());
   // Fingerprint identical positions across revisits without saving an army or a prompt.
   function fingerprint(s) {
@@ -90,20 +91,23 @@
         unresolved.length?3:compare(r.A.vp,r.B.vp),"Known scores are "+r.A.vp+" and "+r.B.vp+" VP. "+(unresolved.length?"Check the missing facts. "+unresolved.join(" · "):"Plan two counts the completed tactic. "+r.B.lines.join(", ")+"."),
         "Before committing "+(fast||"your mobile unit")+", check who can counterattack if your opponent takes the next turn.",v);
     }
-    for (const v of [0,1]) {
-      add("Priority","Commit or keep a second line?","You have a choice in the last activation of the round. "+(fast||"Your mobile unit")+" can commit for 2 extra VP or stay behind "+(hold||"a screen")+". If the opponent acts next, "+(threat||"an enemy group")+" can punish that commitment for a 5 VP swing. Holding the second line prevents it.",
-        (v?"Assume you take the next turn and can withdraw safely.":"Assume the opponent takes the next turn and punishes the exposed unit.")+" Which plan gives the better net result through that reply?",
-        ["Commit now","Keep a second line"],v?0:1,
-        v?"The extra 2 VP stay yours under this priority outcome.":"Committing gains 2 but costs 5. Keeping the second line is 3 VP better.",
-        "Rehearse both priority outcomes. These VP swings are hypothetical. Check your battleplan, battle tactics and legal commands before committing.",v);
+    for (const v of [0,1,2]) {
+      const swing=v===2?2:5;
+      add("Priority","Commit or keep a second line?","You have a choice in the last activation of the round. "+(fast||"Your mobile unit")+" can commit for 2 extra VP or stay behind "+(hold||"a screen")+". If the opponent acts next, "+(threat||"an enemy group")+" can punish that commitment for a "+swing+" VP swing. Holding the second line prevents it.",
+        (v===1?"Assume you take the next turn and can withdraw safely.":"Assume the opponent takes the next turn and punishes the exposed unit.")+" Which plan gives the better net result through that reply?",
+        ["Commit now","Keep a second line"],v===1?0:1,
+        v===1?"The extra 2 VP stay yours under this priority outcome.":v===2?"Committing gains 2 and the reply costs 2, so both plans net the same. Either answer is right here; pick the one that leaves the better position for next round.":"Committing gains 2 but costs 5. Keeping the second line is 3 VP better.",
+        "Rehearse both priority outcomes. These VP swings are hypothetical. Check your battleplan, battle tactics and legal commands before committing.",v,
+        "",v===2?{accepted:[0,1],tie:true}:null);
     }
+
   }
   function cases(c) {
     if(!validGame(c.game)||blocked(c)) return [];
     const out=[], own=c.own||[], enemy=c.enemy||[], aos=c.game==="aos";
-    function add(skill,title,scene,question,choices,answer,why,cue,variant,source) {
+    function add(skill,title,scene,question,choices,answer,why,cue,variant,source,extra) {
       const id="v1-"+fingerprint(JSON.stringify([c.game,c.side,skill,scene,question,choices,answer,why]));
-      out.push({id,skill,title,scene,question,choices,answer,why,cue,variant,source:source||SOURCES[skill]||""});
+      out.push({id,skill,title,scene,question,choices,answer,why,cue,variant,source:source||SOURCES[skill]||"",...(extra||{})});
     }
     (aos?sigmar:battle)({...c,own,enemy},add);
     const [hammer]=names(own,[/Meganobz|Skorpekh|Gore.gruntas|Blood Knights/i]);
@@ -155,7 +159,10 @@
     if(aos)commit(c,own,enemy,add);
     if(aos)sigmarCourse(c,own,enemy,add);else fortyCourse(c,own,enemy,add);
     timing(c,add);
-    return out;
+    sequence(c,add);
+    // Every case passes the scenario contract (scenario_contract.js) or is dropped.
+    const S=contract();
+    return S?S.filter(out,c.contractReport):out;
   }
   // Reference Necron group: a Technomancer leading six Canoptek Wraiths (W4, OC1 and W4, OC2).
   // Exact odds come from the same Command-phase recovery helper as the five-round replay.
@@ -380,6 +387,28 @@
     });
   }
 
+  // Turn and phase order (R3 timing lessons). Fixed positions; each changed fact flips the answer.
+  function sequence(c,add) {
+    const own=c.own||[], enemy=c.enemy||[];
+    if(c.game==="40k") {
+      const [mine]=names(own,[/Meganobz|Skorpekh|Wraiths|Boyz/i]), [theirs]=names(enemy,[/Boyz|Wraiths|Meganobz|Immortals/i]);
+      const a=mine||"your assault unit", b=theirs||"the enemy unit";
+      [0,1].forEach(v=>add("Timing","Which fight comes first?",
+        (v?"Your opponent’s turn. Their "+b+" charged your "+a+", which did not charge.":"Your turn. Your "+a+" charged "+b+", which did not charge.")+" No other rule gives either unit Fights First, and both are eligible to fight.",
+        "Which unit fights first in this Fight phase?",["Your "+a,"Their "+b,"The players roll off"],v?1:0,
+        "Units that charged this turn have Fights First, and the active player starts the Fights First sequence. "+(v?"Their unit charged, so it strikes before yours.":"Your unit charged, so it strikes before theirs.")+" The rest of the fights then alternate.",
+        "Before charging into a unit, ask whether it already has Fights First from a rule. If it does, the order changes.",v,
+        "Core rules summary on this page (Charges: Fights First and fight order)"));
+    } else if(c.game==="aos") {
+      [0,1].forEach(v=>add("Timing","How many turns in a row?",
+        "Battle round 2: your opponent took the first turn and you took the second. You win the priority roll for round 3 and "+(v?"give your opponent the first turn.":"choose to take the first turn."),
+        "How many turns do you take back to back before your opponent acts again?",["One","Two","Three"],v?0:1,
+        v?"Your opponent opens round 3, so turns keep alternating and nobody acts twice in a row.":"You end round 2 with your turn and open round 3 with another, so you act twice before your opponent moves again.",
+        "Plan a double turn as one sequence: the reply to your first turn comes only after the second.",v,
+        "Turn order from the priority result · try it in Play five rounds on the map"));
+    }
+  }
+
   // Separate, bounded local history. Never write practice text to shared forecasts.
   const session = new Map();
   const reasoning = () => root.WHReasoning;
@@ -421,6 +450,7 @@
       reply:clean(x.reply),fallback:clean(x.fallback),
       confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
       ok:typeof x.ok==="boolean"?x.ok:null};
+    if(["exact","conditional","judgment"].includes(x.grade))entry.grade=x.grade;
     const R=reasoning();
     if(source==="drill"&&R){
       if(Object.hasOwn(R.axes,x.focus))entry.focus=x.focus;
@@ -436,6 +466,17 @@
     return {saved:persist(game,[...rows,entry]),retry,attemptId};
   }
   // A delayed review belongs only to the exact attempt that requested it.
+  // Open (or, with null, withdraw) a challenge on one answer. Open challenges leave progress.
+  function dispute(game,attemptId,value){
+    if(blocked()||!validGame(game)||!attemptId)return {saved:false};
+    const S=store();
+    if(S&&S.dispute)return {saved:value?S.dispute(attemptId,value):S.withdraw(attemptId)};
+    const rows=history(game),row=rows.find(r=>r.attemptId===attemptId);
+    if(!row)return {saved:false};
+    if(value)row.dispute={reason:clean(value.reason,20)||"other",note:clean(value.note,300),at:Date.now(),status:"open"};
+    else if(row.dispute)row.dispute.status="withdrawn";
+    return {saved:persist(game,rows)};
+  }
   function attachReview(game,attemptId,value){
     if(blocked()||!validGame(game)||!attemptId)return {saved:false};
     const rows=history(game),row=rows.find(r=>r.attemptId===attemptId);
@@ -508,6 +549,35 @@
     '.pip-drill .pip-feedback{border-left:3px solid var(--brass);padding:10px;background:var(--bg);scroll-margin-top:90px}.pip-drill .pip-feedback p+p{margin-top:8px}'+
     '.pip-drill .tools{margin:0}.pip-drill .go.sm{min-height:40px}.pip-drill h3{scroll-margin-top:90px}</style>';
 
+  function also(q) {
+    const S=contract(), list=S?S.accepted(q).filter(k=>k!==q.answer):[];
+    return list.length?'<p><b>Also accepted</b> · '+list.map(k=>esc(q.choices[k])).join(" · ")+'</p>':"";
+  }
+  function challengeHTML() {
+    const S=contract();
+    return '<details class="pip-extend" data-challenge><summary>Challenge this feedback</summary>'+
+      '<label>What is wrong?<select name="dispute-reason">'+S.DISPUTE_REASONS.map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join("")+'</select></label>'+
+      '<label>Details<input name="dispute-note" maxlength="300" placeholder="Which rule, fact or choice?"></label>'+
+      '<p class="src">A challenged answer leaves your progress and course evidence until you withdraw the challenge.</p>'+
+      '<div class="tools"><button type="button" class="lnk" data-challenge-send>Send challenge</button><button type="button" class="lnk" data-challenge-withdraw hidden>Withdraw challenge</button></div>'+
+      '<p class="src" role="status" data-challenge-status></p></details>';
+  }
+  function mountChallenge(form,game,attemptId) {
+    const box=form.querySelector("[data-challenge]");
+    if(!box)return;
+    const status=box.querySelector("[data-challenge-status]"),send=box.querySelector("[data-challenge-send]"),undo=box.querySelector("[data-challenge-withdraw]");
+    for(const x of box.querySelectorAll("select,input,button"))x.disabled=false;
+    send.onclick=()=>{
+      const r=dispute(game,attemptId,{reason:box.querySelector("[name=dispute-reason]").value,note:box.querySelector("[name=dispute-note]").value});
+      status.textContent=r.saved?"Challenge saved. This answer is left out of your progress until you withdraw it.":"The challenge could not be saved.";
+      send.hidden=!!r.saved;undo.hidden=!r.saved;
+    };
+    undo.onclick=()=>{
+      const r=dispute(game,attemptId,null);
+      status.textContent=r.saved?"Challenge withdrawn. This answer counts again.":"The challenge could not be withdrawn.";
+      send.hidden=!r.saved;undo.hidden=!!r.saved;
+    };
+  }
   function render(el,c,target="") {
     if(!el)return;
     if(blocked(c)||!validGame(c.game)) {
@@ -549,11 +619,11 @@
         e.preventDefault();
         const value=input("pip-choice").value;
         if(!value||form.querySelector(".pip-feedback")||blocked(c))return;
-        const ok=+value===q.answer, confidence=input("confidence").value;
+        const S=contract(), ok=S?S.isRight(q,value):+value===q.answer, confidence=input("confidence").value;
         const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),title:q.title,variant:!!q.variant,army:c.army||null,
           position:[q.title,q.scene,q.question].join(" "),choice:q.choices[+value],ok,
           reason:input("reason").value,feasibility:input("feasibility").value,reply:input("reply").value,
-          fallback:input("fallback").value,confidence:confidence?Number(confidence):null};
+          fallback:input("fallback").value,confidence:confidence?Number(confidence):null,grade:q.grade||null};
         const r=record(entry);
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
         const rows=history(game);
@@ -573,12 +643,15 @@
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
-          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+'</div>'+
+          '</b> '+esc(q.choices[q.answer])+'</p>'+also(q)+'<p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+
+          (q.grade&&S?'<p class="src" data-grade="'+esc(q.grade)+'">Grade · '+esc(S.GRADES[q.grade])+'</p>':'')+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+
+          (S&&r.attemptId?challengeHTML():'')+'</div>'+
           (R?.results(entry.checks)||"")+'<div data-written></div>'+
           '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
           '</button><button type="button" class="lnk" data-retry>Retry</button><button type="button" class="lnk" data-test-focus hidden></button></div><div data-last-history>'+progressHTML(game)+'</div>';
         form.querySelectorAll("details.pip-extend").forEach(x=>x.open=false);
         offerProbe();
+        mountChallenge(form,game,r.attemptId);
         R?.mount(form.querySelector("[data-written]"),entry,review=>{
           const result=attachReview(game,r.attemptId,review);
           offerProbe();
@@ -593,7 +666,7 @@
     const preferred=!target?-1:String(target).startsWith("id:")?items.findIndex(item=>item.id===String(target).slice(3)):items.findIndex(item=>item.focus===target);
     draw(preferred<0?suggest(items,history(game),game):preferred);
   }
-  const api={render,record,history,progressHTML,cases,suggest,attachReview};
+  const api={render,record,history,progressHTML,cases,suggest,attachReview,dispute};
   if(node)module.exports=api;
   else root.WHPractice=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -287,3 +287,24 @@ test("a Lone Operative stays hidden beyond twelve inches unless attached",()=>{
   o.enemy.match.found=[{...lone,group:1,role:"leader"},{...line("Bodyguard",2),group:1,role:"bodyguard"}];
   assert.ok(firstTurn().some(x=>x.kind==="ranged"&&x.distance>12));
 });
+
+test("AoS priority branches set the first turn per round and mark double turns",()=>{
+  const o=kingdoms(),base={layout:"Into the Fire",first:"own",seed:5,terrain:[]};
+  const legacy=H.create(o,base),branch=H.create(o,{...base,priority:{2:"enemy",3:"",4:"enemy",5:"own"}});
+  for(let i=0;i<10;i++){legacy.next();branch.next();}
+  assert.deepEqual(legacy.frames.slice(1).map(f=>f.active),Array.from({length:10},(_,i)=>i%2?"enemy":"own"));
+  assert.deepEqual(legacy.priority,{1:"own",2:"own",3:"own",4:"own",5:"own"});
+  assert.ok(legacy.frames.slice(1).every(f=>!f.priority.double));
+  // Round 2 enemy first: the enemy ends round 1 and opens round 2 (double).
+  assert.deepEqual(branch.frames.slice(1).map(f=>f.active),
+    ["own","enemy","enemy","own","own","enemy","enemy","own","own","enemy"]);
+  assert.deepEqual(branch.frames.slice(1).filter(f=>f.priority.double).map(f=>f.round),[2,3,4,5]);
+  assert.deepEqual(branch.priority,{1:"own",2:"enemy",3:"own",4:"enemy",5:"own"});
+  assert.equal(branch.frames[5].priority.chosen,false);
+  assert.throws(()=>H.create(o,{...base,priority:{3:"both"}}),/round 3/);
+  // 40K ignores priority: the same player goes first every round.
+  const forty=H.create(options(),{...config,priority:{2:"enemy"}});
+  for(let i=0;i<4;i++)forty.next();
+  assert.deepEqual(forty.frames.slice(1).map(f=>f.active),["own","enemy","own","enemy"]);
+  assert.equal(forty.priority,null);
+});

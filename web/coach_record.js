@@ -105,8 +105,10 @@
   // ---------- recommendations ----------
   const lc = s => String(s || "").toLowerCase();
   const NEAR = {priority: "counterplay", counterplay: "priority", denial: "scoring", timing: "delivery", trading: "delivery", resources: "timing"};
+  // An open challenge takes an answer out of progress, evidence and recommendations.
+  const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
   function recommend(rec, game, items, now = Date.now(), limit = 6) {
-    const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean").sort((a, b) => a.at - b.at);
+    const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
     const fam = items.map(q => family(q));
     const out = [], taken = new Set();
@@ -157,7 +159,7 @@
   // ---------- progress: counts with denominators, never a rating ----------
   function progress(rec, game) {
     const all = Object.values(rec.attempts).filter(a => a.game === game);
-    const drills = all.filter(a => a.source === "drill" && !a.focus && typeof a.ok === "boolean");
+    const drills = all.filter(a => a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a));
     const skills = new Map();
     const tally = () => ({newOk: 0, newN: 0, famOk: 0, famN: 0, retries: 0, confidentMiss: 0, legacyOk: 0, legacyN: 0});
     for (const a of drills) {
@@ -171,7 +173,7 @@
     }
     const games = Object.values(rec.games).filter(g => g.game === game);
     return {skills: [...skills].map(([skill, t]) => ({skill, ...t})).sort((a, b) => a.skill.localeCompare(b.skill)),
-      total: all.length, legacy: all.filter(a => a.legacy).length, compacted: all.filter(a => a.compact).length,
+      total: all.length, disputed: all.filter(disputed).length, legacy: all.filter(a => a.legacy).length, compacted: all.filter(a => a.compact).length,
       games: games.length, goals: games.filter(g => g.goal).length,
       goalsMet: games.filter(g => g.goalMet === "yes").length, goalsRated: games.filter(g => g.goalMet && g.goalMet !== "unsure").length,
       bookmarks: games.reduce((n, g) => n + (g.bookmarks?.length || 0), 0),
@@ -339,6 +341,21 @@
         a.review = clone(review); dirty.add("att:" + attemptId); save();
         return true;
       },
+      dispute(attemptId, value) {
+        const a = rec.attempts[attemptId];
+        if (!a || !isObj(value)) return false;
+        a.dispute = {reason: str(value.reason, 20) || "other", note: str(value.note, 300) || "", at: now(), status: "open"};
+        dirty.add("att:" + attemptId); dirty.add("profile"); save();
+        return true;
+      },
+      withdraw(attemptId) {
+        const a = rec.attempts[attemptId];
+        if (!a || !disputed(a)) return false;
+        a.dispute = {...a.dispute, status: "withdrawn", closed: now()};
+        dirty.add("att:" + attemptId); dirty.add("profile"); save();
+        return true;
+      },
+      disputes(game) { return Object.values(rec.attempts).filter(a => a.game === game && disputed(a)).map(clone); },
       // Armies
       armies(game) { return Object.values(rec.armies).filter(a => !game || a.game === game).map(clone); },
       active(game) { const id = rec.profile.active?.[game]; return id && rec.armies[id] ? clone(rec.armies[id]) : null; },
@@ -444,7 +461,7 @@
     return api;
   }
 
-  const lib = {create, empty, family, bundle, parseLines, assignIds, merge, validate, compact, recommend, progress, SCHEMA, FORMAT, LOCAL_KEY};
+  const lib = {create, empty, family, disputed, bundle, parseLines, assignIds, merge, validate, compact, recommend, progress, SCHEMA, FORMAT, LOCAL_KEY};
   if (node) module.exports = lib;
   else {
     const store = create();

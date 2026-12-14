@@ -62,6 +62,15 @@
     need(["40k","aos"].includes(o.game)&&["A","B"].includes(o.side)&&["before","after"].includes(which)&&o[which],"Check the game, army and build.");
     const aos=o.game==="aos",first=cfg.first||o.first,seed=cfg.seed??1;
     need(sides.includes(first),"Choose who goes first for this exercise.");
+    // AoS priority: round 1 uses first; rounds 2-5 may name the side that
+    // takes the first turn (cfg.priority[round]). Unnamed rounds repeat first.
+    const priority={};
+    if(aos&&cfg.priority)for(const r of [2,3,4,5]){
+      const k=cfg.priority[r];
+      need(k==null||k===""||sides.includes(k),"Choose who takes the first turn in round "+r+".");
+      if(k)priority[r]=k;
+    }
+    const leadOf=r=>aos&&priority[r]||first;
     need(Number.isSafeInteger(seed)&&seed>=0&&seed<=999999999,"Enter a seed from 0 to 999999999.");
     const board=setup.board(o.game,cfg.layout,o.side,o.boardDeps),terrain=cfg.terrain??setup.preset(board);
     need(Array.isArray(terrain)&&terrain.length<=12,"Use up to 12 solid rectangles.");
@@ -139,7 +148,8 @@
       units:units.map(u=>({...u,pos:copy(u.pos),key:copy(u.key)}))});
     let command=null;
     function record(){
-      const frame={round,turn,active,events,awards,moves,vp:{...vp},open:{...open},
+      const lead=round?leadOf(round):null,double=aos&&round>1&&turn%2===1&&lead!==leadOf(round-1);
+      const frame={round,turn,active,priority:aos&&round?{lead,double,chosen:!!priority[round]}:null,events,awards,moves,vp:{...vp},open:{...open},
         ...position(),command,cp:aos?null:{...cp},checks:[...checks]};
       frames.push(frame);
       return frame;
@@ -503,8 +513,9 @@
     }
     function next(){
       if(turn>=10)return null;
-      active=turn%2===0?first:other(first);
-      if(turn%2===0){roundVP.own=roundVP.enemy=0;round++;}
+      const starting=turn%2===0;
+      if(starting){roundVP.own=roundVP.enemy=0;round++;}
+      active=starting?leadOf(round):other(leadOf(round));
       turn++;events=[];awards=[];moves=[];
       for(const m of markers)m.previous=m.owner;
       for(const k of sides){
@@ -515,7 +526,7 @@
           u.hold=u.charged=u.moved=u.noCharge=u.rapid=false;
           // A hold starts when the group takes its movement decision and
           // lasts for the rest of this round, including any later reaction.
-          if(active===first)u.orderedHold=false;
+          if(starting)u.orderedHold=false;
         }
       }
       if(active==="own"&&order.id&&order.round===round&&!live(active).some(u=>u.id===order.id))
@@ -535,7 +546,7 @@
       const g=pieces.get(id),left=g&&E.alive(g,wounds);
       return left?g.allocation.slice(g.models-left.models).map(s=>({name:s.name||g.members[s.index].unit.name,oc:s.oc})):[];
     }
-    return {board,terrain,seed,first,frames,next,deck:o.deck,models};
+    return {board,terrain,seed,first,priority:aos?{1:first,2:leadOf(2),3:leadOf(3),4:leadOf(4),5:leadOf(5)}:null,frames,next,deck:o.deck,models};
   }
   const api={draw,create,capture,travel};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;

@@ -99,7 +99,7 @@
     const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
       ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
-      <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.</p>
+      <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p></div>`;
   }

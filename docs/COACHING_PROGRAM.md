@@ -52,3 +52,16 @@ R1 notes: bookmarks have no photo field yet. There are no separate assessment fo
 ## R2: personal curricula
 
 Built 14 December 2026, after the go-ahead to continue the plan. It adds the course and evidence states, the quick check, the glossary, an army book in Learn my army with notes per unit, and ten new practice families, giving 12 per system. See DATA.md, under "Course, quick check, army books and new practice families". Limits: no second reviewer, so tactical framing is labelled as Pip's judgment. AoS priority is still a fixed order in the replays, which is R3 work (WC-028).
+
+## R3: trustworthy scenarios and branches
+
+Built 14 December 2026, after the go-ahead to start R3. See DATA.md, under "Scenario contract, grades, challenges and priority branches".
+
+- Scenario contract (WC-025, WC-032): `web/scenario_contract.js` checks every practice case before it is offered. Checks cover ids, text lengths, 2 to 6 distinct choices, the answer, accepted answers, the grade, the source, and the information boundary (no answer words, no explanation in the position). A failing case is dropped. A test runs every case for the four armies, all 40K mission pairings and all AoS battleplans and expects no drops.
+- Grades (WC-027): each case carries exact, conditional or judgment, set per skill and shown in feedback.
+- Accepted answers and challenges (WC-026): a case can accept more than one choice. The first one is an AoS priority counterexample where both plans net the same. "Challenge this feedback" saves a reason and a note on the attempt. While a challenge is open, that answer is left out of progress, course evidence, the quick check and recommendations. Withdrawing the challenge puts it back.
+- AoS priority branches (WC-028): the five-round replay takes who goes first in rounds 2 to 5 and labels the second turn of a double turn. If the rounds are left unset, the old fixed order is kept. It does not roll priority.
+- Timing lessons (WC-029, WC-030): Fights First order (40K, from the core rules summary on the page) and turns in a row after priority (AoS). Each has a changed fact that flips the answer.
+- Critique grounding (WC-031): an optional review is rejected if it uses a number that the submitted decision does not contain. The quote checks were already in place.
+- Not done: knowledge-cutoff and capability fields on cases, propagating unknown states into grades, and deeper AoS magic, prayer and manifestation interactions.
+
