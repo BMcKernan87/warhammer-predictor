@@ -6,7 +6,7 @@ const {JSDOM} = require("jsdom");
 function setup(t, game = "40k") {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only"});
   t.after(() => w.close());
-  for (const name of ["game_interchange","game_models","game_formation_view","game_model_view"]) {
+  for (const name of ["game_interchange","game_models","game_formation_view","game_screen","game_screen_view","game_model_view"]) {
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   }
   const host = w.document.querySelector("main");
@@ -360,4 +360,46 @@ test("a long formation has a readable position key even if labels cannot fit the
   q('view="formation"').click();
   assert.equal(key.hidden,true);
   assert.equal(key.open,false);
+});
+
+test("screen compares a crossing with a clear direction, escapes labels and resets on edits", t => {
+  const {w,host,snapshot,mount,q} = setup(t);
+  snapshot.models = [snapshot.models[0]];
+  snapshot.unitId="uA";
+  const foe = structuredClone(snapshot);
+  Object.assign(foe,{unitId:"uB",side:"B",unitName:'</option><img onerror=x>'});
+  Object.assign(foe.models[0],{id:"enemy",pos:[17,12.5]});
+  const before = JSON.stringify([snapshot,foe]);
+  mount({open:true,screen:()=>({own:snapshot,foes:[foe]})});
+  const get = key => host.querySelector("[data-screen-"+key+"]");
+  const change = (key,value) => {
+    get(key).value=value;
+    get(key).dispatchEvent(new w.Event("change",{bubbles:true}));
+  };
+  q('view="screen"').click();
+  assert.equal(host.querySelector("img"),null);
+  assert.match(get("foe").textContent,/onerror/);
+  change("dir","2");
+  change("length","10");
+  get("unit").click();
+  get("line").click();
+  get("reveal").click();
+  assert.equal(get("path").dataset.screenPath,"true");
+  assert.match(get("path").textContent,/Both ends are clear/);
+  assert.ok(get("unit").matches(":disabled"));
+  get("alternative").click();
+  assert.equal(w.document.activeElement,get("dir"));
+  assert.equal(get("reveal").disabled,true);
+  assert.equal(get("path"),null);
+  get("unit").click();
+  get("line").click();
+  get("reveal").click();
+  assert.equal(get("path").dataset.screenPath,"false");
+  change("dir","0");
+  assert.match(get("quiz").textContent,/off the board/);
+  assert.equal(get("reveal"),null);
+  q('view="objective"').click();
+  assert.equal(get("board"),null);
+  assert.equal(get("result"),null);
+  assert.equal(JSON.stringify([snapshot,foe]),before);
 });

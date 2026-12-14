@@ -464,3 +464,102 @@ test("missing and damaged sources cannot substitute a formation or a lesson", ()
     assert.equal(lesson(failed,"o1"),null);
   }
 });
+
+const screen = require("../../web/game_screen.js");
+function opponents(game,ours,theirs) {
+  const own = {...squad(game,ours),side:"A",unitId:"a"};
+  const foe = {...squad(game,theirs),side:"B",unitId:"b"};
+  foe.models.forEach(m => { m.id = "e"+m.id; });
+  return {own,foes:[foe]};
+}
+
+for (const [game,range] of [["40k",2],["aos",3]]) {
+  test(game+" · the middle of a line can cross a screen with both ends outside", () => {
+    const scene = opponents(game,[[8]],[[14,20+range+.8]]);
+    const before = structuredClone(scene);
+    const board = screen.pair(scene,"b");
+    const trial = screen.measure(board,"m1",[20,20]);
+    assert.equal(board.range,range);
+    assert.equal(trial.engaged,false);
+    assert.equal(trial.startsInside,false);
+    assert.equal(trial.endsInside,false);
+    assert.equal(trial.screened,true);
+    assert.deepEqual(trial.path.point,[14,20]);
+    assert.ok(Math.abs(trial.path.gap-(range-.2)) < 1e-9);
+    assert.equal(screen.measure(board,"m1",[8,32]).screened,false);
+    assert.equal(screen.measure(board,"m1",[14,20]).endsInside,true);
+    assert.deepEqual(scene,before);
+  });
+
+  test(game+" · an engaged unit may have a clear individual line and a different closest enemy", () => {
+    const scene = opponents(game,[[10],[15,20,50.8]],[[10,26],[15,22.5]]);
+    const board = screen.pair(scene,"b");
+    const trial = screen.measure(board,"m1",[10,21]);
+    assert.equal(trial.engaged,true);
+    assert.equal(trial.screened,false);
+    assert.equal(trial.start.mover.id,"m2");
+    assert.equal(trial.start.enemy.id,"em2");
+    assert.equal(trial.path.enemy.id,"em1");
+    assert.equal(trial.start.gap,1);
+    assert.equal(trial.path.gap,4);
+    const leaving = screen.measure(board,"m2",[15,9]);
+    assert.ok(leaving.startsInside && leaving.screened && !leaving.endsInside);
+    assert.deepEqual(leaving.path.point,[15,20]);
+    scene.foes[0].models[1].hp = 0;
+    assert.equal(screen.measure(screen.pair(scene,"b"),"m1",[10,21]).engaged,false);
+    scene.own.models[0].hp = 0;
+    assert.equal(screen.pair(scene,"b").friends[0].n,2);
+    assert.equal(screen.measure(screen.pair(scene,"b"),"m1",[10,21]),null);
+  });
+
+  test(game+" · disputed thresholds and off-board endpoints stay ungraded", () => {
+    function at(delta) {
+      const board = screen.pair(opponents(game,[[8]],[[14,21+range+delta]]),"b");
+      return screen.measure(board,"m1",[20,20]);
+    }
+    for (const delta of [-.00005,-.00001,0,.000001]) assert.match(at(delta).reason,/boundary/);
+    assert.equal(at(-.000051).screened,true);
+    assert.equal(at(.000002).screened,false);
+    const board = screen.pair(opponents(game,[[8]],[[14]]),"b");
+    assert.match(screen.measure(board,"m1",[.499,10]).reason,/off the board/);
+    assert.equal(screen.measure(board,"m1",[.5,10]).screened,false);
+    assert.equal(screen.measure(board,"m1",[8,20]).screened,false);
+    for (const invalid of [null,[NaN,0],[Infinity,9],[10],["10",2]])
+      assert.equal(screen.measure(board,"m1",invalid),null);
+  });
+}
+
+test("the same two positions have different practice outcomes in 40K and AoS", () => {
+  for (const game of ["40k","aos"]) {
+    const board = screen.pair(opponents(game,[[8]],[[11.5]]),"b");
+    assert.equal(screen.measure(board,"m1",[5,20]).engaged,game === "aos");
+  }
+});
+
+test("no cross-unit grade for mixed versions, same-side models, incomplete discs, overlap or ovals", () => {
+  for (const damage of [
+    foe => foe.side = "A", foe => foe.step++, foe => foe.game = "aos",
+    foe => foe.rulesVersion = "wrong", foe => foe.models[0].id = "m1",
+    foe => foe.models[0].hp = 0, foe => foe.models[0].pos = null,
+    foe => foe.models[0].pos = [8,20], foe => foe.models[0].base.shape = "oval",
+    foe => delete foe.models[0].base
+  ]) {
+    const scene = opponents("40k",[[8]],[[14]]);
+    damage(scene.foes[0]);
+    assert.equal(screen.measure(screen.pair(scene,"b"),"m1",[14,20]),null,String(damage));
+  }
+});
+
+test("an opponent is available only after deployment, disappears on loss and returns on rewind", () => {
+  const g = fixture("aos");
+  assert.match(screen.read(g,0,"v").reason,/No opposing/);
+  const seen = screen.read(g,1,"v");
+  assert.deepEqual(seen.foes.map(u=>u.unitId),["u"]);
+  assert.match(screen.pair(seen,"u").reason,/round bases/);
+  const sim = fixture("40k");
+  assert.ok(screen.read(sim,sim.events.length,"v").reason);
+  Object.defineProperty(sim.events,1,{get(){throw Error("Read future screen");}});
+  assert.equal(screen.read(sim,1,"v").foes[0].models[0].pos[0],9);
+  sim.vtt.domainVersion = "unknown";
+  assert.ok(screen.read(sim,1,"v").reason);
+});
