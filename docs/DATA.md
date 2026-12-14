@@ -1009,3 +1009,32 @@ total less the straight distance, clamped at zero and then rounded.
 These are planar centre measurements, including for oval bases. Rotation,
 terrain, vertical travel, faction exceptions and legal movement remain
 unresolved. No routes are generated or saved by this lesson.
+
+## Formation spacing and contact · December 14, 2026
+
+The [coherency exercise](GAME_MAP.md#check-coherency-and-base-contact) follows
+the pinned VTT [coherencyError and approximateBaseGap](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/terrain.ts)
+on the two supported coach-replay v1 practice versions. The inspector reads
+a single source unit at the revealed step, before group corrections. It
+keeps the original model numbers through losses and returns. No new replay
+fields or persistent records are needed.
+
+| Practice version | Neighbours per survivor | Whole formation |
+| --- | --- | --- |
+| 40K 11e | At least one within 2″ | One connected group and every pair within 9″ |
+| AoS 4e | At least one within 0.5″, or two with seven or more survivors | One connected group |
+
+An optional trial excludes one living model and rebuilds all links and
+counts. A lone survivor needs no neighbour. The exercise has no rule for
+deciding which model can be removed. AoS allocated damage and individual
+40K wounds stay as recorded. Only models alive at the cutoff participate.
+
+Use the distance between centres in exported inches less each base radius
+in inches. Within 10⁻⁹″ of tangency, display zero and mark physical contact.
+Greater overlaps and living non-round bases leave the whole exercise
+unresolved, even when the selected trial would omit the questionable base.
+The neighbour limit includes the VTT’s 10⁻⁶″ tolerance. The 40K span test
+has no such tolerance. Withhold a grade within 10⁻¹²″ of either comparison
+boundary because converting from pixels can flip the result. Decide from
+unrounded gaps before formatting. Height, terrain, faction exceptions,
+enemy engagement and action legality remain outside this check.

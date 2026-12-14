@@ -72,19 +72,27 @@
       ...(g.game === "aos" ? {allocatedDamage:state.allocatedDamage} : {})};
   }
 
+  function validModels(snapshot, firstStep) {
+    if (!snapshot || snapshot.reason || !interchange().matchesVersion(snapshot.game,snapshot) ||
+        !Number.isInteger(snapshot.step) || snapshot.step < firstStep || snapshot.step > 816 ||
+        !rows(snapshot.models,snapshot.game === "40k" ? 5 : 20)) return false;
+    const ids = new Set();
+    for (const m of snapshot.models) {
+      if (typeof m?.id !== "string" || !/^[a-zA-Z0-9_.:-]{1,64}$/.test(m.id) || ids.has(m.id)) return false;
+      ids.add(m.id);
+      if (!Number.isInteger(m.maxHp) || m.maxHp < 1 || m.maxHp > 1000 ||
+          !Number.isInteger(m.hp) || m.hp < 0 || m.hp > m.maxHp) return false;
+    }
+    return true;
+  }
+
   // VTT aiFormationMovement.modelRouteDistance sums every segment. The v1
   // export already converted its offsets to absolute board points in inches.
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
   function routes(snapshot) {
-    if (!snapshot || snapshot.reason || !interchange().matchesVersion(snapshot.game,snapshot) ||
-        !Number.isInteger(snapshot.step) || snapshot.step < 1 || snapshot.step > 816 ||
-        !rows(snapshot.models,snapshot.game === "40k" ? 5 : 20)) return [];
-    const ids = new Set(), measured = [];
+    if (!validModels(snapshot,1)) return [];
+    const measured = [];
     for (const m of snapshot.models) {
-      if (typeof m?.id !== "string" || !/^[a-zA-Z0-9_.:-]{1,64}$/.test(m.id) || ids.has(m.id)) return [];
-      ids.add(m.id);
-      if (!Number.isInteger(m.maxHp) || m.maxHp < 1 || m.maxHp > 1000 ||
-          !Number.isInteger(m.hp) || m.hp < 0 || m.hp > m.maxHp) return [];
       if (!m.hp || m.path === undefined) continue;
       if (!point(m.pos) || !rows(m.path,51) || m.path.length < 2) return [];
       const path = [];
@@ -169,7 +177,68 @@
     });
     return {radius,markerRadius,rows:results,checks};
   }
-  const api = {inspect,lesson,routes,roundInches,compareRoutes};
+  // Two internally linked clusters can still split the unit. Keep each
+  // component in badge order even if the path through it doubles back.
+  function linkedGroups(members) {
+    const remaining = new Map(members.map(m => [m.id,m.neighbors])), groups = [];
+    for (const {id} of members) {
+      if (!remaining.has(id)) continue;
+      const group = new Set([id]);
+      // Set iteration visits each newly added neighbour once.
+      for (const current of group) {
+        for (const next of remaining.get(current)) group.add(next);
+        remaining.delete(current);
+      }
+      groups.push(members.filter(m => group.has(m.id)).map(m => m.id));
+    }
+    return groups;
+  }
+
+  // VTT #312 terrain.coherencyError, restricted to round bases within one
+  // revealed unit. A hypothetical loss changes the count and the links,
+  // never the source health, damage allocation, positions or removal order.
+  function formation(snapshot, omitId = null) {
+    if (!validModels(snapshot,0)) return null;
+    const living = snapshot.models.filter(m => m.hp > 0);
+    if ((snapshot.modelsRemaining !== undefined && snapshot.modelsRemaining !== living.length) ||
+        (snapshot.modelsLost !== undefined && snapshot.modelsLost !== snapshot.models.length-living.length)) return null;
+    if (omitId !== null && !living.some(m => m.id === omitId)) return null;
+    const members = living.filter(m => m.id !== omitId).map(m => ({id:m.id,neighbors:[],contacts:[]}));
+    if (!members.length) return null;
+    const byId = new Map(members.map(m => [m.id,m]));
+    const is40k = snapshot.game === "40k";
+    const near = is40k ? 2 : 0.5;
+    const required = members.length === 1 ? 0 : !is40k && members.length >= 7 ? 2 : 1;
+    // Check the whole recorded formation before trying a removal. Dropping
+    // a model must never hide an unsupported base or an overlap.
+    for (const {pos,base} of living) {
+      if (!point(pos) || !Number.isFinite(base?.widthMm) || base.widthMm < 5 || base.widthMm > 300) return null;
+      if (base.shape === "oval") return {reason:"Unresolved. Every living model needs a round base for this check."};
+      if (base.shape !== "round" || base.widthMm !== base.heightMm) return null;
+      const r = base.widthMm / 50.8;
+      if (pos[0] < r-1e-7 || pos[0] > 60-r+1e-7 || pos[1] < r-1e-7 || pos[1] > 44-r+1e-7) return null;
+    }
+    const pairs = [];
+    let widest = null;
+    for (let i=0; i<living.length; i++) for (let j=i+1; j<living.length; j++) {
+      const first = living[i], second = living[j], a = first.id, b = second.id;
+      const raw = distance(first.pos,second.pos) - first.base.widthMm / 50.8 - second.base.widthMm / 50.8;
+      if (raw < -1e-9) return {reason:"Unresolved. Living bases overlap in the recorded formation."};
+      // Pixel conversion can flip a comparison right at these boundaries.
+      if (Math.abs(raw-(near+1e-6)) <= 1e-12 || (is40k && Math.abs(raw-9) <= 1e-12))
+        return {reason:"Unresolved. Coordinate rounding can change the result at the practice boundary."};
+      if (a === omitId || b === omitId) continue;
+      const touching = Math.abs(raw) <= 1e-9, gap = touching ? 0 : raw, linked = gap <= near+1e-6;
+      pairs.push({a,b,gap,touching,linked});
+      if (!widest || gap > widest.gap) widest = {a,b,gap};
+      if (linked) { byId.get(a).neighbors.push(b); byId.get(b).neighbors.push(a); }
+      if (touching) { byId.get(a).contacts.push(b); byId.get(b).contacts.push(a); }
+    }
+    const groups = linkedGroups(members), overSpan = is40k && widest?.gap > 9;
+    const coherent = !overSpan && groups.length === 1 && members.every(m => m.neighbors.length >= required);
+    return {near,required,coherent,groups,rows:members,pairs,widest,overSpan};
+  }
+  const api = {inspect,lesson,routes,roundInches,compareRoutes,formation};
   if (node) module.exports = api;
   else root.WHGameModels = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

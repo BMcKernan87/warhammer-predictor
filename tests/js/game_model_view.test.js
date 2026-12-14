@@ -6,7 +6,7 @@ const {JSDOM} = require("jsdom");
 function setup(t, game = "40k") {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only"});
   t.after(() => w.close());
-  for (const name of ["game_interchange","game_models","game_model_view"]) {
+  for (const name of ["game_interchange","game_models","game_formation_view","game_model_view"]) {
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   }
   const host = w.document.querySelector("main");
@@ -207,4 +207,157 @@ test("pairs use the displayed precision, omit missing paths and forget answers o
   q('view="compare"').click();
   assert.equal(host.querySelector("[data-route-reveal]").disabled,true);
   assert.equal(host.querySelector("[data-route-guess]:checked"),null);
+});
+
+function formationUI(t, game, positions) {
+  const {w,host,snapshot,mount,q} = setup(t,game);
+  // Use one-inch round bases. Keep a dead model between active badges.
+  const member = (id,x,hp=3) => ({id,pos:[x,10],hp,maxHp:3,
+    base:{shape:"round",widthMm:25.4,heightMm:25.4}});
+  snapshot.models = positions.map((x,i) => member("p"+i,x));
+  snapshot.models.splice(1,0,member("removed",8,0));
+  const before = structuredClone(snapshot);
+  const form = name => host.querySelector("[data-formation-"+name+"]");
+  const omit = id => {
+    form("omit").value = id;
+    form("omit").dispatchEvent(new w.Event("change",{bubbles:true}));
+  };
+  const pin = id => q('pin="'+id+'"').dispatchEvent(new w.MouseEvent("click",{bubbles:true}));
+  const check = (guess,contact) => {
+    form('guess="'+guess+'"').click();
+    if (contact) form('contact="'+contact+'"').click();
+    form("reveal").click();
+  };
+  return {w,host,snapshot,mount,q,before,form,omit,pin,check};
+}
+
+for (const game of ["40k","aos"]) test(game+" · contact, links and a reversible trial casualty", t => {
+  // The span of the two outer bases exceeds the system's neighbour limit.
+  const {w,host,snapshot,mount,q,before,form,omit,pin,check} =
+    formationUI(t,game,[10,11,game === "40k" ? 13.25 : 12.25]);
+  const view = mount({open:true,modelId:"p1"});
+  q("guess").click();
+  q('view="coherency"').click();
+  assert.deepEqual([...form("omit").options].map(o => o.textContent),
+    ["As recorded","Remove model 1","Remove model 3","Remove model 4"]);
+  assert.equal(q("drill").hidden,true);
+  assert.match(form("drill").textContent,game === "40k" ? /40K practice.*2″.*9″/ : /AoS practice.*0.5″/);
+  assert.equal(form("reveal").disabled,true);
+  form('contact="yes"').click();
+  form("reveal").click();
+  assert.equal(form("result").textContent,"");
+  assert.equal(host.querySelector(".formation-link,.formation-contact,.formation-short"),null);
+  check("yes");
+  assert.match(form("verdict").textContent,/Correct.*In coherency/);
+  assert.ok(form("guess").matches(":disabled"));
+  assert.match(form("touching").textContent,/prediction correct.*1 and 3/);
+  assert.equal(host.querySelectorAll(".formation-link").length,2);
+  assert.equal(host.querySelectorAll(".formation-contact").length,1);
+  assert.ok(form("result").querySelector("details"));
+  const recorded = q("board").outerHTML;
+  omit("p1");
+  assert.equal(form("result").textContent,"");
+  assert.equal(form("reveal").disabled,true);
+  assert.equal(host.querySelector(".formation-contact,.formation-short"),null);
+  assert.equal(host.querySelector(".formation-omitted").dataset.modelPin,"p1");
+  assert.match(host.querySelector("figcaption").textContent,/Hypothetical loss.*Model 3/);
+  check("yes","yes");
+  assert.match(form("verdict").textContent,/Check the links.*Out of coherency/);
+  assert.match(form("result").textContent,/recorded formation passed.*Model 1 is isolated.*Model 4 is isolated.*2 separate groups/);
+  assert.match(form("touching").textContent,/Recheck contact.*No bases touch/);
+  assert.equal(host.querySelectorAll(".formation-short").length,2);
+  assert.equal(host.querySelector(".formation-link"),null);
+  form("reset").click();
+  assert.equal(w.document.activeElement,form("guess"));
+  assert.equal(form("omit").value,"p1");
+  assert.equal(form("result").textContent,"");
+  assert.equal(host.querySelector(".formation-short"),null);
+  pin("p2");
+  assert.equal(form("omit").value,"p2");
+  check("yes");
+  assert.match(form("verdict").textContent,/Correct/);
+  pin("p2");
+  assert.equal(form("omit").value,"");
+  check("yes");
+  assert.equal(q("board").outerHTML,recorded);
+  assert.equal(view.chosenModelId,"p1");
+  q('view="objective"').click();
+  assert.equal(q("guess").checked,true);
+  assert.equal(form("verdict"),null);
+  assert.equal(host.querySelector(".formation-link,.formation-contact"),null);
+  assert.deepEqual(snapshot,before);
+});
+
+test("separated pairs and a long connected line fail for different reasons", t => {
+  const {mount,q,form,check,snapshot} = formationUI(t,"40k",[8,9,14,15]);
+  mount();
+  q('view="coherency"').click();
+  check("no");
+  assert.match(form("result").textContent,/2 separate groups.*1, 3 \/ 4, 5.*4.00″/);
+  assert.doesNotMatch(form("result").textContent,/isolated/);
+  snapshot.models = [8,10.75,13.5,16.25,19].map((x,i) =>
+    ({...snapshot.models[0],pos:[x,10],id:"m"+i}));
+  mount();
+  q('view="coherency"').click();
+  check("no");
+  assert.match(form("result").textContent,/Correct.*one connected group.*10.00″.*exceeds the 9″/);
+  assert.doesNotMatch(form("result").textContent,/separate groups|isolated/);
+});
+
+test("AoS recomputes neighbours at six survivors without importing span or wound checks", t => {
+  const {mount,q,form,omit,check} = formationUI(t,"aos",[7,8,9,10,11,12,13]);
+  mount();
+  q('view="coherency"').click();
+  assert.match(form("drill").textContent,/two neighbours/);
+  check("no");
+  assert.match(form("result").textContent,/Correct.*only one neighbour/);
+  omit("p0");
+  assert.match(form("drill").textContent,/one neighbour/);
+  check("yes");
+  assert.match(form("result").textContent,/Correct.*recorded formation failed.*With six left/);
+  assert.doesNotMatch(form("drill").textContent,/9″|40K|wounds/);
+});
+
+test("unsupported bases have no grade and can never be removed to unlock a partial answer", t => {
+  const {mount,q,form,pin,snapshot} = formationUI(t,"aos",[8,10]);
+  snapshot.models[2].base = {shape:"oval",widthMm:44,heightMm:32};
+  mount();
+  q('view="coherency"').click();
+  pin("p1");
+  assert.match(form("drill").textContent,/Unresolved.*round base/);
+  assert.equal(form("reveal"),null);
+  assert.equal(form("omit"),null);
+  snapshot.models[2].hp = 0;
+  mount();
+  assert.equal(q('view="coherency"'),null);
+});
+
+test("contact and small non-zero gaps have consistent labels in both summary and breakdown", t => {
+  for (const [gap,widest,entry] of [[0,"0″","0″Touching"],[0.0004,"<0.01″","<0.01″Linked"],
+      [2.0002,">2″",">2″No link"],[9.0002,">9″",">9″No link"]]) {
+    const {mount,q,form,check} = formationUI(t,"40k",[10,11+gap]);
+    mount();
+    q('view="coherency"').click();
+    check("yes");
+    assert.ok(form("result").textContent.includes("Widest gap · " + widest));
+    assert.ok(form("result").textContent.includes(entry));
+  }
+});
+
+test("a long formation has a readable position key even if labels cannot fit the bases", t => {
+  const {mount,q,form,snapshot,check} = formationUI(t,"aos",Array.from({length:19},(_,i) => 3+i*2));
+  snapshot.models.forEach(m => { m.base.widthMm = m.base.heightMm = 10; });
+  mount();
+  q('view="coherency"').click();
+  assert.equal(q("board").querySelector("text"),null);
+  const key = form("key");
+  assert.equal(key.hidden,false);
+  assert.match(key.textContent,/Model 20\(39″, 10″\)round · 10 mm/);
+  assert.equal(key.querySelectorAll("li").length,19);
+  key.open = true;
+  check("no");
+  assert.equal(key.open,true);
+  q('view="formation"').click();
+  assert.equal(key.hidden,true);
+  assert.equal(key.open,false);
 });

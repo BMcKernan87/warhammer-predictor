@@ -2,7 +2,7 @@
  * game_interchange.test.js. These expectations use inches, never SVG pixels. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
-const {inspect,lesson,routes,compareRoutes,roundInches} = require("../../web/game_models.js");
+const {inspect,lesson,routes,compareRoutes,roundInches,formation} = require("../../web/game_models.js");
 
 function fixture(game = "40k") {
   const aos = game === "aos", source = "vtt-01234567";
@@ -66,6 +66,152 @@ test("Formation numbers stay with the model through reordered deltas", () => {
   assert.deepEqual(moved.models.map(m => m.id),["m1","m2"]);
   assert.deepEqual(moved.models[0].pos,[9,22]);
   assert.deepEqual(g.events[0].modelChanges[0].models.map(m => m.id),["m2","m1"]);
+});
+
+// Synthetic centres in inches. Use 1″ round bases except where specified.
+function squad(game, points) {
+  const {version,rulesVersion,domainVersion} = fixture(game).vtt;
+  const models = points.map(([x,y=20,mm=25.4],i) => ({id:"m"+(i+1),pos:[x,y],hp:2,maxHp:2,
+    base:{shape:"round",widthMm:mm,heightMm:mm}}));
+  return {game,version,rulesVersion,domainVersion,step:0,models};
+}
+
+for (const [game,near] of [["40k",2],["aos",0.5]]) {
+  test(game+" · losing a link can isolate two models, losing an end can preserve the unit", () => {
+    const s = squad(game,[[8],[9],[9.75+near]]), original = structuredClone(s);
+    const before = formation(s);
+    assert.equal(before.near,near);
+    assert.equal(before.required,1);
+    assert.equal(before.coherent,true);
+    assert.deepEqual(before.groups,[["m1","m2","m3"]]);
+    assert.deepEqual(before.rows,[
+      {id:"m1",neighbors:["m2"],contacts:["m2"]},
+      {id:"m2",neighbors:["m1","m3"],contacts:["m1"]},
+      {id:"m3",neighbors:["m2"],contacts:[]}
+    ]);
+    assert.deepEqual(before.pairs,[
+      {a:"m1",b:"m2",gap:0,touching:true,linked:true},
+      {a:"m1",b:"m3",gap:near+0.75,touching:false,linked:false},
+      {a:"m2",b:"m3",gap:near-0.25,touching:false,linked:true}
+    ]);
+    const split = formation(s,"m2");
+    assert.equal(split.coherent,false);
+    assert.deepEqual(split.groups,[["m1"],["m3"]]);
+    assert.deepEqual(split.pairs,[before.pairs[1]]);
+    assert.deepEqual(split.rows.map(row => row.neighbors),[[],[]]);
+    assert.equal(formation(s,"m1").coherent,true);
+    assert.deepEqual(formation(s),before);
+    assert.deepEqual(s,original);
+  });
+
+  test(game+" · mixed bases use edge gaps, distinguish contact and compare before rounding", () => {
+    const at = gap => formation(squad(game,[[8,8,32],[8+0.6*(gap+72/50.8),8+0.8*(gap+72/50.8),40]]));
+    for (const [gap,linked] of [[0,true],[1e-8,true],[near,true],[near+0.5e-6,true],[near+2e-6,false]]) {
+      const check = at(gap), [pair] = check.pairs;
+      assert.ok(Math.abs(pair.gap-gap)<1e-12);
+      assert.equal(pair.touching,gap===0);
+      assert.equal(pair.linked,linked);
+      assert.equal(check.coherent,linked);
+    }
+    assert.equal(at(-1e-10).pairs[0].touching,true);
+    assert.match(at(-1e-7).reason,/overlap/);
+    assert.match(at(near+1e-6).reason,/rounding/);
+  });
+
+  test(game+" · intact pairs in separate clusters fail even with all neighbour counts met", () => {
+    const check = formation(squad(game,[[8],[14],[9],[15]]));
+    assert.ok(check.rows.every(row => row.neighbors.length === 1));
+    assert.deepEqual(check.groups,[["m1","m3"],["m2","m4"]]);
+    assert.equal(check.overSpan,false);
+    assert.equal(check.coherent,false);
+    const connected = formation(squad(game,[[8],[11],[9],[10]]));
+    assert.deepEqual(connected.groups,[["m1","m2","m3","m4"]]);
+    assert.equal(connected.coherent,true);
+  });
+}
+
+test("40k · the widest pair can break the span even in one linked formation", () => {
+  const at = last => formation(squad("40k",[[8],[10.5],[13],[15.5],[last]]));
+  const wide = at(18.25);
+  assert.deepEqual(wide.widest,{a:"m1",b:"m5",gap:9.25});
+  assert.equal(wide.groups.length,1);
+  assert.ok(wide.rows.every(row => row.neighbors.length >= 1));
+  assert.equal(wide.overSpan,true);
+  assert.equal(wide.coherent,false);
+  assert.equal(at(18+1e-8).overSpan,true);
+  assert.equal(at(18-1e-8).coherent,true);
+  assert.match(at(18).reason,/rounding/);
+});
+
+test("aos · seven survivors need two neighbours, six need one, and no 40K span applies", () => {
+  const s = squad("aos",Array.from({length:7},(_,i) => [8+i]));
+  const seven = formation(s);
+  assert.equal(seven.groups.length,1);
+  assert.equal(seven.required,2);
+  assert.deepEqual(seven.rows.map(m => m.neighbors.length),[1,2,2,2,2,2,1]);
+  assert.equal(seven.coherent,false);
+  const six = formation(s,"m1");
+  assert.equal(six.required,1);
+  assert.equal(six.coherent,true);
+  s.models[0].hp = 0;
+  assert.deepEqual(formation(s),six);
+  assert.equal(formation(s,"m1"),null);
+  const blocks = squad("aos",Array.from({length:20},(_,i) => [8+Math.floor(i/2)*1.25,8+(i%2)]));
+  const full = formation(blocks);
+  assert.equal(full.pairs.length,190);
+  assert.equal(full.required,2);
+  assert.ok(full.widest.gap > 9);
+  assert.equal(full.overSpan,false);
+  assert.equal(full.coherent,true);
+});
+
+test("recorded casualties leave a singleton or no check, and rewind restores the original links", () => {
+  const g = fixture(), at = i => formation(inspect(g,i,"u"));
+  const initial = at(0);
+  assert.equal(initial.rows.length,2);
+  assert.equal(at(3).rows.length,2);
+  assert.deepEqual(at(4),{near:2,required:0,coherent:true,groups:[["m2"]],
+    rows:[{id:"m2",neighbors:[],contacts:[]}],pairs:[],widest:null,overSpan:false});
+  assert.deepEqual(formation(inspect(g,0,"u"),"m1"),at(4));
+  assert.equal(formation(inspect(g,4,"u"),"m2"),null);
+  assert.equal(at(5),null);
+  Object.defineProperty(g.events,0,{get(){ throw new Error("Read future casualty"); }});
+  assert.deepEqual(at(0),initial);
+});
+
+test("unsupported geometry is unresolved even if a hypothetical casualty could conceal the problem", () => {
+  const oval = inspect(fixture("aos"),1,"u");
+  const overlap = squad("40k",[[8],[8.99],[10]]);
+  for (const omit of [null,"m2"]) {
+    assert.match(formation(oval,omit).reason,/round base/);
+    assert.match(formation(overlap,omit).reason,/overlap/);
+  }
+  const dead = squad("aos",[[6],[8],[9]]);
+  Object.assign(dead.models[0],{hp:0,base:{shape:"oval",widthMm:44,heightMm:32}});
+  assert.equal(formation(dead).coherent,true);
+});
+
+test("corrupt identities, footprints and unsupported practice revisions cannot give a grade", () => {
+  const s = squad("40k",[[8],[9]]);
+  assert.equal(formation(null),null);
+  assert.equal(formation(s,"missing"),null);
+  assert.equal(formation(s,["m1","m2"]),null);
+  assert.equal(formation(squad("40k",[[1],[2],[3],[4],[5],[6]])),null);
+  assert.equal(formation(squad("aos",Array.from({length:21},(_,i) => [1+i]))),null);
+  for (const damage of [
+    x => x.version++, x => x.game = "aos", x => x.rulesVersion = "future", x => x.domainVersion = "future",
+    x => x.reason = "Unresolved", x => x.step = -1, x => x.step = 817, x => x.step = 0.5,
+    x => x.modelsRemaining = 3, x => x.modelsLost = 1,
+    x => delete x.models[1], x => x.models[0].id = "m2", x => x.models[0].id = "",
+    x => x.models[1].hp = -1, x => x.models[1].hp = 3, x => delete x.models[1].maxHp,
+    x => delete x.models[1].pos, x => x.models[1].pos[1] = NaN, x => x.models[1].pos[0] = 59.75,
+    x => x.models[1].pos[1] = 0, x => x.models[1].base.heightMm = 45, x => delete x.models[1].base,
+    x => x.models[1].base.widthMm = 0
+  ]) {
+    const x = structuredClone(s);
+    damage(x);
+    assert.equal(formation(x),null,String(damage));
+  }
 });
 
 // One model takes two legs of a 3-4-5 triangle. Its neighbour moves
