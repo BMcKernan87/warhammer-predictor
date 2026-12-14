@@ -77,7 +77,7 @@
     const p = PF().byId(b.opponentId), miss = missing(b);
     return `<div class="pip-card" data-pb-form><h3>Playbook · vs ${esc(b.opponent)}</h3>
       <p><b>Your plan</b> · ${esc(b.plan)}</p>
-      ${p ? `<p class="src">Now compare: it tries to ${esc(p.goals[0].toLowerCase())}; expect it to ${esc(p.replies[0].charAt(0).toLowerCase() + p.replies[0].slice(1))}. It punishes: ${esc(p.punishes.toLowerCase())}</p>` : ""}
+      ${p ? `<p class="src">Now compare: it tries to ${esc(p.goals[0].toLowerCase())}; a likely reply: ${esc(p.replies[0].charAt(0).toLowerCase() + p.replies[0].slice(1))}. It punishes: ${esc(p.punishes.toLowerCase())}</p>` : ""}
       <div class="pip-fields"><fieldset><legend>${esc(f)}</legend>${area("firstOpen", "Opening", "Deployment and first moves")}${area("firstReply", "Their likely reply", "What they do next")}${area("firstRevise", "Then I", "The trigger and your change")}</fieldset>
       <fieldset><legend>${esc(s)}</legend>${area("secondOpen", "Opening", "Deployment and first moves")}${area("secondReply", "Their likely reply", "What they do next")}${area("secondRevise", "Then I", "The trigger and your change")}</fieldset></div>
       ${area("failure", "If the plan fails", "Which unit or score takes over")}${area("endgame", "Endgame task", "What you need on the board in the last round")}
@@ -133,6 +133,7 @@
     if (!el) return;
     if (!R() || !PF()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
     if (c.benchmark) { el.innerHTML = '<p class="src">Personal plans are off in benchmark mode.</p>'; return; }
+    if (ui.game !== c.game) { ui.open = null; ui.expOpen = null; clearInterval(ui.timer); ui.timer = null; ui.game = c.game; }
     const draw = () => {
       let top = "";
       if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
