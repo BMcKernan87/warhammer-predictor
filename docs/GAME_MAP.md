@@ -171,8 +171,9 @@ of surviving models. Select a unit and expand **Source models and dice** to
 inspect simulated bases, health, positions, routes and attack rolls at the
 current step. User corrections to a marker leave source models untouched.
 AoS allocated damage remains separate from the models’ health. Score and
-control come from separate fields. An unknown owner stays unknown. The map
-does not determine legal reach, line of sight, coherency or objective control.
+control come from separate fields. An unknown owner stays unknown. Group
+positions alone cannot establish legal reach, line of sight, coherency or
+objective control.
 
 `web/game_interchange.js` limits files to 16,000,000 bytes, up to 817 frames
 including at most 800 commands after the opening, and the supported practice
@@ -231,6 +232,32 @@ two models. Guesses stay out of coaching history and the replay tally.
 The exercise uses recorded centres in the two practice versions above.
 It cannot tell you whether a shortcut was open, a base could fit, or
 the move met a movement allowance, charge, coherency or scoring rule.
+
+### Check coherency and base contact
+
+Select a unit with at least two surviving models in a supported simulation.
+Open **Inspect models → Coherency**. Start with **As recorded** or tap a
+numbered base to try one hypothetical loss. The selector offers the same
+choices. **Recorded base positions** lists the original centres and sizes
+even when the diagram is too crowded for numbered labels.
+
+Predict whether the unit is in coherency. Optionally predict whether any
+of its remaining bases touch. Select **Reveal links** to check your answer.
+Lines connect neighbours, diamonds mark touching edges and dashed rings
+flag models with too few neighbours. **Check base gaps** lists every pair.
+A link can cross a gap. Two groups can each have enough neighbours while
+the formation as a whole is disconnected.
+
+Try removing a model in the middle and then one at the end. Look for a
+change in the number of groups and the widest gap. **Try again** keeps
+the trial loss and clears the answers. Tapping the omitted base restores
+it. Changing exercise, unit or step discards the trial. The recorded
+models, replay score, guesses, corrections and coaching history stay intact.
+
+The [practice checks](DATA.md#formation-spacing-and-contact--december-14-2026)
+measure flat, round bases within one unit. They cannot establish engagement
+with an enemy, casualty eligibility, timing, compulsory removals or special
+rules. Incomplete or unsupported geometry gets no grade.
 
 ## Verification
 

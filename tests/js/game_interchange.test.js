@@ -169,7 +169,7 @@ function viewer(t) {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only",url:"https://example.invalid/#games"});
   t.after(() => w.close());
   const $ = selector => w.document.querySelector(selector);
-  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_model_view",
+  for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -393,3 +393,35 @@ for (const game of ["40k","aos"]) {
     stepper.destroy();
   });
 }
+
+for (const game of ["40k","aos"]) test(game+" · trial loss stays at the revealed step and outside the coaching record", t => {
+  const {w,$,select,render} = viewer(t);
+  const source = pairFixture(game), original = R.exportText(source);
+  const move = source.events.findIndex(e => e.event === "Move")+1;
+  const stepper = render(source,{guess:true});
+  stepper.go(move-1);
+  select("uA");
+  $("[data-inspect-models]").click();
+  $('[data-model-view="coherency"]').click();
+  const trial = $("[data-formation-omit]");
+  trial.value = "companion";
+  trial.dispatchEvent(new w.Event("change",{bubbles:true}));
+  $('[data-formation-guess="yes"]').click();
+  $("[data-formation-reveal]").click();
+  assert.match($("[data-formation-verdict]").textContent,/Correct/);
+  assert.equal($("[data-formation-contact]"),null);
+  assert.equal(stepper.tally().tried,0);
+  stepper.go("next");
+  assert.equal(stepper.pending(),move);
+  assert.equal($("[data-formation-omit]").value,"companion");
+  assert.doesNotMatch($("[data-model-inspector]").textContent,/14″, 9″|Recorded route/);
+  $("[data-step-reveal]").click();
+  assert.equal($("[data-formation-verdict],.formation-omitted"),null);
+  $('[data-model-view="coherency"]').click();
+  assert.equal($("[data-formation-omit]").value,"");
+  stepper.go("prev");
+  assert.equal($("[data-formation-verdict],.formation-omitted"),null);
+  assert.equal(w.WHRecord.attempts(game).length,0);
+  assert.equal(R.exportText(source),original);
+  stepper.destroy();
+});

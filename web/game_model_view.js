@@ -1,5 +1,5 @@
 /* Optional VTT close-up. Only the inspected source snapshot enters this view.
- * Guesses live for one mount and one objective or route pair. */
+ * Guesses live for one mount and one objective, route pair or formation. */
 (function (root) {
   "use strict";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
@@ -30,7 +30,7 @@
 
   // Fit the selected subject in inches. A fixed viewBox keeps both axes at the
   // same scale, even when the replay moves into a narrow phone layout.
-  function diagram(living, selected, objective, lesson, view, revealed, number, pair) {
+  function diagram(living, selected, objective, lesson, view, revealed, number, pair, formation) {
     const tracks = pair ? [pair.first,pair.second] : view === "route" ? [selected] : [];
     const marker = view === "objective" ? objective : null;
     const extents = living.map(m => [m.pos, m.base.widthMm / 50.8, m.base.heightMm / 50.8]);
@@ -46,7 +46,7 @@
       Math.max(...extents.map(e => e[0][axis] + e[1+axis])) + 1
     ];
     const [left,right] = bounds(0), [top,bottom] = bounds(1);
-    const scale = Math.min(600 / (right-left), 360 / (bottom-top), 60);
+    const scale = Math.min(600 / (right-left), 360 / (bottom-top), formation ? 90 : 60);
     const x = n => 300 + scale * (n - (left + right) / 2);
     const y = n => 180 + scale * (n - (top + bottom) / 2);
     const coords = ([a,b]) => 'cx="' + x(a) + '" cy="' + y(b) + '"';
@@ -71,18 +71,42 @@
       if (pair && revealed && tracks[index].extra > 1e-6)
         svg += '<polyline class="model-direct" points="' + points[0] + ' ' + points.at(-1) + '"/>';
     }
+    // Keep the original scale and positions throughout a trial loss. Lines
+    // run behind the bases. A diamond marks their actual point of contact.
+    let marks = "";
+    const short = new Set();
+    if (formation?.revealed) {
+      const {pairs,rows,required} = formation.check;
+      const placements = new Map(living.map(m => [m.id,m]));
+      for (const row of rows) if (row.neighbors.length < required) short.add(row.id);
+      for (const {a,b,linked,touching} of pairs) {
+        if (!linked) continue;
+        const first = placements.get(a), second = placements.get(b);
+        const [ax,ay] = first.pos, [bx,by] = second.pos;
+        svg += '<path class="formation-link" d="M' + x(ax) + ' ' + y(ay) + 'L' + x(bx) + ' ' + y(by) + '"/>';
+        if (touching) {
+          const share = first.base.widthMm / (first.base.widthMm + second.base.widthMm);
+          const size = Math.min(8,scale * Math.min(first.base.widthMm,second.base.widthMm) / 127);
+          marks += '<path class="formation-contact" transform="translate(' + x(ax+(bx-ax)*share) + ' ' +
+            y(ay+(by-ay)*share) + ') scale(' + size + ')" d="M0 -1L1 0 0 1 -1 0Z"/>';
+        }
+      }
+    }
     // Draw the selected base last. The numbered buttons duplicate every SVG
     // target for keyboard access and for small or overlapping footprints.
     for (const m of [...living.filter(m => m !== selected), selected]) {
       const rx = m.base.widthMm / 50.8 * scale, ry = m.base.heightMm / 50.8 * scale;
       const r = Math.min(rx,ry);
-      const style = m === selected ? 'model-selected' : !pair ? '' : pair.second.id === m.id ? 'model-secondary' : 'model-muted';
+      const style = formation ? (m.id === formation.omitted ? 'formation-omitted' : '') :
+        m === selected ? 'model-selected' : !pair ? '' : pair.second.id === m.id ? 'model-secondary' : 'model-muted';
+      if (short.has(m.id))
+        svg += '<circle class="formation-short" ' + coords(m.pos) + ' r="' + (r+Math.min(5,r/3)) + '"/>';
       svg += '<g data-model-pin="' + esc(m.id) + '" class="' + style + '">' +
         '<ellipse ' + coords(m.pos) + ' rx="' + rx + '" ry="' + ry + '"/>' +
         (r >= 10 ? '<text x="' + x(m.pos[0]) + '" y="' + y(m.pos[1]) + '" font-size="' + Math.min(24,1.22*r) +
           '">' + number(m.id) + '</text>' : '') + '</g>';
     }
-    return '<svg data-model-board aria-hidden="true" viewBox="0 0 600 360">' + svg + '</svg>';
+    return '<svg data-model-board aria-hidden="true" viewBox="0 0 600 360">' + svg + marks + '</svg>';
   }
 
   function routeResult(pair, guess, number, game) {
@@ -145,7 +169,8 @@
     const query = selector => panel.querySelector(selector);
     const routes = root.WHGameModels?.routes(snapshot) || [];
     const routeFor = m => routes.find(r => r.id === m.id);
-    let pair, checked = false;
+    let pair, formation, checked = false;
+    const canCheck = living.length >= 2 && root.WHGameModels?.formation && root.WHGameFormationView;
     if (routes.length >= 2) controls.compareRoutes = () => { if (!pair) compare(selected.id); };
     function loadLesson() {
       revealed = false;
@@ -161,26 +186,41 @@
       '<div class="model-buttons" role="group" aria-label="Diagram view">' +
       '<button type="button" data-model-view="formation">Formation</button>' +
       '<button type="button" data-model-view="objective">Objective</button>' +
+      (canCheck ? '<button type="button" data-model-view="coherency">Coherency</button>' : '') +
       '<button type="button" data-model-view="route">Route</button>' +
       (routes.length >= 2 ? '<button type="button" data-model-view="compare">Compare routes</button>' : '') + '</div>' +
       '<figure><div data-model-plot></div><figcaption></figcaption></figure>' +
+      '<details data-formation-key hidden><summary>Recorded base positions</summary></details>' +
       '<div class="model-buttons" data-model-picker role="group" aria-label="Choose a model">' +
       living.map(m => '<button type="button" data-model-id="' + esc(m.id) + '" aria-label="Model ' + number(m.id) + '">' +
         number(m.id) + '</button>').join("") + '</div>' +
       '<div data-model-stats aria-live="polite"></div></div>' +
-      '<div><div data-model-drill></div><div data-route-drill hidden></div>' +
-      '<p class="model-source">Even inactive markers can be measured. This flat view leaves out terrain, height and visibility. Check control, scoring and legal moves at the table.</p>' +
+      '<div><div data-model-drill></div><div data-route-drill hidden></div><div data-formation-drill hidden></div>' +
+      '<p class="model-source">Flat VTT practice only. Check terrain, height, visibility, special rules and legal choices at the table.</p>' +
       '<p class="model-source">' + esc(snapshot.rulesVersion) + ' · ' + esc(snapshot.domainVersion) + '</p></div></div>');
 
     function draw() {
-      const comparing = view === "compare";
+      const comparing = view === "compare", checking = view === "coherency";
       if (!comparing && pair) {
         pair = null;
         query("[data-route-drill]").replaceChildren();
       }
+      if (!checking && formation) {
+        formation = null;
+        query("[data-formation-drill]").replaceChildren();
+      }
+      query("[data-formation-drill]").hidden = !checking;
+      const key = query("[data-formation-key]");
+      key.hidden = !checking;
+      if (!checking) key.open = false;
+      if (checking && !key.querySelector("ul")) {
+        key.insertAdjacentHTML("beforeend", '<p>Centres in inches from the upper left, rounded for display.</p>' +
+          '<ul class="model-distances">' + living.map(m => '<li><span>Model ' + number(m.id) + '</span><span>(' +
+          point(m.pos) + ')</span><span>' + footprint(m.base) + '</span></li>').join("") + '</ul>');
+      }
       query("[data-route-drill]").hidden = !comparing;
-      query("[data-model-drill]").hidden = comparing;
-      query("[data-model-picker]").hidden = comparing;
+      query("[data-model-drill]").hidden = comparing || checking;
+      query("[data-model-picker]").hidden = comparing || checking;
       for (const button of panel.querySelectorAll("[data-model-view]")) {
         const choice = button.dataset.modelView;
         button.hidden = (choice === "route" && !routeFor(selected)) || (choice === "objective" && !lesson);
@@ -188,16 +228,23 @@
       }
       for (const button of panel.querySelectorAll("[data-model-id]"))
         button.setAttribute("aria-pressed", String(button.dataset.modelId === selected.id));
-      query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view, comparing ? checked : revealed, number, pair);
+      query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view,
+        comparing ? checked : revealed, number, pair, formation);
       const caption = view === "objective" ? " · Gold marker · " + objective.name + " (" + point(objective.pos) + ")" +
         (revealed ? " · Dashed range boundary" : "") : comparing ? " · Open circles mark starts" :
-        view === "route" ? " · Dashed route from open circle" : "";
+        view === "route" ? " · Dashed route from open circle" :
+        formation?.omitted ? " · Hypothetical loss · Model " + number(formation.omitted) + " omitted" : "";
       query("figcaption").textContent = "1″ grid · From upper left" + caption;
       inspect();
     }
 
     function inspect() {
       const stats = query("[data-model-stats]");
+      if (formation) {
+        stats.textContent = formation.revealed ? "Line = link · Diamond = contact · Dashed ring = too few neighbours" :
+          formation.toggle ? "Tap a base to try removing it. Tap it again to restore it." : "";
+        return;
+      }
       if (pair) {
         stats.innerHTML = '<div class="route-key"><span>Model ' + number(pair.first.id) +
           ' · solid</span><span>Model ' + number(pair.second.id) + ' · dashed</span></div>';
@@ -268,7 +315,7 @@
         esc(row.reason) + '</li>').join("") + '</ul>' : '';
       drill.insertAdjacentHTML("beforeend", warning + (measured.length ?
         '<fieldset><legend>Which bases are within ' + inches(lesson.radius) + ' of the marker?</legend>' +
-        '<p>Measure to the edge of the 40 mm marker. Leave all unchecked for none.</p><div class="model-buttons">' +
+        '<p>Measure to the edge of the 40 mm marker, even if inactive. Leave all unchecked for none.</p><div class="model-buttons">' +
         measured.map(row => '<label><input type="checkbox" data-model-guess value="' + esc(row.id) +
           '" aria-label="Model ' + number(row.id) + ' in range">' + number(row.id) + '</label>').join("") +
         '</div></fieldset><button type="button" data-model-reveal>Reveal distances</button>' +
@@ -322,6 +369,7 @@
       query("[data-model-objective]").focus({preventScroll:true});
     });
     panel.addEventListener("click", event => {
+      if (event.target.closest("[data-formation-drill]")) return;
       const target = event.target.closest("button, [data-model-pin]");
       if (!target) return;
       if (target.hasAttribute("data-route-reveal")) checkRoutes();
@@ -336,11 +384,17 @@
         query("[data-model-guess]").focus({preventScroll:true});
       } else if (target.dataset.modelView === "compare") {
         controls.compareRoutes();
+      } else if (target.dataset.modelView === "coherency") {
+        if (formation) return;
+        view = "coherency";
+        formation = root.WHGameFormationView.mount(query("[data-formation-drill]"),snapshot,number,draw);
+        draw();
       } else if (target.dataset.modelView) {
         view = target.dataset.modelView;
         draw();
       } else {
         const id = target.dataset.modelId || target.dataset.modelPin;
+        if (formation) { formation.toggle?.(id); return; }
         selected = living.find(m => m.id === id) || selected;
         chosenModelId = selected.id;
         if (pair && routeFor(selected)) {
