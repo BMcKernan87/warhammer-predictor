@@ -665,6 +665,15 @@ fieldset.ot-pick{display:block}
 
 <section id="v-games" hidden>
   <h2>Game records</h2>
+  <div id="replay-home">
+    <div id="replay-menu"></div>
+    <details class="card"><summary>Restore a reviewed replay</summary>
+      <p class="src">Choose a private replay backup. This keeps the original extraction and your map corrections together. Coaching attempts use the separate Today backup.</p>
+      <label>Replay JSON<input type="file" id="gx-restore" accept=".json,application/json"></label>
+    </details>
+    <p id="gx-restore-status" class="src" role="status"></p>
+  </div>
+  <div id="replay-open" hidden></div>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
   <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out.</p>
@@ -759,6 +768,10 @@ fieldset.ot-pick{display:block}
 <script src="game_map.js"></script>
 <script src="game_map_view.js"></script>
 <script src="game_record.js"></script>
+<script src="game_reviews.js"></script>
+<script src="game_camera.js"></script>
+<script src="game_map_editor.js"></script>
+<script src="game_decision.js"></script>
 <script src="game_stepper.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>

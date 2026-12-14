@@ -191,3 +191,30 @@ test("simulation text cannot override resolved board observations", () => {
   assert.equal(at(2).action.kind,"move");
   assert.deepEqual(at(2).action.to,[12,10]);
 });
+
+test("a summary cannot repeat a known loss after a same-round return, but a later round can report another loss", () => {
+  const {g,events,at} = fixture("aos");
+  g.destroyed = [{round:1, side:"A", unitId:"u", unit:"Blood Knights"}];
+  g.spatial.observations = [
+    observation("removed","status","destroyed"),
+    observation("restored","status","active",{occurredAtEventId:"e2", availableAtEventId:"e2"})
+  ];
+  assert.equal(at(1).units[0].status,"destroyed");
+  assert.equal(at(2).units[0].status,"active");
+  assert.equal(at(3).units[0].status,"active");
+  g.destroyed.push({...g.destroyed[0],round:2});
+  assert.equal(at(3).units[0].status,"destroyed");
+  g.spatial.observations.push(observation("correct","status","active",{occurredAtEventId:"e3", availableAtEventId:"e3",
+    provenance:"user-observation"}));
+  assert.equal(at(3).units[0].status,"active");
+  assert.match(at(3).warnings.join(" "),/status correction/);
+});
+
+test("an estimated owner is labelled in the objective list and SVG title", () => {
+  const {g,at} = fixture();
+  g.spatial.observations = [observation("ownership","control","A",{provenance:"user-estimate"})];
+  const d = doc(at(1));
+  for (const selector of [".pip-gmap-objective title",".pip-gmap-objectives"]) {
+    assert.match(d.querySelector(selector).textContent,/Estimated control for Necrons/);
+  }
+});

@@ -222,3 +222,52 @@ Local keys are references, never signatures. Reconciliation also checks action
 content and unique subject matches. Missing, ambiguous or changed matches stay
 on the previous revision. Backups pair the source with separate reviewed
 observations, and are checked before restoration. No raw transcript is stored.
+
+## Using the reviewed map
+
+Choose **Study on the map** in Games. Select a unit on the board or in its
+list, then expand **Place or correct at this step**. Change a region, type a
+point or tap the board. Record what supports the edit and distinguish a source
+observation from an estimate. Status and control changes have independent
+evidence. Removing a correction restores the underlying observation. Marking
+a location unknown clears it until another placement. Undo and redo apply
+during that session. Every saved correction becomes available at its selected
+step. Only enter facts you could have known then. For a retrospective statement
+use the later disclosure step or a v2 pair of occurrence and disclosure IDs.
+
+At Start, supply the dimensions and confirm the origin when no coordinate
+context is present. An optional layout from the matching system supplies
+assumed objective positions only. Unsupported geometry stays unknown. Review
+unresolved actions when useful. Duplicate names require a chosen squad.
+A saved location can go stale or be invalidated by a move with no endpoint.
+Use Map view to zoom, follow a selected marker or reset the view.
+
+**Back up this replay** includes the extraction and the selected reviewed map.
+Restore the JSON from Games. Keep private files private. When local storage is
+blocked or full, export before closing the session. Inside the signed-in viewer,
+corrections use private storage. A conflict keeps both histories. View each
+copy and continue from one. The archive still holds older extractions. Supply
+the original file or paste the original text under Transcript import to enrich
+a record with a matching source hash. An older record without that hash
+cannot be automatically linked. The workflow never retrieves a transcript on
+its own.
+
+## Decision practice
+
+Start directly from Games or stop in Study before an action. The phase menu
+groups consecutive events in source order. Turn ownership is displayed only
+where supplied. Autoplay is opt-in and pauses at decision stops. Use the
+previous/next stops and before/after controls, or bookmark the next action.
+An action by an identified side and unit is a candidate decision, excluding
+end-of-turn and scoring summaries. This is a navigation aid, not a tactical
+ranking. When no such action exists, every recorded event is available.
+
+In Decision practice the archive and study controls leave the active view.
+Pick a unit or name your action, state how it scores, anticipate the reply
+and give a fallback. Commit before revealing. Optional critique uses a frozen
+allowlist excluding source excerpts, later facts and record identifiers.
+Compare the recorded action with your reasoning and save one tabletop cue.
+The session works without an assistant. The Ledger separates attempts,
+previously seen positions and retries, including after a source revision.
+Use the Today backup for attempts and bookmarks. Neither a successful result
+nor agreement with the player proves a move was optimal.

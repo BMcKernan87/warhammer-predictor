@@ -853,3 +853,23 @@ schematic boards, a pending guess, and keyboard and touch navigation.
 The public viewer observed during this check showed build ea50f1919def,
 rules export 2026-12-11 22:06:35. The permitted compiled release catalog,
 aggregate files and a signed-in publishing session were unavailable.
+
+## Reviewing and practising a recorded move · December 13, 2026
+
+Games now opens either Study or Decision practice without opening a full result.
+A replay stays pinned when a new database snapshot arrives. A personal attempt
+records the original answer, optional confidence, matching saved army if found,
+source, extraction, map revision, target and cutoff. Reveal, self-review and
+assistant feedback are separate fields. Reopening an exposed source cannot
+turn a retry into a blind attempt. A bookmarked decision reopens its own map
+or explicitly requests the missing version. The Ledger and Today can suggest a
+drill for a self-identified gap. These attempts supply no forecast labels.
+
+Personal edits are separate private documents under data/users/<id>/map-…
+and local cache entries. A new edit references its parents and retains both
+branches of a conflict. Device-only backup imports never populate the shared
+games collection. Transcript enrichment checks the full source hash before
+submitting and creates a separate extraction. A restored game on another
+device needs the same source or its replay backup. The Today backup holds the
+coaching history separately. The private database checks used test doubles.
+See [Games map](GAME_MAP.md) for timing, persistence and limitations.

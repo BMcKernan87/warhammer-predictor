@@ -22,9 +22,9 @@
     return (a >>> 0).toString(36) + "-" + (b >>> 0).toString(36);
   }
   function identity(g) {
-    const {id, extracted, source, revisionId, gameId, parentRevision, ...facts} = g;
+    const {id, extracted, source, source_hash, revisionId, gameId, parentRevision, ...facts} = g;
     const sourceHash = key(g.source_hash) ? g.source_hash : "legacy-" + fingerprint([g.game, id || facts]);
-    return {sourceHash, gameId:g.game + "-" + sourceHash, revisionId:"rev-" + fingerprint([sourceHash, facts])};
+    return {sourceHash, gameId:g.game + "-" + sourceHash, revisionId:"rev-" + fingerprint([sourceHash, {...facts,source_hash:sourceHash}])};
   }
   function actionKey(e) {
     return canonical([e.round,e.turn,e.phase,e.side,e.unit,e.event,e.target,e.objective,e.result,e.ts,
@@ -50,7 +50,14 @@
   const empty = () => ({observations:[], board:null});
   function apply(g, edits = empty()) {
     const {sourceHash} = identity(g);
-    const context = edits.board && root.WHGameMapEditor?.context(edits.board);
+    const editor = node ? require("./game_map_editor.js") : root.WHGameMapEditor;
+    const context = edits.board && editor?.context(edits.board);
+    if (edits.board) {
+      const s = g.spatial || {};
+      check(s.width == null && s.height == null && !s.units?.some(u => u.pos) && !s.objectives?.some(o => o.pos) &&
+        !s.terrain?.length && !s.zones?.length && !g.events?.some(e => e.spatial?.to || e.spatial?.path?.length) &&
+        !(edits.board.template && s.objectives?.length), "This source already supplies board geometry. Check its coordinate frame first.");
+    }
     check(!edits.board || (context && edits.board.game === g.game && edits.board.orientation === "upper-left"), "Incompatible board or orientation.");
     if (!edits.board && !edits.observations.length) return {...g,source_hash:sourceHash};
     const spatial = g.spatial || {};
@@ -122,9 +129,9 @@
     }
     return result;
   }
-  function exportText(g, edits = empty()) {
+  function exportText(g, edits = empty(),mapRevision) {
     validate(g,edits);
-    return JSON.stringify({format:"pip-reviewed-game",version:1,...identity(g),record:g,edits});
+    return JSON.stringify({format:"pip-reviewed-game",version:1,...identity(g),record:g,edits,mapRevision});
   }
   function restore(text) {
     check(typeof text === "string" && text.length <= 16000000, "Backup too large.");
@@ -133,7 +140,12 @@
     const ref = identity(v.record);
     check(Object.keys(ref).every(k => v[k] === ref[k]), "Backup revision mismatch.");
     validate(v.record,v.edits);
-    return {record:v.record,edits:v.edits};
+    const result = {record:v.record,edits:v.edits};
+    if (v.mapRevision != null && v.mapRevision !== "original") {
+      check(typeof v.mapRevision === "string" && /^map-[a-zA-Z0-9-]{1,90}$/.test(v.mapRevision), "Invalid map revision.");
+      result.mapRevision = v.mapRevision;
+    }
+    return result;
   }
   const api = {empty,identity,eventIds,revision,apply,validate,reconcile,exportText,restore,fingerprint};
   if (node) module.exports = api; else root.WHGameRecord = api;

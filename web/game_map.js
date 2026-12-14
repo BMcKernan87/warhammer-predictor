@@ -121,6 +121,7 @@
     const valid = p => inBounds(spatial, p);
     const units = [], objectives = [];
     const ids = new Map(), objectiveIds = new Map();
+    const recordedDeaths = new Map();
     const sourceHash = text(g.source_hash, 128) || null;
     const observations = observationsByStep(spatial, list, at, sourceHash, warn);
     const origin = g.simulation === true ? "simulation" : origins.has(spatial.provenance) ? spatial.provenance : "source-observation";
@@ -143,6 +144,10 @@
       } else if (o.kind === "status") {
         u.status = o.value; u.statusObservation = o;
         u.statusRound = o.occurredAt === null ? o.round : list[o.occurredAt]?.round;
+        if (o.value === "destroyed" && o.occurredAt != null) {
+          if (!recordedDeaths.has(u)) recordedDeaths.set(u, new Set());
+          recordedDeaths.get(u).add(u.statusRound);
+        }
         if (o.value !== "active") clearLocation(u);
         // Legacy consumers use this field for loss summaries. The viewer
         // always cites the separate observations, including last-seen data.
@@ -256,7 +261,15 @@
         appliedLosses.add(n);
         const u = resolve(d.unit,d.side,d.unitId,true);
         if (!u || (validRound && u.statusRound > r)) continue;
+        // A summary of an already observed loss must not kill a returning
+        // unit a second time, even when the return is in the very same round.
+        const deaths = recordedDeaths.get(u);
+        if (deaths && (!validRound || deaths.has(r))) continue;
         if (u.status === "destroyed" && u.statusObservation) continue;
+        if (u.statusObservation?.occurredAt === step && u.statusObservation.provenance.startsWith("user-")) {
+          warn("A status correction at this step differs from a loss summary. Check the source timing.");
+          continue;
+        }
         const proof = "Recorded destroyed" + (validRound ? " in round " + r : "") + "; exact step not supplied.";
         observe(u, {...fact(u, "status", "destroyed", step, proof), sourceRef:"Loss summary", round:validRound ? r : null,
           occurredAt:null, occurredAtEventId:null});
