@@ -264,3 +264,7 @@ The table counts higher, unchanged and lower five-round VP for each player separ
 The movement order takes effect on the player's movement step. A hold can suppress a later reaction in the same round. An order that cannot move the group leaves its existing target intact. Heroic Intervention ranks threats using current sampled control after movement and charges, preserving the separate Command snapshot.
 
 Regression checks use synthetic cards in the round plans, trials, review, decisions and UI suites. Exercise narrow and desktop widths, both openings, roster reordering, one-sided CP settings, unknown control, a blocked order, emergency exits, stale runs and rebinding on a new matchup.
+
+## Personal coaching program · 14 December 2026
+
+A plan to turn Pip into a coaching loop for four personal armies (two per system) is tracked in `docs/COACHING_PROGRAM.md`, with its backlog in `docs/coaching_backlog_2026-12-13.csv`. R0 (baseline checks) is recorded there: the live page matches `main`, staging reproduces it, and all four coaching journeys run in both systems at phone and desktop widths. R1 (durable records, backup, Today, game goal and first exercises) is proposed and not yet built.

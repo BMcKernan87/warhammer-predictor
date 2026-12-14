@@ -1,0 +1,48 @@
+# Personal coaching program: plan, R0 receipt and R1 proposal
+
+Source: an external project plan written 13 December 2026 (33 pages, 56 tickets, releases R0 to R6) against commit `466cc54`. The full plan, its PDF and the original backlog are kept privately in the project files (`coaching-plan/`). The backlog is copied here as `coaching_backlog_2026-12-13.csv`, with a `status` column that this file keeps current.
+
+The plan's goal stands: turn Pip into a personal coaching loop for four armies (40K Necrons and Orks, AoS Orruk Warclans and Soulblight Gravelords). Decide before advice, explain the plan, change a fact, take one cue to the table, review the game, and revisit the skill later. Nothing in this file is a claim that players improve. That needs the preregistered checks in ROADMAP "Scientific guardrails".
+
+## Where the plan does not match this project
+
+| Plan item | What is true here | Adjustment |
+| --- | --- | --- |
+| "No canonical deployment URL" (WC-001) | The live site is the Coach artifact on claude.ai. Its `release.json` names the source commit and file hashes. | Receipt below. |
+| IndexedDB store plus an export/import handoff between desktop and phone (WC-010, WC-011) | The artifact runtime already has a database with per-person documents under `data/users/<id>/`. They are private to the signed-in person and follow them between phone and desktop. | Use per-person documents as the primary store. Keep `localStorage` for the standalone local build, and keep a JSON export/import as the backup. A separate sync service is not needed. |
+| Hosted AI service with server-side keys (WC-053) | The artifact asks Claude through the runtime. The local build keeps keys in the browser only (docs/LOCAL.md). | Drop the hosted service. |
+| Public release, hosting choices, licensing, accounts | The site is for one person only. | Out of scope. |
+| An independent qualified tactical reviewer for every graded key (WC-026, WC-051) | There is no second reviewer. | Arithmetic and rules facts are pinned by tests. Tactical answers are labelled as Pip's judgment, the player can mark agree or disagree, and no skill level is claimed from them. |
+| "Saved rosters" for all four armies (WC-002) | The page's saved-list store holds two lists, both dated 29 November 2026 with no detachment: Necrons (15 units) and Orks (21 units). No Orruk or Soulblight list is saved. The AoS lists on the page are examples. | The player supplies the current four lists in R1. |
+| Release estimates in focused days | Planning ranges only. | Not used for scheduling. Each release is proposed and approved separately. |
+| VTT and reminders "projects" | Reminders is part of this page. No VTT exists in this repository. | VTT links are out of scope. |
+
+## R0 receipt (14 December 2026)
+
+Checked on `main` at `0ef2f7c` with Python 3.13 and Node 22.
+
+| Ticket | Result | Evidence |
+| --- | --- | --- |
+| WC-001 deployed baseline | Live version `1797206956-d2de` of the Coach artifact is `main` at `0ef2f7c`. All 135 manifest entries that come from git match `main` byte for byte. The live artifact also holds one stray file, `tools/build_timings.py`, outside the manifest. | Live `release.json` and `list_files` compared with the checkout. |
+| WC-007 reproducible release | `stage_web.py` with the 12 December rules zip reproduces every source and rules file of the live manifest. Only the five private `meta_*` aggregates differ, because they come from `--extras`. Rollback is to stage an earlier commit and republish it. | Staged-manifest comparison. |
+| WC-003 rules context | The release pins export dates (40K 2026-12-11, AoS 2026-11-22) and a snapshot hash per system. Practice records do not yet store which bundle they were answered under. | `release.json`; `web/practice.js` record fields. R1 adds the bundle to each attempt. |
+| WC-005 both system journeys | Learn, Prepare, Improve and Practice open and render in 40K and AoS, at 400px and 1280px, with no horizontal overflow and no script errors on the staged build. Console errors were only missing private aggregates and a blocked font CDN in the test container. | Playwright smoke run on the staged build. |
+| WC-002 four rosters | Open. Only two of four lists are saved, and those predate the December changes. | See above. |
+| WC-004 capability coverage | Partly met. ROADMAP lists the limits of each tool in prose tables. There is no machine-readable register yet. | ROADMAP sections from 12 December. |
+| WC-006 golden cases | Partly met. 50 Python and 80 JS test scripts pass. Real-profile checks exist for the Necron and Ork list numbers (PR #50). None yet exist for Orruk or Soulblight profiles. | Test run on `0ef2f7c`. |
+
+Known limits the plan relies on, confirmed in code: practice history keeps the last 120 attempts per system in `localStorage` (`pip-practice-v1-<game>`) on one device; AoS replays use a fixed priority order; replay groups are points on the board.
+
+## R1 proposal: durable coaching loop
+
+Waiting for the go-ahead. Proposed scope:
+
+1. **My armies.** Save the four current lists as the active armies, each with stable army and unit ids that survive reordering and renaming. Example lists stay marked as examples.
+2. **Learner record.** Move practice history into the per-person store, keep a permanent record of which positions have been seen, and store the rules bundle with each attempt. Migrate existing `localStorage` history, marked as older practice.
+3. **Backup.** Export all records to a JSON file and import them back without overwriting newer entries.
+4. **Today.** One screen with the active army, an optional next game, and one recommended exercise for 5, 15 or 30 minutes, with the reason it was chosen (a recent miss, a confident miss, or a revisit that is due).
+5. **Game goal and bookmark.** Set one goal before a game. Afterwards, save one decision as a practice position that comes back as a follow-up exercise.
+6. **Progress.** Counts by system and skill with denominators, separating first attempts, retries and attempts with a hint. No rating.
+7. **First exercises.** One Necron or Ork decision and one Orruk or Soulblight decision, each with a later variant that changes a real fact.
+
+Not in R1: the curriculum and army books (R2), new spatial engine work (R4), tactical review workflow (R3).
