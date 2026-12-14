@@ -1,0 +1,286 @@
+# Games map replay
+
+**Games → Study on the map** follows the recorded actions
+in a saved game. The action card, battlefield view and round controls share one
+revealed step. Guess mode keeps the map at the current step until the next action
+is revealed. Going back or jumping to a round reconstructs that same revealed
+history; it does not continue from the final board.
+
+This replay describes the imported record. The separate **Play five rounds on the
+map** exercise generates its own deployment, terrain, choices and outcomes. Its
+snapshots are not evidence of what happened in an imported game, and neither
+view establishes legal movement, line of sight or a stronger forecast.
+
+## Older records and missing positions
+
+The original Games schema contains army lists, deployment prose, event text,
+round scores and losses, but no measured positions. Those records remain valid.
+They use an unscaled schematic, with unknown locations kept explicit. A token's
+arrangement for readability is not a measurement of its place on the table.
+
+Only an explicit completed move onto the centre or an identified army's
+deployment area can support a legacy relative destination. A stated intention,
+movement toward an area, a charge distance, or the location of a shooting target
+does not establish the acting unit's destination. Legacy left/right descriptions
+are left unresolved because the speaker's viewpoint can change. An unsupported
+move clears the current location; any retained earlier observation is a last-seen
+location, not a claim that the unit remains there.
+
+Army lists may contain several squads with the same name. A name alone must not
+arbitrarily select one of those squads. An ambiguous action remains unresolved.
+Likewise, a hit, wound or model loss does not establish destruction of a unit.
+
+The score and loss summaries retain the stepper's conservative timing: an
+aggregate row with only a round number becomes known after that round is
+complete, or at the final step. A sufficiently identified event can record a
+status change when it happens. Later events and reserve arrival rounds must not
+move tokens ahead of the revealed step. The full result remains available in the separate archive. Decision practice
+removes the archive results while the player works through a decision.
+
+## Optional spatial schema, version 1
+
+The existing record fields are unchanged. A record may add `spatial`, and an
+individual event may add its own `spatial` object. Absence of this extension is
+normal. Unknown coordinates and regions are `null` or omitted, never zero-filled.
+
+### Record-level spatial data
+
+| Field | Shape | Meaning |
+| --- | --- | --- |
+| `version` | `1` | The supported extension version. |
+| `width`, `height` | Positive numbers, optional | Explicitly supplied battlefield dimensions in inches. Do not assume a usual board size. |
+| `evidence` | String, optional | A short source quote establishing dimensions and the coordinate frame, when present. |
+| `units` | Array | Stable unit identities and only their initial deployment observations. |
+| `objectives` | Array | Stable objective identities and supported initial observations. |
+| `terrain` | Array | Explicitly supplied axis-aligned rectangles. |
+| `zones` | Array | Explicitly supplied deployment polygons assigned to an army. |
+
+Unit rows have this shape:
+
+```js
+{
+  id: "A1",                 // Unique within the record; never a player name.
+  side: "A",                // "A" or "B".
+  name: "Example squad",
+  pos: null,                // Or an explicit [x, y] in the supplied frame.
+  region: null,             // Or one of the region values below.
+  evidence: "Source quote", // Required for a spatial/status claim.
+  status: "reserve"         // Optional: "active" or "reserve" at deployment.
+}
+```
+
+Use distinct IDs for distinct squads, including identical names. A ten-model
+squad is one unit, not ten squads. Reuse the same ID throughout its events. A
+generated ID is an identifier, not evidence of a location. Do not fill the
+initial position from a later movement, arrival or casualty description.
+
+Objective rows contain `id`, `name`, `pos: null | [x, y]`, optional `region`,
+`evidence`, and optional `owner`. `owner` is `"A"`, `"B"`, `"neutral"` or
+`"unknown"`. The initial owner must describe deployment. Neutral is a reported
+uncontrolled state; unknown means the record does not establish control. Being
+near or standing on an objective does not by itself establish ownership.
+
+Terrain rows contain `{x, y, w, h, name, evidence}`. Zone rows contain
+`{side, points, evidence}`, with `points` holding at least three `[x, y]` pairs.
+Unsupported shapes must not be replaced with guessed rectangles or polygons.
+Do not borrow the generated replay's practice terrain to fill missing history.
+
+### Event-level spatial data
+
+| Field | Shape | Meaning at this event |
+| --- | --- | --- |
+| `unitId` | String, optional | Acting unit, if unambiguously identified. |
+| `targetId` | String, optional | Target unit, if unambiguously identified. |
+| `to` | `[x, y]`, optional | The acting unit's explicitly supplied destination. |
+| `region` | Region value, optional | The acting unit's explicitly reported relative destination. |
+| `evidence` | String | A short exact quote supporting the event's spatial claims. |
+| `status` | Status value, optional | New status of the acting unit. |
+| `targetStatus` | Status value, optional | New status of the identified target. |
+| `objectiveId` | String, optional | The objective affected by this event. |
+| `owner` | `"A"`, `"B"`, `"neutral"`, `"unknown"` | A supported ownership change for `objectiveId`, when supplied. |
+| `path` | Array of `[x, y]`, optional | Explicitly supplied route points; not an inferred legal path. |
+
+Event status values are `"active"`, `"reserve"`, `"destroyed"` and `"unknown"`.
+An event must identify the entity to which a change applies. A target status
+change needs an explicit ID or an unambiguous recorded target name, as well as
+evidence. Do not assign the acting unit's status to its target or vice versa.
+
+Region values are `"a-deployment"`, `"left"`, `"centre"`, `"right"` and
+`"b-deployment"`. Use `null` or omission when the region is unknown. Left and right
+require an explicitly established viewpoint. Map "our deployment" or "enemy
+deployment" to an army only when the speaker's side is clear. Region positions
+remain schematic even if the record also names an official layout.
+
+### Evidence and coordinates
+
+The extractor in `web/app2.js` asks for a short exact transcript quote for every
+spatial claim: initial placement, region, status, control, dimensions, terrain,
+zones and later movement. A shared quote may support several fields only when it
+actually states each claim. Quotes omit player names and personal details. A
+nonempty evidence string is provenance supplied by the extractor, not independent
+proof that the transcript or extraction is correct.
+
+Measured coordinates use inches from an explicitly supplied upper-left origin:
+x increases right and y increases down. A source in another coordinate frame
+needs an explicit conversion before import. Do not use coordinates when the
+dimensions, units or origin are missing or ambiguous. Moving 6 inches, needing a
+9-inch charge, or standing within 3 inches of a marker does not give `[x, y]`.
+Most transcripts therefore remain unscaled.
+
+The replay boundary must validate version, field shapes, finite numbers, board
+bounds, unique IDs, references and evidence before using spatial data. Malformed
+or unsupported geometry must remain unresolved rather than become a plausible
+location. Record data is untrusted text and must be escaped when rendered.
+
+## Import and persistence
+
+`extractPrompt()` describes this optional extension. `runExtract()` counts the
+UTF-8 bytes of the complete request, including these instructions and the title,
+against the assistant's advertised input limit. It submits that same counted
+prompt. The original source hash groups extractions. Each distinct revision gets its own Games record.
+An older record is not re-extracted or migrated merely by opening the map.
+
+The stepper's normalized event list must retain supported spatial data and keep
+its relationship to the source event. Preserve extraction order, with the
+existing deployment-first treatment, rather than sorting events by inferred
+coordinates or phases. Reconstruct the visual state from the revealed prefix.
+Future positions, ownership or casualties cannot initialize earlier steps.
+
+## Import a VTT simulation
+
+In the [VTT](https://bmckernan87.github.io/warhammer-vtt/) open **AI vs AI**,
+choose **Full supported-phase match**, run a match, and choose **Export for Pip**.
+In Pip, open **Games → Import a VTT replay or restore a backup** and choose
+that JSON. Choose **Study on the map** or **Decision practice** immediately.
+Importing the same simulation again reuses the existing revision. This copy
+stays on the device. Back it up to take the game and reviewed map elsewhere.
+The simulation stays outside the shared transcript archive and forecast data.
+
+The [VTT exporter](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/coachReplay.ts)
+replays a validated autonomous v2 recording and serializes resolved states as
+`coach-replay` version 1. The raw autonomous recording, tactical replay and
+checkpoint formats cannot be imported here. Pip reads the frames in order,
+including frame zero, without executing commands, making new AI decisions or
+rolling dice. Side A is the VTT attacker and B the defender. An acting side
+may differ from the active turn owner. AoS priority can yield consecutive
+turns for the same army.
+
+The exporter converts pixels to inches once. The importer expects a 60 × 44
+inch board with the origin at the upper left. Group markers show the centre
+of surviving models. Select a unit and expand **Source models and dice** to
+inspect simulated bases, health, positions, routes and attack rolls at the
+current step. User corrections to a marker leave source models untouched.
+AoS allocated damage remains separate from the models’ health. Score and
+control come from separate fields. An unknown owner stays unknown. The map
+does not determine legal reach, line of sight, coherency or objective control.
+
+`web/game_interchange.js` limits files to 16,000,000 bytes, up to 817 frames
+including at most 800 commands after the opening, and the supported practice
+versions below. The adapter checks IDs, references, frame ordering, counts,
+board bounds, health, score changes, dice and checksum before saving. The
+checksum can detect accidental changes. It cannot verify who made the file
+or whether a tabletop move is legal.
+
+| System | Rules | Domain | Units per side | Models per unit |
+| --- | --- | --- | ---: | ---: |
+| 40K | 40k-11e-autonomous-practice-1 | 40k-11e-practice-4 | 4 | 5 |
+| AoS | aos-4e-autonomous-practice-15 | aos-4e-practice-9 | 8 | 20 |
+
+## Verification
+
+Use synthetic 40K and AoS records for these checks:
+
+- Legacy records work with unknown positions and an unscaled caption.
+- Back, round jumps and replaying the same step reconstruct the same state.
+- Guess mode reveals no upcoming coordinate, destination, result or casualty.
+- Duplicate names, missing evidence and ambiguous targets stay unresolved.
+- An unsupported movement clears the current location without inventing one.
+- Invalid coordinates, paths, bounds, ownership and zone shapes cannot create
+  misleading measured geometry.
+- An AoS record stays AoS regardless of the application's current system tab.
+- Names, event text and evidence cannot inject markup.
+- Phone and desktop layouts keep the map, event description and controls usable.
+
+These checks establish the replay's data handling and presentation. They do not
+measure prediction accuracy or player improvement.
+
+## Observation and revision boundary (December 13 update)
+
+The current map accepts legacy records, spatial v1, and spatial v2 with an
+`observations` array. A v2 row identifies one fact by `id`, `subjectId` and
+`kind`. Values are positions (inch pair, region or null), status, health
+(modelsRemaining, modelsLost, healthRemaining or allocatedDamage), objective
+position or control. Each has an evidence excerpt, sourceRef, sourceHash,
+provenance and precision. Position accuracy is not guaranteed by numeric input.
+The inline bridge also accepts positionEvidence, statusEvidence,
+targetStatusEvidence and controlEvidence. A change of status or control leaves
+the location evidence and its date alone.
+
+`occurredAtEventId` says when to apply the fact. `availableAtEventId` says
+when it can first be shown. Both refer to the selected extraction, with
+`start` denoting deployment. A late report of an earlier fact enters only at
+disclosure and cannot override a more recent move. Import time has no bearing on
+either boundary. WHGameStepper.view returns only revealed history, frame,
+scores, roster and choices. The next side and phase can cue an exercise.
+The source title, later unit names, raw event metadata and reserve arrival
+rounds are excluded from this view. Statements in the supplied deployment
+and roster must themselves be pregame facts.
+
+WHGameRecord groups extractions by system and full source hash. New extractions
+get content-based document IDs. Old documents are still readable and retain
+their IDs. A repeated identical extraction reuses its revision. Explicit event
+IDs are supported. Otherwise stable action keys include timing, participants
+and text, with occurrence suffixes for repeated actions in a single revision.
+Local keys are references, never signatures. Reconciliation requires the same event ID, unique matching action
+content and a unique subject match. Missing, ambiguous or changed matches stay
+on the previous revision. Backups pair the source with separate reviewed
+observations, and are checked before restoration. No raw transcript is stored.
+
+## Using the reviewed map
+
+Choose **Study on the map** in Games. Select a unit on the board or in its
+list, then expand **Place or correct at this step**. Change a region, type a
+point or tap the board. Record what supports the edit and distinguish a source
+observation from an estimate. Status and control changes have independent
+evidence. Removing a correction restores the underlying observation. Marking
+a location unknown clears it until another placement. Undo and redo apply
+during that session. Every saved correction becomes available at its selected
+step. Only enter facts you could have known then. For a retrospective statement
+use the later disclosure step or a v2 pair of occurrence and disclosure IDs.
+
+At Start, supply the dimensions and confirm the origin when no coordinate
+context is present. An optional layout from the matching system supplies
+assumed objective positions only. Unsupported geometry stays unknown. Review
+unresolved actions when useful. Duplicate names require a chosen squad.
+A saved location can go stale or be invalidated by a move with no endpoint.
+Use Map view to zoom, follow a selected marker or reset the view.
+
+**Back up this replay** includes the extraction and the selected reviewed map.
+Restore the JSON from Games. Keep private files private. When local storage is
+blocked or full, export before closing the session. Inside the signed-in viewer,
+corrections use private storage. A conflict keeps both histories. View each
+copy and continue from one. The archive still holds older extractions. Supply
+the original file or paste the original text under Transcript import to enrich
+a record with a matching source hash. An older record without that hash
+cannot be automatically linked. The workflow never retrieves a transcript on
+its own.
+
+## Decision practice
+
+Start directly from Games or stop in Study before an action. The phase menu
+groups consecutive events in source order. Turn ownership is displayed only
+where supplied. Autoplay is opt-in and pauses at decision stops. Use the
+previous/next stops and before/after controls, or bookmark the next action.
+An action by an identified side and unit is a candidate decision, excluding
+end-of-turn and scoring summaries. This is a navigation aid, not a tactical
+ranking. When no such action exists, every recorded event is available.
+
+In Decision practice the archive and study controls leave the active view.
+Pick a unit or name your action, state how it scores, anticipate the reply
+and give a fallback. Commit before revealing. Optional critique uses a frozen
+allowlist excluding source excerpts, later facts and record identifiers.
+Compare the recorded action with your reasoning and save one tabletop cue.
+The session works without an assistant. The Ledger separates attempts,
+previously seen positions and retries, including after a source revision.
+Use the Today backup for attempts and bookmarks. Neither a successful result
+nor agreement with the player proves a move was optimal.

@@ -268,3 +268,41 @@ Regression checks use synthetic cards in the round plans, trials, review, decisi
 ## Personal coaching program · 14 December 2026
 
 A plan to turn Pip into a coaching loop for four personal armies (two per system) is tracked in `docs/COACHING_PROGRAM.md`, with its backlog in `docs/coaching_backlog_2026-12-13.csv`. R0 (baseline checks) is recorded there: the live page matches `main`, staging reproduces it, and all four coaching journeys run in both systems at phone and desktop widths. R1 is built: the Today screen, the private coaching record with backup, My armies, the game goal and bookmark, progress counts, and two new exercises (Necron beam and AoS charge-or-hold). See DATA.md, "Coaching record and Today". R2 is built: the course with evidence states, the quick check, army books with your notes, a glossary and 12 practice families per system. R3 is built: every practice case passes a scenario contract, feedback shows a grade, you can challenge feedback, AoS replays take who goes first in each round, and there are two new timing lessons. R4 is built: measuring lessons on exact boards, a move-by-move view of games imported from transcripts (with a guess mode), and Plan first in the five-round replay. R5 is built: an opponent portfolio of four plans per system, plan-first playbooks with battle cards, list experiments in the private record, a practice clock, and multi-file transcript import.
+
+## Games map replay · 13 December 2026 (America/Denver)
+
+**Games → Study on the map** shows a
+battlefield alongside each revealed action. The previous/next buttons, round
+jumps, slider and keyboard share one cursor. Guess mode leaves the map on the
+last revealed action. Selecting a unit shows its evidence without clearing a
+partially written guess. Reserve arrival rounds are no longer announced in the
+deployment card.
+
+- Older records use a labelled, unscaled region diagram. Only narrow, explicit
+  completed-move wording supports an inferred centre or deployment destination.
+  Unknown positions, reserves and destroyed units remain visible in their own
+  lists. A move without a supported endpoint clears the previous position.
+- Optional spatial observations support a board with supplied inch dimensions,
+  terrain footprints, deployment polygons, objective ownership, distinct squad
+  IDs, movement endpoints and recorded waypoints. Missing geometry stays absent.
+  Source quotes are displayed for inspection; their presence is not independent
+  verification. The extractor now requests these fields only when reported.
+- The snapshot-and-SVG interaction adapts the user's VTT spectator pattern into
+  the existing static page. It adds no React, Three.js, Firebase or engine
+  dependency. Games accepts resolved simulation exports from the VTT full
+  autonomous spectator. Video reconstruction, movement adjudication and control
+  calculations remain outside this replay. Forecast inputs are unchanged.
+- Choose **Decision practice** to commit a scoring plan, opponent reply and
+  fallback before the reveal. Save one next-game cue in the existing Ledger.
+  Optional corrections, bookmarks and attempts reference the source revision
+  and cutoff. An ambiguous match keeps prior work with its original record.
+- Regression tests use synthetic 40K/AoS records and cover chronological state,
+  hidden future actions, stable identities, missing/invalid coordinates, return
+  after destruction, overlapping labels, escaping and keyboard interaction.
+  Chromium checks at 400 and 1366 pixels passed with synthetic staging data.
+  The public Claude artifact still reported ea50f1919def at the release check.
+  The compiled release catalog, permitted aggregates and a signed-in publisher
+  are needed to verify and publish that separate build.
+
+See [Games map contract and usage](GAME_MAP.md) for evidence rules, bounds and
+the pinned VTT references.

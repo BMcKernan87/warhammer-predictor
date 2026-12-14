@@ -1,0 +1,165 @@
+/* Synthetic observation fixtures only. The VTT runs its own domain tests. */
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const I = require("../../web/game_interchange.js"), S = require("../../web/game_stepper.js");
+const R = require("../../web/game_record.js"), M = require("../../web/game_map.js");
+
+function seal(payload) {
+  const {checksum,...body} = payload;
+  const text = JSON.stringify(body, (_,v) => v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k,v[k]])) : v);
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i),16777619) >>> 0;
+  return {...body,checksum:h.toString(16).padStart(8,"0")};
+}
+
+function fixture(game) {
+  const aos = game === "aos", frames = [];
+  const unit = (side,name,pos) => ({side,name,id:"u"+side,pos,status:"active",modelsRemaining:1,modelsLost:0,
+    healthRemaining:3,...(aos ? {allocatedDamage:0} : {}),models:[{id:"m"+side,pos,hp:3,maxHp:3,
+      base:{widthMm:32,heightMm:32,shape:"round"}}]});
+  const a = unit("A",aos ? "Brutes" : "Immortals",[8,8]), b = unit("B",aos ? "Blood Knights" : "Boyz",[24,22]);
+  const objectives = [{id:"o1",name:"Central marker",pos:[30,22],owner:"unknown"}];
+  const phases = aos ? ["start","hero","movement","shooting","charge","combat","end"] : ["command","movement","shooting","charge","fight"];
+  const score = {A:0,B:0};
+  function add(kind,round,turn,phase,extra={}) {
+    frames.push(structuredClone({id:"f"+frames.length,round,turn,side:turn,kind,phase,event:kind,result:"Synthetic "+kind,
+      score,units:[a,b],objectives,dice:[],draws:[],...extra}));
+  }
+  if (aos) {
+    add("deployment",0,"A","deployment",{units:[a],unitId:a.id});
+    add("deployment",0,"B","deployment",{unitId:b.id});
+  }
+  add("opening",1,"A",phases[0],{draws:[0.8,0.2]});
+  for (const round of [1,2,3]) for (const side of aos && round === 2 ? ["B","A"] : ["A","B"]) for (const phase of phases) {
+    if (phase === (aos ? "end" : "command")) {
+      if (side === "A") { score.A += 2; objectives[0].owner = "A"; }
+      add("score",round,side,phase);
+    }
+    if (phase === "movement" && round === 1 && side === "A") {
+      const path = [a.pos,[11,11],[14,9]];
+      a.pos = a.models[0].pos = path.at(-1);
+      a.models[0].path = path;
+      add("tactical",round,side,phase,{event:"Move",path,unitId:a.id,resources:{A:1,B:2}});
+      delete a.models[0].path;
+    }
+    if (phase === "shooting" && side === "A" && round < 3) {
+      b.healthRemaining = round === 1 ? 2 : 0;
+      if (!aos) b.models[0].hp = b.healthRemaining;
+      else b.allocatedDamage = round === 1 ? 1 : 0;
+      if (round === 2) {
+        b.models[0].hp = 0; b.pos = null; b.modelsLost = 1; b.modelsRemaining = 0; b.status = "destroyed";
+      }
+      add(aos ? "aos-attack-resolve" : "tactical",round,side,phase,{event:"Shoot",unitId:a.id,targetId:b.id,
+        dice:[{attack:1,hit:5,wound:4,save:2,saved:false,damage:round,wardRolls:[],attackingModelId:"mA"}],
+        draws:[0.8,0.6,0.2]});
+    }
+    add("phase-end",round,side,phase);
+  }
+  return seal({format:"coach-replay",version:1,source:"simulation",recordingId:"vtt-12345678",game,frames,winner:"A",
+    rulesVersion:aos ? "aos-4e-autonomous-practice-15" : "40k-11e-autonomous-practice-1",
+    domainVersion:aos ? "aos-4e-practice-9" : "40k-11e-practice-4",mission:"Synthetic test",
+    sides:{A:{faction:aos ? "Orruk Warclans" : "Necrons"},B:{faction:aos ? "Soulblight Gravelords" : "Orks"}},
+    board:{width:60,height:44,units:"in",origin:"upper-left",terrain:[{x:2,y:4,w:6,h:2,name:"Training wall"}]}});
+}
+
+for (const game of ["40k","aos"]) test(game + " · resolved simulation stays equivalent at every cutoff without new dice", () => {
+  const source = fixture(game), original = JSON.stringify(source);
+  const random = Math.random;
+  let g;
+  try {
+    Math.random = () => { throw new Error("Do not roll during import"); };
+    g = I.convert(source);
+    assert.deepEqual(I.convert(original),g);
+  } finally { Math.random = random; }
+  assert.equal(JSON.stringify(source),original);
+  assert.deepEqual(R.restore(R.exportText(g)).record,g);
+  assert.equal(g.simulation,true);
+  assert.equal(g.final.verified,false);
+  const list = S.steps(g), changes = new Map(), records = [g.vtt.initial,...g.events];
+  assert.equal(list.length,source.frames.length);
+  for (const [i,f] of source.frames.entries()) {
+    const event = records[i], state = M.frame(g,list,i), step = list[i], known = S.known(g,list,i);
+    assert.equal(event.sourceFrame,f.id);
+    assert.deepEqual([event.round,event.phase,event.turn,event.side],[f.round,f.phase,f.turn,f.side]);
+    assert.deepEqual([step.round,step.phase,step.turn,step.side],[f.round,f.phase,f.turn,f.side]);
+    assert.deepEqual([state.round,state.phase],[f.round,f.phase]);
+    assert.equal(state.action?.actorId ?? undefined,f.unitId);
+    assert.equal(state.action?.targetId ?? undefined,f.targetId);
+    assert.equal(step.result,f.result);
+    assert.deepEqual(event.score,{a:f.score.A,b:f.score.B});
+    assert.deepEqual(step.score,event.score);
+    assert.deepEqual([known.vp.a,known.vp.b,known.vp.snapshot],[f.score.A,f.score.B,true]);
+    assert.equal(known.final?.winner,i === list.length-1 ? source.winner : undefined);
+    assert.deepEqual(event.dice,f.dice);
+    assert.deepEqual(event.draws,f.draws);
+    assert.deepEqual(state.action?.path || [],f.path || []);
+    assert.equal(state.terrain[0].x,2);
+    assert.equal(state.objectives[0].owner,f.objectives[0].owner);
+    assert.deepEqual(state.warnings,[]);
+    for (const c of event.modelChanges) changes.set(c.unitId,c.models);
+    assert.equal(changes.size,f.units.length);
+    for (const u of state.units) {
+      const raw = f.units.find(r => r.id === u.id);
+      if (!raw) { assert.equal(u.status,"unknown"); assert.equal(u.pos,null); continue; }
+      assert.deepEqual(changes.get(u.id),raw.models);
+      assert.deepEqual(u.pos,raw.pos);
+      assert.equal(u.status,raw.status);
+      assert.equal(u.healthObservation.provenance,"simulation");
+      for (const k of ["modelsRemaining","modelsLost","healthRemaining","allocatedDamage"])
+        assert.equal(u.healthObservation.value[k],raw[k]);
+    }
+  }
+});
+
+test("Reject damaged or incompatible snapshots even with a recomputed transport checksum", () => {
+  const game = fixture("40k"), original = I.convert(game);
+  const mutations = [
+    x => x.version++, x => x.source = "tabletop", x => x.game = "aos", x => x.rulesVersion = "new",
+    x => x.board.units = "px", x => x.board.origin = "lower-left", x => x.board.height = 880,
+    x => x.board.terrain[0].w = true, x => x.frames[1].score.B = 1,
+    x => x.frames.find(f => f.path).phase = "command",
+    x => x.frames[1].id = "f0", x => x.frames[1].turn = "X", x => x.frames[1].round = 3,
+    x => x.frames[1].phase = "hero", x => x.frames[1].unitId = "missing", x => x.frames[1].targetId = "missing",
+    x => x.frames[1].units[1].id = "uA", x => x.frames[1].units[0].models[0].id = "mB",
+    x => x.frames[1].units[0].pos = [999,2], x => x.frames[1].units[0].models[0].pos = [1,1],
+    x => x.frames[1].units[0].pos = x.frames[1].units[0].models[0].pos = [0.02,1],
+    x => x.frames[1].units[0].allocatedDamage = 1, x => x.frames[1].objectives[0].owner = "neutral",
+    x => x.frames[1].objectives[0].id = "o2", x => x.frames.find(f => f.path).path[0] = [4,1],
+    x => x.frames.find(f => f.dice.length).dice[0].attackingModelId = "unknown",
+    x => x.frames.find(f => f.dice.length).dice[0].attackingModelId = "mB",
+    x => delete x.frames.find(f => f.path).unitId, x => delete x.frames.find(f => f.dice.length).targetId,
+    x => x.frames[0].units = Array(9).fill(x.frames[0].units[0]), x => x.frames.pop(),
+    x => x.frames = Array(818).fill(x.frames[0])
+  ];
+  for (const edit of mutations) {
+    const copy = structuredClone(game); edit(copy);
+    assert.throws(() => I.convert(seal(copy)), Error, String(edit));
+  }
+  assert.throws(() => I.convert({...game,checksum:"incorrect"}), /checksum/);
+  assert.throws(() => I.convert("x".repeat(I.MAX_BYTES+1)), /16 MB/);
+  assert.throws(() => I.convert("🔥".repeat(I.MAX_BYTES/4+1)), /16 MB/);
+  assert.throws(() => I.convert({...game,mission:NaN}), /finite/);
+  assert.deepEqual(I.convert(game),original);
+});
+
+test("Simulation details rewind model records and dice without revealing later placements", () => {
+  const g = I.convert(fixture("aos"));
+  assert.match(I.details(g,0),/mA · At 8″, 8″/);
+  const first = I.details(g,0,"uB");
+  assert.match(first,/No placement/);
+  assert.doesNotMatch(first,/mB|24″|rolled damage/);
+  const move = g.events.findIndex(e => e.spatial.path) + 1;
+  const shot = g.events.findIndex(e => e.dice.length) + 1;
+  assert.match(I.details(g,move,"uA"),/Route 8″, 8″ → 11″, 11″ → 14″, 9″/);
+  assert.doesNotMatch(I.details(g,move+1,"uA"),/Route/);
+  assert.match(I.details(g,shot,"uB"),/rolled damage 1/);
+  assert.match(I.details(g,shot,"uB"),/3\/3 HP/);
+  assert.match(I.details(g,g.events.length,"uB"),/Removed/);
+  assert.equal(I.details(g,0,"uB"),first);
+  g.events[shot-1].dice[0].weaponName = "<img onerror=x>";
+  g.vtt.mission = '<script>bad()</script>';
+  assert.doesNotMatch(I.details(g,shot,"uB"),/<img|<script>/);
+  assert.equal(I.details(g,-1,"uA"),"");
+  assert.equal(I.details({},0),"");
+});

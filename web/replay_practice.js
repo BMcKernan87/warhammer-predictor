@@ -4,10 +4,13 @@
   "use strict";
   const canonical = (x, allowed) => typeof x === "string"
     ? allowed.find(v => typeof v === "string" && v.toLowerCase() === x.trim().toLowerCase()) || "" : "";
-  const phases = game => ["Deployment", ...(game === "aos" ? ["Hero"] : ["Command"]), "Movement", "Shooting", "Charge", "Fight", "Scoring"];
+  const phases = game => ["Deployment", "Start of turn", ...(game === "aos" ? ["Priority roll","Hero"] : ["Command"]),
+    "Movement", "Shooting", "Charge", ...(game === "aos" ? ["Combat"] : ["Fight","Reaction"]), "Scoring", "End of turn"];
+  // Older extraction prompts called both melee phases "Fight".
+  const phaseName = (game, value) => game === "aos" && canonical(value,["Fight"]) ? "Combat" : canonical(value, phases(game));
   const skillFor = phase => ({
     Shooting: "Delivery", Charge: "Delivery", Deployment: "Roles", Movement: "Counterplay",
-    Scoring: "Scoring", Command: "Timing", Hero: "Timing", Fight: "Priority"
+    Scoring: "Scoring", Command: "Timing", Hero: "Timing", Fight: "Priority", Combat: "Priority", "Priority roll": "Timing"
   })[phase] || "Counterplay";
   const tips = {
     Delivery: "If the roll fails, which unit is exposed and what can still reach the marker?",
@@ -25,17 +28,24 @@
     return "review-" + (h >>> 0).toString(36);
   }
   function before(record, {side, round, phase}, catalog) {
-    const events = record.events, allowed = phases(record.game);
+    const events = record.events, phaseOf = e => phaseName(record.game,e.phase);
     if (!Array.isArray(events) || !["A","B"].includes(side) || !Number.isInteger(round) || round < 0 || round > 5) return null;
     const index = events.findIndex(e => e && e.side === side && e.round === round &&
-      canonical(e.phase, allowed) && (!phase || canonical(e.phase, allowed) === phase));
+      phaseOf(e) && (!phase || phaseOf(e) === phase));
     if (index < 0) return null;
     // Only earlier entries, never the selected actor, action, target, VP, result
     // or timestamp. The extracted prose can mention the end of the game.
-    const past = [];
-    for (const e of events.slice(0, index)) {
+    const past = [], stepper = root.WHGameStepper;
+    let earlier = events.slice(0,index);
+    const ref = stepper?.reference?.(record, events[index]);
+    if (ref) {
+      const list = stepper.steps(record), cutoff = list.findIndex(e => e.eventId === ref.cutoffId);
+      if (cutoff < 0) return null;
+      earlier = stepper.view(record,cutoff,list).history;
+    }
+    for (const e of earlier) {
       if (!e || !Number.isInteger(e.round) || e.round < 0 || e.round > round || !["A","B"].includes(e.side)) continue;
-      const p = canonical(e.phase, allowed);
+      const p = phaseOf(e);
       if (p) past.push({round: e.round, side: e.side, phase: p, unit: canonical(e.unit, catalog[e.side])});
     }
     // Exact catalog names only. Round-only observations are unsafe during
@@ -49,7 +59,7 @@
         if (unit) known.push("R" + e[field] + " " + e.side + " · " + unit + " " + label);
       }
     }
-    return {side, round, phase: canonical(events[index].phase, allowed), past: past.slice(-4), known, index};
+    return {side, round, phase: phaseOf(events[index]), past: past.slice(-4), known, index, ref};
   }
   function observed(record, index) {
     const e = record.events[index];
@@ -136,7 +146,7 @@
       if (archive) archive.open = false;
       const el = q("exercise"), tick = ++revision;
       const current = () => tick === revision && host.contains(el) && !blocked();
-      let header, id, initial = "Scoring", reveal, earlierOpponent;
+      let header, id, initial = "Scoring", reveal, earlierOpponent, ref;
       if (rec) {
         el.textContent = "Checking unit names…";
         const [a,b] = await Promise.all(names(rec).map(async name => {
@@ -146,7 +156,8 @@
         if (!current()) return;
         const p = before(rec, {side:q("side").value,round:Number(q("round").value),phase:q("phase").value}, {A:a,B:b});
         if (!p) { el.textContent = "No matching decision recorded. Try another phase, side or round."; return; }
-        id = key(JSON.stringify([game,rec.source_hash || rec.id,p.index]));
+        ref = p.ref;
+        id = key(JSON.stringify([game,rec.source_hash || rec.id,rec.events[p.index]]));
         initial = skillFor(p.phase);
         const [armyA, armyB] = names(rec);
         const notes = q("board").value.trim();
@@ -178,6 +189,7 @@
         e.preventDefault();
         if (!current() || e.currentTarget !== q("answer")) return;
         const entry = {game, id, position:header, source:rec ? "game" : "manual", skill:q("skill").value, confidence:Number(q("confidence").value)};
+        if (ref && root.WHRecord?.replayPin) Object.assign(entry, root.WHRecord.replayPin(game,ref));
         if (!Object.hasOwn(tips, entry.skill)) return;
         for (const k of ["choice","reason","reply","fallback"]) {
           entry[k] = q(k).value.trim();
@@ -210,6 +222,15 @@
           const {play, final} = reveal();
           q("played").textContent = play;
           q("outcome").textContent = final;
+          if (entry.replay) for (const name of ["played","outcome"]) {
+            const panel = q(name).closest("details");
+            panel.ontoggle = () => {
+              if (!current() || !panel.open) return;
+              root.WHRecord.markReplay(game, name === "played" ? ref : {...ref,eventId:"all"});
+              entry.replay.revealed = true;
+              if (attemptId) root.WHRecord.revealReplay(attemptId);
+            };
+          }
         }
         q("save").addEventListener("click", () => {
           if (!current() || q("save").disabled) return;
@@ -217,13 +238,13 @@
           const result = log({...entry, ok:value ? value === "keep" : null});
           attemptId = result.attemptId;
           q("assessment").disabled = q("save").disabled = true;
-          q("status").textContent = (result.retry ? "Retry" : "First attempt") + (result.saved ? " saved in this browser." : " for this session only.") + " See My practice history in Ledger. Use Set the decision to retry.";
+          q("status").textContent = (result.retry ? "Retry" : result.seen === "viewed" ? "Previously seen" : "First attempt") + (result.saved ? " saved in this browser." : " for this session only.") + " See My practice history in Ledger. Use Set the decision to retry.";
         });
       });
     });
     return {update};
   }
-  const api = {mount,before,observed};
+  const api = {mount,before,observed,alternative,skillFor,phaseName};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHReplay = api;
 })(typeof globalThis === "undefined" ? this : globalThis);

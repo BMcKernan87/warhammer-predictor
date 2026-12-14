@@ -379,96 +379,235 @@ Reply with only one JSON object:
  "missions":{"A":"","B":""},"layout":"","first_turn":"A"|"B"|null,
  "deployment":"<2-4 sentences on how each side deployed and what was held in reserve>",
  "reserves":[{"side":"A","unit":"","arrived_round":2}],
- "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
+ "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
  "destroyed":[{"side":"B","unit":"","round":2,"by":"<attacking unit or null>"}],
  "round_vp":[{"round":1,"a":null,"b":null}],
  "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
  "decisive":["<the 2-4 decisions players said mattered most>"]}
-Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends.
+Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends.
+
+Optional map evidence: add a top-level "spatial" object only when the transcript supports it. It has version:1 and may have width, height, evidence, units, objectives, terrain and zones. Use these row shapes; omit unsupported fields or use null for unknown positions/regions:
+units: [{"id":"A1","side":"A","name":"<unit>","pos":null,"region":null,"evidence":"<short exact transcript quote>","status":"active|reserve"}]
+objectives: [{"id":"O1","name":"<objective>","pos":null,"region":null,"evidence":"<short exact transcript quote>","owner":"A|B|neutral|unknown"}]
+terrain: [{"x":0,"y":0,"w":0,"h":0,"name":"<terrain>","evidence":"<short exact transcript quote>"}]
+zones: [{"side":"A","points":[[0,0]],"evidence":"<short exact transcript quote>"}]
+The zeros above describe numeric field types, never default coordinates. Omit terrain or zones unless their complete geometry is explicitly given. A polygon needs at least three points. width and height are positive numbers in inches, only when stated; never supply a usual board size. Coordinates are [x,y] in inches from an explicitly established upper-left origin, x increasing right and y down. Without that coordinate frame, leave pos null and omit to, path, terrain and zones. A move distance, charge roll or distance from an objective is not a position. Never invent a board layout, terrain, path, unit location or deployment orientation.
+
+Give separate squads stable unique IDs (A1, A2, B1, etc.), including squads with identical names; a model count is not a count of squads. Match an event to an ID only when the transcript identifies that squad unambiguously. Keep unresolved IDs absent, never select an arbitrary duplicate. Initial spatial.units contains deployment facts only: do not backfill it with later positions, arrivals or casualties. Initial objective ownership also describes deployment only. Later observations belong only to the event when they happened.
+
+An event may add "spatial":{"unitId":"A1","targetId":"B1","to":[0,0],"region":"centre","evidence":"<short exact transcript quote>","status":"active|reserve|destroyed|unknown","targetStatus":"active|reserve|destroyed|unknown","objectiveId":"O1","owner":"A|B|neutral|unknown","path":[[0,0],[0,0]]}. Include only fields supported by that event. status applies to the acting unit; targetStatus applies to the identified target; owner applies to objectiveId. Use positionEvidence, statusEvidence, targetStatusEvidence and controlEvidence separately when different quotations support these facts. If a later comment describes a past state, do not backfill it at the earlier action. Give a short exact evidence quote for EVERY spatial claim, including initial positions, regions, status, ownership and geometry. Quotes must omit player names and personal details. Never treat intended moves, forecasts or conditional statements as completed actions. A hit, wound or lost model does not mean the whole unit was destroyed.
+
+Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", or null. Use one only when explicitly stated and the viewpoint is unambiguous. Map own/enemy deployment to the correct army only if identified. Ambiguous left/right, "over here", "toward centre", or a target's location cannot establish the acting unit's destination. Most transcripts should produce an unscaled schematic with unknown positions. Preserve missing information rather than manufacture a complete map.
 
 ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
 const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = () => (window.WHGameImport ? window.WHGameImport.HELD_OUT : new Set());
+const videoId = name => (String(name || "").match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1];
 let extractStop = false;
-async function extractOne(sample, db, text, title, source) {
+// One extraction: returns a status sentence. Shared by the single and multi-file paths.
+async function extractOne(sample, db, text, title, source, selected) {
   const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
   if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
   g.extracted = new Date().toISOString(); g.source = source; g.source_hash = await sha256(text);
-  const id = slug(g.title || "game") + "-" + g.source_hash.slice(0, 6);
-  if (db) await db.doc("games/" + id).set({...g, id});
-  else { GAMES = [{...g, id}, ...GAMES]; renderGames(); }
-  return g;
+  const previous = selected || replayRecords().find(x => x.source_hash === g.source_hash && x.game === g.game);
+  const record = WHGameRecord.revision(g, previous), id = record.id;
+  WHGameRecord.validate(record);
+  const same = replayRecords().find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
+  if (same) return "This extraction already exists. The saved replay is unchanged.";
+  let msg;
+  if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
+  else { msg = mapReviews.remember(record); renderGames(); }
+  if (previous) {
+    try { msg += " " + await mapReviews.carry(previous, record); }
+    catch { msg += " The original corrections are preserved. Check the new map separately."; }
+  }
+  return msg;
 }
-async function runExtract() {
-  const btn = $("#gx-go"), out = $("#gx-status");
+async function runMany(sample, db, files, cap, btn, out) {
+  const plan = planImports(files, replayRecords()), todo = plan.filter(x => !x.skip);
+  const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
+  out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
+  $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
+  btn.disabled = true; extractStop = false;
+  const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
+  let done = 0;
+  for (const x of todo) {
+    if (extractStop) { mark(x.name, "not started"); continue; }
+    mark(x.name, "reading…");
+    try {
+      const text = await x.file.text();
+      if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
+      mark(x.name, await extractOne(sample, db, text, "", "file: " + x.name)); done++;
+    } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
+  }
+  out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
+  $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
+}
+async function runExtract(options = {}) {
+  const selected = options.record, btn = options.button || $("#gx-go"), out = options.out || $("#gx-status");
   const sample = await askFor(), db = await DBP;
   if (!sample) { out.textContent = "Claude isn't available in this view."; return; }
-  const files = [...($("#gx-file").files || [])];
   const lim = await sample.limits().catch(() => null), cap = (lim && lim.inputBytes) || 262144;
-  if (files.length > 1) {
-    const plan = planImports(files, GAMES), todo = plan.filter(x => !x.skip);
-    const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
-    out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
-    $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
-    btn.disabled = true; extractStop = false;
-    const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
-    let done = 0;
-    for (const x of todo) {
-      if (extractStop) { mark(x.name, "not started"); continue; }
-      mark(x.name, "reading…");
-      try {
-        const text = await x.file.text();
-        if (new TextEncoder().encode(text).length > cap - 6000) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
-        const g = await extractOne(sample, db, text, "", "file: " + x.name);
-        mark(x.name, `saved with ${(g.events || []).length} events${db ? "" : " (not saved: sign in to keep records)"}`); done++;
-      } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
-    }
-    out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
-    $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
-    return;
-  }
+  const files = options.file ? [options.file] : [...($("#gx-file").files || [])];
+  if (!selected && files.length > 1) return runMany(sample, db, files, cap, btn, out);
   let text = $("#gx-text").value.trim();
   const f = files[0];
   if (f) text = await f.text();
-  if (f && heldOut().has((f.name.match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1])) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  if (f && !selected && heldOut().has(videoId(f.name))) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
   if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
-  const bytes = new TextEncoder().encode(text).length;
-  if (bytes > cap - 6000) { out.textContent = `That transcript is ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split it into two halves and extract each.`; return; }
+  if (selected && await sha256(text) !== selected.source_hash) {
+    out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
+  }
+  const title = selected ? selected.title : $("#gx-title").value.trim(), bytes = new TextEncoder().encode(extractPrompt(text, title)).length;
+  if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    const g = await extractOne(sample, db, text, $("#gx-title").value.trim(), f ? "file: " + f.name : "pasted transcript");
-    out.textContent = db ? `Saved "${g.title}" with ${(g.events || []).length} events.` : "Extracted, but not saved: sign in to keep records.";
+    out.textContent = await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected);
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
 }
+const mapReviews = window.WHGameReviews?.create();
+let activeReplay = null;
+function replayRecords() {
+  if (!mapReviews) return GAMES;
+  const byRevision = new Map();
+  for (const g of [...GAMES,...mapReviews.records()]) {
+    const id = WHGameRecord.identity(g).revisionId;
+    if (!byRevision.has(id)) byRevision.set(id,g);
+  }
+  return [...byRevision.values()].sort((a,b) => String(b.extracted || "").localeCompare(String(a.extracted || "")));
+}
+async function backupMap(state,out) {
+  try {
+    const text = state.backup(), filename = "pip-" + state.ref.revisionId + ".json";
+    const downloads = await Promise.resolve().then(() => window.claude?.use?.("downloads")).catch(() => null);
+    if (downloads) await downloads.save({filename,data:text});
+    else {
+      const url = URL.createObjectURL(new Blob([text],{type:"application/json"}));
+      const a = document.createElement("a"); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url),5000);
+    }
+    out.textContent = "Backup offered. Keep the file private.";
+  } catch (e) { out.textContent = "Could not export this replay. " + e.message; }
+}
+function replayMenu() {
+  const el = $("#replay-menu");
+  if (!el || !mapReviews) return;
+  const games = replayRecords();
+  const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
+  el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
+    `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
+      <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
+      <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
+      ${WHGameStepper.steps(g).length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}</div>
+      ${saved[n].length ? `<details><summary>Bookmarked decisions (${saved[n].length})</summary>${saved[n].map((pin,j) => {
+        const target = WHGameStepper.steps(g).findIndex(e => e.eventId === pin.eventId);
+        return target < 1 ? "" : `<button type="button" class="lnk" data-pin="${j}" data-try-game="${n}">Practise action ${target}</button>`;
+      }).join("")}</details>` : ""}</div>`).join("") : "";
+  el.onclick = e => {
+    const b = e.target.closest("[data-study-game],[data-try-game]");
+    if (!b) return;
+    const n = b.dataset.studyGame ?? b.dataset.tryGame, pin = saved[n][b.dataset.pin];
+    const list = pin && WHGameStepper.steps(games[n]);
+    const target = pin && list.findIndex((e,i) => e.eventId === pin.eventId && list[i-1]?.eventId === pin.cutoffId);
+    if (pin && target < 1) { $("#gx-restore-status").textContent = "This bookmark needs its original action and cutoff."; return; }
+    openReplay(games[n],b.hasAttribute("data-try-game"),target,pin?.mapRevision);
+  };
+}
+function closeReplay() {
+  activeReplay?.destroy();
+  activeReplay = null;
+  $("#replay-open").replaceChildren(); $("#replay-open").hidden = true;
+  $("#game-archive").hidden = false;
+  $("#replay-home").hidden = benchmarkMode();
+  replayKey = ""; renderGames();
+}
+function openReplay(g,practice = false,target,mapRevision) {
+  if (!g || !mapReviews || benchmarkMode()) return;
+  const host = $("#replay-open"), review = mapReviews.session(g);
+  if (mapRevision && !review.pinned(mapRevision)) {
+    $("#gx-restore-status").textContent = "That saved map is missing. Restore the backup for this revision."; return;
+  }
+  if (practice && !mapRevision && review.versions().length > 1) {
+    $("#gx-restore-status").textContent = "Two maps are available. Choose a copy in Study first."; return;
+  }
+  activeReplay?.destroy();
+  // Remove other exercises and archive results from the DOM. A live database
+  // refresh must never replace an in-progress commitment or its pinned source.
+  $("#glist").replaceChildren(); $("#game-archive").open = false;
+  $("#game-archive").hidden = $("#replay-home").hidden = true;
+  $("#game-practice").replaceChildren(); $("#game-practice").hidden = true;
+  host.hidden = false;
+  host.innerHTML = `<div class="coach-bar"><button type="button" class="lnk" data-replay-close>Back to games</button>
+    ${practice ? "" : '<button type="button" class="lnk" data-map-export>Back up this replay</button>'}</div>
+    <div data-replay-stage></div>${!practice && !g.simulation && g.source_hash ? `
+    <details class="card"><summary>Enrich this map from its original transcript</summary>
+      <p class="src">The source must match this game. A new extraction keeps this revision and carries forward only unambiguous edits.</p>
+      <label>Original transcript<input type="file" data-enrich-source accept=".md,.txt,text/plain,text/markdown"></label>
+      <button type="button" class="lnk" data-enrich>Check source and extract</button></details>` : ""}
+    <div data-replay-message class="src" role="status"></div>`;
+  const out = host.querySelector("[data-replay-message]");
+  host.querySelector("[data-replay-close]").onclick = closeReplay;
+  const backup = host.querySelector("[data-map-export]"), enrich = host.querySelector("[data-enrich]");
+  if (backup) backup.onclick = () => backupMap(review,out);
+  if (enrich) enrich.onclick = () => {
+    const file = host.querySelector("[data-enrich-source]").files[0];
+    if (!file && !$("#gx-text").value.trim()) { out.textContent = "Select the original transcript or paste it under Transcript import first."; return; }
+    runExtract({record:g,file,button:enrich,out});
+  };
+  activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
+    practice,target,review,practise:(n,pin) => openReplay(g,true,n,pin)
+  });
+  host.querySelector(".pip-stepper")?.focus({preventScroll:true});
+  host.scrollIntoView?.({block:"start"});
+}
+async function restoreReplay(e) {
+  const file = e.target.files[0], out = $("#gx-restore-status");
+  if (!file || !mapReviews) return;
+  try {
+    if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
+    const text = await file.text(), data = JSON.parse(text);
+    if (data?.format === "coach-replay") {
+      const game = WHGameRecord.revision(WHGameInterchange.convert(text));
+      WHGameRecord.validate(game);
+      const existing = replayRecords().find(g => WHGameRecord.identity(g).revisionId === game.revisionId);
+      out.textContent = existing ? "This VTT simulation is already available." : "Imported VTT simulation. " + mapReviews.remember(game);
+    } else {
+      const {message} = await mapReviews.restore(text);
+      out.textContent = "Restored. " + message;
+    }
+    renderGames();
+  } catch (err) { out.textContent = "Import failed. " + err.message; }
+  finally { e.target.value = ""; }
+}
 function renderGames() {
+  if (activeReplay) return;
   syncReplayPractice();
+  replayMenu();
   const el = $("#glist");
   if (!GAMES.length) { el.innerHTML = `<p class="empty">No game records yet. Upload a battle-report transcript above to extract one.</p>`; return; }
   el.innerHTML = GAMES.map(g => {
     const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
-    const byR = {}; (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
-    return `<details class="card game"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · ${fin.a != null ? `final ${fin.a}–${fin.b}` : "final score not stated"}${fin.verified ? "" : " (unverified)"}</span></summary>
+    const byR = Object.create(null); (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
+    return `<details class="card game" data-archive-game="${esc(g.id)}"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · Show results</span></summary>
+      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
-      <div class="tools" style="margin:-4px 0 4px"><button type="button" class="go sm" data-stepgame="${esc(g.id)}">Step through the moves</button><button type="button" class="lnk" data-simgame="${esc(g.id)}">Simulate this game's matchup</button><span class="src">plays the same lists in the simulator and checks it against what really happened (Ledger → Simulation checks)</span></div>
-      <div data-stepper-host="${esc(g.id)}" hidden></div>`;
+      <div class="tools" style="margin:-4px 0 4px"><button type="button" class="go sm" data-stepgame="${esc(g.id)}">Replay on the map</button><button type="button" class="lnk" data-simgame="${esc(g.id)}">Simulate this game's matchup</button><span class="src">plays the same lists in the simulator and checks it against what really happened (Ledger → Simulation checks)</span></div>
+`;
   }).join("");
   el.querySelectorAll("[data-simgame]").forEach(b => b.addEventListener("click", () => simulateGame(b.dataset.simgame)));
-  el.querySelectorAll("[data-stepgame]").forEach(b => b.addEventListener("click", () => {
-    const g = GAMES.find(x => x.id === b.dataset.stepgame), host = [...el.querySelectorAll("[data-stepper-host]")].find(h => h.dataset.stepperHost === b.dataset.stepgame);
-    if (!g || !host || !window.WHGameStepper) return;
-    host.hidden = !host.hidden;
-    b.textContent = host.hidden ? "Step through the moves" : "Close the move list";
-    if (!host.hidden) { WHGameStepper.render(host, g); host.querySelector(".pip-stepper")?.focus({preventScroll: true}); }
-    else host.replaceChildren();
-  }));
+  el.querySelectorAll("[data-stepgame]").forEach(b => b.onclick = () => openReplay(GAMES.find(x => x.id === b.dataset.stepgame)));
+  el.querySelectorAll("[data-archive-game]").forEach(d => d.ontoggle = () => {
+    const g = GAMES.find(x => x.id === d.dataset.archiveGame);
+    if (g && d.open) window.WHGameDecision?.seen(g.game,{...WHGameRecord.identity(g),eventId:"all"});
+  });
 }
 
 // ---------------- Ledger: grading ----------------
@@ -640,6 +779,11 @@ function syncReplayPractice() {
   const host = $("#game-practice"), ledger = $("#player-log");
   if (!host || !ledger || typeof WHReplay === "undefined" || typeof WHPractice === "undefined") return;
   const benchmark = benchmarkMode(), key = GAME + "/" + benchmark;
+  if (activeReplay) {
+    if (replayKey === key) return;
+    closeReplay(); return;
+  }
+  if ($("#replay-home")) $("#replay-home").hidden = benchmark;
   if (replayKey !== key) {
     replayKey = key;
     replayGames = null;
@@ -661,6 +805,11 @@ function syncReplayPractice() {
 // ---------------- data wiring ----------------
 async function initData() {
   const db = await DBP;
+  if (db && mapReviews) {
+    const user = await Promise.resolve().then(() => window.claude?.use?.("user")).catch(() => null);
+    await mapReviews.connect(db,user);
+    renderGames();
+  }
   if (!db) { ["#glist", "#flist"].forEach(s => $(s).innerHTML = `<p class="empty">Saved games and forecasts need you signed in to claude.ai.</p>`); return; }
   const timer = setTimeout(() => { if (!FORECASTS.length) $("#flist").innerHTML = `<p class="empty">Still loading saved forecasts… If this persists, reload the page.</p>`; }, 10000);
   db.collection("games").onSnapshot(s => { GAMES = s.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => String(b.extracted || "").localeCompare(String(a.extracted || ""))); renderGames(); renderLedger(); }, () => renderGames());
@@ -671,7 +820,14 @@ function initApp2() {
   initStepper();
   const log = () => { if (!benchmarkMode() && $("#player-log") && typeof WHPractice !== "undefined") $("#player-log").innerHTML = WHPractice.progressHTML(GAME,true); };
   window.addEventListener("pip-practice", log); window.addEventListener("pip-record", log);
-  $("#gx-go").addEventListener("click", runExtract);
+  $("#gx-restore")?.addEventListener("change",restoreReplay);
+  window.addEventListener("hashchange",() => activeReplay?.stop());
+  window.addEventListener("focus",async () => {
+    if (!mapReviews) return;
+    await mapReviews.refresh();
+    if (!activeReplay) replayMenu();
+  });
+  $("#gx-go").addEventListener("click", () => runExtract());
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();
 }

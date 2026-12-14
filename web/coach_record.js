@@ -24,6 +24,22 @@
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
   const family = q => [norm(q.skill), norm(q.title), q.variant ? 1 : 0].join("|");
+  // Exposure follows the source and the action, independently of a particular
+  // extraction or corrected map. The immutable attempt keeps the complete pin.
+  function replayKeys(game, ref) {
+    const source = JSON.stringify([game, ref.sourceHash || ref.gameId]);
+    const revisions = "map-revision:" + source + ":";
+    return {id: "map:" + source + ":" + ref.eventId, all: "map:" + source + ":all",
+      revisions, revision: revisions + ref.revisionId};
+  }
+  function validReplay(a) {
+    const r = a.replay;
+    return isObj(r) && a.source === "game" &&
+      ["sourceHash","gameId","revisionId","eventId","cutoffId"].every(k => str(r[k], 200) && r[k].length <= 200) &&
+      (str(r.mapRevision,200) || Number.isInteger(r.mapRevision)) && typeof r.revealed === "boolean" &&
+      r.eventId !== "all" && r.eventId !== "start" && r.eventId !== r.cutoffId && a.id === replayKeys(a.game, r).id &&
+      (a.lesson == null || (r.revealed && typeof a.lesson === "string" && a.lesson.length <= 240));
+  }
   function bundle(game, idx = root.IDX) {
     const g = idx?.[game];
     if (!g) return null;
@@ -56,11 +72,30 @@
     if (!b) return out;
     for (const [id, x] of Object.entries(b.attempts || {})) {
       const y = out.attempts[id];
+      if (x.replay && y?.replay) {
+        // An AI review may arrive independently of the local reveal or lesson.
+        // Merge only those one-way transitions for the very same commitment.
+        if (x.id !== y.id || ["revisionId", "eventId", "mapRevision", "cutoffId"].some(k => x.replay[k] !== y.replay[k])) continue;
+        const a = y.compact && !x.compact ? clone(x) : y;
+        a.replay.revealed = !!(x.replay.revealed || y.replay.revealed);
+        if (!a.review && x.review) a.review = clone(x.review);
+        const lesson = y.lesson ? y : x;
+        if (lesson.lesson) Object.assign(a, {lesson: lesson.lesson, gap: lesson.gap, ok: lesson.ok});
+        out.attempts[id] = a;
+        continue;
+      }
       if (!y || (!y.review && x.review) || (y.compact && !x.compact)) out.attempts[id] = clone(x);
     }
     for (const [k, x] of Object.entries(b.exposure || {})) {
       const y = out.exposure[k];
       if (!y || x.first < y.first) out.exposure[k] = clone(x);
+    }
+    // An attempt and its profile sync independently. An interrupted profile
+    // write must not make an existing attempt count as a new decision.
+    for (const a of Object.values(out.attempts)) if (a.replay) {
+      const {id, revision} = replayKeys(a.game, a.replay);
+      out.exposure["id:" + id] ||= {first:a.at, attemptId:a.attemptId};
+      out.exposure[revision] ||= {first:a.at};
     }
     for (const [id, x] of Object.entries(b.armies || {})) {
       const y = out.armies[id];
@@ -81,9 +116,11 @@
     if (!isObj(rec) || rec.schema !== SCHEMA) return {ok: false, error: "This is not a version " + SCHEMA + " coaching record."};
     for (const k of ["attempts", "exposure", "armies", "games", "assignments", "profile"])
       if (!isObj(rec[k])) return {ok: false, error: "The record is missing " + k + "."};
-    for (const [id, a] of Object.entries(rec.attempts))
+    for (const [id, a] of Object.entries(rec.attempts)) {
       if (!isObj(a) || a.attemptId !== id || !GAMES.includes(a.game) || typeof a.skill !== "string" || !Number.isFinite(a.at))
         return {ok: false, error: "An attempt is damaged (" + str(id, 40) + ")."};
+      if (a.replay != null && !validReplay(a)) return {ok: false, error: "A replay reference is damaged."};
+    }
     for (const [id, a] of Object.entries(rec.armies))
       if (!isObj(a) || a.id !== id || !GAMES.includes(a.game) || !Array.isArray(a.versions) || !a.versions.length)
         return {ok: false, error: "A saved army is damaged."};
@@ -130,6 +167,12 @@
       const g = rec.games[a.gameId];
       push(bySkill(a.skill), "game", "Follow-up from your game" + (g?.date ? " on " + g.date : "") + ": " + (str(a.note, 120) || a.skill) + ".");
     }
+    // A self-reported gap can suggest an exercise, without creating a game
+    // result, grading this decision or counting it towards tabletop evidence.
+    const skills = {scoring:"Scoring", feasibility:"Timing", counterplay:game === "aos" ? "Priority" : "Counterplay", fallback:game === "aos" ? "Trading" : "Roles"};
+    const replay = Object.values(rec.attempts).filter(a => a.game === game && a.replay && Object.hasOwn(skills, a.gap))
+      .sort((a,b) => b.at - a.at).find(a => !rows.some(r => r.at > a.at && r.ok && r.skill === skills[a.gap]));
+    if (replay) push(bySkill(skills[replay.gap]), "replay", "Your replay lesson · " + str(replay.lesson, 160));
     // 2. Confident misses, then 3. misses whose revisit is due.
     const misses = rows.filter(r => !r.ok && !laterOk(r)).reverse();
     for (const r of misses.filter(r => (r.confidence ?? 0) >= 75))
@@ -284,9 +327,13 @@
           if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts});
           else if (d.id.startsWith("att-") && isObj(v) && v.attemptId) got.attempts[v.attemptId] = v;
         }
-        const theirs = new Set(Object.keys(got.attempts));
         rec = merge(rec, got);
-        for (const id of Object.keys(rec.attempts)) if (!theirs.has(id)) dirty.add("att:" + id);
+        for (const [id, a] of Object.entries(rec.attempts)) {
+          const old = got.attempts[id];
+          if (!old || (a.replay && old.replay && old.id === a.id &&
+            ((a.replay.revealed && !old.replay.revealed) || (a.lesson && !old.lesson) || (a.review && !old.review))))
+            dirty.add("att:" + id);
+        }
         dirty.add("profile");
         remoteState = "synced"; lastSync = now();
         writeLocal();
@@ -315,17 +362,67 @@
       record: () => clone(rec),
       attempts(game) { return Object.values(rec.attempts).filter(a => a.game === game).sort((a, b) => a.at - b.at).map(clone); },
       seen(q) { return !!rec.exposure["f:" + family(q)]; },
+      bookmarkReplay(game,ref) {
+        if (!GAMES.includes(game) || !ref?.eventId || !ref.cutoffId || !ref.mapRevision) return false;
+        const k = "bookmark:" + replayKeys(game,ref).id + ":" + ref.revisionId + ":" + ref.mapRevision;
+        rec.exposure[k] ||= {first:now(),pin:{...ref}};
+        dirty.add("profile");
+        return save();
+      },
+      replayBookmarks(revisionId) {
+        return Object.values(rec.exposure).filter(e => e.pin && e.pin.revisionId === revisionId)
+          .sort((a,b) => b.first - a.first).map(e => clone(e.pin));
+      },
+      markReplay(game, ref) {
+        if (!GAMES.includes(game) || !ref?.eventId) return;
+        const {id, revision} = replayKeys(game, ref);
+        if (rec.exposure["view:" + id] && rec.exposure[revision]) return;
+        const first = now();
+        rec.exposure["view:" + id] ||= {first};
+        rec.exposure[revision] ||= {first};
+        dirty.add("profile");
+        writeLocal(); flush();
+      },
+      replayPin(game, ref) {
+        const {id, all, revisions, revision} = replayKeys(game, ref);
+        // A changed extraction can split or rename an action. Do not certify a
+        // fresh position if this source was seen in a different revision.
+        const previouslySeen = !!(rec.exposure["view:" + id] || rec.exposure["view:" + all] ||
+          Object.keys(rec.exposure).some(k => k.startsWith(revisions) && k !== revision));
+        return {id, replay: {...ref, previouslySeen, revealed: false}};
+      },
+      revealReplay(attemptId) {
+        const a = rec.attempts[attemptId];
+        if (!a?.replay || a.replay.revealed) return false;
+        a.replay.revealed = true;
+        dirty.add("att:" + attemptId);
+        return save();
+      },
+      replayLesson(attemptId, text, assessment) {
+        const a = rec.attempts[attemptId], lesson = str(text, 240);
+        if (!a?.replay?.revealed || a.lesson || !lesson) return false;
+        a.lesson = lesson;
+        a.gap = ["scoring", "feasibility", "counterplay", "fallback"].includes(assessment) ? assessment : "";
+        a.ok = a.gap ? false : assessment === "keep" ? true : null;
+        dirty.add("att:" + attemptId);
+        return save();
+      },
       addAttempt(entry, meta = {}) {
         const game = entry.game;
-        if (!GAMES.includes(game) || typeof entry.id !== "string" || !entry.id) return null;
+        if (!GAMES.includes(game) || typeof entry.id !== "string" || !entry.id || (entry.replay && !validReplay(entry))) return null;
         const attemptId = str(entry.attemptId, 120) || newId("a");
         const fam = meta.title ? family({skill: entry.skill, title: meta.title, variant: meta.variant}) : null;
         const sawId = !!rec.exposure["id:" + entry.id], sawFam = fam && !!rec.exposure["f:" + fam];
-        const seen = sawId ? "retry" : sawFam ? "familiar" : fam ? "new" : "unknown";
+        const seen = sawId ? "retry" : entry.replay ? (entry.replay.previouslySeen ? "viewed" : "new") :
+          sawFam ? "familiar" : fam ? "new" : "unknown";
         const army = meta.army && rec.armies[meta.army.id] ? {id: meta.army.id, v: meta.army.v} : null;
         const a = {...clone(entry), attemptId, at: num(entry.at) ?? now(), seen, family: fam, title: str(meta.title, 120) || null,
           variant: meta.variant ? 1 : 0, bundle: meta.bundle || bundle(game), army};
         rec.attempts[attemptId] = a;
+        if (entry.replay) {
+          a.retry = sawId;
+          rec.exposure[replayKeys(game, entry.replay).revision] ||= {first: a.at};
+        }
         if (!sawId) rec.exposure["id:" + entry.id] = {first: a.at, attemptId};
         if (fam && !sawFam) rec.exposure["f:" + fam] = {first: a.at, attemptId};
         dirty.add("att:" + attemptId);

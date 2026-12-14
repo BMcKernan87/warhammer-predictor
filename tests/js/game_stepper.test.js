@@ -85,3 +85,63 @@ test("the stepper hides later moves, supports guessing and the keyboard", () => 
   w.WHGameStepper.render(el, {...g, deployment: '<img src=x onerror="1">'});
   assert.equal(el.querySelector("img"), null);
 });
+
+test("the map shares the revealed cursor, holds still during a guess, and restores previous frames", () => {
+  const {window: w} = new JSDOM('<div id="h"></div>', {runScripts: "outside-only"});
+  for (const file of ["game_map", "game_map_view", "game_stepper"]) w.eval(fs.readFileSync(path.join(__dirname, "../../web/" + file + ".js"), "utf8"));
+  const record = {game: "aos", armies: {A: {faction: "Soulblight", list: ["5 Blood Knights"]}, B: {faction: "Orruks", list: ["5 Brutes"]}},
+    spatial: {version: 1, width: 60, height: 44, evidence: "Synthetic board dimensions and origin.", units: [
+      {id: "A1", side: "A", name: "Blood Knights", pos: [5, 5], evidence: "Synthetic start at (5, 5)."},
+      {id: "B1", side: "B", name: "Brutes", pos: [40, 22], evidence: "Synthetic start at (40, 22)."}]},
+    events: [
+      {round: 1, side: "A", phase: "Movement", unit: "Blood Knights", event: "moves to the next position", spatial: {unitId: "A1", to: [15, 5], evidence: "Synthetic end at (15, 5)."}},
+      {round: 1, side: "B", phase: "Combat", unit: "Brutes", target: "Blood Knights", event: "destroys the Blood Knights", spatial: {unitId: "B1", targetId: "A1", targetStatus: "destroyed", evidence: "LATER DESTRUCTION"}},
+      {round: 2, side: "B", phase: "Scoring", unit: "Brutes", event: "scores"}]};
+  const el = w.document.getElementById("h"), ui = w.WHGameStepper.render(el, record, {guess: true});
+  const map = () => el.querySelector("[data-step-map]");
+  const token = () => map().querySelector('svg [data-game-map-unit="A1"]');
+  const initial = token().getAttribute("transform");
+  const click = sel => el.querySelector(sel).click();
+  click('[data-step-go="next"]');
+  assert.equal(map().dataset.mapStep, "0");
+  assert.equal(token().getAttribute("transform"), initial);
+  assert.doesNotMatch(map().textContent, /LATER DESTRUCTION|15″/);
+  click("[data-step-reveal]");
+  const moved = token().getAttribute("transform");
+  assert.notEqual(moved, initial);
+  assert.equal(map().dataset.mapStep, "1");
+  click('[data-step-go="next"]');
+  // Changing the selected unit must not reset a partially written guess.
+  el.querySelector("[data-step-plan]").value = "Hold the scoring unit";
+  map().querySelector('button[data-game-map-unit="A1"]').click();
+  assert.equal(el.querySelector("[data-step-plan]").value, "Hold the scoring unit");
+  assert.equal(token().getAttribute("transform"), moved);
+  assert.doesNotMatch(map().textContent, /LATER DESTRUCTION/);
+  click("[data-step-reveal]");
+  assert.equal(token(), null);
+  assert.match(map().textContent, /Destroyed/);
+  ui.go("prev");
+  assert.equal(token().getAttribute("transform"), moved);
+  ui.go("first");
+  assert.equal(token().getAttribute("transform"), initial);
+  const seek = el.querySelector("[data-step-seek]");
+  seek.value = "1"; seek.dispatchEvent(new w.Event("input", {bubbles: true}));
+  assert.equal(ui.at(), 1);
+  assert.equal(map().dataset.mapStep, "1");
+  assert.match(map().textContent, /Age of Sigmar/);
+  token().dispatchEvent(new w.KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+  assert.equal(ui.at(), 1);
+  assert.match(map().querySelector(".pip-gmap-detail").textContent, /Blood Knights/);
+  w.WHGameStepper.render(el, {game: "40k", armies: {A: {faction: "Necrons", list: ["Immortals"]}}, events: []});
+  assert.equal(map().dataset.mapStep, "0");
+  assert.doesNotMatch(map().textContent, /Blood Knights|LATER DESTRUCTION/);
+  assert.match(map().textContent, /Schematic|Position unknown/);
+});
+
+test("opening the replay does not announce future reserve arrival rounds", () => {
+  const {window: w} = new JSDOM('<div id="h"></div>', {runScripts: "outside-only"});
+  w.eval(fs.readFileSync(path.join(__dirname, "../../web/game_stepper.js"), "utf8"));
+  const el = w.document.getElementById("h");
+  w.WHGameStepper.render(el, g);
+  assert.doesNotMatch(el.querySelector("[data-step-body]").textContent, /arrives round/);
+});

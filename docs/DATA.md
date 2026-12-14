@@ -814,6 +814,84 @@ loaded the 40K and AoS examples at 400 px and 1280 px with no script errors and 
   - Extraction: the prompt now asks for 30 to 150 events, one per unit action, each kept in its round and phase.
 - **Plan first** (`round_ui.js`). An option in the five-round viewer. Before each of your turns, it asks what the selected group should do (hold or approach a marker), then shows the automatic move beside it. When the two differ, "Test my plan with the same dice" runs the existing order comparison. Opponent turns are not asked about, and Skip advances without a plan.
 
+## Map observations in game records · 13 December 2026 (America/Denver)
+
+`web/game_map.js` rebuilds a read-only snapshot from the deployment observations
+and revealed event prefix. `web/game_map_view.js` renders that snapshot without
+calling an assistant or rules engine. The stepper retains optional per-event
+`spatial` fields; the version-1 schema is documented in `docs/GAME_MAP.md`.
+
+Existing records remain unchanged. Their measured positions stay unknown; a
+small set of literal completed-move phrases can identify an inferred schematic
+region with the original wording shown as evidence. New extraction requests
+stable unit IDs and explicitly reported positions, regions, status and control
+changes with short evidence quotes. It never requests guessed coordinates,
+default terrain or a reconstructed legal route. The full request's UTF-8 byte
+length is checked against the assistant limit before submission.
+
+Round-only destroyed summaries enter at the next observed round (or final
+summary), not at an invented action within the round. Applying these observations
+chronologically keeps IDs stable and permits a later explicitly recorded return.
+The renderer separates coordinate endpoints from supplied route waypoints and
+offsets crowded labels with pins back to the unchanged points. No base size,
+coherency, line of sight, range, objective award or tactical quality follows from
+these display coordinates. Personal game records and map observations remain
+outside the pregame forecast and benchmark inputs. No source game or private
+rules bundle was added to the repository.
+
+## Games replay cutoff and revisions · December 13, 2026
+
+The replay now builds guess choices from the roster and the revealed prefix.
+Independent evidence and delayed disclosures use the [v2 observation contract](GAME_MAP.md).
+Repeated extraction retains the earlier record. Exact, unambiguous matches can
+carry corrections between source revisions. Neither import time nor array index
+is a decision identity. No new game data enters forecast prompts or benchmarks.
+
+Chromium checks at 400 and 1366 pixels used synthetic 40K and AoS catalogs.
+These included a long roster, a crowded marker, unknowns, measured and
+schematic boards, a pending guess, and keyboard and touch navigation.
+The public viewer observed during this check showed build ea50f1919def,
+rules export 2026-12-11 22:06:35. The permitted compiled release catalog,
+aggregate files and a signed-in publishing session were unavailable.
+
+## Reviewing and practising a recorded move · December 13, 2026
+
+Games now opens either Study or Decision practice without opening a full result.
+A replay stays pinned when a new database snapshot arrives. A personal attempt
+records the original answer, optional confidence, matching saved army if found,
+source, extraction, map revision, target and cutoff. Reveal, self-review and
+assistant feedback are separate fields. Reopening an exposed source cannot
+turn a retry into a blind attempt. A bookmarked decision reopens its own map
+or explicitly requests the missing version. The Ledger and Today can suggest a
+drill for a self-identified gap. These attempts supply no forecast labels.
+
+Personal edits are separate private documents under data/users/<id>/map-…
+and local cache entries. A new edit references its parents and retains both
+branches of a conflict. Device-only backup imports never populate the shared
+games collection. Transcript enrichment checks the full source hash before
+submitting and creates a separate extraction. A restored game on another
+device needs the same source or its replay backup. The Today backup holds the
+coaching history separately. The private database checks used test doubles.
+See [Games map](GAME_MAP.md) for timing, persistence and limitations.
+
+## VTT simulation imports · December 13, 2026
+
+Games accepts resolved coach-replay v1 exports from the full autonomous
+[VTT spectator](https://github.com/BMcKernan87/warhammer-vtt/pull/312).
+The importer checks the version, simulation provenance, units, references,
+timing, coordinates, rolls, final state and integrity before adding a device
+copy. The replay retains model and dice detail, reports the score from each
+frame and presents the recorded phase order for the selected system. It
+creates no shared game or forecast label. A repeated file reuses its revision.
+When reconciling edits, a changed event ID now requires review even if the
+replacement action has identical text.
+
+Synthetic fixtures for both systems cover malformed imports, independent
+control and score, rewind, model health, routes and backup restoration. Nine
+generated VTT simulations matched the source at all 1,501 frames. This checks
+the transfer of simulated facts. It does not establish competitive accuracy
+or rules completeness. See [Games map](GAME_MAP.md) for limits and usage.
+
 ## Opponents, playbooks, battle cards and list experiments (R5, 2026-12-14)
 
 - **Opponent portfolio** (`web/portfolio.js`, WHPortfolio). Four opposing plans per system. 40K: gunline (T’au Empire, Kauyon), elite (Adeptus Custodes, Lions of the Emperor), horde (Astra Militarum, Combined Arms), rush (World Eaters, Berzerker Warband). AoS: elite (Stormcast Eternals), ranged (Kharadron Overlords), horde (Gloomspite Gitz), skirmish (Sylvaneth). Each plan states its goals, its replies to common moves, what it punishes and which practice skills fit it. Unit names are checked against the rules bundle; points are not checked and the lists are not claimed to be strong. `asArmy` returns the army shape that the matchup page loads.

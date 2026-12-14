@@ -666,6 +666,15 @@ fieldset.ot-pick{display:block}
 
 <section id="v-games" hidden>
   <h2>Game records</h2>
+  <div id="replay-home">
+    <div id="replay-menu"></div>
+    <details class="card"><summary>Import a VTT replay or restore a backup</summary>
+      <p class="src">In the VTT, use Export for Pip in the full AI match spectator. Choose that simulation or a private replay backup here (JSON, up to 16 MB). Coaching attempts use the separate Today backup.</p>
+      <label>Replay JSON<input type="file" id="gx-restore" accept=".json,application/json"></label>
+    </details>
+    <p id="gx-restore-status" class="src" role="status"></p>
+  </div>
+  <div id="replay-open" hidden></div>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
   <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip skips non-battle-report videos, empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation.</p>
@@ -757,6 +766,14 @@ fieldset.ot-pick{display:block}
 <script src="listparse.js"></script>
 <script src="free_wargear.js"></script>
 <script src="replay_practice.js"></script>
+<script src="game_map.js"></script>
+<script src="game_map_view.js"></script>
+<script src="game_record.js"></script>
+<script src="game_interchange.js"></script>
+<script src="game_reviews.js"></script>
+<script src="game_camera.js"></script>
+<script src="game_map_editor.js"></script>
+<script src="game_decision.js"></script>
 <script src="game_stepper.js"></script>
 <script src="game_import.js"></script>
 <script src="app2.js"></script>
