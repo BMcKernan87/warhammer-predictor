@@ -275,7 +275,8 @@
           occurredAt:null, occurredAtEventId:null});
       }
     }
-    let action = null;
+    const first = at === 0 && g.simulation && current.kind === "opening" && ids.get(current.spatial?.unitId);
+    let action = first ? {actorId:first.id,unit:first.name,kind:"action",path:[]} : null;
     for (let step = 1; step <= at; step++) {
       const e = list[step]; if (!e || e.kind !== "event") continue;
       // Apply round-only observations at their cutoff, before this round's

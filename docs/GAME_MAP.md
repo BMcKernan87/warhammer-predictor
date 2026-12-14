@@ -1,6 +1,6 @@
 # Games map replay
 
-**Games → Transcript import → Replay on the map** follows the recorded actions
+**Games → Study on the map** follows the recorded actions
 in a saved game. The action card, battlefield view and round controls share one
 revealed step. Guess mode keeps the map at the current step until the next action
 is revealed. Going back or jumping to a round reconstructs that same revealed
@@ -34,8 +34,8 @@ The score and loss summaries retain the stepper's conservative timing: an
 aggregate row with only a round number becomes known after that round is
 complete, or at the final step. A sufficiently identified event can record a
 status change when it happens. Later events and reserve arrival rounds must not
-move tokens ahead of the revealed step. The surrounding game archive continues
-to expose the full recorded result separately from the replay.
+move tokens ahead of the revealed step. The full result remains available in the separate archive. Decision practice
+removes the archive results while the player works through a decision.
 
 ## Optional spatial schema, version 1
 
@@ -137,7 +137,7 @@ location. Record data is untrusted text and must be escaped when rendered.
 `extractPrompt()` describes this optional extension. `runExtract()` counts the
 UTF-8 bytes of the complete request, including these instructions and the title,
 against the assistant's advertised input limit. It submits that same counted
-prompt. The existing source hash and Games persistence path remain unchanged.
+prompt. The original source hash groups extractions. Each distinct revision gets its own Games record.
 An older record is not re-extracted or migrated merely by opening the map.
 
 The stepper's normalized event list must retain supported spatial data and keep
@@ -146,32 +146,45 @@ existing deployment-first treatment, rather than sorting events by inferred
 coordinates or phases. Reconstruct the visual state from the revealed prefix.
 Future positions, ownership or casualties cannot initialize earlier steps.
 
-## VTT reference and future adapter
+## Import a VTT simulation
 
-The interaction reference is
-[BMcKernan87/warhammer-vtt at 54db28cd4bdca1f585dbf04dc04fe29e32615410](https://github.com/BMcKernan87/warhammer-vtt/tree/54db28cd4bdca1f585dbf04dc04fe29e32615410).
-The relevant review points are
-[`AutonomousMatchSpectator.tsx`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/components/AutonomousMatchSpectator.tsx),
-[`AiDuelViewer.tsx`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/components/AiDuelViewer.tsx)
-and
-[`autonomousSpectator.ts`](https://github.com/BMcKernan87/warhammer-vtt/blob/54db28cd4bdca1f585dbf04dc04fe29e32615410/src/domain/autonomousSpectator.ts).
-The useful pattern is a selected step with a corresponding board state and
-event explanation. The Games implementation adapts that interaction pattern;
-there is no direct VTT engine importer in this change.
+In the [VTT](https://bmckernan87.github.io/warhammer-vtt/) open **AI vs AI**,
+choose **Full supported-phase match**, run a match, and choose **Export for Pip**.
+In Pip, open **Games → Import a VTT replay or restore a backup** and choose
+that JSON. Choose **Study on the map** or **Decision practice** immediately.
+Importing the same simulation again reuses the existing revision. This copy
+stays on the device. Back it up to take the game and reviewed map elsewhere.
+The simulation stays outside the shared transcript archive and forecast data.
 
-A future adapter should explicitly map VTT entity IDs to record unit IDs, source
-coordinates to the documented inch frame, source snapshots to chronological
-events, and source references to evidence. It must distinguish an observed game
-from a simulated match. Do not merge model-level positions into a single unit
-point without retaining that limitation, and do not assume a 40K engine supplies
-AoS rules or timing. Importing a file must not start a remote match or overwrite
-an existing game implicitly.
+The [VTT exporter](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/coachReplay.ts)
+replays a validated autonomous v2 recording and serializes resolved states as
+`coach-replay` version 1. The raw autonomous recording, tactical replay and
+checkpoint formats cannot be imported here. Pip reads the frames in order,
+including frame zero, without executing commands, making new AI decisions or
+rolling dice. Side A is the VTT attacker and B the defender. An acting side
+may differ from the active turn owner. AoS priority can yield consecutive
+turns for the same army.
 
-Unsupported geometry includes model bases, coherency, facing, height,
-multi-level terrain, line of sight, legal reach, screening, pile-ins and
-consolidation. A displayed connection indicates a recorded interaction; it is
-not a range check. Objective ownership is a reported observation, not a computed
-OC or Control result.
+The exporter converts pixels to inches once. The importer expects a 60 × 44
+inch board with the origin at the upper left. Group markers show the centre
+of surviving models. Select a unit and expand **Source models and dice** to
+inspect simulated bases, health, positions, routes and attack rolls at the
+current step. User corrections to a marker leave source models untouched.
+AoS allocated damage remains separate from the models’ health. Score and
+control come from separate fields. An unknown owner stays unknown. The map
+does not determine legal reach, line of sight, coherency or objective control.
+
+`web/game_interchange.js` limits files to 16,000,000 bytes, up to 817 frames
+including at most 800 commands after the opening, and the supported practice
+versions below. The adapter checks IDs, references, frame ordering, counts,
+board bounds, health, score changes, dice and checksum before saving. The
+checksum can detect accidental changes. It cannot verify who made the file
+or whether a tabletop move is legal.
+
+| System | Rules | Domain | Units per side | Models per unit |
+| --- | --- | --- | ---: | ---: |
+| 40K | 40k-11e-autonomous-practice-1 | 40k-11e-practice-4 | 4 | 5 |
+| AoS | aos-4e-autonomous-practice-15 | aos-4e-practice-9 | 8 | 20 |
 
 ## Verification
 
@@ -218,8 +231,8 @@ get content-based document IDs. Old documents are still readable and retain
 their IDs. A repeated identical extraction reuses its revision. Explicit event
 IDs are supported. Otherwise stable action keys include timing, participants
 and text, with occurrence suffixes for repeated actions in a single revision.
-Local keys are references, never signatures. Reconciliation also checks action
-content and unique subject matches. Missing, ambiguous or changed matches stay
+Local keys are references, never signatures. Reconciliation requires the same event ID, unique matching action
+content and a unique subject match. Missing, ambiguous or changed matches stay
 on the previous revision. Backups pair the source with separate reviewed
 observations, and are checked before restoration. No raw transcript is stored.
 

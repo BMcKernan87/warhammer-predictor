@@ -667,8 +667,8 @@ fieldset.ot-pick{display:block}
   <h2>Game records</h2>
   <div id="replay-home">
     <div id="replay-menu"></div>
-    <details class="card"><summary>Restore a reviewed replay</summary>
-      <p class="src">Choose a private replay backup. This keeps the original extraction and your map corrections together. Coaching attempts use the separate Today backup.</p>
+    <details class="card"><summary>Import a VTT replay or restore a backup</summary>
+      <p class="src">In the VTT, use Export for Pip in the full AI match spectator. Choose that simulation or a private replay backup here (JSON, up to 16 MB). Coaching attempts use the separate Today backup.</p>
       <label>Replay JSON<input type="file" id="gx-restore" accept=".json,application/json"></label>
     </details>
     <p id="gx-restore-status" class="src" role="status"></p>
@@ -768,6 +768,7 @@ fieldset.ot-pick{display:block}
 <script src="game_map.js"></script>
 <script src="game_map_view.js"></script>
 <script src="game_record.js"></script>
+<script src="game_interchange.js"></script>
 <script src="game_reviews.js"></script>
 <script src="game_camera.js"></script>
 <script src="game_map_editor.js"></script>

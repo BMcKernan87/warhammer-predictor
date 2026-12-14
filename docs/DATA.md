@@ -873,3 +873,21 @@ submitting and creates a separate extraction. A restored game on another
 device needs the same source or its replay backup. The Today backup holds the
 coaching history separately. The private database checks used test doubles.
 See [Games map](GAME_MAP.md) for timing, persistence and limitations.
+
+## VTT simulation imports · December 13, 2026
+
+Games accepts resolved coach-replay v1 exports from the full autonomous
+[VTT spectator](https://github.com/BMcKernan87/warhammer-vtt/pull/312).
+The importer checks the version, simulation provenance, units, references,
+timing, coordinates, rolls, final state and integrity before adding a device
+copy. The replay retains model and dice detail, reports the score from each
+frame and presents the recorded phase order for the selected system. It
+creates no shared game or forecast label. A repeated file reuses its revision.
+When reconciling edits, a changed event ID now requires review even if the
+replacement action has identical text.
+
+Synthetic fixtures for both systems cover malformed imports, independent
+control and score, rewind, model health, routes and backup restoration. Nine
+generated VTT simulations matched the source at all 1,501 frames. This checks
+the transfer of simulated facts. It does not establish competitive accuracy
+or rules completeness. See [Games map](GAME_MAP.md) for limits and usage.

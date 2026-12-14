@@ -20,14 +20,20 @@
     const out = [];
     const reserves = (Array.isArray(g?.reserves) ? g.reserves : []).filter(r => r && side(r.side) && str(r.unit))
       .map(r => ({side: r.side, unit: str(r.unit, 120), round: int(r.arrived_round)}));
-    out.push({kind: "deploy", eventId:"start", round: 0, side: null, phase: "Deployment", text: str(g?.deployment, 1200), reserves, first: side(g?.first_turn)});
+    const initial = g?.simulation && g.vtt?.initial;
+    const score = e => g?.simulation && Number.isFinite(e.score?.a) && Number.isFinite(e.score?.b)
+      ? {a:e.score.a,b:e.score.b} : null;
+    if (initial) out.push({kind:"opening",eventId:"start",phase:str(initial.phase,40),turn:side(initial.turn),
+      round:int(initial.round),side:side(initial.side),score:score(initial),unit:str(initial.unit,120),
+      event:str(initial.event,400),result:str(initial.result,8000),spatial:initial.spatial});
+    else out.push({kind: "deploy", eventId:"start", round: 0, side: null, phase: "Deployment", text: str(g?.deployment, 1200), reserves, first: side(g?.first_turn)});
     const events = (Array.isArray(g?.events) ? g.events : []).filter(e => e && (str(e.event) || str(e.unit)));
     const early = e => int(e.round) === 0 || /^deploy/i.test(str(e.phase));
     const ordered = g?.simulation ? events : [...events.filter(early), ...events.filter(e => !early(e))];
     const ids = records?.eventIds(ordered);
     for (const [index,e] of ordered.entries())
       out.push({kind: "event", eventId:ids?.[index] ?? e.eventId, turn:str(e.turn,30), round: Math.max(0, int(e.round) ?? 0), side: side(e.side), phase: str(e.phase, 40) || "Unstated phase",
-        unit: str(e.unit, 120), event: str(e.event, 400), target: str(e.target, 120), objective: str(e.objective, 60), result: str(e.result, 200), ts: str(e.ts, 20),
+        unit: str(e.unit, 120), event: str(e.event, 400), target: str(e.target, 120), objective: str(e.objective, 60), result: str(e.result, g?.simulation ? 8000 : 200), score:score(e), ts: str(e.ts, 20),
         spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null});
     return out;
   }
@@ -46,6 +52,7 @@
     }
     const destroyed = (Array.isArray(g?.destroyed) ? g.destroyed : []).filter(d => d && side(d.side) && str(d.unit) && done(int(d.round)))
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
+    if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false});
     const fin = g?.final || {};
     return {round, vp, destroyed, final: last ? {a: num(fin.a), b: num(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
   }
@@ -120,7 +127,7 @@
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
       ${practice ? '<p class="src">Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' : ""}
       <div data-study>
-      <p class="src">One move at a time, in the order the transcript describes them. The map follows the revealed move; missing positions stay unknown. Later moves, scores and the result stay hidden within this replay until you reach them. Use the arrow keys or the buttons.</p>
+      <p class="src">One action at a time, in the order recorded. The map follows the revealed move; missing positions stay unknown. Later moves, scores and the result stay hidden within this replay until you reach them. Use the arrow keys or the buttons.</p>
       <label class="pip-out"><input type="checkbox" data-step-guess ${guessing ? "checked" : ""}> Guess each move before it is shown</label>
       <div class="coach-bar" role="group" aria-label="Move controls">
         <button type="button" class="lnk" data-step-go="first">Start</button>
@@ -176,11 +183,11 @@
     }
     function knownHTML(k) {
       const s = list[i];
-      const vp = k.vp.rounds ? `${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} after ${k.vp.rounds} round${k.vp.rounds === 1 ? "" : "s"}${k.vp.partial ? " (some rounds not stated)" : ""}` : "No completed round scores yet";
+      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds ? `${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} after ${k.vp.rounds} round${k.vp.rounds === 1 ? "" : "s"}${k.vp.partial ? " (some rounds not stated)" : ""}` : "No completed round scores yet";
       const lost = k.destroyed.length ? k.destroyed.map(d => `${esc(d.unit)} (${who(d.side)}, round ${d.round ?? "?"})`).join(" · ") : "None yet";
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
-      return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p><p><b>Destroyed in earlier rounds</b> · ${lost}</p>${fin}${t}`;
+      return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
     }
     function drawMap(restoreFocus = null) {
       const host = box.querySelector("[data-step-map]");
@@ -192,6 +199,8 @@
       const active = restoreFocus ? [...host.querySelectorAll(selector)].indexOf(restoreFocus) : -1;
       if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
       host.innerHTML = root.WHGameMapView.render(frame, {focus: focusUnit || frame.action?.actorId});
+      if (g.simulation && root.WHGameInterchange)
+        host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(g,i,focusUnit || frame.action?.actorId));
       host.dataset.mapStep = String(i);
       camera?.update(host,frame,focusUnit);
       if (restoreFocus) decision?.select(focusUnit);

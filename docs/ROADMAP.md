@@ -271,7 +271,7 @@ A plan to turn Pip into a coaching loop for four personal armies (two per system
 
 ## Games map replay · 13 December 2026 (America/Denver)
 
-**Games → Transcript import and full records → Replay on the map** now shows a
+**Games → Study on the map** shows a
 battlefield alongside each revealed action. The previous/next buttons, round
 jumps, slider and keyboard share one cursor. Guess mode leaves the map on the
 last revealed action. Selecting a unit shows its evidence without clearing a
@@ -289,14 +289,20 @@ deployment card.
   verification. The extractor now requests these fields only when reported.
 - The snapshot-and-SVG interaction adapts the user's VTT spectator pattern into
   the existing static page. It adds no React, Three.js, Firebase or engine
-  dependency. It does not import VTT recordings directly, reconstruct a video,
-  adjudicate movement, calculate objective control or alter forecasting inputs.
+  dependency. Games accepts resolved simulation exports from the VTT full
+  autonomous spectator. Video reconstruction, movement adjudication and control
+  calculations remain outside this replay. Forecast inputs are unchanged.
+- Choose **Decision practice** to commit a scoring plan, opponent reply and
+  fallback before the reveal. Save one next-game cue in the existing Ledger.
+  Optional corrections, bookmarks and attempts reference the source revision
+  and cutoff. An ambiguous match keeps prior work with its original record.
 - Regression tests use synthetic 40K/AoS records and cover chronological state,
   hidden future actions, stable identities, missing/invalid coordinates, return
   after destruction, overlapping labels, escaping and keyboard interaction.
-  The local preview could not be reached from the cloud browser in this session;
-  a visual check at phone/desktop widths with the intended staged release remains
-  a release step. The public Claude artifact is published separately from GitHub.
+  Chromium checks at 400 and 1366 pixels passed with synthetic staging data.
+  The public Claude artifact still reported ea50f1919def at the release check.
+  The compiled release catalog, permitted aggregates and a signed-in publisher
+  are needed to verify and publish that separate build.
 
 See [Games map contract and usage](GAME_MAP.md) for evidence rules, bounds and
 the pinned VTT references.
