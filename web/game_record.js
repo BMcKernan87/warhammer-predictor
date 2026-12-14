@@ -106,7 +106,9 @@
       if (!e) return null;
       const signature = actionKey(e), hits = list => list.filter(x => actionKey(x) === signature);
       const candidates = hits(b);
-      return hits(a).length === 1 && candidates.length === 1 ? candidates[0].eventId : null;
+      // Identical wording on a replacement action is insufficient when its
+      // source ID has changed. Keep the edit on the prior revision for review.
+      return hits(a).length === 1 && candidates.length === 1 && candidates[0].eventId === id ? id : null;
     }
     const result = {edits:empty(),unresolved:[]};
     const context = g => canonical([g.spatial?.width,g.spatial?.height,g.spatial?.evidence,g.layout,g.armies.A.faction,g.armies.B.faction]);

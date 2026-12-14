@@ -28,8 +28,8 @@
   // event, identifier, archive title or previous attempt into a critique.
   function position({frame, known}, title, unit) {
     const vp = known.vp;
-    const parts = [title, "A · " + frame.names.A + ", B · " + frame.names.B,
-      vp?.rounds ? "Reported VP totals A " + vp.a + ", B " + vp.b + (vp.partial ? " (partial)" : "") : "VP unknown"];
+    const parts = [frame.simulation ? "VTT training simulation · " + title : title, "A · " + frame.names.A + ", B · " + frame.names.B,
+      vp?.snapshot || vp?.rounds ? (vp.snapshot ? "Simulated VP totals A " : "Reported VP totals A ") + vp.a + ", B " + vp.b + (vp.partial ? " (partial)" : "") : "VP unknown"];
     if (unit) {
       const loc = unit.pos ? unit.pos.join(", ") + " inches" : unit.region;
       const age = frame.stepIndex - unit.observedAt;

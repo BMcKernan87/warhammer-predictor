@@ -53,6 +53,15 @@ test("ambiguous events, missing actions and duplicate squads stay on the old rev
   assert.throws(()=>R.reconcile(g,{...g,source_hash:"other"},edits));
   assert.throws(()=>R.revision({...g,game:"aos"},g));
 });
+test("a replacement ID or reused ID with changed content cannot inherit a correction",()=>{
+  const g = {...game(), events:[{...move,eventId:"original"}]}, edits = correction(g);
+  for (const replacement of [{...move,eventId:"different"}, {...move,eventId:"original",event:"holds"}]) {
+    const result = R.reconcile(g,{...g,events:[replacement]},edits);
+    assert.deepEqual(result.unresolved,edits.observations);
+    assert.deepEqual(result.edits,R.empty());
+  }
+  assert.deepEqual(R.reconcile(g,structuredClone(g),edits),{edits,unresolved:[]});
+});
 test("reviewed backup round-trips and rejects stale identities, timing, invalid evidence and revision changes",()=>{
   const g = game(), edits = correction(g), text = R.exportText(g,edits);
   assert.deepEqual(R.restore(text),{record:g,edits});

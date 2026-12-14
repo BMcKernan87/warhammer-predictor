@@ -535,9 +535,17 @@ async function restoreReplay(e) {
   const file = e.target.files[0], out = $("#gx-restore-status");
   if (!file || !mapReviews) return;
   try {
-    if (file.size > 16000000) throw new Error("Replay exceeds 16 MB.");
-    const {message} = await mapReviews.restore(await file.text());
-    out.textContent = "Restored. " + message;
+    if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
+    const text = await file.text(), data = JSON.parse(text);
+    if (data?.format === "coach-replay") {
+      const game = WHGameRecord.revision(WHGameInterchange.convert(text));
+      WHGameRecord.validate(game);
+      const existing = replayRecords().find(g => WHGameRecord.identity(g).revisionId === game.revisionId);
+      out.textContent = existing ? "This VTT simulation is already available." : "Imported VTT simulation. " + mapReviews.remember(game);
+    } else {
+      const {message} = await mapReviews.restore(text);
+      out.textContent = "Restored. " + message;
+    }
     renderGames();
   } catch (err) { out.textContent = "Import failed. " + err.message; }
   finally { e.target.value = ""; }
