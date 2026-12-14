@@ -78,7 +78,7 @@
           <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
           <div class="tools"><button type="submit" class="lnk">Save result</button></div></form>
-        <form data-today-mark="${esc(g.id)}" class="pip-fields">
+        <details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
           <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
           <label>Round<input name="round" inputmode="numeric" maxlength="2"></label>
           <label>Phase<select name="phase">${PHASES[game].map(p => opt(p, p, "")).join("")}</select></label>
@@ -88,7 +88,7 @@
           <label>What I knew<input name="known" maxlength="400"></label>
           <label>What I didn't know<input name="unknown" maxlength="400"></label>
           <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
-          <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form>
+          <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
       </details>`).join("")}
       <p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p></div>`;
@@ -98,7 +98,7 @@
     const p = R().progress(c.game);
     const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
-      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New position type, met</th><th>Seen type before, met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p></div>`;

@@ -33,9 +33,9 @@ Checked on `main` at `0ef2f7c` with Python 3.13 and Node 22.
 
 Known limits the plan relies on, confirmed in code: practice history keeps the last 120 attempts per system in `localStorage` (`pip-practice-v1-<game>`) on one device; AoS replays use a fixed priority order; replay groups are points on the board.
 
-## R1 proposal: durable coaching loop
+## R1: durable coaching loop
 
-Waiting for the go-ahead. Proposed scope:
+Approved and built 14 December 2026. Details are in DATA.md, under "Coaching record and Today". Scope:
 
 1. **My armies.** Save the four current lists as the active armies, each with stable army and unit ids that survive reordering and renaming. Example lists stay marked as examples.
 2. **Learner record.** Move practice history into the per-person store, keep a permanent record of which positions have been seen, and store the rules bundle with each attempt. Migrate existing `localStorage` history, marked as older practice.
@@ -46,3 +46,5 @@ Waiting for the go-ahead. Proposed scope:
 7. **First exercises.** One Necron or Ork decision and one Orruk or Soulblight decision, each with a later variant that changes a real fact.
 
 Not in R1: the curriculum and army books (R2), new spatial engine work (R4), tactical review workflow (R3).
+
+R1 notes: bookmarks have no photo field yet. There are no separate assessment forms yet (WC-014); the record already tracks which position types have been seen, which those forms will need. The Orruk Warclans and Soulblight lists still have to be saved as "my army".

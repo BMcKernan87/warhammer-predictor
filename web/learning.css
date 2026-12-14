@@ -117,4 +117,4 @@
 .pip-today .pip-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
 .pip-today .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
 .pip-today ol.plan li{margin-bottom:8px}.pip-today ol.plan li .src{margin:2px 0 6px}
-.pip-table{border-collapse:collapse;font-size:.9rem;min-width:100%}.pip-table th,.pip-table td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
+.pip-table{border-collapse:collapse;font-size:.9rem;min-width:100%}.pip-table th,.pip-table td{overflow-wrap:normal;word-break:normal}.pip-table th,.pip-table td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}
