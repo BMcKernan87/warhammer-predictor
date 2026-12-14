@@ -573,7 +573,7 @@
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
-          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p></div>'+
+          '</b> '+esc(q.choices[q.answer])+'</p><p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+'</div>'+
           (R?.results(entry.checks)||"")+'<div data-written></div>'+
           '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
           '</button><button type="button" class="lnk" data-retry>Retry</button><button type="button" class="lnk" data-test-focus hidden></button></div><div data-last-history>'+progressHTML(game)+'</div>';

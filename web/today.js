@@ -121,10 +121,10 @@
           ${x.result === "open" ? ` <button type="button" class="lnk" data-today-start="${esc(items[x.index].id)}">Start</button>` : ""}</li>`).join("")}</ol></details>
       <ol class="plan pip-course">${mods.map(m => {
         const e = m.evidence, i = K.pickFor(m, items, q => S.seen(q));
-        return `<li><b>${esc(m.title)}</b> · <span class="gtag">${esc(e.label)}</span>${e.changed ? ' <span class="miss">Rules changed since your last answer</span>' : ""}
+        return `<li><details><summary><b>${esc(m.title)}</b> · <span class="gtag">${esc(e.label)}</span>${e.changed ? ' <span class="miss">Rules changed since your last answer</span>' : ""}</summary>
           <div class="src">${esc(m.competency.name)}${m.pre ? " · after " + esc(title(m.pre)) : ""} · ${m.skills.length ? e.attempts + " answers · right first time on " + e.types + " position type" + (e.types === 1 ? "" : "s") + " over " + e.dates + " day" + (e.dates === 1 ? "" : "s") : "Practised through list comparisons, not drills"}</div>
           <div>${esc(m.objective)}</div><div class="src">At the table · ${esc(m.cue)}</div>
-          <div class="tools">${i >= 0 ? `<button type="button" class="lnk" data-today-start="${esc(items[i].id)}">Practise</button>` : ""}${tool(m)}</div></li>`;
+          <div class="tools">${i >= 0 ? `<button type="button" class="lnk" data-today-start="${esc(items[i].id)}">Practise</button>` : ""}${tool(m)}</div></details></li>`;
       }).join("")}</ol>
       <p class="src">“Independent” needs right first answers on three different position types over two days, with your latest answer right. “Supported at the table” also needs a game follow-up answered right. These are counts, not a rating.</p>
       <p><button type="button" class="lnk" data-today-open="learn">Open my army book</button></p></div>`;

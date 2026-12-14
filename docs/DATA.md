@@ -726,3 +726,30 @@ Not adopted: claims that rest on sources we cannot read (the December Ork points
 - **Backup.** Export writes a JSON file through the viewer's download prompt, or a normal download in the local copy. Import validates the whole file first and merges it. Existing entries are kept, and a damaged file changes nothing. Erase removes every record here and in private storage after a second click.
 
 Two new exercises join Practice. **Is the beam needed here?** (40K, Necron armies only) uses a Technomancer leading six Canoptek Wraiths at 7 OC against 8. Its odds come from the replay's Reanimation helper: 1 in 3 alone and 8 in 9 with the Reanimator's beam. The changed fact, one fewer wound lost, gives 2 in 3 and certain. **Charge now or hold?** (AoS) gives a stated 4 VP reward and 3 VP punishment. At 9″ the charge needs 9+ (27.8%, average −1.06 VP, so hold). At 7″ it needs 7+ (58.3%, +1.08 VP, so charge). Both carry reasoning checks and are pinned in `tests/js/coach_exercises.test.js`.
+
+## Course, quick check, army books and new practice families (R2, 2026-12-14)
+
+`web/curriculum.js` (WHCurriculum) defines eight competencies and an eight-module course for each system. Each module states an objective, a prerequisite, the drill skills that practise it, a table cue and a related tool. Module text is Pip's coaching judgment. Answers always come from the drills.
+
+- **Evidence states** come only from the coaching record. Introduced means one answer. Practised means three. Independent means right first answers on three different position types over two dates, with the latest answer for each of the module's skills right; retries and older practice don't count. Supported at the table also needs a game follow-up for one of its skills answered right. Needs more evidence means three or more answers with the latest one wrong. Rules changed flags a module whose newest evidence was answered under a different rules export. There is no score or level.
+- **Quick check**: one first position per module that has drills (seven per system, because the list-change module is practised through What If). It can be skipped. A miss only marks where to start.
+- **Glossary**: twelve coaching terms shown in Today.
+
+`web/army_book.js` (WHArmyBook) sits at the top of Learn my army. It shows three coaching themes for Necrons, Orks, Orruk Warclans or Soulblight Gravelords (generic themes for other armies), each group's job from the matched list, buttons for practice families that use that kind of unit (by name and tags, only when that family exists for the list), and a free-text note per unit. Notes are kept in the coaching record by system, army and unit name, so reordering or editing the list keeps them.
+
+New practice families, each with a changed fact, reasoning checks and a stated source (shown with the feedback), pinned in `tests/js/curriculum.test.js`:
+
+| System | Family | Numbers |
+| --- | --- | --- |
+| 40K | Battle-shock: shoot them below half? | Command-phase helper. Ld 7+ fails 15/36, so 41.7% × 5 VP = 2.08 against a certain 2 VP. Ld 6+ fails 10/36, giving 1.39. Assumes no Insane Bravery. |
+| 40K | Reserves: can they arrive here? | `tactics.reserves`, Deep Strike in round 2: 9″ is legal, 8″ is not. |
+| 40K | Precision: can you snipe the leader? | `tactics.precision`: allowed with the Character visible, not with only the bodyguard visible. |
+| 40K | Endgame: does the old marker still score? | Mission planner windows: round 3 checks at the end of the Command phase, round 5 at the end of the turn. |
+| AoS | Magic: cast into an unbinder? | `castOdds(7)`: 58.3% cast, 44.8% takes effect; with +1, 58.3%. |
+| AoS | Banish it or cast? | Banish 8+ = 41.7% against cast 7+ = 58.3%; banish 6+ = 72.2%. |
+| AoS | Deployment: how far back? | 18″ against a 10″ move leaves 8″, needing 8+ (41.7%); 22″ needs 12+ (2.8%). |
+| AoS | Commands: re-roll the charge? | Forward to Victory on a failed 9: 27.8% × 4 = 1.11 against 1 VP kept; on a 10: 0.67. |
+| AoS | Movement: run, then charge? | Core restriction, unless a warscroll allows running and charging. |
+| AoS | Damage: Rend or accuracy? | Attack kernel: 3+/3+ Rend 0 against 4+/3+ Rend 1. Against a 3+ save that is 0.148 against 0.167; against a 6+ save, 0.370 against 0.333. |
+
+40K now has 12 position families across the four armies (Orks 10, Necrons 11, because the beam and Nazdreg families are army-specific). AoS has 12 for both AoS armies. Families are not reviewed by a second person; tactical framing is Pip's judgment and the arithmetic is tested.
