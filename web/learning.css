@@ -272,7 +272,7 @@
 }
 
 /* Optional VTT source-model inspection and objective practice. */
-.pip-models{--model-side:var(--a);min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:.9rem}
+.pip-models{--model-side:var(--a);min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:.9rem;scroll-margin-top:calc(env(safe-area-inset-top,0px) + 60px)}
 .pip-models.model-side-b{--model-side:var(--b)}
 .pip-models summary{min-height:44px;box-sizing:border-box;align-content:center;cursor:pointer;font-weight:600}
 .pip-models summary span,.pip-models .model-source,.pip-models figcaption{color:var(--muted);font-weight:400}
