@@ -48,3 +48,7 @@ Approved and built 14 December 2026. Details are in DATA.md, under "Coaching rec
 Not in R1: the curriculum and army books (R2), new spatial engine work (R4), tactical review workflow (R3).
 
 R1 notes: bookmarks have no photo field yet. There are no separate assessment forms yet (WC-014); the record already tracks which position types have been seen, which those forms will need. The Orruk Warclans and Soulblight lists still have to be saved as "my army".
+
+## R2: personal curricula
+
+Built 14 December 2026, after the go-ahead to continue the plan. It adds the course and evidence states, the quick check, the glossary, an army book in Learn my army with notes per unit, and ten new practice families, giving 12 per system. See DATA.md, under "Course, quick check, army books and new practice families". Limits: no second reviewer, so tactical framing is labelled as Pip's judgment. AoS priority is still a fixed order in the replays, which is R3 work (WC-028).

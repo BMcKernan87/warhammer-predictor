@@ -19,7 +19,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {},
       profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -69,7 +69,8 @@
       for (const v of x.versions || []) if (!versions.has(v.v)) versions.set(v.v, clone(v));
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
-    for (const kind of ["games", "assignments"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    out.notes = out.notes || {};
+    for (const kind of ["games", "assignments", "notes"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
     out.profile = clone(newer(out.profile, b.profile || null) || out.profile);
     if (!out.migrated && b.migrated) out.migrated = clone(b.migrated);
@@ -87,6 +88,7 @@
       if (!isObj(a) || a.id !== id || !GAMES.includes(a.game) || !Array.isArray(a.versions) || !a.versions.length)
         return {ok: false, error: "A saved army is damaged."};
     for (const x of Object.values(rec.exposure)) if (!isObj(x) || !Number.isFinite(x.first)) return {ok: false, error: "The seen-positions list is damaged."};
+    if (rec.notes !== undefined && (!isObj(rec.notes) || Object.values(rec.notes).some(n => !isObj(n) || typeof n.text !== "string"))) return {ok: false, error: "The unit notes are damaged."};
     return {ok: true};
   }
   function compact(rec, keep = KEEP_DETAIL) {
@@ -400,6 +402,16 @@
         rec.assignments[a.id] = a;
         dirty.add("profile"); save();
         return clone(a);
+      },
+      // Your own note on a unit, kept by army and unit name so a roster edit never removes it.
+      note(game, faction, unit) { return rec.notes?.[[game, norm(faction), norm(unit)].join("|")]?.text || ""; },
+      setNote(game, faction, unit, text) {
+        if (!GAMES.includes(game) || !str(faction, 80) || !str(unit, 120)) return false;
+        const k = [game, norm(faction), norm(unit)].join("|"), t = now();
+        rec.notes = rec.notes || {};
+        rec.notes[k] = {text: str(text, 600), updated: t};
+        dirty.add("profile"); save();
+        return true;
       },
       assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
       recommend(game, items, limit) { return recommend(rec, game, items, now(), limit); },
