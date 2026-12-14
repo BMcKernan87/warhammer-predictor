@@ -19,7 +19,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, branches: {},
       profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -39,6 +39,36 @@
       (str(r.mapRevision,200) || Number.isInteger(r.mapRevision)) && typeof r.revealed === "boolean" &&
       r.eventId !== "all" && r.eventId !== "start" && r.eventId !== r.cutoffId && a.id === replayKeys(a.game, r).id &&
       (a.lesson == null || (r.revealed && typeof a.lesson === "string" && a.lesson.length <= 240));
+  }
+  const branchRefKeys = ["sourceHash","gameId","revisionId","mapRevision","cutoffId","eventId"];
+  function makeBranch(game, ref, plan, created) {
+    if (!GAMES.includes(game) || !Number.isSafeInteger(created) || created < 0 ||
+        !branchRefKeys.every(k => typeof ref?.[k] === "string" && /^[a-zA-Z0-9_.:-]{1,200}$/.test(ref[k])) ||
+        ref.gameId !== game + "-" + ref.sourceHash || ref.cutoffId === ref.eventId ||
+        ref.cutoffId === "all" || ["start","all"].includes(ref.eventId)) {
+      throw new Error("The alternative needs a game, source revision, map revision and decision cutoff.");
+    }
+    const pin = Object.fromEntries(branchRefKeys.map(k => [k,ref[k]]));
+    const branches = node ? require("./game_branch.js") : root.WHGameBranch;
+    const records = node ? require("./game_record.js") : root.WHGameRecord;
+    const input = branches.normalizePlan(plan);
+    const id = "branch-" + records.fingerprint([game,pin,input]);
+    return {id, game, ref:pin, plan:input, created};
+  }
+  function readBranch(id, raw) {
+    try {
+      const branch = makeBranch(raw.game, raw.ref, raw.plan, raw.created);
+      if (raw.id === id && branch.id === id) return branch;
+    } catch (_) { /* Rejected before changing any history. */ }
+    return null;
+  }
+  // Separate devices may save the same inputs. Use the first creation time,
+  // and keep each distinct plan in a separate immutable private document.
+  function mergeBranches(into, incoming) {
+    for (const [id, raw] of Object.entries(incoming || {})) {
+      const row = readBranch(id, raw);
+      if (row && (!into[id] || row.created < into[id].created)) into[id] = row;
+    }
   }
   function bundle(game, idx = root.IDX) {
     const g = idx?.[game];
@@ -70,6 +100,8 @@
   function merge(a, b) {
     const out = clone(a || empty());
     if (!b) return out;
+    out.branches ||= {};
+    mergeBranches(out.branches, b.branches);
     for (const [id, x] of Object.entries(b.attempts || {})) {
       const y = out.attempts[id];
       if (x.replay && y?.replay) {
@@ -129,6 +161,9 @@
     for (const k of ["experiments", "playbooks"])
       if (rec[k] !== undefined && (!isObj(rec[k]) || Object.entries(rec[k]).some(([id, x]) => !isObj(x) || x.id !== id || !GAMES.includes(x.game))))
         return {ok: false, error: "The saved " + (k === "experiments" ? "list experiments are" : "playbooks are") + " damaged."};
+    if (rec.branches !== undefined && (!isObj(rec.branches) ||
+        Object.entries(rec.branches).some(([id,row]) => !readBranch(id,row))))
+      return {ok:false, error:"A saved alternative or its replay reference is damaged."};
     return {ok: true};
   }
   function compact(rec, keep = KEEP_DETAIL) {
@@ -239,14 +274,22 @@
     function writeLocal() {
       localSaved = false;
       if (!storage) return false;
-      try { storage.setItem(LOCAL_KEY, JSON.stringify(rec)); localSaved = true; } catch (_) {}
+      try {
+        // Another open tab may have saved an alternative since we loaded.
+        const previous = storage.getItem(LOCAL_KEY);
+        if (previous) {
+          try { mergeBranches(rec.branches, JSON.parse(previous)?.branches); } catch (_) {}
+        }
+        storage.setItem(LOCAL_KEY, JSON.stringify(rec));
+        localSaved = true;
+      } catch (_) {}
       return localSaved;
     }
     function loadLocal() {
       if (!storage) return;
       try {
         const data = JSON.parse(storage.getItem(LOCAL_KEY));
-        if (data && validate(data).ok) rec = merge(empty(), data);
+        if (data && validate(data).ok) { rec = merge(empty(), data); localSaved = true; }
       } catch (_) {}
     }
     // Copy older per-system practice history once. It keeps its own label and cannot
@@ -278,13 +321,14 @@
       return ok;
     }
 
-    // Remote documents: one per attempt, one for everything else.
+    // Attempts and saved alternatives sync independently of the profile.
     let flushing = null, again = false;
     function docs() {
       const out = [];
       for (const k of dirty) {
-        if (k === "profile") { const {attempts, ...rest} = rec; out.push(["profile", rest]); }
-        else if (k.startsWith("att:") && rec.attempts[k.slice(4)]) out.push(["att-" + k.slice(4), rec.attempts[k.slice(4)]]);
+        if (k === "profile") { const {attempts, branches, ...rest} = rec; out.push(["profile", rest, k]); }
+        else if (k.startsWith("att:") && rec.attempts[k.slice(4)]) out.push(["att-" + k.slice(4), rec.attempts[k.slice(4)], k]);
+        else if (k.startsWith("branch-") && rec.branches[k]) out.push([k, rec.branches[k], k]);
       }
       return out;
     }
@@ -302,7 +346,8 @@
             remoteState = "synced"; lastSync = now();
           } catch (e) {
             remoteState = "error";
-            for (const [k] of batch) dirty.add(k === "profile" ? "profile" : "att:" + k.slice(4));
+            for (const [, , key] of batch) dirty.add(key);
+            for (const key of gone) deleted.add(key);
             break;
           }
         } while (again);
@@ -324,10 +369,14 @@
         const got = empty();
         for (const d of snap.docs || []) {
           const v = d.data();
-          if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts});
+          if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts, branches: got.branches});
           else if (d.id.startsWith("att-") && isObj(v) && v.attemptId) got.attempts[v.attemptId] = v;
+          else if (d.id.startsWith("branch-")) mergeBranches(got.branches, {[d.id]:v});
         }
         rec = merge(rec, got);
+        for (const branch of Object.values(rec.branches)) {
+          if (!got.branches[branch.id] || branch.created < got.branches[branch.id].created) dirty.add(branch.id);
+        }
         for (const [id, a] of Object.entries(rec.attempts)) {
           const old = got.attempts[id];
           if (!old || (a.replay && old.replay && old.id === a.id &&
@@ -352,8 +401,7 @@
       connect,
       onChange(f) { listeners.add(f); return () => listeners.delete(f); },
       status() {
-        return {local: localSaved || (!!storage && (() => { try { return storage.getItem(LOCAL_KEY) != null; } catch (_) { return false; } })()),
-          remote: remoteState, lastSync, migrated: rec.migrated};
+        return {local:localSaved, remote:remoteState, lastSync, migrated:rec.migrated};
       },
       savedLabel() {
         return remoteState === "synced" ? "Saved to your private record" : remoteState === "error" ? "Saved on this device · sync failed" :
@@ -372,6 +420,23 @@
       replayBookmarks(revisionId) {
         return Object.values(rec.exposure).filter(e => e.pin && e.pin.revisionId === revisionId)
           .sort((a,b) => b.first - a.first).map(e => clone(e.pin));
+      },
+      saveBranch(game, ref, plan) {
+        let branch;
+        try { branch = makeBranch(game, ref, plan, now()); } catch (_) { return null; }
+        if (!rec.branches[branch.id]) {
+          rec.branches[branch.id] = branch;
+          deleted.delete(branch.id);
+          dirty.add(branch.id); save();
+        } else if (!localSaved || remoteState === "error") save();
+        return clone(rec.branches[branch.id]);
+      },
+      branches(game, ref) {
+        const keys = ref && branchRefKeys.filter(k => Object.hasOwn(ref,k));
+        if (!GAMES.includes(game) || (ref && !keys.length)) return [];
+        return Object.values(rec.branches).filter(b => b.game === game &&
+          (!keys || keys.every(k => b.ref[k] === ref[k])))
+          .sort((a,b) => b.created - a.created || a.id.localeCompare(b.id)).map(clone);
       },
       markReplay(game, ref) {
         if (!GAMES.includes(game) || !ref?.eventId) return;
@@ -581,7 +646,14 @@
         const v = validate(data.record);
         if (!v.ok) return {ok: false, error: v.error + " Nothing was changed."};
         const before = Object.keys(rec.attempts).length, beforeArmies = Object.keys(rec.armies).length, beforeGames = Object.keys(rec.games).length;
+        const priorBranches = rec.branches;
         rec = merge(rec, data.record);
+        for (const branch of Object.values(rec.branches)) {
+          if (!priorBranches[branch.id] || branch.created < priorBranches[branch.id].created) {
+            deleted.delete(branch.id);
+            dirty.add(branch.id);
+          }
+        }
         for (const id of Object.keys(rec.attempts)) dirty.add("att:" + id);
         dirty.add("profile"); save();
         return {ok: true, attempts: Object.keys(rec.attempts).length - before, armies: Object.keys(rec.armies).length - beforeArmies,
@@ -589,6 +661,7 @@
       },
       eraseAll() {
         for (const id of Object.keys(rec.attempts)) deleted.add("att-" + id);
+        for (const id of Object.keys(rec.branches)) deleted.add(id);
         deleted.add("profile");
         rec = empty(); rec.migrated = {at: now(), count: 0, erased: true};
         dirty.clear();

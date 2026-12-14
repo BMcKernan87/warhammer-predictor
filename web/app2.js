@@ -497,23 +497,38 @@ function replayMenu() {
   if (!el || !mapReviews) return;
   const games = replayRecords();
   const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
+  const alternatives = games.map(g => window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []);
+  const steps = games.map(g => WHGameStepper.steps(g));
+  const actionAtPin = (list, pin) => list.findIndex((event, i) =>
+    i > 0 && event.eventId === pin.eventId && list[i-1].eventId === pin.cutoffId);
+  const branchLabel = {hold:"Hold",move:"Move",target:"Change target",activate:"Activate first"};
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
     `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
       <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
       <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
-      ${WHGameStepper.steps(g).length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}</div>
+      ${steps[n].length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}</div>
       ${saved[n].length ? `<details><summary>Bookmarked decisions (${saved[n].length})</summary>${saved[n].map((pin,j) => {
-        const target = WHGameStepper.steps(g).findIndex(e => e.eventId === pin.eventId);
+        const target = actionAtPin(steps[n],pin);
         return target < 1 ? "" : `<button type="button" class="lnk" data-pin="${j}" data-try-game="${n}">Practise action ${target}</button>`;
-      }).join("")}</details>` : ""}</div>`).join("") : "";
+      }).join("")}</details>` : ""}
+      ${alternatives[n].length ? `<details><summary>Saved alternatives (${alternatives[n].length})</summary>
+        ${alternatives[n].map((branch,j) => {
+          const at = actionAtPin(steps[n],branch.ref);
+          const to = branch.plan.destination;
+          const destination = to?.pos?.map(value => value + "″").join(", ") || to?.region?.replace("-", " ");
+          const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
+          return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
+        }).join("")}</details>` : ""}</div>`).join("") : "";
   el.onclick = e => {
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
-    const n = b.dataset.studyGame ?? b.dataset.tryGame, pin = saved[n][b.dataset.pin];
-    const list = pin && WHGameStepper.steps(games[n]);
-    const target = pin && list.findIndex((e,i) => e.eventId === pin.eventId && list[i-1]?.eventId === pin.cutoffId);
-    if (pin && target < 1) { $("#gx-restore-status").textContent = "This bookmark needs its original action and cutoff."; return; }
-    openReplay(games[n],b.hasAttribute("data-try-game"),target,pin?.mapRevision);
+    const n = b.dataset.studyGame ?? b.dataset.tryGame;
+    const branch = alternatives[n].find(row => row.id === b.dataset.branchId);
+    const pin = branch?.ref || saved[n][b.dataset.pin];
+    const target = pin && actionAtPin(steps[n],pin);
+    if (pin && target < 1) { $("#gx-restore-status").textContent = "Restore the replay containing the original decision and preceding action."; return; }
+    openReplay(games[n],b.hasAttribute("data-try-game"),target,pin?.mapRevision,
+      branch ? {selectedId:branch.id,expanded:true} : undefined);
   };
 }
 function closeReplay() {
@@ -524,7 +539,7 @@ function closeReplay() {
   $("#replay-home").hidden = benchmarkMode();
   replayKey = ""; renderGames();
 }
-function openReplay(g,practice = false,target,mapRevision) {
+function openReplay(g,practice = false,target,mapRevision,branch) {
   if (!g || !mapReviews || benchmarkMode()) return;
   const host = $("#replay-open"), review = mapReviews.session(g);
   if (mapRevision && !review.pinned(mapRevision)) {
@@ -537,6 +552,7 @@ function openReplay(g,practice = false,target,mapRevision) {
   // Remove other exercises and archive results from the DOM. A live database
   // refresh must never replace an in-progress commitment or its pinned source.
   $("#glist").replaceChildren(); $("#game-archive").open = false;
+  $("#replay-menu").replaceChildren();
   $("#game-archive").hidden = $("#replay-home").hidden = true;
   $("#game-practice").replaceChildren(); $("#game-practice").hidden = true;
   host.hidden = false;
@@ -558,9 +574,9 @@ function openReplay(g,practice = false,target,mapRevision) {
     runExtract({record:g,file,button:enrich,out});
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
-    practice,target,review,practise:(n,pin) => openReplay(g,true,n,pin)
+    practice,target,review,branch,practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });
-  host.querySelector(".pip-stepper")?.focus({preventScroll:true});
+  if (!practice) host.querySelector(".pip-stepper")?.focus({preventScroll:true});
   host.scrollIntoView?.({block:"start"});
 }
 async function restoreReplay(e) {
