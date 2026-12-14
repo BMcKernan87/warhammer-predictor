@@ -211,6 +211,27 @@ or the effects of height, terrain and special rules. A reviewed group position
 or alternative order never moves the source models. Transcript records and
 units awaiting placement have no model diagram.
 
+### Compare recorded model routes
+
+In **Study on the map**, open **Decision stops and playback** and choose
+**Study next pair of routes**. Playback stops at the next action with two
+recorded model paths in the acting unit. This jumps ahead, so guessing
+disables it and decision practice leaves it out. At an eligible step you
+can also select the unit and open **Inspect models → Compare routes**.
+
+Pick two models using the solid and dashed path selectors. Open circles
+mark their starts. Predict which model travelled farther or choose **Same**,
+then **Reveal comparison**. The table shows the length along each route,
+the straight distance from start to finish and the extra distance along
+the route. Expand **Show each segment** for a path with bends. A model
+that ends closer to its start can still have travelled farther.
+
+Changing the pair or step clears the answer. **Try again** keeps the same
+two models. Guesses stay out of coaching history and the replay tally.
+The exercise uses recorded centres in the two practice versions above.
+It cannot tell you whether a shortcut was open, a base could fit, or
+the move met a movement allowance, charge, coherency or scoring rule.
+
 ## Verification
 
 Use synthetic 40K and AoS records for these checks:

@@ -299,3 +299,97 @@ test("An incomplete restored formation cannot leak into the source text view", t
   assert.doesNotMatch($("[data-vtt-details]").textContent,/mA · At|undefined/);
   stepper.destroy();
 });
+
+function pairFixture(game) {
+  const replay = fixture(game);
+  for (const frame of replay.frames) {
+    const actor = frame.units.find(u => u.id === "uA"), model = actor.models[0];
+    const pos = [model.pos[0],12];
+    actor.models.push({...model,id:"companion",pos,...(model.path ? {path:[[8,12],pos]} : {})});
+    actor.pos = [pos[0],(pos[1]+model.pos[1])/2];
+    actor.healthRemaining = 6;
+    actor.modelsRemaining = 2;
+    delete frame.path; // Only the two model routes are recorded.
+  }
+  return R.restore(R.exportText(I.convert(seal(replay)))).record;
+}
+
+for (const game of ["40k","aos"]) {
+  test(game+" · route study jumps only on request and stops at the recorded pair", t => {
+    const {w,$,select,render} = viewer(t);
+    const source = pairFixture(game), before = JSON.stringify(source);
+    const move = source.events.findIndex(e => e.event === "Move")+1;
+    assert.ok(move > 0);
+    const stepper = render(source,{guess:true});
+    const jump = $("[data-study-routes]");
+    stepper.go(move-1);
+    select("uA");
+    stepper.go("next");
+    assert.equal(stepper.pending(),move);
+    assert.equal(jump.disabled,true);
+    jump.click();
+    assert.equal(stepper.at(),move-1);
+    assert.equal($('[data-model-view="compare"]'),null);
+    $("[data-step-reveal]").click();
+    assert.ok($('[data-model-view="compare"]'));
+    stepper.go("first");
+    $("[data-step-guess]").click();
+    assert.equal(jump.disabled,false);
+    $("[data-play]").click();
+    jump.click();
+    assert.equal(stepper.at(),move);
+    assert.equal($("[data-play]").textContent,"Play");
+    assert.equal(w.document.activeElement,$("[data-model-inspector] summary"));
+    assert.equal($("[data-model-inspector]").open,true);
+    assert.equal($("[data-route-drill]").hidden,false);
+    const prior = stepper.tally();
+    $('[data-route-guess="first"]').click();
+    $("[data-route-reveal]").click();
+    assert.match($("[data-route-winner]").textContent,/Correct/);
+    assert.deepEqual(stepper.tally(),prior);
+    jump.click();
+    assert.match($("[data-route-status]").textContent,/No later move/);
+    assert.equal(stepper.at(),move);
+    // The shortcut followed the actor at its own step. It must not pin
+    // that unit in the preceding frame or hint at the answer on retry.
+    stepper.go("prev");
+    $("[data-step-guess]").click();
+    stepper.go("next");
+    assert.equal(stepper.pending(),move);
+    assert.equal($('[data-game-map-unit="uA"][aria-pressed="true"]'),null);
+    assert.equal($('[data-model-pin="companion"]'),null);
+    $("[data-step-reveal]").click();
+    $("[data-step-guess]").click();
+    stepper.go("next");
+    assert.equal($("[data-route-status]").textContent,"");
+    assert.equal($('[data-model-view="compare"]'),null);
+    assert.equal($("[data-route-winner]"),null);
+    stepper.go("last");
+    assert.equal(jump.disabled,true);
+    assert.equal(JSON.stringify(source),before);
+    stepper.destroy();
+  });
+
+  test(game+" · decision practice cannot jump to a future pair or retain it on retry", t => {
+    const {$,select,render} = viewer(t);
+    const source = pairFixture(game);
+    const move = source.events.findIndex(e => e.event === "Move")+1;
+    const stepper = render(source,{practice:true,target:move});
+    select("uA");
+    assert.equal($("[data-study-routes]"),null);
+    assert.equal($('[data-model-view="compare"]'),null);
+    for (const k of ["choice","reason","reply","fallback"]) $('[name="'+k+'"]').value = "My "+k;
+    $("[data-decision-plan] button").click();
+    assert.equal($('[data-model-view="compare"]'),null);
+    $("[data-decision-reveal]").click();
+    $('[data-model-view="compare"]').click();
+    $('[data-route-guess="tie"]').click();
+    $("[data-route-reveal]").click();
+    assert.ok($("[data-route-winner]"));
+    $("[data-decision-retry]").click();
+    assert.equal(stepper.at(),move-1);
+    assert.equal($("[data-route-winner]"),null);
+    assert.equal($('[data-model-view="compare"]'),null);
+    stepper.destroy();
+  });
+}

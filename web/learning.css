@@ -307,13 +307,35 @@
 .pip-models [data-model-pin] text{text-anchor:middle;dominant-baseline:central;font-weight:700;stroke:none;fill:var(--model-side)}
 .pip-models .model-selected{fill:var(--model-side)}
 .pip-models .model-selected text{fill:var(--panel)}
-.pip-models [data-model-drill]{padding:.75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pip-models :is([data-model-drill],[data-route-drill]){padding:.75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .pip-models fieldset{margin:.8rem 0;padding:0;border:0;min-width:0}
 .pip-models legend{font-weight:700;font-size:1rem;padding:0}
 .pip-models select{min-height:44px;background:var(--panel)}
 .pip-models .model-buttons label{display:flex;align-items:center;gap:.4rem;letter-spacing:normal}
-.pip-models input[type=checkbox]{width:18px;height:18px;accent-color:var(--model-side);margin:0;cursor:pointer}
-.pip-models [data-model-reveal]{width:100%;background:var(--ink);color:var(--panel)}
+.pip-models :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;accent-color:var(--model-side);margin:0;cursor:pointer}
+.pip-models :is([data-model-reveal],[data-route-reveal]){width:100%;background:var(--ink);color:var(--panel)}
+.pip-models [data-route-reveal]:disabled{opacity:.55;cursor:default}
+.pip-models .model-buttons:has([data-model-view="compare"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pip-models .model-buttons[hidden]{display:none}
+.pip-models .model-waypoint{fill:var(--brass)}
+.pip-models .model-route.model-primary{stroke:var(--model-side);stroke-dasharray:none;stroke-width:4}
+.pip-models .model-origin.model-primary{fill:var(--bg);stroke:var(--model-side)}
+.pip-models .model-waypoint.model-primary{fill:var(--model-side)}
+.pip-models .model-direct{stroke:var(--ink);stroke-width:2.5;stroke-dasharray:2 5;fill:none}
+.pip-models .model-secondary{stroke:var(--brass);fill:var(--brass-soft);stroke-width:3}
+.pip-models .model-secondary text{fill:var(--ink)}
+.pip-models .model-muted{opacity:.45}
+.pip-models .route-key{display:flex;gap:.5rem 1rem;flex-wrap:wrap;font-size:.85rem;font-weight:600}
+.pip-models .route-key span:before{content:"";display:inline-block;vertical-align:middle;width:1.4rem;margin-right:.35rem;border-top:3px solid var(--model-side)}
+.pip-models .route-key span+span:before{border-top:3px dashed var(--brass)}
+.pip-models .route-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.pip-models .route-pickers label{min-width:0;margin:0}
+.pip-models .route-pickers select{display:block;width:100%;padding-inline:.45rem}
+.pip-models [data-route-drill] .model-buttons label{flex:1 0 auto;text-transform:none;justify-content:center}
+.pip-models [data-route-drill] label:has(input:checked){border-color:var(--model-side);box-shadow:inset 0 0 0 1px var(--model-side)}
+.pip-models [data-route-result] table{border-collapse:collapse;font-size:.85rem;width:100%;font-variant-numeric:tabular-nums}
+.pip-models [data-route-result] :is(td,th){padding:.35rem .15rem;text-align:right;border-bottom:1px solid var(--line)}
+.pip-models [data-route-result] :is(td,th):first-child{text-align:left}
 .pip-models .model-distances{list-style:none;padding:0;font-size:.85rem;font-variant-numeric:tabular-nums}
 .pip-models .model-distances li{display:flex;flex-wrap:wrap;gap:.2rem .65rem;border-top:1px solid var(--line);padding:.35rem 0}
 .pip-models .model-distances li>span:first-child{margin-right:auto}

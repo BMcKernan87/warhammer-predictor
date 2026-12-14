@@ -1,12 +1,12 @@
 /* Optional VTT close-up. Only the inspected source snapshot enters this view.
- * Guesses live for one mount and one objective. No replay or study data changes. */
+ * Guesses live for one mount and one objective or route pair. */
 (function (root) {
   "use strict";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const inches = n => +n.toFixed(2) + "″";
   const point = p => p.map(inches).join(", ");
-  const hasRoute = model => model?.path?.length > 1;
+  const distance = n => root.WHGameModels.roundInches(n).toFixed(2) + "″";
   const footprint = ({shape,widthMm,heightMm}) =>
     esc(shape) + " · " + esc(widthMm) + (widthMm === heightMm ? "" : " × " + esc(heightMm)) + " mm";
   const gapLabel = (row, radius) => {
@@ -30,8 +30,8 @@
 
   // Fit the selected subject in inches. A fixed viewBox keeps both axes at the
   // same scale, even when the replay moves into a narrow phone layout.
-  function diagram(living, selected, objective, lesson, view, revealed, number) {
-    const route = view === "route" ? selected.path : null;
+  function diagram(living, selected, objective, lesson, view, revealed, number, pair) {
+    const tracks = pair ? [pair.first,pair.second] : view === "route" ? [selected] : [];
     const marker = view === "objective" ? objective : null;
     const extents = living.map(m => [m.pos, m.base.widthMm / 50.8, m.base.heightMm / 50.8]);
     // Reserve the full practice circle up front. Revealing it should neither
@@ -40,7 +40,7 @@
       const radius = lesson.markerRadius + lesson.radius;
       extents.push([marker.pos,radius,radius]);
     }
-    if (route) for (const pos of route) extents.push([pos,0,0]);
+    for (const track of tracks) for (const pos of track.path) extents.push([pos,0,0]);
     const bounds = axis => [
       Math.min(...extents.map(e => e[0][axis] - e[1+axis])) - 1,
       Math.max(...extents.map(e => e[0][axis] + e[1+axis])) + 1
@@ -61,21 +61,54 @@
       svg += '<circle class="model-marker" ' + centre + ' r="' + lesson.markerRadius * scale + '"/>' +
         '<circle class="model-marker-centre" ' + centre + ' r="3"/>';
     }
-    if (route) {
-      svg += '<polyline class="model-route" points="' + route.map(p => [x(p[0]),y(p[1])].join(",")).join(" ") + '"/>' +
-        '<circle class="model-origin" ' + coords(route[0]) + ' r="6"/>';
+    for (const [index,{path}] of tracks.entries()) {
+      const points = path.map(p => [x(p[0]),y(p[1])].join(","));
+      const style = pair && !index ? " model-primary" : "";
+      svg += '<polyline class="model-route' + style + '" points="' + points.join(" ") + '"/>' +
+        '<circle class="model-origin' + style + '" ' + coords(path[0]) + ' r="6"/>';
+      for (const pos of path.slice(1,-1))
+        svg += '<circle class="model-waypoint' + style + '" ' + coords(pos) + ' r="4"/>';
+      if (pair && revealed && tracks[index].extra > 1e-6)
+        svg += '<polyline class="model-direct" points="' + points[0] + ' ' + points.at(-1) + '"/>';
     }
     // Draw the selected base last. The numbered buttons duplicate every SVG
     // target for keyboard access and for small or overlapping footprints.
     for (const m of [...living.filter(m => m !== selected), selected]) {
       const rx = m.base.widthMm / 50.8 * scale, ry = m.base.heightMm / 50.8 * scale;
       const r = Math.min(rx,ry);
-      svg += '<g data-model-pin="' + esc(m.id) + '"' + (m === selected ? ' class="model-selected"' : '') + '>' +
+      const style = m === selected ? 'model-selected' : !pair ? '' : pair.second.id === m.id ? 'model-secondary' : 'model-muted';
+      svg += '<g data-model-pin="' + esc(m.id) + '" class="' + style + '">' +
         '<ellipse ' + coords(m.pos) + ' rx="' + rx + '" ry="' + ry + '"/>' +
         (r >= 10 ? '<text x="' + x(m.pos[0]) + '" y="' + y(m.pos[1]) + '" font-size="' + Math.min(24,1.22*r) +
           '">' + number(m.id) + '</text>' : '') + '</g>';
     }
     return '<svg data-model-board aria-hidden="true" viewBox="0 0 600 360">' + svg + '</svg>';
+  }
+
+  function routeResult(pair, guess, number, game) {
+    const {first,second,winner,difference} = pair;
+    const verdict = winner === "tie" ? "Same distance to 0.01″." :
+      "Model " + number(pair[winner].id) + " travelled " + distance(difference) + " farther.";
+    const rows = [first, second];
+    const other = winner === "first" ? second : first;
+    const reversed = winner !== "tie" &&
+      root.WHGameModels.roundInches(other.direct) > root.WHGameModels.roundInches(pair[winner].direct);
+    const breakdown = rows.filter(r => r.segments.length > 1).map(row =>
+      '<p>Model ' + number(row.id) + ' · ' + row.segments.map(distance).join(" + ") + '</p>').join("");
+    const cue = game === "40k" ? "Before moving a scorer, trace each model’s path and check which bases can still contribute OC." :
+      "Before committing the unit, trace each model’s path and check who can contribute Control at the battleplan’s scoring step.";
+    return '<p data-route-winner="' + winner + '"><strong>' + (winner === guess ? "Correct. " : "Check the paths. ") +
+      verdict + '</strong></p><table><thead><tr><th>Model</th><th>Route</th><th>Straight</th><th>Extra</th></tr></thead><tbody>' +
+      rows.map(row => '<tr><th scope="row">' + number(row.id) + '</th><td>' + distance(row.length) + '</td><td>' +
+        distance(row.direct) + '</td><td>' + distance(row.extra) + '</td></tr>').join("") + '</tbody></table>' +
+      (reversed ? '<p>Model ' + number(other.id) + ' ended farther from its start. The bends in model ' +
+        number(pair[winner].id) + '’s path made its route longer.</p>' : '') +
+      '<p>Extra is the distance beyond a straight line between the endpoints. ' +
+      (rows.some(row => row.extra > 1e-6) ? 'The dotted line measures that gap. A shortcut may be illegal.' :
+        'Both routes match their straight distances to 0.01″.') + '</p>' +
+      (breakdown ? '<details><summary>Show each segment</summary>' + breakdown +
+        '<p>Lengths are rounded for display after adding the original segments.</p></details>' : '') +
+      '<p><strong>At the table</strong> · ' + cue + '</p>';
   }
 
   function mount(host, snapshot, opts = {}) {
@@ -110,6 +143,10 @@
       return controls;
     }
     const query = selector => panel.querySelector(selector);
+    const routes = root.WHGameModels?.routes(snapshot) || [];
+    const routeFor = m => routes.find(r => r.id === m.id);
+    let pair, checked = false;
+    if (routes.length >= 2) controls.compareRoutes = () => { if (!pair) compare(selected.id); };
     function loadLesson() {
       revealed = false;
       lesson = objective && root.WHGameModels?.lesson(snapshot, objective.id);
@@ -124,41 +161,91 @@
       '<div class="model-buttons" role="group" aria-label="Diagram view">' +
       '<button type="button" data-model-view="formation">Formation</button>' +
       '<button type="button" data-model-view="objective">Objective</button>' +
-      '<button type="button" data-model-view="route">Route</button></div>' +
+      '<button type="button" data-model-view="route">Route</button>' +
+      (routes.length >= 2 ? '<button type="button" data-model-view="compare">Compare routes</button>' : '') + '</div>' +
       '<figure><div data-model-plot></div><figcaption></figcaption></figure>' +
-      '<div class="model-buttons" role="group" aria-label="Choose a model">' +
+      '<div class="model-buttons" data-model-picker role="group" aria-label="Choose a model">' +
       living.map(m => '<button type="button" data-model-id="' + esc(m.id) + '" aria-label="Model ' + number(m.id) + '">' +
         number(m.id) + '</button>').join("") + '</div>' +
       '<div data-model-stats aria-live="polite"></div></div>' +
-      '<div><div data-model-drill></div>' +
+      '<div><div data-model-drill></div><div data-route-drill hidden></div>' +
       '<p class="model-source">Even inactive markers can be measured. This flat view leaves out terrain, height and visibility. Check control, scoring and legal moves at the table.</p>' +
       '<p class="model-source">' + esc(snapshot.rulesVersion) + ' · ' + esc(snapshot.domainVersion) + '</p></div></div>');
 
     function draw() {
+      const comparing = view === "compare";
+      if (!comparing && pair) {
+        pair = null;
+        query("[data-route-drill]").replaceChildren();
+      }
+      query("[data-route-drill]").hidden = !comparing;
+      query("[data-model-drill]").hidden = comparing;
+      query("[data-model-picker]").hidden = comparing;
       for (const button of panel.querySelectorAll("[data-model-view]")) {
         const choice = button.dataset.modelView;
-        button.hidden = (choice === "route" && !hasRoute(selected)) || (choice === "objective" && !lesson);
+        button.hidden = (choice === "route" && !routeFor(selected)) || (choice === "objective" && !lesson);
         button.setAttribute("aria-pressed", String(choice === view));
       }
       for (const button of panel.querySelectorAll("[data-model-id]"))
         button.setAttribute("aria-pressed", String(button.dataset.modelId === selected.id));
-      query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view, revealed, number);
+      query("[data-model-plot]").innerHTML = diagram(living, selected, objective, lesson, view, comparing ? checked : revealed, number, pair);
       const caption = view === "objective" ? " · Gold marker · " + objective.name + " (" + point(objective.pos) + ")" +
-        (revealed ? " · Dashed range boundary" : "") : view === "route" ? " · Dashed route from open circle" : "";
+        (revealed ? " · Dashed range boundary" : "") : comparing ? " · Open circles mark starts" :
+        view === "route" ? " · Dashed route from open circle" : "";
       query("figcaption").textContent = "1″ grid · From upper left" + caption;
+      inspect();
     }
 
     function inspect() {
-      const {id,hp,maxHp,base,pos,path} = selected;
-      let route = "No route supplied at this step.";
-      if (hasRoute(selected)) {
-        const length = path.slice(1).reduce((sum,p,i) => sum + Math.hypot(p[0]-path[i][0],p[1]-path[i][1]),0);
-        route = "Recorded route · " + inches(length) + " from (" + point(path[0]) + ")";
+      const stats = query("[data-model-stats]");
+      if (pair) {
+        stats.innerHTML = '<div class="route-key"><span>Model ' + number(pair.first.id) +
+          ' · solid</span><span>Model ' + number(pair.second.id) + ' · dashed</span></div>';
+        return;
       }
-      query("[data-model-stats]").innerHTML = '<p><strong>Model ' + number(id) + '</strong> · ' + esc(hp) + '/' +
+      const {id,hp,maxHp,base,pos} = selected, row = routeFor(selected);
+      let route = "No route supplied at this step.";
+      if (row) route = routes.length >= 2 && view !== "route" ? "Recorded route available." :
+        "Recorded route · " + root.WHGameModels.roundInches(row.length) + "″ from (" + point(row.path[0]) + ")";
+      if (row && view === "route") route += " · Straight " + distance(row.direct) + " · Extra " + distance(row.extra);
+      stats.innerHTML = '<p><strong>Model ' + number(id) + '</strong> · ' + esc(hp) + '/' +
         esc(maxHp) + (game === "aos" ? ' health' : ' wounds') + ' · ' + footprint(base) + '</p>' +
         '<p>Position (' + point(pos) + ') · ' + route + '</p>';
-      if (view === "route" && !hasRoute(selected)) view = "formation";
+    }
+
+    function compare(firstId, secondId) {
+      const first = routes.find(r => r.id === firstId) || routes[0];
+      const second = routes.find(r => r.id === secondId && r !== first) || routes.find(r => r !== first);
+      const next = second && root.WHGameModels.compareRoutes(snapshot, first.id, second.id);
+      if (!next) return;
+      pair = next;
+      checked = false;
+      view = "compare";
+      selected = living.find(m => m.id === first.id);
+      const picker = (side,label) => '<label>' + label + '<select data-route-' + side + '>' +
+        routes.map(r => '<option value="' + esc(r.id) + '"' + (pair[side].id === r.id ? ' selected' : '') +
+          '>Model ' + number(r.id) + '</option>').join("") + '</select></label>';
+      const choice = (key,label) => '<label><input type="radio" name="route" data-route-guess="' + key + '">' + label + '</label>';
+      query("[data-route-drill]").innerHTML = '<div class="route-pickers">' + picker("first","Solid path") +
+        picker("second","Dashed path") + '</div><fieldset><legend>Which model travelled farther?</legend>' +
+        '<p>Follow each centre through every bend. Compare totals to the nearest 0.01″.</p>' +
+        '<div class="model-buttons">' + choice("first","Model " + number(first.id)) +
+        choice("second","Model " + number(second.id)) + choice("tie","Same") + '</div></fieldset>' +
+        '<button type="button" data-route-reveal disabled>Reveal comparison</button>' +
+        '<div data-route-result role="status"></div>';
+      draw();
+    }
+
+    function checkRoutes() {
+      const guess = query("[data-route-guess]:checked")?.dataset.routeGuess;
+      if (!pair || !guess || checked) return;
+      checked = true;
+      query("[data-route-drill] fieldset").disabled = true;
+      query("[data-route-result]").innerHTML = routeResult(pair,guess,number,game);
+      const button = query("[data-route-reveal]");
+      button.removeAttribute("data-route-reveal");
+      button.setAttribute("data-route-reset","");
+      button.textContent = "Try again";
       draw();
     }
 
@@ -214,6 +301,18 @@
     }
 
     panel.addEventListener("change", event => {
+      if (event.target.matches("[data-route-guess]")) {
+        query("[data-route-reveal]").disabled = false;
+        return;
+      }
+      if (event.target.matches("[data-route-first],[data-route-second]")) {
+        const first = event.target.hasAttribute("data-route-first"), id = event.target.value;
+        if (first) compare(id, id === pair.second.id ? pair.first.id : pair.second.id);
+        else compare(id === pair.first.id ? pair.second.id : pair.first.id, id);
+        chosenModelId = selected.id;
+        query(first ? "[data-route-first]" : "[data-route-second]").focus({preventScroll:true});
+        return;
+      }
       if (!event.target.matches("[data-model-objective]")) return;
       objective = objectives.find(o => o.id === event.target.value);
       chosenObjectiveId = objective?.id;
@@ -225,12 +324,18 @@
     panel.addEventListener("click", event => {
       const target = event.target.closest("button, [data-model-pin]");
       if (!target) return;
-      if (target.hasAttribute("data-model-reveal")) reveal();
+      if (target.hasAttribute("data-route-reveal")) checkRoutes();
+      else if (target.hasAttribute("data-route-reset")) {
+        compare(pair.first.id,pair.second.id);
+        query("[data-route-guess]").focus({preventScroll:true});
+      } else if (target.hasAttribute("data-model-reveal")) reveal();
       else if (target.hasAttribute("data-model-reset")) {
         revealed = false;
         practice();
         draw();
         query("[data-model-guess]").focus({preventScroll:true});
+      } else if (target.dataset.modelView === "compare") {
+        controls.compareRoutes();
       } else if (target.dataset.modelView) {
         view = target.dataset.modelView;
         draw();
@@ -238,10 +343,15 @@
         const id = target.dataset.modelId || target.dataset.modelPin;
         selected = living.find(m => m.id === id) || selected;
         chosenModelId = selected.id;
-        inspect();
+        if (pair && routeFor(selected)) {
+          if (id !== pair.first.id) compare(id,id === pair.second.id ? pair.first.id : pair.second.id);
+          return;
+        }
+        if (view === "compare" || (view === "route" && !routeFor(selected))) view = "formation";
+        draw();
       }
     });
-    inspect();
+    draw();
     practice();
     return controls;
   }

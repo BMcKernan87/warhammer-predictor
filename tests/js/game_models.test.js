@@ -2,7 +2,7 @@
  * game_interchange.test.js. These expectations use inches, never SVG pixels. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
-const {inspect,lesson} = require("../../web/game_models.js");
+const {inspect,lesson,routes,compareRoutes,roundInches} = require("../../web/game_models.js");
 
 function fixture(game = "40k") {
   const aos = game === "aos", source = "vtt-01234567";
@@ -40,6 +40,7 @@ function fixture(game = "40k") {
   change(initial); observe(initial,"position",[13,22]); observe(initial,"status","active"); health(initial,2,4);
   if (aos) add("opening");
   const move = add("tactical");
+  move.phase = "movement";
   models[0].path = [[8,22],[8.5,22.5],[9,22]];
   models[0].pos = [9,22];
   change(move); observe(move,"position",[13.5,22]);
@@ -65,6 +66,146 @@ test("Formation numbers stay with the model through reordered deltas", () => {
   assert.deepEqual(moved.models.map(m => m.id),["m1","m2"]);
   assert.deepEqual(moved.models[0].pos,[9,22]);
   assert.deepEqual(g.events[0].modelChanges[0].models.map(m => m.id),["m2","m1"]);
+});
+
+// One model takes two legs of a 3-4-5 triangle. Its neighbour moves
+// farther from its start but follows the shorter route.
+function pair(game) {
+  const g = fixture(game), step = game === "aos" ? 3 : 1;
+  const f = g.events[step-1], models = f.modelChanges[0].models;
+  Object.assign(models[0],{pos:[11,26],path:[[8,22],[11,22],[11,26]]});
+  Object.assign(models[1],{pos:[24,22],path:[[18,22],[24,22]]});
+  models.reverse();
+  const pos = g.spatial.observations.find(o => o.kind === "position" && o.sourceRef.endsWith("/"+f.sourceFrame));
+  pos.value = [17.5,24];
+  g.events.length = step;
+  return {g,step,f,models};
+}
+
+for (const game of ["40k","aos"]) test(game + " · route length compares supplied model paths, including bends and oval centres", () => {
+  const {g,step,f} = pair(game);
+  const source = structuredClone(g), snapshot = inspect(g,step,"u");
+  assert.deepEqual(routes(inspect(g,step-1,"u")),[]);
+  assert.deepEqual(routes(inspect(g,step,"v")),[]);
+  assert.deepEqual(routes(snapshot).map(r => r.id),["m1","m2"]);
+  const result = compareRoutes(snapshot,"m1","m2");
+  assert.deepEqual(result.first,{id:"m1",path:[[8,22],[11,22],[11,26]],length:7,direct:5,extra:2,segments:[3,4]});
+  assert.deepEqual(result.second,{id:"m2",path:[[18,22],[24,22]],length:6,direct:6,extra:0,segments:[6]});
+  assert.equal(result.winner,"first");
+  assert.equal(result.difference,1);
+  assert.equal(compareRoutes(snapshot,"m2","m1").winner,"second");
+  assert.equal(compareRoutes(snapshot,"m1","m1"),null);
+  assert.equal(compareRoutes(snapshot,"m1","missing"),null);
+  result.first.path[0][0] = 0;
+  result.second.segments[0] = 100;
+  assert.deepEqual(routes(snapshot)[0].path[0],[8,22]);
+  assert.equal(routes(snapshot)[1].length,6);
+  assert.deepEqual(g,source);
+
+  // Raw group geometry and a new group correction cannot fill in a missing model route.
+  f.spatial.path = [[13,22],[17.5,24]];
+  delete f.modelChanges[0].models[0].path;
+  g.spatial.observations.push({kind:"position",subjectId:"u",value:[50,40],occurredAtEventId:f.eventId,
+    availableAtEventId:f.eventId,provenance:"user-observation"});
+  const partial = inspect(g,step,"u");
+  assert.deepEqual(routes(partial).map(r => r.id),["m1"]);
+  assert.equal(compareRoutes(partial,"m1","m2"),null);
+});
+
+test("display precision compares totals after summing unrounded segments", () => {
+  const s = inspect(pair("40k").g,1,"u"), [a,b] = s.models;
+  a.path = [[10,26],[10.004,26],[10.008,26],[11,26]];
+  b.path = [[22.996,22],[24,22]];
+  assert.equal(routes(s)[0].length,1);
+  const tie = compareRoutes(s,"m1","m2");
+  assert.equal(tie.winner,"tie");
+  assert.equal(tie.difference,0);
+  b.path[0][0] = 22.995;
+  assert.equal(roundInches(1.005),1.01);
+  assert.equal(roundInches(1.0049999),1);
+  assert.equal(compareRoutes(s,"m1","m2").difference,0.01);
+  // The displayed difference comes from the two displayed totals.
+  a.path = [[9.996,26],[11,26]];
+  b.path = [[22.994,22],[24,22]];
+  assert.equal(compareRoutes(s,"m1","m2").difference,0.01);
+  b.path = [[24,22],[24,23],[24,22]];
+  const loop = compareRoutes(s,"m1","m2");
+  assert.equal(loop.second.direct,0);
+  assert.equal(loop.second.extra,2);
+  assert.equal(loop.winner,"second");
+});
+
+test("routes are scoped to one revealed action, supported commands and models alive at both ends", () => {
+  for (const game of ["40k","aos"]) {
+    const g = fixture(game), step = game === "40k" ? 1 : 3;
+    const f = g.events[step-1];
+    const at = () => routes(inspect(g,step,"u"));
+    g.events[step].modelChanges = [];
+    assert.equal(at().length,1);
+    assert.deepEqual(routes(inspect(g,step+1,"u")),[]);
+    for (const kind of ["phase-end","score",game === "40k" ? "aos-retreat" : "40k-melee-move"]) {
+      f.kind = kind;
+      assert.deepEqual(at(),[]);
+    }
+    const specific = game === "40k" ? [["40k-melee-move","fight"]] :
+      [["aos-redeploy","movement"],["aos-run-move","movement"],["aos-retreat","movement"],
+        ["aos-at-the-double","movement"],["aos-counter-charge","charge"],["aos-power-through","end"]];
+    for (const [kind,phase] of [["charge-end","charge"],...specific]) {
+      f.kind = kind;
+      f.phase = phase === "movement" ? "charge" : "movement";
+      assert.deepEqual(at(),[]);
+      f.phase = phase;
+      assert.equal(at().length,1);
+    }
+    f.kind = "tactical";
+    delete f.phase;
+    assert.deepEqual(at(),[]);
+    f.phase = "shooting";
+    assert.deepEqual(at(),[]);
+    f.phase = "movement";
+    Object.defineProperty(g.events,step,{get(){ throw new Error("Read future movement"); }});
+    assert.equal(at().length,1);
+  }
+  for (const returning of [false,true]) {
+    const {g,step,f} = pair("40k"), before = g.vtt.initial;
+    const observations = g.spatial.observations;
+    const original = observations.find(o => o.kind === "health" && o.subjectId === "u");
+    const changed = {...structuredClone(original),id:"f1:health:u",occurredAtEventId:"f1",availableAtEventId:"f1",sourceRef:g.source_hash+"/f1"};
+    observations.push(changed);
+    const casualty = returning ? before : f;
+    casualty.modelChanges.find(c => c.unitId === "u").models.find(m => m.id === "m1").hp = 0;
+    (returning ? original : changed).value = {modelsLost:1,modelsRemaining:1,healthRemaining:2};
+    observations.find(o => o.subjectId === "u" && o.kind === "position" &&
+      o.availableAtEventId === casualty.eventId).value = returning ? [18,22] : [24,22];
+    const current = inspect(g,step,"u");
+    assert.equal(current.models[0].hp,returning ? 2 : 0);
+    assert.equal(current.models[0].path,undefined);
+    assert.deepEqual(routes(current).map(row => row.id),["m2"]);
+    assert.equal(compareRoutes(current,"m1","m2"),null);
+  }
+});
+
+test("route measurements reject damaged paths, duplicate identities and unsupported versions", () => {
+  const snapshot = inspect(pair("40k").g,1,"u");
+  assert.deepEqual(routes(null),[]);
+  for (const damage of [
+    s => s.step = 0, s => s.step = 817, s => s.reason = "Unresolved", s => s.game = "aos",
+    s => s.version++, s => s.domainVersion = "future", s => s.rulesVersion = "future",
+    s => s.models[0] = null, s => s.models[0].id = "m2", s => s.models[0].pos[1]++,
+    s => s.models[0].hp++, s => s.models[0].hp = -1, s => delete s.models[0].maxHp,
+    s => s.models[0].path = null,
+    s => s.models[0].path[1] = [0,45], s => s.models[0].path[1] = [Infinity,10],
+    s => s.models[0].path[1] = ["0",22], s => delete s.models[0].path[1],
+    s => s.models[0].path = [[11,26]], s => s.models[0].path = Array(52).fill([11,26])
+  ]) {
+    const s = structuredClone(snapshot);
+    damage(s);
+    assert.deepEqual(routes(s),[],String(damage));
+    assert.equal(compareRoutes(s,"m1","m2"),null);
+  }
+  const max = structuredClone(snapshot);
+  max.models[0].path = Array.from({length:51},(_,i) => [1+i/5,26]);
+  assert.equal(routes(max)[0].segments.length,50);
 });
 
 for (const game of ["40k","aos"]) test(game + " · cutoff, routes, casualties and rewind use source deltas only", () => {

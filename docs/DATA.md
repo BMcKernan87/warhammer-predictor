@@ -987,3 +987,25 @@ overwrite each other's changes. Backup merge checks the cue against its
 original attempt and rejects conflicting links before applying changes. Replay files do not carry
 coaching notes. Local persistence and private sync tests use synthetic
 records and a simulated private store.
+
+## Comparing recorded model routes · December 14, 2026
+
+[Compare routes](GAME_MAP.md#compare-recorded-model-routes) reads the existing
+coach-replay v1 source deltas. The two supported practice version pairs are
+unchanged. Only a recorded path for an acting model alive before and after
+that action qualifies. Check the command and phase against the relevant
+[40K or AoS practice sequence](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/autonomousMatch.ts).
+A missing path, a model returning to play, or a change in the group centre
+cannot supply a route. Neither corrections nor alternative orders alter it.
+
+The VTT [exporter](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/coachReplay.ts)
+has already converted offsets at 20 pixels per inch to absolute points in
+inches. As in [modelRouteDistance](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/aiFormationMovement.ts),
+sum the Euclidean distances between consecutive points before rounding.
+Compare totals to the nearest 0.01″, allowing 10⁻¹²″ for floating-point
+noise at rounding boundaries. Equal displayed totals tie. Report the
+difference between displayed totals. Extra distance is the unrounded
+total less the straight distance, clamped at zero and then rounded.
+These are planar centre measurements, including for oval bases. Rotation,
+terrain, vertical travel, faction exceptions and legal movement remain
+unresolved. No routes are generated or saved by this lesson.
