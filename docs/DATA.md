@@ -813,3 +813,28 @@ loaded the 40K and AoS examples at 400 px and 1280 px with no script errors and 
   - Controls: buttons, round jumps and arrow, Home and End keys. Sides are shown by faction only.
   - Extraction: the prompt now asks for 30 to 150 events, one per unit action, each kept in its round and phase.
 - **Plan first** (`round_ui.js`). An option in the five-round viewer. Before each of your turns, it asks what the selected group should do (hold or approach a marker), then shows the automatic move beside it. When the two differ, "Test my plan with the same dice" runs the existing order comparison. Opponent turns are not asked about, and Skip advances without a plan.
+
+## Map observations in game records · 13 December 2026 (America/Denver)
+
+`web/game_map.js` rebuilds a read-only snapshot from the deployment observations
+and revealed event prefix. `web/game_map_view.js` renders that snapshot without
+calling an assistant or rules engine. The stepper retains optional per-event
+`spatial` fields; the version-1 schema is documented in `docs/GAME_MAP.md`.
+
+Existing records remain unchanged. Their measured positions stay unknown; a
+small set of literal completed-move phrases can identify an inferred schematic
+region with the original wording shown as evidence. New extraction requests
+stable unit IDs and explicitly reported positions, regions, status and control
+changes with short evidence quotes. It never requests guessed coordinates,
+default terrain or a reconstructed legal route. The full request's UTF-8 byte
+length is checked against the assistant limit before submission.
+
+Round-only destroyed summaries enter at the next observed round (or final
+summary), not at an invented action within the round. Applying these observations
+chronologically keeps IDs stable and permits a later explicitly recorded return.
+The renderer separates coordinate endpoints from supplied route waypoints and
+offsets crowded labels with pins back to the unchanged points. No base size,
+coherency, line of sight, range, objective award or tactical quality follows from
+these display coordinates. Personal game records and map observations remain
+outside the pregame forecast and benchmark inputs. No source game or private
+rules bundle was added to the repository.
