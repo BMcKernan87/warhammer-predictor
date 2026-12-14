@@ -28,10 +28,14 @@
       <p>${o.after?"Both builds face the same deployment and opponent. Switch maps to inspect where their plans diverge.":"Deploy both armies, then step through one turn at a time or play all five rounds. Select a group on the map to follow its decisions."}</p>
       <p class="src">Local practice · one token per group. The plans are automatic. The same seed repeats the dice for the same group, turn and action. Scores cover supported mission points only.</p>
       <div class="pip-grid">${combo("layout",o.game==="aos"?"Battleplan":"Deployment",choices.map(n=>[n,n]),found||choices[0])}
-        ${combo("first","First each round",[["own","You"],["enemy","Opponent"]],o.first==="enemy"?"enemy":"own")}
+        ${combo("first",o.game==="aos"?"First in round 1":"First each round",[["own","You"],["enemy","Opponent"]],o.first==="enemy"?"enemy":"own")}
         <label>Dice seed<input type="number" value="41" min="0" max="999999999" step="1" data-round="seed"></label>
       </div>
-      <p class="src">${!found?"Using an example map. ":""}${o.first==="unknown"?"You go first by default in this exercise. ":""}${o.game==="40k"?esc(o.ownMission||"Your mission open")+" vs "+esc(o.enemyMission||"Opponent mission open"):"Fixed priority for practice. The selected battleplan applies to both armies."}</p>
+      <p class="src">${!found?"Using an example map. ":""}${o.first==="unknown"?"You go first by default in this exercise. ":""}${o.game==="40k"?esc(o.ownMission||"Your mission open")+" vs "+esc(o.enemyMission||"Opponent mission open"):"The selected battleplan applies to both armies."}</p>
+      ${o.game==="aos"?`<details><summary>Priority in rounds 2–5</summary>
+        <p class="src">Set who takes the first turn in each later round to test a priority result. When the side that went second goes first next round, it takes two turns in a row. This replay does not roll priority for you.</p>
+        <div class="pip-grid">${[2,3,4,5].map(r=>combo("p"+r,"Round "+r,[["","Same as round 1"],["own","You first"],["enemy","Opponent first"]],"")).join("")}</div>
+      </details>`:""}
       <details><summary>Terrain and rules</summary>
         <p class="src">Sample solid walls block movement and sight. Enter one rectangle per line in inches from the map’s upper left, in the order x, y, width, height. Clear the box for an open board. Changing the map restores its example walls.</p>
         <label>Rectangles<textarea rows="5" data-round="terrain" spellcheck="false"></textarea></label>
@@ -221,7 +225,7 @@
       const run=runs[selected],f=run.frames[index];
       get("back").disabled=index===0||busy;get("next").disabled=index===10||busy;
       get("replay").disabled=run.frames.length<2||busy;
-      get("current").textContent=index?"Round "+f.round+" · "+(f.active==="own"?"Your turn":"Opponent’s turn"):"Deployment";
+      get("current").textContent=index?"Round "+f.round+" · "+(f.active==="own"?"Your turn":"Opponent’s turn")+(f.priority?.double?" · second turn in a row":""):"Deployment";
       get("rail").innerHTML=run.frames.map((x,i)=>
         `<button type="button" data-step="${i}" aria-pressed="${i===index}" ${busy?"disabled":""} aria-label="${i?"Round "+x.round+" army "+army(o.side,x.active):"Deployment"}">${i?x.round+army(o.side,x.active):"Start"}</button>`).join("");
       get("totals").innerHTML=totals(runs,index,names)+timeline(runs,index,names);
@@ -241,7 +245,8 @@
     function config(){
       const seed=get("seed").valueAsNumber;
       return {layout:get("layout").value,first:get("first").value,terrain:obstacles(get("terrain").value),
-        ...root.WHRoundOptions.config(panel),seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked};
+        ...root.WHRoundOptions.config(panel),seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked,
+        priority:o.game==="aos"?Object.fromEntries([2,3,4,5].map(r=>[r,get("p"+r)?.value||""])):undefined};
     }
     function failure(e){
       reset();out(e.message||"Check the map and roster inputs.");
@@ -356,7 +361,7 @@
         }
         return;
       }
-      if(["layout","first","seed","terrain","effects","ingress"].includes(k)){
+      if(["layout","first","seed","terrain","effects","ingress","p2","p3","p4","p5"].includes(k)){
         reset();if(k==="layout")preset();
       }
     };

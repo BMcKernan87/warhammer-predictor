@@ -175,3 +175,29 @@ test("private sync: loads remote attempts, uploads local ones, and falls back wh
   await new Promise(r => setTimeout(r, 0));
   assert.equal(f.savedLabel(), "Saved on this device · sync failed");
 });
+
+test("a challenged answer leaves progress, evidence and recommendations until withdrawn", () => {
+  const K = require("../../web/curriculum.js");
+  const {s, tick} = store();
+  const item = q("Scoring", "Stay or move?", 0);
+  const a = answer(s, item, false, {confidence: 90});
+  tick(1000);
+  assert.equal(s.progress("40k").skills[0].confidentMiss, 1);
+  assert.equal(s.dispute("nope", {reason: "rules"}), false);
+  assert.equal(s.dispute(a.attemptId, {reason: "missing", note: "Cover was in play"}), true);
+  const p = s.progress("40k");
+  assert.equal(p.skills.length, 0);
+  assert.equal(p.disputed, 1);
+  assert.equal(s.disputes("40k")[0].dispute.reason, "missing");
+  assert.equal(s.recommend("40k", [item]).find(r => /miss/i.test(r.reason || "")), undefined);
+  const mod = K.COURSES["40k"].find(m => m.skills.includes("Scoring"));
+  assert.equal(K.evidence(mod, s.attempts("40k")).attempts, 0);
+  // Reloading keeps the open challenge.
+  const again = W.create({storage: memory(Object.fromEntries([[W.LOCAL_KEY, JSON.stringify(s.record())]])), now: () => 0});
+  again.init();
+  assert.equal(again.disputes("40k").length, 1);
+  assert.equal(s.withdraw(a.attemptId), true);
+  assert.equal(s.withdraw(a.attemptId), false);
+  assert.equal(s.progress("40k").skills[0].confidentMiss, 1);
+  assert.equal(K.evidence(mod, s.attempts("40k")).attempts, 1);
+});

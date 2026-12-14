@@ -120,3 +120,12 @@ test("request fails closed on provider and validation failures",async()=>{
     await assert.rejects(browser({askFor}).WHCritique.request(packet()),{code});
   }
 });
+
+test("a review may not bring in numbers that are not in the submitted decision",()=>{
+  const p={...packet(),position:"Home is 9 inches away and worth 5 VP.",reason:"Control home for 5 VP"};
+  const a=answer();a.axes.scoring={level:"sound",quote:"Control home",feedback:"Holding home keeps the 5 VP in play."};
+  assert.equal(critique.validate(a,p).axes.scoring.feedback,"Holding home keeps the 5 VP in play.");
+  for(const patch of [{alternative:"Move 12 inches onto the flank instead."},{trigger:"The flank is 7 inches away and open."},{question:"Is a 2+ save in play?"}])
+    assert.throws(()=>critique.validate({...a,...patch},p),{code:"ungrounded_critique"});
+  assert.match(critique.prompt(p),/Use no number/);
+});

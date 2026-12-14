@@ -19,7 +19,10 @@ assert.match(leave.why,/8 VP or move for 13/);
 assert.match(leave.question,/Hexmark/);
 assert.deepEqual(key(cards,"Scoring"),[0,1]);
 assert.deepEqual(key(cards,"Counterplay"),[0,1]);
-assert.deepEqual(key(cards,"Timing"),[0,1]);
+assert.deepEqual(key(cards,"Timing"),[0,1,0,1]);
+const fights=cards.filter(q=>q.title==="Which fight comes first?");
+assert.deepEqual(fights.map(q=>q.choices[q.answer]),["Your Canoptek Wraiths","Their Boyz"]);
+assert.match(fights[1].why,/active player starts the Fights First sequence/);
 assert.deepEqual(key(cards,"Roles"),[1,0]);
 assert.deepEqual(P.cases({...base,benchmark:true}),[]);
 assert.deepEqual(P.cases({...base,setup:{benchmark:true}}),[]);
@@ -49,7 +52,8 @@ const sigmar=P.cases(aos);
 assert.deepEqual(key(sigmar,"Scoring"),[3,1]);
 assert.match(sigmar[0].why,/10 and 6/);
 assert.match(sigmar[1].why,/10 and 11/);
-assert.deepEqual(key(sigmar,"Priority"),[1,0]);
+assert.deepEqual(key(sigmar,"Priority"),[1,0,1]);
+assert.deepEqual(by(sigmar,"Timing").filter(q=>q.title==="How many turns in a row?").map(q=>q.choices[q.answer]),["Two","One"]);
 assert.match(by(sigmar,"Priority")[0].scene,/Gore-gruntas.+Ardboyz.+Blood Knights/);
 assert.equal(by(sigmar,"Counterplay").length,0);
 assert.doesNotMatch(JSON.stringify(sigmar),/Command phase|Meganobz|Heroic Intervention/);
@@ -57,7 +61,7 @@ assert.deepEqual(key(P.cases({...aos,battleplan:"Caverns of Slaughter"}),"Scorin
 
 function browser(storage=true) {
   const {window:w}=new JSDOM('<div id="host"></div>',{url:storage?"https://example.invalid/":"about:blank",runScripts:"outside-only"});
-  for(const script of ["calc","mission_planner","tactics","aos_play","delivery","practice"]){
+  for(const script of ["calc","mission_planner","tactics","aos_play","delivery","scenario_contract","practice"]){
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",script+".js"),"utf8"));
   }
   return w;
@@ -86,6 +90,17 @@ assert.equal(one.ok,false);
 assert.ok(one.position);
 assert.equal(q("img"),null);
 assert.equal(updates,1);
+assert.match(el.textContent,/Grade · Exact under the stated facts/);
+assert.match(el.textContent,/Challenge this feedback/);
+q("[name=dispute-reason]").value="missing";
+q("[name=dispute-note]").value="Cover was in play";
+q("[data-challenge-send]").click();
+assert.match(q("[data-challenge-status]").textContent,/Challenge saved/);
+assert.deepEqual([api.history("40k")[0].dispute.status,api.history("40k")[0].dispute.reason],["open","missing"]);
+q("[data-challenge-withdraw]").click();
+assert.match(q("[data-challenge-status]").textContent,/withdrawn/);
+assert.equal(api.history("40k")[0].dispute.status,"withdrawn");
+updates=1;
 assert.equal(api.suggest(cards,api.history("40k")),1);
 q("[data-retry]").click();
 assert.doesNotMatch(el.textContent,/8 VP or move for 6/);
