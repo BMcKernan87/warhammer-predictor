@@ -26,7 +26,7 @@
     // A resolved simulation may supply a CP snapshot for this frame, including zero.
     const resourceSnapshot = e => {
       const cp = e.resources;
-      return g.simulation && g.vtt?.version === 1 && cp &&
+      return g.simulation && [1,2].includes(g.vtt?.version) && cp &&
         [cp.a,cp.b].every(n => Number.isInteger(n) && n >= 0 && n <= 10000)
         ? {commandPoints:{a:cp.a,b:cp.b}} : {};
     };
@@ -125,15 +125,24 @@
     const list = steps(g), names = {A: label(g, "A"), B: label(g, "B")};
     const rounds = [...new Set(list.map(s => s.round))].sort((a, b) => a - b);
     const identity = records?.identity(source);
-    const targets = decisions(list);
-    const practice = !!opts.practice && !!root.WHGameDecision && targets.length > 0;
+    const guide = opts.practice && opts.guide && identity && root.WHGameGuide;
+    const offered = [];
+    const inspect = (at,id) => root.WHGameModels?.inspect(source,at,id);
+    const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect);
+    const opening = guide && opts.guide === true && scan(0);
+    const reviewing = guide && typeof opts.guide === "string";
+    const sessionId = guide && (reviewing ? opts.guide : guide.newSession());
+    let skipped = 0;
+    const targets = guide && (opening || reviewing) ? [] : decisions(list);
+    const practice = !!opts.practice && !!root.WHGameDecision && (guide ? !!(opening || reviewing) : targets.length > 0);
     let allowed, decision, timer = null, destroyed = false, pausedAt = null;
     const ref = n => ({...identity, mapRevision:review?.current.id || "original",
       eventId:list[n].eventId, cutoffId:list[n-1]?.eventId || "start"});
     let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
     const tally = {tried: 0, unit: 0};
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
-      ${practice ? '<p class="src">Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' : ""}
+      ${practice ? '<p class="src" data-practice-heading>Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' :
+        guide ? '<p role="status">No supported pause here. Study the recording and check any missing placements.</p>' : ""}
       <div data-study>
       <p class="src">One action at a time, in the order recorded. The map follows the revealed move; missing positions stay unknown. Later moves, scores and the result stay hidden within this replay until you reach them. Use the arrow keys or the buttons.</p>
       <label class="pip-out"><input type="checkbox" data-step-guess ${guessing ? "checked" : ""}> Guess each move before it is shown</label>
@@ -211,7 +220,7 @@
       return `<h4>${s.round ? "Round " + s.round : "Before the game"} · ${who(s.side) || "Side not stated"} · ${esc(s.phase)}${s.turn ? " · Turn " + esc(s.turn) : ""}</h4>
         <p><b>${esc(s.unit || "Unit not stated")}</b> ${esc(s.event)}</p>
         ${s.target || s.objective ? `<p class="src">${s.target ? "Target · " + esc(s.target) : ""}${s.target && s.objective ? " · " : ""}${s.objective ? "Objective · " + esc(s.objective) : ""}</p>` : ""}
-        ${s.result ? `<p><b>Result</b> · ${esc(s.result)}</p>` : ""}${s.ts ? `<p class="src">${timestamp(s,g)}</p>` : ""}`;
+        ${s.result ? `<p><b>Result</b> · ${esc(s.result)}</p>` : ""}${s.ts ? `<p class="src">${guide && practice ? "Transcript time "+esc(s.ts) : timestamp(s,g)}</p>` : ""}`;
     }
     function guessCard(s) {
       const options = allowed.choices[s.side] || [];
@@ -227,7 +236,7 @@
       const lost = k.destroyed.length ? k.destroyed.map(d => `${esc(d.unit)} (${who(d.side)}, round ${d.round ?? "?"})`).join(" · ") : "None yet";
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
-      return `<p class="src">Move ${i + 1} of ${list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
+      return `<p class="src">Move ${i + 1}${guide && practice ? "" : " of "+list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
     }
     function openInspector() {
       stop();
@@ -241,13 +250,40 @@
     function drawModels(host, unitId) {
       if (!source.simulation || !root.WHGameModels || !root.WHGameModelView) return;
       const prior = inspector;
-      if (!prior || prior.step !== i || prior.unitId !== unitId) {
+      const mapRevision = review?.current.id || "original";
+      // Starting a guess removes an earlier explicit reveal from this inspector.
+      const exposed = pending !== null && prior?.panel.querySelector("[data-move-recorded]:disabled");
+      // Group corrections invalidate pinned plans, but leave the source-only
+      // formation, loss and route exercises open on their unchanged models.
+      const changedPlan = prior && prior.mapRevision !== mapRevision &&
+        prior.panel.querySelector("[data-move-drill],[data-sequence-drill]");
+      if (changedPlan || exposed || !prior || prior.step !== i || prior.unitId !== unitId) {
         inspector = null;
         const snapshot = root.WHGameModels.inspect(source,i,unitId);
         if (!snapshot || snapshot.reason) return snapshot;
         const panel = el.ownerDocument.createElement("div");
         const sameUnit = prior?.unitId === unitId;
+        const at = snapshot.step;
+        const valid = () => !destroyed && inspector?.panel === panel && at === i &&
+          inspector.mapRevision === (review?.current.id || "original");
+        // Keep the hidden action behind a callback. Neither its actor nor
+        // its recorded destination is used to select a default trial.
+        const movement = !practice && list[at+1] ? {
+          saved:() => valid() ? (root.WHRecord?.branches?.(source.game,ref(at+1)) || [])
+            .filter(b => b.plan.kind === "formation" && b.plan.unitId === unitId).map(b => b.plan.trial) : [],
+          save:trial => valid() && root.WHRecord?.saveBranch?.(source.game,ref(at+1),{kind:"formation",unitId,trial}),
+          reveal:() => {
+            if (!valid() || pending !== null) return "Finish the pending guess before revealing the next action.";
+            const next = list[at+1], id = next.spatial?.unitId;
+            mark(at+1);
+            const actor = !id ? "No acting formation identified." : id !== unitId ? "A different unit acted." : "This unit acted.";
+            const pos = id === unitId && root.WHGameModels.inspect(source,at+1,id)?.models?.filter(m => m.hp > 0);
+            const centre = pos?.length ? [0,1].map(j => (pos.reduce((sum,m) => sum+m.pos[j],0)/pos.length).toFixed(2)+"″").join(", ") : "";
+            return [actor,next.unit,next.event,centre ? "Recorded centre after this action ("+centre+")" : "No matching measured endpoint."].filter(Boolean).join(" · ");
+          }
+        } : null;
         const view = root.WHGameModelView.mount(panel,snapshot,{
+          phase:list[i].phase, movement,
           open:prior?.view.open,
           // Capture the revealed step. A pending guess must not advance the exercise.
           terrain:source.spatial.terrain,
@@ -263,8 +299,8 @@
         if (!view) return;
         panel.addEventListener("focusin",stop);
         panel.addEventListener("click",stop);
-        inspector = {view,panel,unitId,step:i,snapshot};
-      }
+        inspector = {view,panel,unitId,step:i,snapshot,mapRevision};
+      } else inspector.mapRevision = mapRevision;
       const {panel} = inspector;
       host.querySelector(".pip-gmap-layout").after(panel);
       const link = el.ownerDocument.createElement("button");
@@ -343,21 +379,60 @@
       if (!identity || !n) return;
       root.WHGameDecision?.seen(g.game,n === list.length-1 ? {...ref(n),eventId:"all"} : ref(n));
     }
-    function practise(n, branch) {
+    const study = opts.study && (() => { if (!destroyed) opts.study(i,review?.current.id || "original"); });
+    function debrief() {
+      if (destroyed) return;
+      decision = null;
+      for (const child of box.children) if (!child.hasAttribute("data-decision")) child.hidden = true;
+      const host = box.querySelector("[data-decision]");
+      guide.review(host,{game:g.game,ref:identity,mapRevision:review?.current.id || "original",
+        sessionId,list,skipped,study,read:n => view(g,n,list),retry({target,r}) {
+          if (destroyed || target < 1) return;
+          const at = target-1;
+          const pause = guide.suggest(view(g,at,list),[],id => inspect(at,id),r.guide.scenarioId);
+          if (!pause) {
+            host.querySelector("h3").textContent = "Restore the original replay and map to retry this pause.";
+            return;
+          }
+          offer({...pause,index:at},r.guide);
+        }});
+      el.closest("#replay-open")?.scrollIntoView?.({block:"start"});
+    }
+    function offer(pause,resume) {
+      if (destroyed) return;
+      if (!pause) return debrief();
+      if (!resume) offered.push(pause);
+      const pin = resume || {sessionId,scenarioId:pause.scenarioId,ordinal:offered.length};
+      const advance = !resume && offered.length < 3 ? () => offer(scan(pause.index+1)) : null;
+      const skip = () => {
+        if (!resume) skipped++;
+        (advance || debrief)();
+      };
+      // Discard selections and measurements carried over from a later step
+      // when a saved review jumps back to a blind prompt.
+      focusUnit = null;
+      inspector = null;
+      for (const child of box.children) child.hidden = false;
+      box.querySelector("[data-practice-heading]").textContent =
+        "Guided practice · Plan from the visible evidence. Commit to reveal the next action.";
+      if (pause.index) mark(pause.index);
+      practise(pause.index+1,null,{pause,pin,resume,skip,advance,finish:debrief,study});
+    }
+    function practise(n, branch, guided) {
       if (destroyed || !list[n]) return;
       i = n-1;
       draw(false);
-      const {side,phase,round} = list[n];
-      const next = targets.find(j => j > n);
+      const {side,phase,round} = guided ? {...allowed.history[i],side:guided.pause.side} : list[n];
+      const next = !guided && targets.find(j => j > n);
       decision = root.WHGameDecision.mount(box.querySelector("[data-decision]"), {
-        view:allowed,ref:ref(n),prompt:{side,phase,round},branch,
+        view:allowed,ref:ref(n),prompt:{side,phase,round},branch,guide:guided,
         reveal() {
           if (destroyed) return null;
           i = n; draw(false); mark(n);
           body.innerHTML = timestamp(list[i],g); body.hidden = !body.innerHTML;
           return allowed;
         },
-        retry:() => practise(n), next:next ? () => practise(next) : null
+        retry:guided ? null : () => practise(n), next:next ? () => practise(next) : null
       });
       const focus = box.querySelector('[data-branch-panel][open] [data-branch-field="unitId"]') ||
         box.querySelector('[data-decision-plan] [name="unitId"]');
@@ -482,8 +557,22 @@
       else if (e.key === "Home") { e.preventDefault(); go("first"); }
       else if (e.key === "End") { e.preventDefault(); go("last"); }
     });
-    if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
+    if (practice && guide) offer(opening);
+    else if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
     else draw(false);
+    function retryMove(branch) {
+      if (branch?.plan?.kind !== "formation" || !source.simulation || practice || destroyed ||
+          branch.game !== source.game || !identity || !Object.keys(identity).every(k => branch.ref?.[k] === identity[k]) ||
+          branch.ref.mapRevision !== (review?.current.id || "original")) return false;
+      const step = list.findIndex((item,n) => item.eventId === branch.ref.cutoffId && list[n+1]?.eventId === branch.ref.eventId);
+      if (step < 0) return false;
+      inspector = null;
+      focusUnit = branch.plan.unitId;
+      go(step);
+      if (inspector?.unitId !== branch.plan.unitId || !inspector.view.retryMove?.(branch.plan)) return false;
+      openInspector();
+      return true;
+    }
     function retryDetour(card) {
       if (destroyed || practice || !source.simulation || card?.game !== source.game ||
           !identity || !Object.keys(identity).every(k => identity[k] === card.ref?.[k]) ||
@@ -499,7 +588,7 @@
       openInspector();
       return true;
     }
-    return {steps:list, stop, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
+    return {steps:list, stop, retryMove, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
   const api = {steps, known, units, matches, view, reference, decisions, render};

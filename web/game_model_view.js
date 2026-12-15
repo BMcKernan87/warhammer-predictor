@@ -182,12 +182,29 @@
     // only on demand at the captured step, never from the archive or roster.
     const trials = new Map();
     const addTrial = (id,label,render) => trials.set(id,{label,render});
+    const terrain = (opts.terrain || []).filter(t => t?.kind !== "decorative");
+    if (opts.screen && root.WHGameMoveView) {
+      let preset;
+      addTrial("move", "Plan a move", (map,drill) => {
+        root.WHGameMoveView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.movement,preset);
+        preset = null;
+      });
+      controls.retryMove = plan => {
+        preset = plan.trial;
+        panel.open = true;
+        view = "move";
+        draw();
+        return !!query("[data-move-commit]");
+      };
+    }
+    if (opts.screen && root.WHGameSequenceView)
+      addTrial("sequence","Two units",(map,drill) => root.WHGameSequenceView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.phase));
     if (opts.screen && root.WHGameScreenView)
       addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
     if (opts.screen && root.WHGameDetourView) {
       let retry;
       addTrial("detour", "Detour", (map,drill) => {
-        root.WHGameDetourView.mount(map,drill,opts.screen(),snapshot,opts.terrain,opts.saveDetour,retry);
+        root.WHGameDetourView.mount(map,drill,opts.screen(),snapshot,terrain,opts.saveDetour,retry);
         retry = null;
       });
       controls.retryDetour = card => {
@@ -199,7 +216,7 @@
       };
     }
     if (objective && root.WHGameReachView)
-      addTrial("reach", "Objective reach", (map,drill) => root.WHGameReachView.mount(map,drill,snapshot,objective.id,opts.terrain));
+      addTrial("reach", "Objective reach", (map,drill) => root.WHGameReachView.mount(map,drill,snapshot,objective.id,terrain));
     if (opts.screen && root.WHGameReplyView)
       addTrial("reply", "Charge exposure", (map,drill) => root.WHGameReplyView.mount(map,drill,opts.screen()));
     if (objective && opts.screen && root.WHGamePressureView)

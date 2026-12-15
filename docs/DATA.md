@@ -1182,3 +1182,64 @@ Synthetic checks against the pinned VTT covered 442,368 route and budget
 verdicts, 735,384 friendly movement segments, 116,101 marker measurements
 and 39,064 closest-pair endpoint gaps across both systems. Agreement on
 these checks says nothing about tournament results or coaching impact.
+
+## Guided Games, movement and army practice · December 15, 2026
+
+### Coach replay formats
+
+The Games importer accepts the original `coach-replay` v1 simulation and
+the opt-in v2 projection from the VTT spectator. The latter declares
+`movementVersion: 1`. Each frame carries one movement row per revealed
+unit with its unit ID, source frame, opaque profile reference, base move,
+basis and current ground allowance in inches. Normal movement, spent (0)
+and a resolved AoS Run are distinct from unknown (null). No rule lookup
+by name, future draw, independent reroll or inference from distance moved
+fills a missing allowance. Checksum, identifiers, versions, geometry,
+movement consistency and references are checked before conversion. The
+checksum checks for corruption and does not authenticate the sender.
+
+V2 flags impassable and decorative rectangles. V1 route exercises continue
+to assume every footprint blocks. Reimporting the same payload reuses its
+revision. The two versions of the same recording share game identity but
+keep distinct revisions. Keep earlier backups to reopen their reviews.
+No raw match commands, roster files, account data or private notes are
+required in the interchange.
+
+### Replay and coaching records
+
+* `game_branch.js` accepts a formation plan alongside legacy alternatives.
+  Its v1 trial stores the selected marker, opponent, movement budget, A,
+  optional B and an optional opposing route and budget. A route records a
+  direction, whole-inch length and halfway bend. The exact game, replay
+  revision, map revision, revealed cutoff and adjacent target event must
+  match. The inspector validates unit IDs and choices against that frame.
+  Old marker plans remain group-level exercises. No plan writes a model
+  position, recorded score, result or graded attempt. The fallback text
+  and optional scoring assumptions are temporary.
+* Guided practice adds an optional session ID, ordinal and scenario ID
+  to the existing replay reference on a committed attempt. The guide
+  evaluates revealed evidence one step at a time and stops at most three
+  times. Reviews group exact attempts and retries. A skip creates no
+  grade. The skip count is local to that run. A cue and a later self-report
+  are separate from the observed action. Restore both the source replay
+  with its map and the coaching record to resume on another device.
+* `game_course.js` supplies 16 authored practice decisions and eight
+  additional boards across four armies. Attempts retain a versioned
+  exercise reference, position family, faction and selected option.
+  Alternate facts on a familiar board and retries do not count as new
+  positions. Open challenges are excluded from reported drill progress.
+  Follow-ups require relevant evidence in the same system and army.
+  A missed tabletop cue can prompt a new exercise. Used, No chance and
+  Unrated do not grade the exercise or change the recorded game outcome.
+  An unavailable pinned replay cannot supply a new exercise. The coach
+  uses supported saved-army matches and notes locally. It does not export
+  them to a simulation or claim a list's historical performance.
+
+### Verification
+
+From the project root with the documented jsdom dependency, run
+`node --test tests/js/game_{move,interchange,interchange_v2,guide,checkpoint,sequence,course}.test.js`
+in Bash, then run the complete repository test scripts. All new inputs are
+synthetic. An offline build or a local synthetic stage exercises the UI
+only. Publishing the full coach still requires the authorized rules bundle,
+permitted aggregates and verification of the hosted release label.

@@ -82,11 +82,14 @@
   function lessonPicker(form, game, redraw) {
     const S = R(), box = form.querySelector("[data-today-cues]"), planned = form.dataset.todayGame;
     const active = S.active(game), pin = S.pinnedLesson(game);
-    const choices = S.attempts(game).reverse().filter(a => a.replay?.revealed && a.lesson &&
+    const choices = S.attempts(game).reverse().filter(a => (a.replay?.revealed ||
+      (a.course && a.dispute?.status !== "open" && root.WHGameCourse?.source(a) &&
+        (!active || root.WHGameCourse.identify(game,active.faction) === root.WHGameCourse.identify(game,a.course.faction)))) && a.lesson &&
       (!a.army?.id || !active || active.id === a.army.id));
     if (!choices.length && !pin) { box.replaceChildren(); return; }
-    const label = a => [a.replay.faction, a.lesson].filter(Boolean).join(" · ");
-    box.innerHTML = `${choices.length ? `<label>Replay cue · ${sys(game)}<select name="lessonId">${opt("", "No cue for this game")}
+    const faction = a => a?.course?.faction || a?.replay?.faction;
+    const label = a => [faction(a), a.lesson].filter(Boolean).join(" · ");
+    box.innerHTML = `${choices.length ? `<label>${choices.some(a => a.course) ? "Practice" : "Replay"} cue · ${sys(game)}<select name="lessonId">${opt("", "No cue for this game")}
       ${choices.map(a => opt(a.attemptId, label(a), pin?.attemptId)).join("")}</select></label>` : ""}
       <div data-today-preview aria-live="polite"></div><div class="tools" data-today-actions></div>`;
     const select = form.elements.lessonId;
@@ -96,10 +99,10 @@
       const pinned = pin && pin.attemptId === a?.attemptId;
       const waiting = pin && !choices.some(x => x.attemptId === pin.attemptId);
       const opponent = form.elements.opponent;
-      if (!planned && opponent.value === opponent.defaultValue && opponent.value === a?.replay.faction)
+      if (!planned && opponent.value === opponent.defaultValue && opponent.value === faction(a))
         opponent.value = "";
       box.querySelector("[data-today-preview]").innerHTML = `${a ? `<p>${esc(a.lesson)}</p>
-        <p class="src">${pinned ? "Pinned · " : ""}${a.retry ? "Retry" : a.seen === "viewed" ? "Previously seen" : "First attempt"}${a.replay.faction ? " · " + esc(a.replay.faction) : ""}</p>` : ""}
+        <p class="src">${pinned ? "Pinned · " : ""}${a.retry ? "Retry" : ["viewed","familiar"].includes(a.seen) ? "Previously seen" : "First attempt"}${faction(a) ? " · " + esc(faction(a)) : ""}</p>` : ""}
         ${waiting ? '<p class="src">A cue is pinned for a different saved army.</p>' : ""}`;
       box.querySelector("[data-today-actions]").innerHTML = `
         ${a && planned && S.canLinkLesson(planned, a.attemptId) ? '<button type="button" class="go sm" data-today-link>Add cue to planned game</button>' : ""}
@@ -130,9 +133,9 @@
     const catalog = b => esc([b?.edition, b?.date, b?.sha].filter(Boolean).join(" · ") || "unknown");
     const changed = a?.bundle?.sha && g.bundle?.sha && a.bundle.sha !== g.bundle.sha;
     return `<div class="pip-table-lesson" data-today-lesson="${esc(l.attemptId)}" data-updated="${esc(l.updated)}">
-      <p><b>Replay cue</b> · ${esc(l.text)}</p>
+      <p><b>${a?.course ? "Army practice cue" : "Replay cue"}</b> · ${esc(l.text)}</p>
       ${a?.bundle || g.bundle ? `<details class="src"><summary>Rules in Pip${changed ? " · different exports" : ""}</summary>
-        Replay practice · ${catalog(a?.bundle)}<br>Game plan · ${catalog(g.bundle)}<br>Check which rules were used at the table.</details>` : ""}
+        ${a?.course ? "Army practice" : "Replay practice"} · ${catalog(a?.bundle)}<br>Game plan · ${catalog(g.bundle)}<br>Check which rules were used at the table.</details>` : ""}
       ${g.date > today ? `<p class="src">Review this cue from ${esc(g.date)}.</p>` :
         `<div class="pip-fields"><label>Did you use this cue?<select name="lessonOutcome">${outcomes.map(([v, name]) => opt(v, name, l.outcome)).join("")}</select></label>
         <label>What happened? (optional)<textarea name="lessonNote" rows="2" maxlength="240" placeholder="One moment from the game">${esc(l.note)}</textarea></label></div>`}
@@ -145,7 +148,7 @@
     const past = linked.filter(g => g.date <= today);
     const counts = outcomes.map(([v, name]) => name + " " + past.filter(g => g.tableLesson.outcome === v).length);
     if (linked.length > past.length) counts.push("Upcoming " + (linked.length - past.length));
-    return `<p data-today-lessons><b>Replay cues · self-reported</b><br>${counts.join(" · ")}<span class="src">These reports track what you noticed. They do not grade your play.</span></p>`;
+    return `<p data-today-lessons><b>${linked.some(g => g.tableLesson.ref?.course) ? "Practice" : "Replay"} cues · self-reported</b><br>${counts.join(" · ")}<span class="src">These reports track what you noticed. They do not grade your play.</span></p>`;
   }
 
   function reviewCard(c, items) {
@@ -160,7 +163,7 @@
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
           ${lessonReview(g, today, attempts)}
           <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
-            ${g.tableLesson && root.retryTableLesson ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
+            ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
           </div>${status}</form>
         ${skills.length ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
           <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
@@ -313,13 +316,17 @@
       message.textContent = text + " " + S.savedLabel();
       message.focus({preventScroll: true});
     }
-    lessonPicker(el.querySelector("[data-today-game]"), game, done);
+    const next = el.querySelector("[data-today-game]");
+    next.refreshCourseCue = system => { if (game === system) lessonPicker(next,game,done); };
+    lessonPicker(next, game, done);
+    const retryCourse = root.WHGameCourseView?.followUp(el,game);
     for (const b of el.querySelectorAll("[data-today-retry]")) {
       const fields = [...b.form.querySelectorAll("select, textarea")].map(field => [field, field.value]);
       b.onclick = () => {
         const message = b.form.querySelector("[data-today-status]");
+        const a = S.attempts(game).find(row => row.attemptId === b.dataset.todayRetry);
         message.textContent = fields.some(([field, value]) => field.value !== value)
-          ? "Save your changes before retrying." : root.retryTableLesson(game, b.dataset.todayRetry);
+          ? "Save your changes before retrying." : a?.course ? retryCourse(a) : root.retryTableLesson(game, b.dataset.todayRetry);
       };
     }
     el.onsubmit = e => {
@@ -329,7 +336,8 @@
       if (f.dataset.todayGame !== undefined) {
         const g = S.saveGame({game, date: v("date"), opponent: v("opponent"), mission: v("mission"),
           goal: v("custom").trim() || v("goal"), next: true, lessonId: v("lessonId")});
-        if (g) done(g.tableLesson ? "Game and replay cue recorded." : "Game recorded.");
+        if (g) done(g.tableLesson?.ref?.course ? "Game and army practice cue recorded." :
+          g.tableLesson ? "Game and replay cue recorded." : "Game recorded.");
         else message.textContent = "Choose today or a later date and a cue for your active army. The game was not saved.";
       } else if (f.dataset.todayResult) {
         const g = S.games(game).find(x => x.id === f.dataset.todayResult);

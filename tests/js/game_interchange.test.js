@@ -171,7 +171,7 @@ function viewer(t) {
   const $ = selector => w.document.querySelector(selector);
   for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view",
     "game_traffic","game_detour","game_detour_view","game_reach","game_reach_view","game_reply","game_reply_view",
-    "game_pressure","game_pressure_view","game_loss","game_loss_view","game_model_view",
+    "game_pressure","game_pressure_view","game_loss","game_loss_view","game_move","game_move_view","game_branch","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -302,12 +302,12 @@ test("An incomplete restored formation cannot leak into the source text view", t
   stepper.destroy();
 });
 
-function pairFixture(game) {
+function pairFixture(game,y=12) {
   const replay = fixture(game);
   for (const frame of replay.frames) {
     const actor = frame.units.find(u => u.id === "uA"), model = actor.models[0];
-    const pos = [model.pos[0],12];
-    actor.models.push({...model,id:"companion",pos,...(model.path ? {path:[[8,12],pos]} : {})});
+    const pos = [model.pos[0],y];
+    actor.models.push({...model,id:"companion",pos,...(model.path ? {path:[[8,y],pos]} : {})});
     actor.pos = [pos[0],(pos[1]+model.pos[1])/2];
     actor.healthRemaining = 6;
     actor.modelsRemaining = 2;
@@ -641,4 +641,97 @@ for (const game of ["40k","aos"]) test(game+" · save the revealed formation dur
   assert.ok(q("save"));
   assert.equal(R.exportText(record),before);
   retry.destroy();
+});
+
+for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at its exact cutoff and reopens blind", t => {
+  const {w,$,select,render} = viewer(t);
+  const record = R.restore(R.exportText(I.convert(fixture(game)))).record;
+  const before = R.exportText(record), at = record.events.findIndex(e => e.event === "Move");
+  const q = k => $("[data-move-"+k+"]");
+  const open = () => $('[data-model-view="move"]').click();
+  const choose = () => { q("choice][value=a").click(); q("commit").click(); };
+  const st = render(record,{guess:true});
+  st.go(at); select("uA"); open();
+  assert.equal(q("result").textContent,"");
+  assert.equal(q("recorded"),null);
+  q("second").click(); q("counter").click();
+  q("fallback").value="<img src=bad> fall back";
+  choose();
+  assert.match(q("result").textContent,/PlanHoldAB/);
+  assert.match(q("result").textContent,/After reply/);
+  assert.equal(q("result").querySelector("img"),null);
+  q("save").click();
+  const [saved] = w.WHRecord.branches(game);
+  assert.equal(saved.plan.kind,"formation");
+  assert.equal(saved.ref.cutoffId,st.steps[at].eventId);
+  assert.equal(saved.ref.eventId,st.steps[at+1].eventId);
+  assert.ok(saved.plan.trial.reply && saved.plan.trial.b);
+  q("recorded").click();
+  assert.match(q("extra").textContent,/Recorded centre/);
+  st.go("next");
+  assert.equal(st.pending(),at+1);
+  assert.doesNotMatch($("main").textContent,/Recorded centre/);
+  open(); choose(); q("recorded").click();
+  assert.match(q("extra").textContent,/pending guess/);
+  assert.equal(st.at(),at);
+  assert.equal(st.pending(),at+1);
+  st.destroy();
+  const next = render(record);
+  for (const key of ["gameId","revisionId","mapRevision","cutoffId","eventId"])
+    assert.equal(next.retryMove({...saved,ref:{...saved.ref,[key]:"missing"}}),false);
+  assert.equal(next.retryMove(saved),true);
+  assert.equal(next.at(),at);
+  assert.equal(q("commit").disabled,true);
+  assert.equal(q("result").textContent,"");
+  assert.equal(q("fallback").value,"");
+  assert.equal(q("counter").checked,true);
+  assert.equal(q("second").checked,true);
+  assert.equal(q("saved-route").options.length,3);
+  assert.equal(q("choice").checked,false);
+  choose();
+  q("reset").click();
+  q("budget").value="0";
+  q("budget").dispatchEvent(new w.Event("change",{bubbles:true}));
+  assert.equal(q("result").textContent,"");
+  assert.equal(q("saved-route"),null);
+  assert.equal(q("commit").disabled,true);
+  choose();
+  assert.match(q("result").textContent,/Blocked/);
+  assert.equal(R.exportText(record),before);
+  assert.equal(w.WHRecord.attempts(game).length,0);
+  next.destroy();
+});
+
+test("Changing a reviewed map preserves formation study but invalidates any pinned movement trial", t => {
+  const {w,$,select,render} = viewer(t);
+  const record = pairFixture("40k",10);
+  const review = {reviewed:()=>record,current:{id:"original"}};
+  const st = render(record,{review});
+  st.go(record.events.findIndex(e => e.event === "Move"));
+  select("uA");
+  $('[data-model-view="coherency"]').click();
+  const inspector = $("[data-model-inspector]"), board = $("[data-model-board]").innerHTML;
+  review.current = {id:"map-one"};
+  st.refresh();
+  assert.equal($("[data-model-inspector]"),inspector);
+  assert.equal($("[data-model-board]").innerHTML,board);
+  function commit() {
+    $('[data-model-view="move"]').click();
+    $('[data-move-choice][value=a]').click();
+    $('[data-move-commit]').click();
+    assert.ok($("[data-move-save]"),$("[data-move-result]").textContent);
+    return $('[data-move-save]');
+  }
+  commit().click();
+  assert.equal(w.WHRecord.branches("40k")[0].ref.mapRevision,"map-one");
+  $('[data-move-reset]').click();
+  const oldSave = commit();
+  review.current = {id:"map-two"};
+  st.refresh();
+  assert.equal($("[data-move-save]"),null);
+  oldSave.click();
+  assert.equal(w.WHRecord.branches("40k").length,1);
+  commit().click();
+  assert.equal(w.WHRecord.branches("40k").length,2);
+  st.destroy();
 });

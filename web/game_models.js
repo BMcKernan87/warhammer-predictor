@@ -143,7 +143,10 @@
         valid(id === "o"+(i+1) && typeof name === "string" && name.trim() && name.length <= 80 && point(pos));
         return {id,name,pos:[...pos]};
       });
-      return {game, step, unitId, unitName:unit.name, side:unit.side, ...state, objectives,
+      const extra = vtt.version === 2 ? {movementVersion:vtt.movementVersion,
+        movement:interchange().movementAt(g,step,unit)} : {};
+      valid(!extra.movement || state.modelsRemaining || extra.movement.allowance === null);
+      return {game, step, unitId, unitName:unit.name, side:unit.side, ...state, objectives,...extra,
         version:vtt.version, rulesVersion:vtt.rulesVersion, domainVersion:vtt.domainVersion};
     } catch (_) {
       return unavailable("Unresolved model data. Check the original VTT board, bases, routes and health.");

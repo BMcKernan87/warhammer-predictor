@@ -68,7 +68,7 @@
     const actors = units.filter(unit => !side || unit.side === side);
     const byId = id => units.find(u => u.id === id);
     const unitOptions = list => list.map(u => option(u.id,u.label)).join("");
-    let saved = store.branches(view.game,ref), selected = null, dirty = false, locked = false, after = null;
+    let saved = store.branches(view.game,ref).filter(row => row.plan.kind !== "formation"), selected = null, dirty = false, locked = false, after = null;
     host.innerHTML = '<details class="pip-branch" data-branch-panel><summary>Try an alternative</summary>' +
       '<div class="branch-body"><label data-branch-picker>Saved alternatives at this step<select data-branch-saved></select></label>' +
       '<form data-branch-form novalidate><div class="branch-cols">' +
@@ -182,7 +182,7 @@
         const plan = model.project(view,readPlan(),side).plan;
         const row = store.saveBranch(view.game,ref,plan);
         if (!row) throw Error("Could not save this alternative at the selected step.");
-        saved = store.branches(view.game,ref);
+        saved = store.branches(view.game,ref).filter(row => row.plan.kind !== "formation");
         load(row);
         status.textContent = store.status().local ? "Alternative saved on this device." : "Alternative saved for this session.";
         return row;

@@ -156,9 +156,9 @@ Importing the same simulation again reuses the existing revision. This copy
 stays on the device. Back it up to take the game and reviewed map elsewhere.
 The simulation stays outside the shared transcript archive and forecast data.
 
-The [VTT exporter](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/coachReplay.ts)
+The [VTT exporter](https://github.com/BMcKernan87/warhammer-vtt/blob/c17d2a7d97f477a67b9a34b45348844555e79236/src/domain/coachReplay.ts)
 replays a validated autonomous v2 recording and serializes resolved states as
-`coach-replay` version 1. The raw autonomous recording, tactical replay and
+`coach-replay` version 1 or opt-in version 2. The raw autonomous recording, tactical replay and
 checkpoint formats cannot be imported here. Pip reads the frames in order,
 including frame zero, without executing commands, making new AI decisions or
 rolling dice. Side A is the VTT attacker and B the defender. An acting side
@@ -595,3 +595,62 @@ new alternative. From the Games menu, **Saved alternatives** reopens the exact
 source, extraction, reviewed map and pre-action cutoff. Branches are personal
 coaching data and travel in the **Today** coaching-history backup. To move a
 device-only replay or a reviewed map, bring its replay backup as well.
+
+## Practise a decision on a replay
+
+Open **Guided practice** to stop at up to three useful positions. Each
+question says what Pip can see at that point. A region supports a discussion
+about roles or timing. Only a supported VTT frame supplies measured models.
+Commit your plan before revealing the next action. Skip any pause or open
+Study if the replay has no useful stops. The review separates the original
+position, your decision and the later observations. Select one cue for
+**Today**. Use the matching review in Games to retry on the original map.
+
+### Compare movement and risk
+
+1. Export for Pip from the VTT spectator, or choose **Pip v2 · movement
+   facts** for per-frame allowances and terrain types. Restore the file in
+   Games and open Study. Select a living unit, **Inspect models**, then
+   **Plan a move**. Group-only replays retain the alternative order worksheet.
+2. Pick the marker and visible enemy. Confirm the recorded or hypothetical
+   allowance. Tap the board or choose a direction, distance and optional
+   halfway bend. Add a second route or one straight enemy reply if useful.
+   Select Hold, A or B and commit. The board rounds taps to the nearest
+   45-degree direction and 1–12 whole inches.
+3. Compare travel, remaining budget, surviving bases in range, closest pair
+   and nominal 2D6 charge distance. The same translated formation supplies
+   every measurement. A blocked route has no invented endpoint. Unsupported
+   measurements are withheld independently. A response is tested against
+   each resulting position, including newly occupied space. Recheck
+   eligibility, abilities, modifiers, vertical movement, special terrain,
+   charges and combat at the table. The response is a single player choice.
+4. **Test a scoring check** opens an optional five-marker practice example.
+   40K uses Inescapable Dominion and its supported primary windows and caps.
+   AoS uses Into the Fire turn scoring and its own assignment and tie rules.
+   Supply the check, current status, effective value per contributing base,
+   other friendly and enemy totals, other holdings and any required history.
+   The exercise assumes uniform contributions and fixed other holdings.
+   It excludes tactics and final bonuses. Clear the assumptions to see which
+   results the source geometry alone justifies.
+5. **Save comparison** keeps the inputs in your coaching record. Reopen it
+   in Games to choose again before seeing results. Matching saved routes can
+   also fill B. Explicitly revealing the recorded action marks it as seen.
+   A different acting unit is identified without assigning its action to
+   your unit. A pending guess keeps that action hidden.
+
+**Two units** compares two friendly moves in either order. Each second
+route sees the first unit's resulting position. Check the selected window
+against 40K first player or the two declared AoS round orders. No priority
+roll or resource spend is generated. Deployment remains a discussion of
+setup constraints. Resetting returns to the same recorded formations.
+
+### Carry a lesson into another game
+
+Open **Army practice** for Necrons or Orks in 40K and Orruk Warclans or
+Soulblight Gravelords in AoS. The four decisions per army include a changed
+fact on a familiar board. The sketches show relationships and supply no
+measurement scale. Only facts printed on the exercise apply. Read the cue
+and fallback after committing. Use the challenge option if an exercise is
+ambiguous. A relevant miss can suggest a different position or an explicitly
+labelled retry. Take a cue into Today and record whether you used it, missed
+it, had no opportunity or left it unrated. No AI service is needed.
