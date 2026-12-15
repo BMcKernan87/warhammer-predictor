@@ -1100,3 +1100,33 @@ recordings provided 9,844 supported path comparisons, 987 two-unit marker
 comparisons and 16,324 casualty comparisons against the pinned VTT movement,
 scoring and coherency functions. These checks measure agreement with that
 simulation. They do not validate real match outcomes or coaching effectiveness.
+
+## Terrain clearance in VTT practice
+
+[Detour](GAME_MAP.md#practise-terrain-clearance) uses the source board’s
+initial rectangles and the selected formation at the revealed step. The
+[coach-replay v1 export](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/coachReplay.ts)
+omits blocking and decorative classifications. Terrain mode therefore
+states the assumption that all recorded rectangles block. It never infers
+properties from a name. T numbers follow source order, including duplicate
+names. Source records, annotations and guesses are unchanged.
+
+For every living round base, test the direct segment and each leg of the
+detour against every footprint. Following the VTT’s
+[formation movement](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/aiFormationMovement.ts)
+and [intersection test](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/terrain.ts),
+expand each axis by the moving radius. Clip the centre segment to both
+closed intervals at 20 pixels per inch. Displacements below 10⁻⁹ pixels
+on an axis count as parallel. Square corners can block an otherwise clear
+round base. The contact distance is the earliest entry along the route,
+including previous legs. Simultaneous entries use model then terrain order.
+
+Combined practice additionally requires each selected opponent’s screen to
+be clear under the existing 40K or AoS comparison. Alternative bends use
+the same checks and destination. Search by increasing absolute offset,
+left before right, and skip ungradable candidates. No terrain grade is
+available without valid rectangles or a supported coherent formation.
+
+Two synthetic obstacle-training-ground recordings covered 4,294 40K and
+12,342 AoS route pairs. All 49,908 segment verdicts agreed with the pinned
+VTT footprint function. This checks the practice geometry only.

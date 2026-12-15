@@ -297,6 +297,32 @@ travelled. Try reversing the bend. A longer path can enter another screen.
 The check includes the starting position, so an already engaged unit has
 no clear path under this definition. Check Fall Back or retreat separately.
 
+### Practise terrain clearance
+
+On a VTT replay with terrain, open **Inspect models → Detour**. Choose
+**Terrain only** or **Terrain and enemy screens** under **Check routes
+against**. Terrain practice also works before an opposing unit deploys.
+Without recorded footprints, the original enemy screen exercise is unchanged.
+
+Treat all numbered rectangles as blocking for this exercise. The export
+contains their locations and names but omits terrain types. **Starting
+positions and diameters** lists the upper left corner and size of each
+footprint. Predict which routes keep the entire formation clear. When you
+reveal, the dashed boxes show the margin for the traced base. The contact
+dots mark its centre when that model first triggers the formation’s terrain
+check on either route. Switch **Trace** to inspect another model.
+
+The results identify the first model, footprint and distance travelled
+before contact on each route. If both routes are blocked, Pip tries bends
+at halfway from 1″ through 12″ to each side. Try the suggested bend to
+keep your destination and make a fresh prediction. Compare its length
+against your movement budget. Other routes may exist outside this search.
+
+The [flat obstacle check](DATA.md#terrain-clearance-in-vtt-practice)
+includes corners and touching. It cannot decide whether models can move
+through, over or onto real scenery. Check heights, abilities, other units,
+movement allowances and the applicable game rules separately.
+
 ### Compare bases at a marker
 
 Open **Inspect models → Marker count**. Pick an opposing unit and a marker.

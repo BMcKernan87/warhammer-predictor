@@ -94,7 +94,7 @@
     return {start,moving,path,finish,engaged:start.gap < limit,screened:path.gap < limit,
       endsInside:finish.gap < limit,startsInside:moving.gap < limit};
   }
-  const api = {read,pair,measure};
+  const api = {read,pair,measure,discs,inside};
   if (node) module.exports = api;
   else root.WHGameScreen = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
