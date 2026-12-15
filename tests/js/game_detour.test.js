@@ -120,3 +120,65 @@ test("unknown, duplicate, cross-step and unsupported formations cannot silently 
     assert.ok(prepare(s,both).reason,String(damage));
   }
 });
+
+const ruin = {name:"Ruin",x:14,y:19,w:2,h:2};
+for (const game of ["40k","aos"]) {
+  test(game+" · the base edge clips a wall between clear endpoints, with an alternate bend", () => {
+    const s = scene(game,[[10,18],[10,19.25]]);
+    const initial = structuredClone(s);
+    const board = prepare(s,[],[ruin]);
+    const v = compare(board,[10,0],[5,2]);
+    assert.equal(v.direct.blocked,true);
+    assert.equal(v.direct.screened,false);
+    assert.equal(v.direct.obstacle.mover.n,2);
+    assert.deepEqual(v.direct.obstacle.point,[13.5,19.25]);
+    assert.equal(v.direct.obstacle.distance,3.5);
+    assert.equal(v.detour.blocked,true);
+    const alt = require("../../web/game_detour.js").alternative(board,2,10);
+    assert.equal(alt.bend,-2);
+    assert.equal(compare(board,[10,0],[5,alt.bend]).detour.blocked,false);
+    assert.deepEqual(s,initial);
+  });
+  test(game+" · screen and footprint verdicts stay independent on the same route", () => {
+    const s = scene(game,[[10,20]],[[15,15]]);
+    const v = compare(prepare(s,["e0"],[ruin]),[10,0],[5,-5]);
+    assert.ok(v.direct.obstacle);
+    assert.equal(v.direct.screened,false);
+    assert.equal(v.detour.obstacle,undefined);
+    assert.equal(v.detour.screened,true);
+    assert.ok(v.detour.blocked && v.direct.blocked);
+    assert.equal(require("../../web/game_detour.js").alternative(prepare(s,["e0"],[ruin]),2,10).bend,3);
+  });
+}
+
+test("closed expanded rectangles include square corners, endpoints and a parallel tangent", () => {
+  const trial = (x,y,end,via,mm=25.4) =>
+    compare(prepare(scene("40k",[[x,y,mm]]),[],[ruin]),end,via);
+  assert.equal(trial(10,18.5,[10,0],[5,-4]).direct.blocked,true);
+  assert.equal(trial(10,18.49999,[10,0],[5,-4]).direct.blocked,false);
+  assert.equal(trial(10,18,[3.5,.5],[2,-1]).direct.obstacle.fraction,1);
+  assert.equal(trial(14,21.5,[0,5],[2,3]).direct.obstacle.distance,0);
+  assert.equal(trial(15,10,[0,16],[5,6],50.8).direct.obstacle.distance,8);
+  assert.match(trial(10,20,[10,0],[5,-20]).reason,/off the board/);
+});
+
+test("order by travel, retain duplicate labels, accumulate distance through the bend", () => {
+  const walls = [ruin,{...ruin,x:12,y:19}];
+  const v = compare(prepare(scene("aos",[[10,20]]),[],walls),[10,0],[3,0]);
+  assert.equal(v.direct.obstacle.terrain.n,2);
+  const w = compare(prepare(scene("aos",[[10,20]]),[],[ruin]),[10,0],[3,0]);
+  assert.equal(w.detour.segments[1].obstacle.distance,.5);
+  assert.equal(w.detour.obstacle.distance,3.5);
+});
+
+test("incomplete footprints and destroyed or unsupported models never earn a terrain pass", () => {
+  const s = scene("40k",column);
+  for (const bad of [[],{},[null],Array(25).fill(ruin),...[{x:-1},{y:43},{w:0},{name:""},{h:NaN}].map(x=>[ruin,{...ruin,...x}])])
+    assert.ok(prepare(s,[],bad).reason);
+  s.own.models[1].base.shape = "oval";
+  assert.ok(prepare(s,[],[ruin]).reason);
+  s.own.models[1].hp = 0;
+  const board = prepare(s,[],[ruin]);
+  assert.equal(board.friends.length,1);
+  assert.equal(require("../../web/game_detour.js").alternative(board,2,5),null);
+});

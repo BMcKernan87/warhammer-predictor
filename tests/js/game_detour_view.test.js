@@ -116,3 +116,43 @@ for (const game of ["aos","40k"]) test(game+" starts in range and neither route 
   assert.equal(get("answer").dataset.detourAnswer,"neither");
   assert.match(get("result").textContent,game==="aos" ? /retreat/ : /Fall Back/);
 });
+
+test("terrain practice before enemy placement reveals contact, then tries a fresh alternative", t => {
+  const {w,host,own,get,change} = setup(t);
+  const wall = {name:"<img src=x>",x:14,y:9,w:2,h:2};
+  w.WHGameModelView.mount(host,own,{open:true,terrain:[wall],screen:()=>({reason:"No opposing unit"})});
+  host.querySelector('[data-model-view="detour"]').click();
+  assert.equal(get("mode").value,"terrain");
+  assert.equal(get("foe"),null);
+  change("dir",2);change("length",10);change("bend",-1);
+  assert.equal(host.querySelector("img,.detour-buffer,.detour-stop"),null);
+  assert.ok(get("map").textContent.includes(wall.name));
+  get("guess").click();get("reveal").click();
+  assert.equal(get("answer").dataset.detourAnswer,"neither");
+  assert.match(get("result").textContent,/Model 1 · T1 at 3.50/);
+  assert.ok(host.querySelector(".detour-stop"));
+  get("alternative").click();
+  assert.equal(get("answer"),null);
+  assert.equal(get("reveal").disabled,true);
+  get("guess").click();get("reveal").click();
+  assert.equal(get("answer").dataset.detourAnswer,"detour");
+});
+
+test("changing route checks removes stale answers and excluded overlays", t => {
+  const {w,host,own,foes,get,change} = setup(t,"aos");
+  const terrain = [{x:15,y:9,w:1,h:1,name:"Wall"}];
+  w.WHGameModelView.mount(host,own,{open:true,terrain,screen:()=>({own,foes})});
+  host.querySelector('[data-model-view="detour"]').click();
+  assert.equal(get("mode").value,"screens");
+  assert.equal(host.querySelector(".detour-wall"),null);
+  change("mode","both");
+  get("guess").click();get("reveal").click();
+  assert.ok(host.querySelector(".screen-zone"));
+  assert.ok(host.querySelector(".detour-buffer"));
+  change("mode","terrain");
+  assert.ok(host.querySelector(".detour-wall"));
+  assert.equal(host.querySelector(".screen-zone,.screen-enemy,.detour-buffer,[data-detour-answer]"),null);
+  assert.equal(get("reveal").disabled,true);
+  change("mode","screens");
+  assert.equal(host.querySelector(".detour-wall"),null);
+});

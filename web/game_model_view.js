@@ -185,7 +185,7 @@
     if (opts.screen && root.WHGameScreenView)
       addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
     if (opts.screen && root.WHGameDetourView)
-      addTrial("detour", "Detour", (map,drill) => root.WHGameDetourView.mount(map,drill,opts.screen()));
+      addTrial("detour", "Detour", (map,drill) => root.WHGameDetourView.mount(map,drill,opts.screen(),snapshot,opts.terrain));
     if (objective && opts.screen && root.WHGamePressureView)
       addTrial("pressure", "Marker count", (map,drill) => root.WHGamePressureView.mount(map,drill,opts.screen(),objective.id));
     if (objective && living.length >= 2 && root.WHGameLossView)
