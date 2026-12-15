@@ -334,6 +334,7 @@
       if (actions?.save) {
         const note = make("p");
         const save = action("Save comparison","save",() => {
+          if (!save.isConnected) return;
           const saved = actions.save(t);
           save.disabled = !!saved;
           note.textContent = saved ? "Reopen from Games → Saved move comparisons. "+(root.WHRecord?.savedLabel?.() || "") :
@@ -344,6 +345,7 @@
       if (actions?.reveal) {
         const record = make("p");
         const next = action("Reveal recorded action","recorded",() => {
+          if (!next.isConnected) return;
           record.textContent = actions.reveal();
           next.disabled = true;
         });

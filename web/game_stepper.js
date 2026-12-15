@@ -253,7 +253,11 @@
       const mapRevision = review?.current.id || "original";
       // Starting a guess removes an earlier explicit reveal from this inspector.
       const exposed = pending !== null && prior?.panel.querySelector("[data-move-recorded]:disabled");
-      if (exposed || !prior || prior.step !== i || prior.unitId !== unitId || prior.mapRevision !== mapRevision) {
+      // Group corrections invalidate pinned plans, but leave the source-only
+      // formation, loss and route exercises open on their unchanged models.
+      const changedPlan = prior && prior.mapRevision !== mapRevision &&
+        prior.panel.querySelector("[data-move-drill],[data-sequence-drill]");
+      if (changedPlan || exposed || !prior || prior.step !== i || prior.unitId !== unitId) {
         inspector = null;
         const snapshot = root.WHGameModels.inspect(source,i,unitId);
         if (!snapshot || snapshot.reason) return snapshot;
@@ -261,7 +265,7 @@
         const sameUnit = prior?.unitId === unitId;
         const at = snapshot.step;
         const valid = () => !destroyed && inspector?.panel === panel && at === i &&
-          mapRevision === (review?.current.id || "original");
+          inspector.mapRevision === (review?.current.id || "original");
         // Keep the hidden action behind a callback. Neither its actor nor
         // its recorded destination is used to select a default trial.
         const movement = !practice && list[at+1] ? {
@@ -296,7 +300,7 @@
         panel.addEventListener("focusin",stop);
         panel.addEventListener("click",stop);
         inspector = {view,panel,unitId,step:i,snapshot,mapRevision};
-      }
+      } else inspector.mapRevision = mapRevision;
       const {panel} = inspector;
       host.querySelector(".pip-gmap-layout").after(panel);
       const link = el.ownerDocument.createElement("button");

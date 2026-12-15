@@ -302,12 +302,12 @@ test("An incomplete restored formation cannot leak into the source text view", t
   stepper.destroy();
 });
 
-function pairFixture(game) {
+function pairFixture(game,y=12) {
   const replay = fixture(game);
   for (const frame of replay.frames) {
     const actor = frame.units.find(u => u.id === "uA"), model = actor.models[0];
-    const pos = [model.pos[0],12];
-    actor.models.push({...model,id:"companion",pos,...(model.path ? {path:[[8,12],pos]} : {})});
+    const pos = [model.pos[0],y];
+    actor.models.push({...model,id:"companion",pos,...(model.path ? {path:[[8,y],pos]} : {})});
     actor.pos = [pos[0],(pos[1]+model.pos[1])/2];
     actor.healthRemaining = 6;
     actor.modelsRemaining = 2;
@@ -700,4 +700,38 @@ for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at
   assert.equal(R.exportText(record),before);
   assert.equal(w.WHRecord.attempts(game).length,0);
   next.destroy();
+});
+
+test("Changing a reviewed map preserves formation study but invalidates any pinned movement trial", t => {
+  const {w,$,select,render} = viewer(t);
+  const record = pairFixture("40k",10);
+  const review = {reviewed:()=>record,current:{id:"original"}};
+  const st = render(record,{review});
+  st.go(record.events.findIndex(e => e.event === "Move"));
+  select("uA");
+  $('[data-model-view="coherency"]').click();
+  const inspector = $("[data-model-inspector]"), board = $("[data-model-board]").innerHTML;
+  review.current = {id:"map-one"};
+  st.refresh();
+  assert.equal($("[data-model-inspector]"),inspector);
+  assert.equal($("[data-model-board]").innerHTML,board);
+  function commit() {
+    $('[data-model-view="move"]').click();
+    $('[data-move-choice][value=a]').click();
+    $('[data-move-commit]').click();
+    assert.ok($("[data-move-save]"),$("[data-move-result]").textContent);
+    return $('[data-move-save]');
+  }
+  commit().click();
+  assert.equal(w.WHRecord.branches("40k")[0].ref.mapRevision,"map-one");
+  $('[data-move-reset]').click();
+  const oldSave = commit();
+  review.current = {id:"map-two"};
+  st.refresh();
+  assert.equal($("[data-move-save]"),null);
+  oldSave.click();
+  assert.equal(w.WHRecord.branches("40k").length,1);
+  commit().click();
+  assert.equal(w.WHRecord.branches("40k").length,2);
+  st.destroy();
 });
