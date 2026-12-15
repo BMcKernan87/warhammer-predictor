@@ -1,7 +1,7 @@
 /* Synthetic VTT snapshots, in inches. Unspecified bases are 1″ circles. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
-const {prepare,offsets,compare} = require("../../web/game_detour.js");
+const {prepare,translation,offsets,compare,alternative,recommendation} = require("../../web/game_detour.js");
 
 function scene(game,ours,...opponents) {
   const aos = game === "aos";
@@ -21,12 +21,15 @@ test("offsets use the board's orientation, perpendicular bends and a common dest
   assert.deepEqual(offsets(2,8,-3),{end:[8,0],via:[4,-3]});
   for (let i=0;i<8;i++) {
     const {end,via} = offsets(i,8,-3);
+    assert.deepEqual(translation(i,8),{end});
     assert.ok(Math.abs(Math.hypot(...end)-8) < 1e-12);
     assert.ok(Math.abs(Math.hypot(...via)-5) < 1e-12);
     assert.ok(Math.abs(Math.hypot(end[0]-via[0],end[1]-via[1])-5) < 1e-12);
   }
   for (const args of [[0,8,0],[0,0,4],[0,13,4],[8,1,1],[-1,1,1],[1,1,-13],[1,NaN,1],[1,1,1.5]])
     assert.ok(offsets(...args).reason);
+  for (const args of [[-1,6],[8,6],[2,.5],[2,13],[undefined,1],["1",6]])
+    assert.ok(translation(...args).reason);
 });
 
 const both = ["e0","e1"], column = [[10,20],[10,21]];
@@ -134,7 +137,7 @@ for (const game of ["40k","aos"]) {
     assert.deepEqual(v.direct.obstacle.point,[13.5,19.25]);
     assert.equal(v.direct.obstacle.distance,3.5);
     assert.equal(v.detour.blocked,true);
-    const alt = require("../../web/game_detour.js").alternative(board,2,10);
+    const alt = alternative(board,2,10);
     assert.equal(alt.bend,-2);
     assert.equal(compare(board,[10,0],[5,alt.bend]).detour.blocked,false);
     assert.deepEqual(s,initial);
@@ -147,7 +150,7 @@ for (const game of ["40k","aos"]) {
     assert.equal(v.detour.obstacle,undefined);
     assert.equal(v.detour.screened,true);
     assert.ok(v.detour.blocked && v.direct.blocked);
-    assert.equal(require("../../web/game_detour.js").alternative(prepare(s,["e0"],[ruin]),2,10).bend,3);
+    assert.equal(alternative(prepare(s,["e0"],[ruin]),2,10).bend,3);
   });
 }
 
@@ -180,5 +183,122 @@ test("incomplete footprints and destroyed or unsupported models never earn a ter
   s.own.models[1].hp = 0;
   const board = prepare(s,[],[ruin]);
   assert.equal(board.friends.length,1);
-  assert.equal(require("../../web/game_detour.js").alternative(board,2,5),null);
+  assert.equal(alternative(board,2,5),null);
+});
+
+for (const game of ["40k","aos"]) {
+  test(game+" · only an explicit budget limits travel, once for the full route of each member", () => {
+    const s = scene(game,column,[[50,25]]);
+    s.own.profile = {movement:1};
+    const saved = structuredClone(s);
+    const board = prepare(s,["e0"]);
+    const run = budget => compare(board,[8,0],[4,3],budget);
+    for (const route of [run().direct,run(null).detour]) {
+      assert.equal(route.remaining,null);
+      assert.equal(route.overBudget,false);
+      assert.equal(route.blocked,false);
+    }
+    const {direct,detour} = run(9.5);
+    assert.equal(direct.remaining,1.5);
+    assert.equal(direct.blocked,false);
+    assert.equal(detour.remaining,-.5);
+    assert.equal(detour.overBudget,true);
+    assert.equal(detour.blocked,true);
+    assert.equal(detour.screened,false);
+    assert.deepEqual(detour.segments.map(leg => leg.blocked),[false,false]);
+    assert.equal(run(10).detour.remaining,0);
+    assert.equal(run(10).detour.blocked,false);
+    assert.equal(run(7.5).direct.overBudget,true);
+    assert.deepEqual(s,saved);
+  });
+
+  test(game+" · prefer the shortest clear path to the same point, then the furthest shorter point", () => {
+    const board = prepare(scene(game,[[10,20]]),[],[ruin]);
+    const d = 2*Math.hypot(5,3);
+    assert.deepEqual(recommendation(board,2,10,12),{length:10,bend:-3,route:"detour",distance:d,remaining:12-d});
+    const shorter = recommendation(board,2,10,11.5);
+    assert.equal(shorter.length,9);
+    assert.equal(shorter.bend,-3);
+    assert.equal(shorter.route,"detour");
+    assert.equal(shorter.remaining,11.5-shorter.distance);
+    assert.deepEqual(recommendation(board,2,10,8),{length:3,bend:-1,route:"direct",distance:3,remaining:5});
+    assert.equal(recommendation(prepare(scene(game,[[15,20]]),[],[ruin]),2,10,24),null);
+  });
+}
+
+test("the 0.001 pixel allowance tolerance never rounds the signed distance shown to callers", () => {
+  const board = prepare(scene("40k",column),[],null,[],8);
+  for (const [extra,blocked] of [[-.00005,false],[.000049,false],[.00005,false],[.000051,true]]) {
+    const x = 8+extra;
+    const {direct,detour} = compare(board,[x,0],[x/2,0],8);
+    for (const route of [direct,detour]) {
+      assert.equal(route.overBudget,blocked);
+      assert.equal(route.blocked,blocked);
+      assert.equal(route.remaining,8-x);
+    }
+  }
+});
+
+test("no obstacles requires a budget and an empty opposing roster at this step", () => {
+  const s = scene("aos",column), other = scene("aos",column,[[30,20]]);
+  assert.ok(prepare(s,[]).reason);
+  assert.ok(prepare(other,[],null,[],6).reason);
+  for (let n=.5;n<=24;n+=.5) {
+    const board = prepare(s,[],null,[],n);
+    assert.equal(board.reason,undefined);
+    assert.ok(compare(board,[8,0],[4,3]).reason);
+    assert.equal(compare(board,[8,0],[4,3],n).direct.remaining,n-8);
+  }
+  const board = prepare(s,[],null,[],8);
+  for (const budget of [-1,0,.1,.75,24.5,Infinity,NaN,"8",false,{}]) {
+    assert.ok(prepare(other,["e0"],null,[],budget).reason);
+    assert.ok(compare(board,[8,0],[4,3],budget).reason);
+    assert.equal(recommendation(board,2,8,budget),null);
+  }
+  for (const args of [[2,8,null],[2,8,.5],[8,8,8],[-1,8,8],[1,1.5,8],[0,13,8],[0,0,8]])
+    assert.equal(recommendation(board,...args),null);
+  assert.equal(recommendation(board,2,8,6.5).length,6);
+  assert.equal(recommendation(board,2,8,24).length,8);
+});
+
+test("recommendations always reopen a gradable pair, skipping off-board or disputed bends", () => {
+  const edge = prepare(scene("40k",[[10,.5]]),[],null,[],10);
+  assert.equal(recommendation(edge,2,10,10).bend,1);
+  assert.equal(recommendation(edge,0,10,10),null);
+  const tangent = prepare(scene("40k",[[10,20]],[[15,16]]),["e0"]);
+  assert.match(compare(tangent,[10,0],[5,-1],10).reason,/boundary/);
+  assert.equal(recommendation(tangent,2,10,10).bend,1);
+  const start = prepare(scene("40k",[[10,20]],[[10,17]]),["e0"]);
+  assert.equal(recommendation(start,2,10,10),null);
+  const wall = prepare(scene("40k",[[10,20]]),[],[{name:"Wall",x:14.5,y:0,w:1,h:28.5}]);
+  assert.deepEqual(alternative(wall,2,10),{bend:12,length:26});
+  assert.ok(recommendation(wall,2,10,24).length < 10);
+});
+
+test("combined trials retain independent blockers and reject cross-side overlap or duplicate identities", () => {
+  const s = scene("aos",[[10,20]],[[18,22.5]]);
+  s.allies = [{...s.own,unitId:"b",models:[{...s.own.models[0],id:"b-0",pos:[13,20]}]}];
+  const check = () => prepare(s,["e0"],[ruin],["b"],8);
+  const {direct,detour} = compare(check(),[10,0],[5,-2],8);
+  assert.equal(direct.traffic.ally.unitId,"b");
+  assert.equal(direct.obstacle.terrain.name,"Ruin");
+  assert.deepEqual(direct.hits,["e0"]);
+  assert.equal(direct.overBudget,true);
+  assert.equal(detour.traffic,null);
+  // The AoS ground-move check rejects a direct pass through the ally
+  // even when that line is within budget and other checks are off.
+  const friendly = prepare(s,[],null,["b"]);
+  const bypass = recommendation(friendly,2,6,8);
+  assert.equal(bypass.length,6);
+  assert.equal(bypass.route,"detour");
+  assert.equal(bypass.bend,-2);
+  assert.equal(recommendation(friendly,2,6,6).length,2);
+  const ally = s.allies[0];
+  ally.models[0].pos = [18,22];
+  assert.match(check().reason,/overlap/);
+  ally.models[0].pos = [13,20];
+  ally.models.push({...ally.models[0],hp:0,id:"e0-0"});
+  assert.ok(check().reason);
+  ally.unitId = "e0";
+  assert.ok(prepare(s,["e0"],[ruin],["e0"]).reason);
 });

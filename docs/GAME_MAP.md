@@ -300,7 +300,7 @@ no clear path under this definition. Check Fall Back or retreat separately.
 ### Practise terrain clearance
 
 On a VTT replay with terrain, open **Inspect models → Detour**. Choose
-**Terrain only** or **Terrain and enemy screens** under **Check routes
+**Terrain** or **Terrain and enemy screens** under **Check routes
 against**. Terrain practice also works before an opposing unit deploys.
 Without recorded footprints, the original enemy screen exercise is unchanged.
 
@@ -313,7 +313,7 @@ dots mark its centre when that model first triggers the formation’s terrain
 check on either route. Switch **Trace** to inspect another model.
 
 The results identify the first model, footprint and distance travelled
-before contact on each route. If both routes are blocked, Pip tries bends
+before contact on each route. With no budget, if both paths are blocked, Pip tries bends
 at halfway from 1″ through 12″ to each side. Try the suggested bend to
 keep your destination and make a fresh prediction. Compare its length
 against your movement budget. Other routes may exist outside this search.
@@ -322,6 +322,55 @@ The [flat obstacle check](DATA.md#terrain-clearance-in-vtt-practice)
 includes corners and touching. It cannot decide whether models can move
 through, over or onto real scenery. Check heights, abilities, other units,
 movement allowances and the applicable game rules separately.
+
+### Plan a move with a fixed budget
+
+In **Inspect models → Detour**, set a **Practice budget** from ½″ to 24″.
+Use the shortest allowance available to the whole unit for the intended
+move. The recording has no movement profiles. Choose **Movement budget
+only** to practise measuring distance, or combine a budget with other
+checks. **No limit** skips the comparison for obstacle exercises.
+
+Commit to direct, detour, both or neither. The reveal separates the budget
+left or exceeded from terrain and base contacts. If neither route works,
+Pip looks for a clear route to the same destination first. If needed, it
+tries progressively shorter whole-inch stops in the same direction. A
+suggestion loads the new line and bend for a fresh prediction. It cannot
+test every possible path or resolve a unit already in an enemy screen.
+
+**Friendly bases** lets you choose other living formations from the
+revealed frame. Select them alone or add them to terrain and enemy checks.
+The F labels distinguish allies from numbered moving bases and E labels
+for enemies. In 40K practice the bend and finish must clear allies. AoS
+ground practice also checks along the path. Trace the model named in the
+reveal to see the overlap. Flight and special permissions are excluded.
+
+### Save a route for another day
+
+After **Reveal paths** in Study, add an optional reminder and choose
+**Save for a blind retry**. Return to **Games → Saved movement drills**
+on the same recording. Retry opens the recorded unit and settings with
+no answer selected. Your reminder appears only after a fresh reveal of
+that prompt. Changing the route starts a separate exercise.
+
+Keep both the coaching history and replay backups when moving devices.
+The card travels with coaching history. The original map and formations
+travel with the replay. Restore that exact replay and map if either is
+missing. **Remove** forgets the card without deleting the replay.
+
+### Compare advancing with holding
+
+- **Objective reach** asks how many bases can reach the marker together.
+  Predict the best count. After revealing, compare holding with the
+  tested stops, including the first stop that reaches the best count.
+  The path goes straight toward the marker and treats every recorded
+  terrain rectangle as blocking. Other units are excluded. This exercise
+  cannot award control or points.
+- **Charge exposure** asks whether holding or moving gives one fixed enemy
+  a lower chance of rolling far enough. Switch between the two positions,
+  commit and reveal. The closest pair can change. The dice count excludes
+  enemy movement, rerolls, abilities, blockers and path legality. Check
+  eligibility and the game-specific charge rules separately.
 
 ### Compare bases at a marker
 

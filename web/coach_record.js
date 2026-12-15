@@ -23,7 +23,7 @@
 
   function empty() {
     return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, branches: {},
-      profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
+      detours: {}, profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
   const family = q => [norm(q.skill), norm(q.title), q.variant ? 1 : 0].join("|");
@@ -110,6 +110,47 @@
       if (row && (!into[id] || row.created < into[id].created)) into[id] = row;
     }
   }
+
+  // A Detour is a prompt at the current frame, even at deployment or after
+  // the final action. There is no target event, response or graded attempt.
+  const detourRefKeys = replayRefKeys.filter(k => k !== "eventId");
+  const trialKeys = ["mode","dir","length","bend","budget","foeIds","friendlyIds"];
+  const exactKeys = (x, keys) => isObj(x) && Object.keys(x).length === keys.length && keys.every(k => Object.hasOwn(x,k));
+  const validTime = t => Number.isSafeInteger(t) && t >= 0 && t <= 8640000000000000;
+  function detourId(game, ref, unitId, trial, cue) {
+    if (!GAMES.includes(game) || !exactKeys(ref, detourRefKeys) ||
+        !detourRefKeys.every(k => typeof ref[k] === "string" && /^[a-zA-Z0-9_.:-]{1,200}$/.test(ref[k])) ||
+        ref.gameId !== game + "-" + ref.sourceHash || ref.cutoffId === "all" ||
+        typeof cue !== "string" || cue !== str(cue,240) || !exactKeys(trial, trialKeys)) return null;
+    const {mode, dir, length, bend, budget, foeIds, friendlyIds} = trial;
+    const max = game === "40k" ? 4 : 8; // coach-replay v1 units per side
+    if (!["terrain","screens","both","allies","budget"].includes(mode) ||
+        !Number.isInteger(dir) || dir < 0 || dir > 7 || !Number.isInteger(length) || length < 1 || length > 12 ||
+        !Number.isInteger(bend) || !bend || Math.abs(bend) > 12 ||
+        (budget !== null && !(Number.isFinite(budget) && budget >= .5 && budget <= 24 && Number.isInteger(budget*2))) ||
+        !Array.isArray(foeIds) || foeIds.length > max || !Array.isArray(friendlyIds) || friendlyIds.length >= max ||
+        (mode === "screens" || mode === "both") !== !!foeIds.length || (mode === "allies" && !friendlyIds.length) ||
+        (mode === "budget" && (budget === null || friendlyIds.length))) return null;
+    const ids = [unitId,...foeIds,...friendlyIds];
+    if (new Set(ids).size !== ids.length || !ids.every(id => typeof id === "string" && /^[a-zA-Z0-9_.:-]{1,64}$/.test(id))) return null;
+    const records = node ? require("./game_record.js") : root.WHGameRecord;
+    return records && "detour-" + records.fingerprint([game,ref,unitId,trial,cue]);
+  }
+  function validDetour(id, row) {
+    if (row?.id !== id || !/^detour-[a-z0-9]{1,7}-[a-z0-9]{1,7}$/.test(id)) return false;
+    // A deletion retains only the opaque key and time, so stale tabs or
+    // private records cannot silently bring the cue back.
+    if (exactKeys(row, ["id","removed"])) return validTime(row.removed);
+    return exactKeys(row, ["id","game","ref","unitId","trial","cue","created"]) && validTime(row.created) &&
+      id === detourId(row.game, row.ref, row.unitId, row.trial, row.cue);
+  }
+  function pinnedRows(rows, allowed, game, ref) {
+    const keys = ref && allowed.filter(k => Object.hasOwn(ref,k));
+    if (!GAMES.includes(game) || (ref && !keys.length)) return [];
+    return Object.values(rows).filter(row => row.game === game &&
+      (!keys || keys.every(k => row.ref[k] === ref[k])))
+      .sort((a,b) => b.created - a.created || a.id.localeCompare(b.id)).map(clone);
+  }
   function bundle(game, idx = typeof IDX !== "undefined" ? IDX : root.IDX) {
     const g = idx?.[game];
     if (!g) return null;
@@ -142,6 +183,12 @@
     if (!b) return out;
     out.branches ||= {};
     mergeBranches(out.branches, b.branches);
+    out.detours ||= {};
+    for (const [id, row] of Object.entries(b.detours || {})) {
+      const old = out.detours[id];
+      if (!old || (row.removed ?? row.created) > (old.removed ?? old.created) ||
+          (row.removed != null && row.removed === old.created)) out.detours[id] = clone(row);
+    }
     for (const [id, x] of Object.entries(b.attempts || {})) {
       const y = out.attempts[id];
       if (x.replay && y?.replay) {
@@ -221,6 +268,9 @@
     if (rec.branches !== undefined && (!isObj(rec.branches) ||
         Object.entries(rec.branches).some(([id,row]) => !readBranch(id,row))))
       return {ok:false, error:"A saved alternative or its replay reference is damaged."};
+    if (rec.detours !== undefined && (!isObj(rec.detours) ||
+        Object.entries(rec.detours).some(([id,row]) => !validDetour(id,row))))
+      return {ok:false, error:"A saved Detour or its replay reference is damaged."};
     if (!validLessons(rec)) return {ok:false, error:"A replay lesson or its link to a game is damaged."};
     return {ok: true};
   }
@@ -364,7 +414,7 @@
           lastLocal = value; localSaved = true;
           return false;
         }
-        if (data?.profile?.lessonPins || Object.keys(data?.games || {}).length) {
+        if (data?.profile?.lessonPins || Object.keys(data?.games || {}).length || Object.keys(data?.detours || {}).length) {
           if (!validate(data).ok) return false;
           const merged = merge(rec, data);
           for (const a of Object.values(merged.attempts))
@@ -423,14 +473,15 @@
     }
 
     // A second device may still have the profile it opened yesterday. A
-    // drill on that device must not overwrite a newer report or pin.
-    function* tableDocs(record) {
+    // drill on that device must not overwrite a newer report, pin or card.
+    function* linkedDocs(record) {
       for (const game of Object.values(record.games))
         if (game.tableLesson) yield ["table-" + game.id, game];
       for (const [system, pin] of Object.entries(record.profile.lessonPins || {}))
         yield ["cue-" + system, pin];
+      yield* Object.entries(record.detours);
     }
-    const tableVersion = row => row.tableLesson?.updated ?? row.updated;
+    const linkedVersion = row => row.tableLesson?.updated ?? row.updated ?? row.created ?? "removed-" + row.removed;
     let flushing = null, again = false;
     function docs() {
       const out = [];
@@ -441,12 +492,12 @@
       // Publish references only after their attempts. Snapshot the profile
       // now so a pin made mid-flush waits for its own batch.
       if (dirty.has("profile")) {
-        const {attempts, branches, ...rest} = rec;
+        const {attempts, branches, detours, ...rest} = rec;
         const profile = clone(rest);
         delete profile.profile.lessonPins;
-        for (const [key, row] of tableDocs(rec)) {
+        for (const [key, row] of linkedDocs(rec)) {
           if (row.tableLesson) delete profile.games[row.id].tableLesson;
-          if (remote.versions.get(key) !== tableVersion(row)) out.push([key, clone(row), "profile"]);
+          if (remote.versions.get(key) !== linkedVersion(row)) out.push([key, clone(row), "profile"]);
         }
         out.push(["profile", profile, "profile"]);
       }
@@ -463,7 +514,7 @@
           try {
             for (const [k, v] of batch) {
               await remote.col.doc(k).set(clone(v));
-              if (k.startsWith("table-") || k.startsWith("cue-")) remote.versions.set(k, tableVersion(v));
+              if (/^(table|cue|detour)-/.test(k)) remote.versions.set(k, linkedVersion(v));
             }
             for (const k of gone) {
               await remote.col.doc(k).delete();
@@ -495,16 +546,17 @@
         table.profile.lessonPins = {};
         for (const d of snap.docs || []) {
           const v = d.data();
-          if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts, branches: got.branches});
+          if (d.id === "profile" && isObj(v)) Object.assign(got, {...v, attempts: got.attempts, branches: got.branches, detours: got.detours});
           else if (d.id.startsWith("att-") && isObj(v) && v.attemptId) got.attempts[v.attemptId] = v;
           else if (d.id.startsWith("branch-")) mergeBranches(got.branches, {[d.id]:v});
+          else if (d.id.startsWith("detour-") && validDetour(d.id, v)) table.detours[d.id] = v;
           else if (tableId(v?.id) && d.id === "table-" + v.id && v.tableLesson)
             table.games[v.id] = v;
           else if (d.id.startsWith("cue-") && GAMES.includes(d.id.slice(4)))
             table.profile.lessonPins[d.id.slice(4)] = v;
         }
         rec = merge(merge(rec, got), table);
-        remote = {col, versions:new Map([...tableDocs(table)].map(([k,row]) => [k, tableVersion(row)]))};
+        remote = {col, versions:new Map([...linkedDocs(table)].map(([k,row]) => [k, linkedVersion(row)]))};
         for (const branch of Object.values(rec.branches)) {
           if (!got.branches[branch.id] || branch.created < got.branches[branch.id].created) dirty.add(branch.id);
         }
@@ -582,12 +634,32 @@
         } else if (!localSaved || remoteState === "error") save();
         return clone(rec.branches[branch.id]);
       },
-      branches(game, ref) {
-        const keys = ref && replayRefKeys.filter(k => Object.hasOwn(ref,k));
-        if (!GAMES.includes(game) || (ref && !keys.length)) return [];
-        return Object.values(rec.branches).filter(b => b.game === game &&
-          (!keys || keys.every(k => b.ref[k] === ref[k])))
-          .sort((a,b) => b.created - a.created || a.id.localeCompare(b.id)).map(clone);
+      branches(game, ref) { return pinnedRows(rec.branches, replayRefKeys, game, ref); },
+      saveDetour(game, ref, unitId, trial, cue = "") {
+        if (typeof cue !== "string") return null;
+        cue = cue.trim();
+        const id = detourId(game, ref, unitId, trial, cue);
+        if (!id || !refreshLocal()) return null;
+        const old = rec.detours[id];
+        if (!old || old.removed != null) {
+          const created = Math.max(now(), (old?.removed ?? -1) + 1);
+          if (!validTime(created)) return null;
+          rec.detours[id] = clone({id,game,ref,unitId,trial,cue,created});
+          deleted.delete(id);
+          dirty.add("profile"); save();
+        } else if (!localSaved || remoteState === "error") save();
+        return clone(rec.detours[id]);
+      },
+      detours(game, ref) { return pinnedRows(rec.detours, detourRefKeys, game, ref); },
+      removeDetour(id) {
+        if (typeof id !== "string" || !refreshLocal() || !Object.hasOwn(rec.detours, id)) return false;
+        const row = rec.detours[id];
+        if (row.removed != null) return false;
+        const removed = Math.max(now(), row.created);
+        if (!validTime(removed)) return false;
+        rec.detours[id] = {id, removed};
+        dirty.add("profile"); save();
+        return true;
       },
       markReplay(game, ref) {
         if (!GAMES.includes(game) || !ref?.eventId) return;
@@ -857,7 +929,7 @@
         refreshLocal();
         for (const id of Object.keys(rec.attempts)) deleted.add("att-" + id);
         for (const id of Object.keys(rec.branches)) deleted.add(id);
-        for (const [key] of tableDocs(rec)) deleted.add(key);
+        for (const [key] of linkedDocs(rec)) deleted.add(key);
         deleted.add("profile");
         rec = empty(); rec.migrated = {at: now(), count: 0, erased: true, resetId: newId("reset")};
         dirty.clear();

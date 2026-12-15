@@ -251,6 +251,11 @@
           open:prior?.view.open,
           // Capture the revealed step. A pending guess must not advance the exercise.
           terrain:source.spatial.terrain,
+          saveDetour:!practice && root.WHRecord?.saveDetour && ((trial,cue) => {
+            if (destroyed || inspector?.panel !== panel || i !== snapshot.step) return null;
+            return root.WHRecord.saveDetour(source.game,{...identity,mapRevision:review?.current.id || "original",
+              cutoffId:list[i].eventId},unitId,trial,cue);
+          }),
           screen:root.WHGameScreen && (() => root.WHGameScreen.read(source,snapshot.step,unitId)),
           objectiveId:sameUnit ? prior?.view.chosenObjectiveId : undefined,
           modelId:sameUnit ? prior?.view.chosenModelId : undefined
@@ -479,7 +484,22 @@
     });
     if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
     else draw(false);
-    return {steps:list, stop, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
+    function retryDetour(card) {
+      if (destroyed || practice || !source.simulation || card?.game !== source.game ||
+          !identity || !Object.keys(identity).every(k => identity[k] === card.ref?.[k]) ||
+          card.ref.mapRevision !== (review?.current.id || "original")) return false;
+      const step = list.findIndex(s => s.eventId === card.ref.cutoffId);
+      if (step < 0) return false;
+      // A saved prompt never substitutes a different actor or fails over to
+      // the nearest available opponent when a placement cannot be reproduced.
+      inspector = null;
+      focusUnit = card.unitId;
+      go(step);
+      if (inspector?.unitId !== card.unitId || !inspector.view.retryDetour?.(card)) return false;
+      openInspector();
+      return true;
+    }
+    return {steps:list, stop, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
   const api = {steps, known, units, matches, view, reference, decisions, render};

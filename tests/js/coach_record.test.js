@@ -450,3 +450,146 @@ test("practice on a second connected device cannot undo another device's pin or 
   await settle();
   assert.equal(docs.size,0);
 });
+
+const detourPin = {sourceHash:"vtt-12",gameId:"40k-vtt-12",revisionId:"rev-1",mapRevision:"original",cutoffId:"start"};
+const detourTrial = {mode:"both",dir:7,length:12,bend:-12,budget:6.5,foeIds:["boyz"],friendlyIds:["immortals"]};
+
+test("Detour prompts retain only inputs at the exact frame and never count as attempts", () => {
+  const {s,tick} = store();
+  const before = s.record(), ref = {...detourPin}, trial = structuredClone(detourTrial);
+  const card = s.saveDetour("40k",ref,"wraiths",trial,"  Check the bend  ");
+  assert.equal(card.cue,"Check the bend");
+  ref.cutoffId = "later";
+  trial.foeIds.push("another");
+  card.trial.bend = 4;
+  s.detours("40k")[0].trial.friendlyIds.pop();
+  const original = s.detours("40k",detourPin)[0];
+  assert.deepEqual(original.trial,detourTrial);
+  assert.deepEqual(original.ref,detourPin);
+  assert.deepEqual(Object.keys(original).sort(),["created","cue","game","id","ref","trial","unitId"]);
+  tick(100);
+  assert.deepEqual(s.saveDetour("40k",detourPin,"wraiths",detourTrial,"Check the bend"), original);
+  const last = {...detourPin, cutoffId:"final-score",mapRevision:"map-2"};
+  const second = s.saveDetour("40k",last,"wraiths",{...detourTrial,mode:"terrain",foeIds:[],budget:null});
+  assert.equal(second.cue,"");
+  assert.deepEqual(s.detours("40k",{revisionId:"rev-1"}),[second,original]);
+  assert.deepEqual(s.detours("40k",{mapRevision:"original"}),[original]);
+  for (const k of Object.keys(last)) assert.deepEqual(s.detours("40k",{...last,[k]:"changed"}),[]);
+  assert.deepEqual(s.detours("aos"),[]);
+  const aos = {...last,gameId:"aos-vtt-12"};
+  for (const change of [
+    {mode:"screens",dir:0,bend:12,length:1,budget:24,foeIds:["a","b","c","d","e","f","g","h"]},
+    {mode:"allies",foeIds:[],friendlyIds:["skeletons"]},
+    {mode:"budget",foeIds:[],friendlyIds:[],budget:.5}
+  ]) assert.ok(s.saveDetour("aos",aos,"wolves",{...detourTrial,...change}));
+  assert.equal(s.detours("aos").length,3);
+  assert.deepEqual({...s.record(),detours:{}},before);
+  assert.equal(s.progress("40k").total,0);
+  assert.equal(s.progress("aos").total,0);
+});
+
+test("Detour validation rejects impossible selections, malformed pins and embedded answers", () => {
+  const {s} = store(), before = s.record();
+  const save = (trial, ref = detourPin, cue = "", unit = "wraiths") =>
+    s.saveDetour("40k",ref,unit,{...detourTrial,...trial},cue);
+  for (const bad of [
+    {mode:"unknown"},{mode:"terrain"},{mode:"screens",foeIds:[]},{foeIds:[]},
+    {mode:"allies",friendlyIds:[],foeIds:[]},{mode:"budget",foeIds:[],friendlyIds:[],budget:null},
+    {mode:"budget",foeIds:[]},{dir:8},{dir:-1},{dir:.5},{length:0},{length:13},{length:"1"},
+    {bend:-13},{bend:0},{bend:3.5},{budget:NaN},{budget:"8"},{budget:6.25},{budget:0},{budget:24.5},
+    {foeIds:"x"},{foeIds:[""]},{foeIds:["x","x"]},{foeIds:["a","b","c","d","e"]},
+    {friendlyIds:["a","b","c","d"]},{friendlyIds:["wraiths"]},{friendlyIds:["boyz"]},
+    {friendlyIds:null},{foeIds:[null]},{answer:"both"},{revealed:true}
+  ]) assert.equal(save(bad), null);
+  for (const bad of [{sourceHash:"other"},{gameId:"aos-vtt-12"},{revisionId:""},{mapRevision:null},
+      {cutoffId:"all"},{cutoffId:"bad/id"},{eventId:"future"}]) assert.equal(save({}, {...detourPin,...bad}),null);
+  for (const cue of [3,"x".repeat(241),null]) assert.equal(save({},detourPin,cue),null);
+  for (const id of ["","a/b","x".repeat(65),null]) assert.equal(save({},detourPin,"",id),null);
+  assert.equal(s.saveDetour("aos",detourPin,"wolves",detourTrial),null);
+  assert.equal(s.removeDetour("__proto__"),false);
+  assert.deepEqual(s.record(),before);
+});
+
+test("Detour v2 backups and stale tabs preserve cards, reject edits atomically and respect deletion", () => {
+  const storage = memory();
+  const open = () => { const x = W.create({storage}); x.init(); return x; };
+  const s = open(), older = open();
+  const first = s.saveDetour("40k",detourPin,"wraiths",detourTrial,"Check this");
+  const second = older.saveDetour("40k",detourPin,"wraiths",{...detourTrial,bend:3});
+  const saved = open();
+  assert.equal(saved.detours("40k").length,2);
+  const backup = saved.exportText(), target = store().s;
+  const legacy = JSON.parse(backup);
+  assert.equal(legacy.record.schema,2);
+  delete legacy.record.detours;
+  assert.equal(target.importText(JSON.stringify(legacy)).ok,true);
+  const before = target.record();
+  for (const mutate of [
+    row => { row.trial.mode = "screens"; }, row => { row.ref.cutoffId = "other"; },
+    row => { row.trial.answer = "neither"; }, row => { row.ref.eventId = "future"; },
+    row => { row.created = -1; }, row => { row.cue = "edit"; }, row => { row.unitId = "other"; },
+    row => { row.id = second.id; }, row => { row.removed = 2; }, row => { row.grade = "ok"; }
+  ]) {
+    const copy = JSON.parse(backup);
+    mutate(copy.record.detours[first.id]);
+    assert.equal(target.importText(JSON.stringify(copy)).ok,false);
+    assert.deepEqual(target.record(),before);
+  }
+  for (let i=0;i<2;i++) assert.ok(target.importText(backup).ok);
+  assert.deepEqual(target.detours("40k"),saved.detours("40k"));
+  assert.ok(s.removeDetour(first.id));
+  assert.equal(s.removeDetour(first.id),false);
+  older.saveArmy({game:"40k",faction:"Necrons",text:"6 Wraiths"});
+  assert.deepEqual(open().detours("40k"),[second]);
+  assert.ok(target.importText(open().exportText()).ok);
+  assert.ok(target.importText(backup).ok);
+  assert.deepEqual(target.detours("40k"),[second]);
+  assert.ok(!target.exportText().includes("Check this"));
+  assert.equal(target.saveDetour("40k",detourPin,"wraiths",detourTrial,"Check this").id,first.id);
+  assert.equal(target.detours("40k").length,2);
+});
+
+test("private Detour documents survive stale profile writes and removal discards the cue", async () => {
+  const docs = new Map(), user = {id:async () => "test"};
+  const db = {collection(path) {
+    assert.equal(path,"data/users/test");
+    return {get:async () => ({docs:[...docs].map(([id,data]) => ({id,data:() => data}))}),
+      doc:id => ({set:async data => docs.set(id,data),delete:async () => docs.delete(id)})};
+  }};
+  const first = store().s, stale = store().s, fresh = store().s;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const card = first.saveDetour("40k",detourPin,"wraiths",detourTrial,"Consider the last base");
+  assert.ok(await first.connect(db,user));
+  assert.ok(!("detours" in docs.get("profile")));
+  assert.deepEqual(docs.get(card.id),card);
+  assert.ok(await stale.connect(db,user));
+  assert.deepEqual(stale.detours("40k"),[card]);
+  first.removeDetour(card.id);
+  await settle();
+  const next = stale.saveDetour("40k",detourPin,"wraiths",{...detourTrial,bend:1});
+  await settle();
+  assert.deepEqual(Object.keys(docs.get(card.id)).sort(),["id","removed"]);
+  assert.ok(await fresh.connect(db,user));
+  assert.deepEqual(fresh.detours("40k"),[next]);
+  fresh.eraseAll();
+  await settle();
+  assert.equal(docs.size,0);
+});
+
+test("a Detour remains available for backup when storage is full and retries on another save", () => {
+  const storage = memory(), setItem = storage.setItem;
+  const s = W.create({storage});
+  s.init();
+  storage.setItem = () => { throw Error("Full"); };
+  const card = s.saveDetour("40k",detourPin,"wraiths",detourTrial);
+  assert.equal(s.savedLabel(),"Session only");
+  const restored = store().s;
+  assert.ok(restored.importText(s.exportText()).ok);
+  assert.deepEqual(restored.detours("40k"),[card]);
+  storage.setItem = setItem;
+  assert.deepEqual(s.saveDetour("40k",detourPin,"wraiths",detourTrial),card);
+  assert.equal(s.savedLabel(),"Saved on this device");
+  const reopened = W.create({storage});
+  reopened.init();
+  assert.deepEqual(reopened.detours("40k"),[card]);
+});

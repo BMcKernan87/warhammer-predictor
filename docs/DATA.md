@@ -1130,3 +1130,55 @@ available without valid rectangles or a supported coherent formation.
 Two synthetic obstacle-training-ground recordings covered 4,294 40K and
 12,342 AoS route pairs. All 49,908 segment verdicts agreed with the pinned
 VTT footprint function. This checks the practice geometry only.
+
+## Movement practice and blind retries
+
+[Movement practice](GAME_MAP.md#plan-a-move-with-a-fixed-budget) reads
+coach-replay v1 source placements through the visible cutoff only.
+Reviewed map observations never move individual source bases. The three
+views share the same version, round-base and coherency checks. Changing
+the trial never edits the source, adds an attempt or updates a forecast.
+
+- **Budget** is an explicit trial input from 0.5 to 24 inches in half-inch
+  increments. Compare unrounded polyline length with the budget, allowing
+  0.001 pixel at 20 pixels per inch. A recommendation considers direct
+  and 24 symmetric bends per whole-inch destination, keeping the direction
+  and every internal formation offset fixed. Prefer the farthest permitted
+  stop up to the request, then the shortest route. The comparison must
+  also have a gradable second path. No recommendation implies no supported
+  candidate in that search.
+- **Friendly overlap** follows the VTT
+  [ground movement check](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/legalMovement.ts).
+  40K checks each leg endpoint with 0.01 inch tolerance. AoS also tests
+  swept overlap with 0.01 pixel tolerance. Disputed boundaries receive no
+  grade. Only the selected, revealed units count. No keyword is inferred.
+- **Objective reach** checks holding and half-inch advances toward the
+  marker from the mean living centre. Include the exact centre stop when
+  reachable. A swept terrain contact or board exit ends the search. Keep
+  the earliest stop with the largest number of bases in range under the
+  existing marker calculation. Ignore other units, control and scoring.
+- **Charge exposure** follows the pinned
+  [VTT practice comparison](https://github.com/BMcKernan87/warhammer-vtt/blob/a12515e90aa6c64776a794e932d97f12e1de3a72/src/domain/fullArmyCoach.ts).
+  Recompute the closest opposing edge gap at both endpoints. Count the
+  ordered 2D6 pairs covering the full gap in 40K or reaching within ½ inch
+  in AoS, with a 10⁻⁶ inch allowance. Withhold overlapping, engaged or
+  disputed positions. This measures the roll only. It cannot decide
+  charge eligibility, path legality or the opponent’s preceding actions.
+
+### Saved movement drills
+
+The optional `detours` collection in version 2 coaching history keeps
+one private document per saved prompt. Its fingerprint covers the game,
+source hash, game and replay revision IDs, map revision, revealed event
+ID (including `start`), mover, selected unit IDs, route inputs and optional
+240-character reminder. It contains no verdict, guessed answer, grade or
+model coordinates. The matching replay and map are separate dependencies.
+Retry requires those exact references. Removing a drill keeps only the
+opaque ID and deletion time so an older backup cannot reinstate the note.
+Erase-all also clears those deletion records. Older history without this
+collection loads with no saved drills.
+
+Synthetic checks against the pinned VTT covered 442,368 route and budget
+verdicts, 735,384 friendly movement segments, 116,101 marker measurements
+and 39,064 closest-pair endpoint gaps across both systems. Agreement on
+these checks says nothing about tournament results or coaching impact.

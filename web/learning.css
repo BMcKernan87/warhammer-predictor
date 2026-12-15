@@ -313,8 +313,8 @@
 .pip-models select{min-height:44px;background:var(--panel)}
 .pip-models .model-buttons label{display:flex;align-items:center;gap:.4rem;letter-spacing:normal}
 .pip-models :is(input[type=checkbox],input[type=radio]){width:18px;height:18px;accent-color:var(--model-side);margin:0;cursor:pointer}
-.pip-models :is([data-model-reveal],[data-route-reveal],[data-formation-reveal],[data-screen-reveal],[data-detour-reveal],[data-pressure-reveal],[data-loss-reveal]){width:100%;background:var(--ink);color:var(--panel)}
-.pip-models :is([data-route-reveal],[data-formation-reveal],[data-screen-reveal],[data-detour-reveal],[data-pressure-reveal],[data-loss-reveal]):disabled{opacity:.55;cursor:default}
+.pip-models :is([data-model-reveal],[data-route-reveal],[data-formation-reveal],[data-screen-reveal],[data-detour-reveal],[data-pressure-reveal],[data-loss-reveal],[data-reach-reveal],[data-reply-reveal]){width:100%;background:var(--ink);color:var(--panel)}
+.pip-models :is([data-route-reveal],[data-formation-reveal],[data-screen-reveal],[data-detour-reveal],[data-pressure-reveal],[data-loss-reveal],[data-reach-reveal],[data-reply-reveal]):disabled{opacity:.55;cursor:default}
 .pip-models .model-buttons:has([data-model-view]){gap:4px;margin-bottom:.5rem}
 .pip-models .model-buttons [data-model-view]{flex:1 0 calc((100% - 8px)/3);padding-inline:4px;line-height:1.15}
 .pip-models [data-trial-map] .model-buttons{margin-top:.4rem}
@@ -374,9 +374,9 @@
 @media(max-width:780px){.pip-frame .frame-grid{grid-template-columns:minmax(0,1fr);gap:.4rem}}
 
 /* Straight-line trials against one revealed opposing formation. */
-.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board]){display:block;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-sizing:border-box;margin-top:.5rem}
-.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board]) text{fill:var(--ink);text-anchor:middle;dominant-baseline:central;font-weight:700}
-.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board]) .screen-picked{fill:var(--panel)}
+.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board],[data-reach-board],[data-reply-board]){display:block;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-sizing:border-box;margin-top:.5rem}
+.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board],[data-reach-board],[data-reply-board]) text{fill:var(--ink);text-anchor:middle;dominant-baseline:central;font-weight:700}
+.pip-models :is([data-screen-board],[data-detour-board],[data-pressure-board],[data-reach-board],[data-reply-board]) .screen-picked{fill:var(--panel)}
 .pip-models [data-loss-map] [data-model-pin]{cursor:default}
 .pip-models [data-trial-drill] select{width:100%;padding-inline:.4rem;min-width:0}
 .pip-models [data-trial-drill] label{min-width:0}
@@ -393,9 +393,12 @@
 .pip-models [data-trial-map] summary{position:sticky;top:0;background:var(--bg)}
 .pip-models [data-detour-map] label{display:flex;align-items:center;gap:.6rem}
 .pip-models [data-detour-map] select{width:auto;flex:1}
-.pip-models [data-detour-foes] label{max-width:100%}
-.pip-models [data-detour-foes] input{flex:none}
-.pip-models [data-detour-drill] .route-pickers label:last-child{grid-column:1/-1}
+.pip-models :is([data-detour-foes],[data-detour-allies]) label{max-width:100%}
+.pip-models :is([data-detour-foes],[data-detour-allies]) input{flex:none}
+.pip-models .detour-ally{fill:var(--panel);stroke:var(--a);stroke-width:3}
+.pip-models [data-detour-cue]{box-sizing:border-box;width:100%;min-height:44px}
+.pip-models [data-detour-save]{margin-top:.4rem}
+.pip-models [data-detour-note]{overflow-wrap:anywhere}
 .pip-models [data-detour-trace]{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
 .pip-models [data-detour-trace] label{flex:1}
 .pip-models :is([data-detour-quiz],[data-loss-quiz]) .model-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

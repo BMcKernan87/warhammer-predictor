@@ -23,14 +23,15 @@
         if (placed.size > 16) return unavailable("Unresolved source roster.");
       }
     }
-    const foes = [];
+    const foes = [], allies = [];
     for (const id of placed) {
       if (id === unitId) continue;
       const u = models().inspect(g,step,id);
-      if (u && !u.reason && u.side === (own.side === "A" ? "B" : "A") && u.models.some(m => m.hp))
-        foes.push(u);
+      if (!u || u.reason || !u.models.some(m => m.hp)) continue;
+      if (u.side === own.side) allies.push(u);
+      else if (u.side === "A" || u.side === "B") foes.push(u);
     }
-    return foes.length ? {own,foes} : unavailable("No opposing formation with a confirmed living model at this step.");
+    return {own,foes,allies,...(foes.length ? {} : unavailable("No opposing formation with a confirmed living model at this step."))};
   }
 
   function discs(unit) {
