@@ -45,7 +45,7 @@
     const answer = hold.ways === move.ways ? "tie" : hold.ways < move.ways ? "hold" : "move";
     return {game,enemies,hold,move,answer};
   }
-  const api = {compare};
+  const api = {compare,exposure};
   if (node) module.exports = api;
   else root.WHGameReply = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

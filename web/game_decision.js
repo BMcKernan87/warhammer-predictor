@@ -42,9 +42,8 @@
     }
     return parts.join(". ").slice(0,4000);
   }
-  function comparison(view, after, plan) {
-    const e = after.history.at(-1), updates = [];
-    const action = [e.unit,e.event,e.target].filter(Boolean).join(" · ");
+  function observations(view, after, plan) {
+    const updates = [];
     const actor = after.frame.action?.actorId;
     const recorded = after.frame.units.find(u => u.id === actor);
     if (plan.unitId && actor) updates.push(actor === plan.unitId ? "The same unit acted." : "A different unit acted.");
@@ -62,6 +61,11 @@
       if (o.controlObservation && old?.owner !== o.owner)
         updates.push(o.name + " · " + (old?.owner || "unknown") + " → " + o.owner + " (" + sourceLabel(o.controlObservation.provenance) + ").");
     }
+    return updates;
+  }
+  function comparison(view, after, plan) {
+    const e = after.history.at(-1), updates = observations(view,after,plan);
+    const action = [e.unit,e.event,e.target].filter(Boolean).join(" · ");
     const result = e.result || "No result reported for this action.";
     return `<h4 tabindex="-1" data-decision-result>Revealed action</h4>
       <p>${esc(action)} · ${esc(result)}</p>
@@ -106,13 +110,18 @@
     };
   }
 
-  function mount(host, {view, ref, prompt, reveal, next, retry, branch}) {
+  function mount(host, {view, ref, prompt, reveal, next, retry, branch, guide}) {
     const S = root.WHRecord, {game, frame} = view;
     if (!host || blocked() || !S?.replayPin || !["40k","aos"].includes(game)) return null;
     const {title, army, phase} = heading(view, prompt);
     const units = frame.units.map((u,i) => ({...u, label:"#" + (i+1) + " " + u.name + (u.status === "active" ? "" : " · " + u.status)}))
       .filter(u => !prompt.side || u.side === prompt.side);
-    host.innerHTML = `<h4>${esc(title)}</h4><p class="src">${cue(game,army)}</p>
+    host.innerHTML = `<h4>${esc(title)}</h4>
+      ${guide ? `<div data-guide-prompt><p><b>${esc(guide.pause.skill)}</b> · ${esc(guide.pause.why)}</p>
+        <p>${esc(guide.pause.question)}</p><p class="src">Plan for ${esc(army)} from the current board. Either side could act next.</p>
+        <div class="coach-bar"><button type="button" class="lnk" data-guide-skip>${guide.resume ? "Back to review" : "Skip this pause"}</button>
+        ${guide.study ? '<button type="button" class="lnk" data-guide-study>Open in Study</button>' : ""}</div></div>` :
+        `<p class="src">${cue(game,army)}</p>`}
       <div data-alternatives></div>
       <form data-decision-plan>
         <div class="row2">
@@ -139,6 +148,10 @@
     const current = () => host.isConnected && host.contains(review) && !blocked();
     const field = name => form.elements.namedItem(name);
     let committed = false;
+    if (guide) {
+      host.querySelector("[data-guide-skip]").onclick = () => current() && !committed && guide.skip();
+      if (guide.study) host.querySelector("[data-guide-study]").onclick = () => current() && !committed && guide.study();
+    }
     const alternatives = root.WHGameBranchUI?.mount(host.querySelector("[data-alternatives]"), {
       view, ref, side:prompt.side, selectedId:branch?.selectedId, expanded:!!branch?.expanded, onCommit:commit
     });
@@ -165,15 +178,17 @@
       } else {
         answer.choice = [answer.choice, unit?.label, regions[region]].filter(Boolean).join(" · ");
       }
-      const packet = root.WHReasoning.snapshot({game, source:"game", skill:root.WHReplay.skillFor(phase),
+      const packet = root.WHReasoning.snapshot({game, source:"game", skill:guide?.pause.skill || root.WHReplay.skillFor(phase),
         position:position(view,title,unit), ...answer});
       const pin = S.replayPin(game, ref);
       const roster = view.roster?.[prompt.side];
       const entry = {...pin, ...packet, confidence:Number(field("confidence").value) || null,
-        replay:{...pin.replay,faction:army.slice(0,120),unitId:unit?.id || null,region:region || null,...(branchId ? {branchId} : {})}};
+        replay:{...pin.replay,faction:army.slice(0,120),unitId:unit?.id || null,region:region || null,
+          ...(guide ? {guide:guide.pin} : {}),...(branchId ? {branchId} : {})}};
       committed = true;
       const logged = root.WHPractice.record({...entry, army:Array.isArray(roster) ? S.armyFor(game,army,roster.join("\n")) : null});
       form.remove();
+      host.querySelector("[data-guide-prompt] .coach-bar")?.remove();
       const label = logged.retry ? "Retry" : logged.seen === "viewed" ? "Previously seen" : "First recorded attempt";
       review.innerHTML = `<p class="src" role="status">${label} · ${esc(logged.saved ? "Saved on this device" : "Session only")}</p>
         <div data-decision-compare><p><b>Committed</b> · ${esc(packet.choice)}</p>
@@ -207,6 +222,8 @@
             <button type="submit" class="go sm">Save lesson</button>
           </form>
           <div class="coach-bar">
+            ${guide?.advance && !after.known.final ? '<button type="button" class="go sm" data-guide-next>Continue guided practice</button>' : ""}
+            ${guide ? '<button type="button" class="lnk" data-guide-finish>Review my decisions</button>' : ""}
             ${retry ? '<button type="button" class="lnk" data-decision-retry>Try again</button>' : ""}
             ${next && !after.known.final ? '<button type="button" class="lnk" data-decision-next>Next decision</button>' : ""}
           </div>`;
@@ -219,6 +236,11 @@
           if (!text) { lesson.elements.lesson.focus(); return; }
           saveLesson(lesson, game, logged.attemptId, text, assessment, current);
         };
+        if (guide) {
+          compare.querySelector("[data-guide-finish]").onclick = () => current() && guide.finish();
+          if (guide.advance && !after.known.final)
+            compare.querySelector("[data-guide-next]").onclick = () => current() && guide.advance();
+        }
         if (retry) compare.querySelector("[data-decision-retry]").onclick = () => current() && retry();
         if (next && !after.known.final) compare.querySelector("[data-decision-next]").onclick = () => current() && next();
       };
@@ -229,7 +251,7 @@
       if (units.some(u => u.id === id)) field("unitId").value = id;
     }};
   }
-  const api = {mount, seen};
+  const api = {mount, seen, observations};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameDecision = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

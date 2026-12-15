@@ -117,7 +117,8 @@
       (hasTerrain && foes.length ? '<option value="both">Terrain and enemy screens</option>' : '')+
       (allies.length ? '<option value="allies">Friendly bases</option>' : '')+
       '<option value="budget">Movement budget only</option></select></label>'+
-      '<p data-detour-assumption hidden>Assume every recorded footprint blocks movement. The export omits terrain types. '+
+      '<p data-detour-assumption hidden>'+(own.version === 2 ? 'Only impassable footprints block movement. ' :
+      'Assume every recorded footprint blocks movement. The export omits terrain types. ')+
       'The VTT expands each rectangle by the base radius, including square corners. Touching counts.</p>'+
       '<fieldset><legend>Enemy units to check</legend><div class="model-buttons" data-detour-foes></div></fieldset>'+
       '<details data-detour-friends><summary>Friendly bases <span data-detour-selected></span></summary>'+
@@ -127,7 +128,8 @@
       '<label>Direct line<select data-detour-length></select></label>'+
       '<label>Bend at halfway<select data-detour-bend></select></label>'+
       '<label>Practice budget<select data-detour-budget><option value="">No limit</option></select></label></div>'+
-      '<p class="model-source">Shift every base together to the same destination, keeping the formation fixed. This budget is hypothetical. The recording omits movement allowances. '+
+      '<p class="model-source">Shift every base together to the same destination, keeping the formation fixed. This budget is hypothetical. '+
+      (own.version === 2 ? 'See Plan a move for recorded allowances. ' : 'The recording omits movement allowances. ')+
       '<span data-detour-range>'+(own.game === "40k" ? "40K engagement range · 2″." : "AoS combat range · 3″.")+
       ' Measure edge to edge.</span></p>'+
       '<div data-detour-quiz></div><div data-detour-result role="status"></div>'+

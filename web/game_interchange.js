@@ -1,4 +1,4 @@
-/* coach-replay/v1 is resolved VTT simulation data. The exporter replays the
+/* coach-replay v1 and v2 carry resolved VTT simulation data. The exporter replays the
  * recording. Here we check transport, shape, references and chronology only.
  * Never execute a command, draw dice or infer an objective award. */
 (function (root) {
@@ -127,16 +127,72 @@
   // Model inspection also reads restored records. Keep its supported versions
   // and checks on the same path as a fresh coach-replay import.
   function matchesVersion(game, vtt) {
-    return ["40k","aos"].includes(game) && vtt?.version === 1 &&
+    return ["40k","aos"].includes(game) &&
+      (vtt?.version === 1 || (vtt?.version === 2 && vtt.movementVersion === 1)) &&
       vtt.rulesVersion === systems[game].rules && vtt.domainVersion === systems[game].domain;
   }
   function validateSimulationUnit(game, current, previous, actorId) {
     check(["40k","aos"].includes(game), "Unsupported game.");
     validateUnit(current, previous, {unitId:actorId}, systems[game], new Map());
   }
+  // A v2 frame describes the board AFTER a command whose phase name belongs
+  // to the previous state. The first AoS Hero close opens a reaction window.
+  // Derive these gates from the prefix without looking ahead at the next turn.
+  function movementWindow(game) {
+    const spent = new Set();
+    let closingHero = false;
+    return f => {
+      const actor = f.spatial?.unitId || f.unitId;
+      let active = f.phase === "movement";
+      if (f.kind === "phase-end") {
+        spent.clear();
+        active = game === "aos" ? f.phase === "hero" && closingHero : f.phase === "command";
+        closingHero = f.phase === "hero" && !closingHero;
+      } else if (active && ["tactical","aos-run-move","aos-run-forfeit","aos-retreat","aos-at-the-double"].includes(f.kind))
+        spent.add(actor);
+      return {actor,active,spent};
+    };
+  }
+  function checkMovement(game,f,u,m,window,prior) {
+    const frame = f.sourceFrame || f.id;
+    check(fields(m,["unitId","sourceFrame","profileRef","base","allowance","basis"]) &&
+      m.unitId === u.id && m.sourceFrame === frame && num(m.base,0,1000) &&
+      m.profileRef === "move-"+checksum([game,u.id,m.base]) &&
+      (!prior || prior.profileRef === m.profileRef), "Invalid movement reference at " + frame + ".");
+    if (m.basis === "unknown") {
+      check(m.allowance === null, "An unavailable movement budget must stay unknown.");
+      return;
+    }
+    check(window.active && u.side === f.turn && u.status === "active", "Movement budget outside the active window.");
+    if (window.spent.has(u.id)) {
+      check(m.basis === "spent" && m.allowance === 0, "Movement already spent.");
+    } else if (f.kind === "aos-run-roll") {
+      check(game === "aos" && u.id === window.actor && m.basis === "run" &&
+        [1,2,3,4,5,6].some(d => m.allowance === m.base + d), "Invalid pending Run budget.");
+    } else check(m.basis === "normal" && m.allowance === m.base, "Invalid normal movement budget.");
+  }
+  // Re-check the visible unit on restore. The original VTT import is validated
+  // as a whole, but a portable reviewed map can be edited independently.
+  function movementAt(g,step,unit) {
+    const advance = movementWindow(g.game);
+    let selected;
+    for (let i=0;i<=step;i++) {
+      const f = i ? g.events[i-1] : g.vtt.initial, window = advance(f);
+      check(rows(f.movement,16,1), "Missing movement frame.");
+      const rowsForUnit = f.movement.filter(m => m?.unitId === unit.id);
+      const visible = f.kind !== "deployment" || window.actor === unit.id || !!selected;
+      check(rowsForUnit.length === (visible ? 1 : 0), "Missing or duplicate movement reference.");
+      if (!visible) continue;
+      checkMovement(g.game,f,{...unit,status:"active"},rowsForUnit[0],window,selected);
+      selected = rowsForUnit[0];
+    }
+    return {...selected};
+  }
   function validate(data) {
-    check(fields(data,["format","version","source","recordingId","checksum","game","domainVersion","rulesVersion","mission","board","sides","frames","winner"]) &&
-      data.format === "coach-replay" && data.version === 1 && data.source === "simulation", "Choose a VTT coach-replay v1 simulation.");
+    const rich = data?.version === 2;
+    check(fields(data,["format","version","source","recordingId","checksum","game","domainVersion","rulesVersion","mission","board","sides","frames","winner",
+      ...(rich ? ["movementVersion"] : [])]) && data.format === "coach-replay" &&
+      (rich || data.version === 1) && data.source === "simulation", "Choose a VTT coach-replay v1 or v2 simulation.");
     const {checksum:claimed, ...body} = data, {board, frames, game, sides} = data;
     const cfg = systems[game];
     check(matchesVersion(game, data), "Unsupported game or VTT rules revision.");
@@ -144,14 +200,15 @@
       fields(sides,["A","B"]) && [sides.A,sides.B].every(s => fields(s,["faction"]) && label(s.faction,80)), "Invalid recording ID, mission or sides.");
     check(fields(board,["width","height","units","origin","terrain"]) && board.units === "in" && board.origin === "upper-left" &&
       board.width === 60 && board.height === 44 && rows(board.terrain,24), "Expected a 60 × 44 inch board with upper-left origin.");
-    for (const t of board.terrain) check(fields(t,["name","x","y","w","h"]) && label(t.name,80) && point([t.x,t.y]) &&
+    for (const t of board.terrain) check(fields(t,["name","x","y","w","h",...(rich ? ["kind"] : [])]) &&
+      (!rich || ["impassable","decorative"].includes(t.kind)) && label(t.name,80) && point([t.x,t.y]) &&
       Number.isFinite(t.w) && Number.isFinite(t.h) && t.w > 0 && t.h > 0 && point([t.x+t.w,t.y+t.h]), "Invalid terrain bounds.");
     check(rows(frames,817,2), "Replay must contain 2–817 frames.");
-    const scored = new Set();
+    const scored = new Set(), advance = movementWindow(game);
     for (const [i,f] of frames.entries()) {
       const prev = frames[i-1];
       check(fields(f,["id","round","turn","side","phase","kind","unitId","targetId","targetIds","event","result","path","dice","draws",
-        "units","objectives","score","resources"]) && f.id === "f"+i && side(f.turn) && side(f.side) && id(f.kind) &&
+        "units","objectives","score","resources",...(rich ? ["movement"] : [])]) && f.id === "f"+i && side(f.turn) && side(f.side) && id(f.kind) &&
         label(f.event,400) && label(f.result,8000) && totals(f.score) && (f.resources === undefined || totals(f.resources)),
         "Invalid frame ID, turn, score or description at frame " + i + ".");
       check(commands[game].has(f.kind), "Unsupported action for this system.");
@@ -177,6 +234,11 @@
       check((!prev || prev.units.every(u => units.has(u.id))) && (f.kind === "deployment" ?
         f.units.length === i+1 && !prev?.units.some(u => u.id === f.unitId) && units.has(f.unitId) :
         !prev || prev.units.length === f.units.length), "Unit identity missing or changed.");
+      if (rich) {
+        check(rows(f.movement,units.size,units.size), "Missing movement data.");
+        const window = advance(f);
+        f.movement.forEach((m,j) => checkMovement(game,f,f.units[j],m,window,prev?.movement.find(p => p.unitId === m?.unitId)));
+      }
       const actor = units.get(f.unitId);
       check((f.unitId === undefined || actor?.side === f.side) && (f.targetId === undefined || units.has(f.targetId)) &&
         (f.targetIds === undefined || (rows(f.targetIds,16,1) && unique(f.targetIds) && f.targetIds.every(x => units.has(x)))),
@@ -251,7 +313,7 @@
       if (f.path) action.path = f.path;
       return {eventId,sourceFrame:f.id,kind:f.kind,round:f.round,turn:f.turn,side:f.side,phase:f.phase,
         unit:actor?.name || "",target:target?.name || "",event:f.event,result:f.result,score:counts(f.score),
-        dice:f.dice,draws:f.draws,modelChanges,spatial:action,...(f.targetIds ? {targetIds:f.targetIds} : {}),
+        dice:f.dice,draws:f.draws,modelChanges,spatial:action,...(version === 2 ? {movement:f.movement} : {}),...(f.targetIds ? {targetIds:f.targetIds} : {}),
         ...(f.resources ? {resources:counts(f.resources)} : {})};
     });
     const [initial, ...rest] = events;
@@ -259,7 +321,7 @@
       title:"Simulation · " + mission,armies:{A:army("A"),B:army("B")},spatial,
       deployment:"VTT simulation · " + initial.result,events:rest,
       final:{...events.at(-1).score,winner,verified:false,note:"VTT practice simulation."},
-      vtt:{version,recordingId,checksum:data.checksum,rulesVersion,domainVersion,mission,initial}};
+      vtt:{version,...(version === 2 ? {movementVersion:data.movementVersion} : {}),recordingId,checksum:data.checksum,rulesVersion,domainVersion,mission,initial}};
   }
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const array = x => Array.isArray(x) ? x : [];
@@ -294,11 +356,18 @@
       if (row) { models = array(row.models).filter(object); break; }
     }
     const dice = array(e.dice).filter(object), draws = array(e.draws).length;
+    const movement = snapshot?.movement;
+    const terrain = array(g.spatial?.terrain);
     return '<details class="pip-gmap-notes" data-vtt-details><summary>VTT simulation · Source models and dice</summary>' +
       '<p>' + esc(g.vtt.mission) + ' · ' + esc(g.vtt.rulesVersion) + ' · ' + esc(g.vtt.domainVersion) + '</p>' +
       '<p>The simulation places each marker at the centre of the surviving models. Source models keep their original simulated positions.</p>' +
       (unit ? '<b>' + esc(unit.name) + '</b>' + (models.length ? '<ul>' + models.map(modelLine).join("") + '</ul>' :
         '<p>' + esc(snapshot?.reason || "No placement recorded yet.") + '</p>') : '<p>Select a unit to inspect its models.</p>') +
+      (movement ? '<p data-vtt-movement>'+esc("VTT · "+movement.sourceFrame+" · "+movement.profileRef+
+        " · Profile "+movement.base+"″ · "+(movement.allowance === null ? "Current ground budget unknown" :
+        "Ground budget "+movement.allowance+"″ ("+movement.basis+")"))+'</p>' : "")+
+      (g.vtt.version === 2 && terrain.length ? '<p data-vtt-terrain>'+esc(terrain.map((t,n) =>
+        "T"+(n+1)+" · "+t.name+" · "+t.kind).join(" / "))+'</p>' : "")+
       (g.game === "aos" ? '<p>Allocated damage belongs to the unit and is tracked separately from model HP.</p>' : "") +
       (e.resources ? '<p>Command points · A ' + esc(e.resources.a) + ' · B ' + esc(e.resources.b) + '</p>' : "") +
       `<p>${draws} random draw${draws === 1 ? '' : 's'} · ${dice.length} attack record${dice.length === 1 ? '' : 's'} this step</p>` +
@@ -306,7 +375,7 @@
       '<p class="src">The VTT exporter replays the recording. Pip checks the file, references, frame order and board bounds. A matching checksum cannot establish origin or tabletop legality.</p></details>';
   }
 
-  const api = {convert,details,MAX_BYTES,matchesVersion,validateSimulationUnit};
+  const api = {convert,details,MAX_BYTES,matchesVersion,validateSimulationUnit,movementAt};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameInterchange = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

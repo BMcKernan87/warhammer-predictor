@@ -38,6 +38,10 @@
   function validReplay(a) {
     const r = a.replay;
     return isObj(r) && a.source === "game" &&
+      (r.guide === undefined || (isObj(r.guide) && Object.keys(r.guide).length === 3 &&
+        typeof r.guide.sessionId === "string" && /^guide-[a-zA-Z0-9-]{1,80}$/.test(r.guide.sessionId) &&
+        ["holder","bases","resource","stale","screen","place","loss","role"].includes(r.guide.scenarioId) &&
+        [1,2,3].includes(r.guide.ordinal))) &&
       ["sourceHash","gameId","revisionId","eventId","cutoffId"].every(k => str(r[k], 200) && r[k].length <= 200) &&
       (str(r.mapRevision,200) || Number.isInteger(r.mapRevision)) && typeof r.revealed === "boolean" &&
       r.eventId !== "all" && r.eventId !== "start" && r.eventId !== r.cutoffId && a.id === replayKeys(a.game, r).id &&
@@ -49,10 +53,25 @@
   const lessonOutcomes = ["", "used", "missed", "no-chance"];
   const tableId = id => typeof id === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(id) && id !== "__proto__";
 
+  // Army exercises are authored drills. Keep their lesson source distinct
+  // from the immutable game/map/event references used by replay lessons.
+  function validCourse(a) {
+    const c = a.course;
+    return a.source === "drill" && !a.replay && isObj(c) && c.version === 1 &&
+      typeof a.id === "string" && /^field-[a-z]+-[a-z-]+$/.test(a.id) && a.id.length <= 80 &&
+      typeof c.family === "string" && /^[a-z-]{1,50}$/.test(c.family) &&
+      typeof c.faction === "string" && !!str(c.faction) && c.faction.length <= 80 &&
+      (c.unitId == null || tableId(c.unitId)) &&
+      Number.isInteger(c.option) && c.option >= 0 && c.option < 6 && typeof a.ok === "boolean" &&
+      typeof a.lesson === "string" && !!str(a.lesson) && a.lesson.length <= 240;
+  }
+
   // Keep the exact commitment and its text. A second answer to the same
   // action, even on the same map, is a different lesson.
   function lessonFor(rec, game, id) {
     const a = typeof id === "string" && rec.attempts[id];
+    if (a?.course && a.attemptId === id && a.game === game && GAMES.includes(game) && validCourse(a))
+      return {attemptId:id, text:a.lesson, ref:{course:a.id, version:a.course.version, family:a.course.family, faction:a.course.faction}};
     if (!a || a.attemptId !== id || a.game !== game || !GAMES.includes(game) ||
         !a.replay?.revealed || !validReplay(a) || !str(a.lesson, 240) ||
         a.replay.gameId !== game + "-" + a.replay.sourceHash || a.replay.cutoffId === "all") return null;
@@ -60,10 +79,13 @@
   }
   function matchesLesson(rec, game, row) {
     const source = lessonFor(rec, game, row?.attemptId);
+    if (source?.ref.course) return row.text === source.text && isObj(row.ref) &&
+      Object.keys(row.ref).length === 4 && Object.keys(source.ref).every(k => row.ref[k] === source.ref[k]);
     return source && row.text === source.text && isObj(row.ref) &&
       Object.keys(row.ref).length === replayRefKeys.length && sameRef(row.ref, source.ref);
   }
   function compatibleArmy(rec, g, lesson) {
+    if (lesson.ref?.course && g.army && norm(rec.armies[g.army.id]?.faction) !== norm(lesson.ref.faction)) return false;
     const army = rec.attempts[lesson.attemptId].army;
     return !army || !g.army || army.id === g.army.id;
   }
@@ -191,6 +213,17 @@
     }
     for (const [id, x] of Object.entries(b.attempts || {})) {
       const y = out.attempts[id];
+      if (y && (x.course || y.course)) {
+        if (!x.course || !y.course || x.id !== y.id || x.game !== y.game || x.lesson !== y.lesson ||
+            ["version","family","faction","option"].some(k => x.course[k] !== y.course[k]))
+          throw Error("Conflicting army exercise.");
+        const kept = y.compact && !x.compact ? clone(x) : y;
+        const time = row => row.dispute?.closed ?? row.dispute?.at ?? 0;
+        const latest = time(x) > time(y) ? x : y;
+        if (latest.dispute) kept.dispute = clone(latest.dispute);
+        out.attempts[id] = kept;
+        continue;
+      }
       if (x.replay && y?.replay) {
         // An AI review may arrive independently of the local reveal or lesson.
         // Merge only those one-way transitions for the very same commitment.
@@ -215,6 +248,9 @@
       const {id, revision} = replayKeys(a.game, a.replay);
       out.exposure["id:" + id] ||= {first:a.at, attemptId:a.attemptId};
       out.exposure[revision] ||= {first:a.at};
+    } else if (a.course && a.family) {
+      out.exposure["id:" + a.id] ||= {first:a.at, attemptId:a.attemptId};
+      out.exposure["f:" + a.family] ||= {first:a.at, attemptId:a.attemptId};
     }
     for (const [id, x] of Object.entries(b.armies || {})) {
       const y = out.armies[id];
@@ -256,6 +292,7 @@
       if (!isObj(a) || a.attemptId !== id || !GAMES.includes(a.game) || typeof a.skill !== "string" || !Number.isFinite(a.at))
         return {ok: false, error: "An attempt is damaged (" + str(id, 40) + ")."};
       if (a.replay != null && !validReplay(a)) return {ok: false, error: "A replay reference is damaged."};
+      if (a.course != null && !validCourse(a)) return {ok:false, error:"An army exercise is damaged."};
     }
     for (const [id, a] of Object.entries(rec.armies))
       if (!isObj(a) || a.id !== id || !GAMES.includes(a.game) || !Array.isArray(a.versions) || !a.versions.length)
@@ -414,7 +451,10 @@
           lastLocal = value; localSaved = true;
           return false;
         }
-        if (data?.profile?.lessonPins || Object.keys(data?.games || {}).length || Object.keys(data?.detours || {}).length) {
+        // Another tab may have opened a board without committing or pinning.
+        // Preserve its exposure and any later commitments on the next write.
+        if (data?.profile?.lessonPins || Object.keys(data?.games || {}).length || Object.keys(data?.detours || {}).length ||
+            Object.values(data?.exposure || {}).some(x => x?.opening) || Object.values(data?.attempts || {}).some(a => a?.course)) {
           if (!validate(data).ok) return false;
           const merged = merge(rec, data);
           for (const a of Object.values(merged.attempts))
@@ -585,6 +625,7 @@
     }
     function linkable(g, id, t) {
       const lesson = g && lessonFor(rec, g.game, id);
+      if (lesson?.ref.course && disputed(rec.attempts[id])) return null;
       return lesson && tableId(g.id) && gameDate(g.date) && g.date >= day(t) && !g.tableLesson &&
         !g.result && !g.goalMet && !g.bookmarks?.length && compatibleArmy(rec, g, lesson) ? lesson : null;
     }
@@ -613,6 +654,17 @@
       record: () => clone(rec),
       attempts(game) { return Object.values(rec.attempts).filter(a => a.game === game).sort((a, b) => a.at - b.at).map(clone); },
       seen(q) { return !!rec.exposure["f:" + family(q)]; },
+      // Opening a board consumes its novelty even when the player skips it.
+      // Only this opening can earn first-view credit on a later commitment.
+      openCourse(q) {
+        if (!q?.skill || !q.title || !refreshLocal()) return null;
+        const k = "f:" + family(q);
+        if (rec.exposure[k]) return null;
+        const opening = newId("view");
+        rec.exposure[k] = {first:now(), opening};
+        dirty.add("profile"); save();
+        return opening;
+      },
       bookmarkReplay(game,ref) {
         if (!GAMES.includes(game) || !ref?.eventId || !ref.cutoffId || !ref.mapRevision) return false;
         const k = "bookmark:" + replayKeys(game,ref).id + ":" + ref.revisionId + ":" + ref.mapRevision;
@@ -697,23 +749,26 @@
       },
       addAttempt(entry, meta = {}) {
         const game = entry.game;
+        if (entry.course && (!validCourse(entry) || !refreshLocal())) return null;
         if (!GAMES.includes(game) || typeof entry.id !== "string" || !entry.id || (entry.replay && !validReplay(entry))) return null;
         const attemptId = str(entry.attemptId, 120) || newId("a");
         if (attemptId in rec.attempts) return null;
         const fam = meta.title ? family({skill: entry.skill, title: meta.title, variant: meta.variant}) : null;
-        const sawId = !!rec.exposure["id:" + entry.id], sawFam = fam && !!rec.exposure["f:" + fam];
+        const exposure = fam && rec.exposure["f:" + fam];
+        const firstView = entry.course && meta.opening && exposure?.opening === meta.opening;
+        const sawId = !!rec.exposure["id:" + entry.id], sawFam = exposure && !firstView;
         const seen = sawId ? "retry" : entry.replay ? (entry.replay.previouslySeen ? "viewed" : "new") :
           sawFam ? "familiar" : fam ? "new" : "unknown";
         const army = meta.army && rec.armies[meta.army.id] ? {id: meta.army.id, v: meta.army.v} : null;
-        const a = {...clone(entry), attemptId, at: num(entry.at) ?? now(), seen, family: fam, title: str(meta.title, 120) || null,
+        const a = {...clone(entry), attemptId, at: num(entry.at) ?? now(), seen, family: fam, title: str(meta.displayTitle || meta.title, 120) || null,
           variant: meta.variant ? 1 : 0, bundle: meta.bundle || bundle(game), army};
         rec.attempts[attemptId] = a;
+        if (entry.replay || entry.course) a.retry = sawId;
         if (entry.replay) {
-          a.retry = sawId;
           rec.exposure[replayKeys(game, entry.replay).revision] ||= {first: a.at};
         }
         if (!sawId) rec.exposure["id:" + entry.id] = {first: a.at, attemptId};
-        if (fam && !sawFam) rec.exposure["f:" + fam] = {first: a.at, attemptId};
+        if (fam && !sawFam) rec.exposure["f:" + fam] = {first: exposure?.first ?? a.at, attemptId};
         dirty.add("att:" + attemptId);
         // A matching attempt closes the oldest open follow-up for that skill.
         if (entry.source === "drill" && !entry.focus) {
@@ -784,6 +839,10 @@
         if (!GAMES.includes(game) || !refreshLocal()) return false;
         const lesson = lessonFor(rec, game, attemptId);
         if (attemptId !== null && !lesson) return false;
+        if (lesson?.ref.course) {
+          const id = rec.profile.active?.[game];
+          if (disputed(rec.attempts[attemptId]) || (id && !compatibleArmy(rec, {army:{id}}, lesson))) return false;
+        }
         setPin(game, lesson, now()); save();
         return true;
       },

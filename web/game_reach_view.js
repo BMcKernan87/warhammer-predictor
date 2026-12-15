@@ -56,7 +56,8 @@
       '<label>Trial movement allowance<select data-reach-budget></select></label>'+
       '<p>Hold or slide all bases towards the marker in a straight line. Test every ½″ up to the allowance. '+
       'End early if their average position reaches the marker centre, including that exact stop.</p>'+
-      '<p class="model-source">'+(terrain?.length ? 'Assume every terrain rectangle blocks, including contact. ' : 'No recorded terrain. ')+
+      '<p class="model-source">'+(snapshot.version === 2 ? 'Only impassable rectangles block, including contact. ' :
+      terrain?.length ? 'Assume every terrain rectangle blocks, including contact. ' : 'No recorded terrain. ')+
       'Keep bases on the board. Ignore other units, height and abilities. Check actual movement rules separately.</p>'+
       '<div data-reach-quiz></div><div data-reach-result><div data-reach-summary role="status"></div>'+
       '<div data-reach-options></div></div>';

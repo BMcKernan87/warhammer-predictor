@@ -522,20 +522,37 @@ window.retryTableLesson = function(game, attemptId) {
   }
   return "";
 };
+window.canPractiseReplay = function(game,ref) {
+  if (!mapReviews || benchmarkMode() || !ref?.mapRevision) return false;
+  const source = replayRecords().find(g => g.game === game &&
+    Object.entries(WHGameRecord.identity(g)).every(([k,value]) => ref[k] === value));
+  return !!source && actionAtPin(WHGameStepper.steps(source),ref) > 0 &&
+    mapReviews.session(source).pinned(ref.mapRevision);
+};
 function replayMenu() {
   const el = $("#replay-menu");
   if (!el || !mapReviews) return;
+  const course = $("#game-course");
+  if (course && !benchmarkMode()) window.WHGameCourseView?.mount(course,GAME);
   const games = replayRecords();
   const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
   const drills = games.map(g => g.simulation ? window.WHRecord?.detours?.(g.game,WHGameRecord.identity(g)) || [] : []);
-  const alternatives = games.map(g => window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []);
+  const sessions = games.map(g => window.WHGameGuide?.sessions(g.game,WHGameRecord.identity(g)) || []);
+  const comparisons = games.map(g => (window.WHRecord?.branches?.(g.game,WHGameRecord.identity(g)) || [])
+    .filter(b => b.plan.kind === "formation"));
+  const alternatives = games.map(g => (window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []).filter(b => b.plan.kind !== "formation"));
   const steps = games.map(g => WHGameStepper.steps(g));
   const branchLabel = {hold:"Hold",move:"Move",target:"Change target",activate:"Activate first"};
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
     `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
       <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
       <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
+      ${window.WHGameGuide && steps[n].length > 1 ? `<button type="button" class="lnk" data-guide-game="${n}">Guided practice</button>` : ""}
       ${steps[n].length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}</div>
+      ${sessions[n].length ? `<details><summary>Session reviews (${sessions[n].length})</summary>
+        ${sessions[n].map((session,j) => `<button type="button" class="lnk" data-guide-game="${n}" data-guide-review="${j}">Review ${sessions[n].length-j} · ${session.count} decision${session.count === 1 ? "" : "s"}</button>`).join("")}</details>` : ""}
+      ${comparisons[n].length ? `<details><summary>Saved move comparisons (${comparisons[n].length})</summary>
+        ${comparisons[n].map((b,j) => `<button type="button" class="lnk" data-retry-move="${j}" data-study-game="${n}">Compare again · ${comparisons[n].length-j} · before action ${actionAtPin(steps[n],b.ref)}</button>`).join("")}</details>` : ""}
       ${drills[n].length ? `<details><summary>Saved movement drills (${drills[n].length})</summary>
         ${drills[n].map((card,j) => {
           const step = steps[n].findIndex(s => s.eventId === card.ref.cutoffId);
@@ -555,9 +572,24 @@ function replayMenu() {
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
         }).join("")}</details>` : ""}</div>`).join("") : "";
   el.onclick = e => {
+    const guided = e.target.closest("[data-guide-game]");
+    if (guided) {
+      const n = guided.dataset.guideGame;
+      const session = sessions[n][guided.dataset.guideReview];
+      openReplay(games[n],true,undefined,session?.mapRevision,undefined,session?.id || true);
+      return;
+    }
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
     const n = b.dataset.studyGame ?? b.dataset.tryGame;
+    const comparison = comparisons[n][b.dataset.retryMove];
+    if (comparison) {
+      if (openReplay(games[n],false,undefined,comparison.ref.mapRevision) && !activeReplay.retryMove(comparison)) {
+        closeReplay();
+        $("#gx-restore-status").textContent = "This comparison needs its original unit, action and preceding step. Restore its replay backup.";
+      }
+      return;
+    }
     const card = drills[n][b.dataset.detourRetry ?? b.dataset.detourRemove];
     if (card) {
       const status = $("#gx-restore-status");
@@ -586,7 +618,7 @@ function closeReplay() {
   $("#replay-home").hidden = benchmarkMode();
   replayKey = ""; renderGames();
 }
-function openReplay(g,practice = false,target,mapRevision,branch) {
+function openReplay(g,practice = false,target,mapRevision,branch,guide) {
   if (!g || !mapReviews || benchmarkMode()) return;
   const host = $("#replay-open"), review = mapReviews.session(g);
   if (mapRevision && !review.pinned(mapRevision)) {
@@ -598,6 +630,7 @@ function openReplay(g,practice = false,target,mapRevision,branch) {
   activeReplay?.destroy();
   // Remove other exercises and archive results from the DOM. A live database
   // refresh must never replace an in-progress commitment or its pinned source.
+  $("#game-course")?.replaceChildren();
   $("#glist").replaceChildren(); $("#game-archive").open = false;
   $("#replay-menu").replaceChildren();
   $("#game-archive").hidden = $("#replay-home").hidden = true;
@@ -621,7 +654,9 @@ function openReplay(g,practice = false,target,mapRevision,branch) {
     runExtract({record:g,file,button:enrich,out});
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
-    practice,target,review,branch,practise:(n,pin,options) => openReplay(g,true,n,pin,options)
+    practice,target,review,branch,guide,
+    study:(step,pin) => { if (openReplay(g,false,undefined,pin)) activeReplay.go(step); },
+    practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });
   if (!practice) host.querySelector(".pip-stepper")?.focus({preventScroll:true});
   host.scrollIntoView?.({block:"start"});

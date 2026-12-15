@@ -34,8 +34,12 @@
   }
 
   function prepare(scene, foeIds, terrain = null, allyIds = [], budget = null) {
-    if (scene?.reason) return {reason:scene.reason};
     if (budget !== null && !validBudget(budget)) return budgetError();
+    return boardFor(scene,foeIds,terrain,allyIds,budget);
+  }
+
+  function boardFor(scene, foeIds, terrain, allyIds, budget) {
+    if (scene?.reason) return {reason:scene.reason};
     if (!scene?.own || !Array.isArray(scene.foes) || scene.foes.some(u => !u) || !Array.isArray(foeIds) ||
         !Array.isArray(allyIds) || foeIds.length+allyIds.length > 15 ||
         new Set([...foeIds,...allyIds]).size !== foeIds.length+allyIds.length) return invalid();
@@ -102,14 +106,38 @@
   }
 
   function compare(board,end,via,budget = null) {
-    if (board?.reason) return {reason:board.reason};
     if (budget !== null && !validBudget(budget)) return budgetError();
+    return paths(board,end,via,budget,"both");
+  }
+
+  // A single committed order checks every revealed unit but only its own
+  // route. A disputed or off-board *other* route cannot invalidate it.
+  function order(scene,terrain,end,via,budget) {
+    const own = scene?.own, foes = scene?.foes, allies = scene?.allies ?? [];
+    const recorded = own?.version === 2 && budget === own.movement?.allowance &&
+      Number.isFinite(budget) && budget > 0 && budget <= 1006;
+    if (budget !== 0 && !recorded && !validBudget(budget))
+      return {invalid:true,reason:"Use a practice allowance from 0″ to 24″ in half-inch steps or the recorded allowance."};
+    if (!Array.isArray(terrain) || terrain.length > 24 || !Array.isArray(foes) ||
+        !Array.isArray(allies) || foes.length + allies.length > 15) return {...invalid(),invalid:true};
+    const ids = units => units.map(u => u?.unitId);
+    const board = boardFor({own,foes,allies},ids(foes),terrain.length ? terrain : null,ids(allies),budget);
+    if (board.reason) return {...board,invalid:true};
+    if (via === null && end?.[0] === 0 && end?.[1] === 0) return {length:0,remaining:budget,blocked:false};
+    if (own.version === 2) board.terrain = board.terrain.filter(t => terrain[t.n-1].kind !== "decorative");
+    const kind = via === null ? "direct" : "detour";
+    const result = paths(board,end,via,budget,kind);
+    return result.reason ? result : result[kind];
+  }
+
+  function paths(board,end,via,budget,kind) {
+    if (board?.reason) return {reason:board.reason};
     const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
     const origin = [0,0];
     if (!Array.isArray(board?.groups) || !Array.isArray(board.terrain) || !board.friends?.length ||
         (!board.groups.length && !board.terrain.length && !board.allies?.length && budget === null) ||
-        !point(end) || !point(via) ||
-        !distance(origin,end) || !distance(origin,via) || !distance(via,end)) return invalid();
+        !point(end) || !distance(origin,end) ||
+        (kind !== "direct" && (!point(via) || !distance(origin,via) || !distance(via,end)))) return invalid();
     const {friends,groups,range} = board, api = screen();
     const nearer = (a,b) => !a || b.gap < a.gap ? b : a;
     let start, engaged = false;
@@ -121,7 +149,7 @@
         const mover = from === origin ? m : {...m,pos:shift(m.pos,from)};
         const destination = shift(m.pos,to);
         if (!api.inside(destination,m.r))
-          return {reason:"The trial base extends off the board. Shorten the line or change direction."};
+          return {offBoard:true,reason:"The trial base extends off the board. Shorten the line or change direction."};
         for (const t of board.terrain) {
           const fraction = entry(mover.pos,destination,m.r,t);
           if (fraction === null || (obstacle && fraction >= obstacle.fraction)) continue;
@@ -146,7 +174,9 @@
       return {length,obstacle,traffic:collision,blocked:!!obstacle || !!hits.size || !!collision,
         screened:!!hits.size,hits:[...hits],closest};
     }
-    const line = segment(origin,end), first = segment(origin,via), second = segment(via,end);
+    const line = kind !== "detour" && segment(origin,end);
+    const first = kind !== "direct" && segment(origin,via);
+    const second = kind !== "direct" && segment(via,end);
     for (const leg of [line,first,second]) if (leg.reason) return leg;
     // VTT aiFormationMovement allows 0.001 px on the full polyline at
     // 20 px/in. Preserve the signed difference, even inside that tolerance.
@@ -155,7 +185,8 @@
       return {...trial,blocked:trial.blocked || overBudget,overBudget,
         remaining:budget === null ? null : budget-trial.length};
     }
-    const direct = route({...line,segments:[line]});
+    const direct = line && route({...line,segments:[line]});
+    if (kind === "direct") return {direct};
     const obstacle = first.obstacle || (second.obstacle && {...second.obstacle,distance:first.length+second.obstacle.distance});
     const detour = route({obstacle,traffic:first.traffic || second.traffic,blocked:first.blocked || second.blocked,
       length:first.length+second.length,screened:first.screened || second.screened,
@@ -192,7 +223,7 @@
     }
     return null;
   }
-  const api = {prepare,translation,offsets,compare,alternative,recommendation,entry};
+  const api = {prepare,translation,offsets,compare,alternative,recommendation,entry,order};
   if (node) module.exports = api;
   else root.WHGameDetour = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
