@@ -884,6 +884,10 @@ function syncReplayPractice() {
   }
   if ($("#replay-home")) $("#replay-home").hidden = benchmark;
   if (replayKey !== key) {
+    // A system switch refreshes practice without necessarily reopening Games.
+    // Discard the previous board before offering the other system's armies.
+    if (benchmark) $("#game-course")?.replaceChildren();
+    else if (replayKey) replayMenu();
     replayKey = key;
     replayGames = null;
     host.replaceChildren();

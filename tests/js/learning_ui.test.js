@@ -107,10 +107,17 @@ async function run(late){
     assert.match(q("#pip-title").textContent,/Necrons/);
     change("#pip-side","A");
     change("#ma","Take and Hold");
+    const packs = () => [...d.querySelectorAll("#game-course [data-course-army]")].map(b=>b.dataset.courseArmy);
+    assert.deepEqual(packs(),["necrons","orks"]);
+    q("[data-course-army=necrons]").click();
+    assert.ok(q("#game-course [data-course-commit]"));
     await w.setGame("aos");
+    assert.equal(q("#game-course [data-course-commit]"),null);
+    assert.deepEqual(packs(),["orruks","soulblight"]);
     assert.doesNotMatch(banner(),/Battlefield Dominance/);
     assert.equal(q("#pip-load-a").hidden,true);
     await w.setGame("40k");
+    assert.deepEqual(packs(),["necrons","orks"]);
     assert.match(banner(),/Orks plays Battlefield Dominance, Necrons plays Battlefield Dominance/);
     if(!late){
       change("#pip-load-a select","ork3");
