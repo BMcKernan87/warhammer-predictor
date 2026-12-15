@@ -5,7 +5,10 @@
   const node = typeof module !== "undefined" && module.exports;
   const models = () => node ? require("./game_models.js") : root.WHGameModels;
   const screen = () => node ? require("./game_screen.js") : root.WHGameScreen;
+  const traffic = () => node ? require("./game_traffic.js") : root.WHGameTraffic;
   const invalid = () => ({reason:"Unresolved. Check the selected formations at this step."});
+  const validBudget = n => Number.isFinite(n) && n >= .5 && n <= 24 && Number.isInteger(n*2);
+  const budgetError = () => ({reason:"Choose a movement budget from 0.5″ to 24″ in half-inch steps."});
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
   const shift = (point,delta) => [point[0]+delta[0],point[1]+delta[1]];
 
@@ -30,10 +33,12 @@
     return first;
   }
 
-  function prepare(scene, foeIds, terrain = null) {
+  function prepare(scene, foeIds, terrain = null, allyIds = [], budget = null) {
     if (scene?.reason) return {reason:scene.reason};
+    if (budget !== null && !validBudget(budget)) return budgetError();
     if (!scene?.own || !Array.isArray(scene.foes) || scene.foes.some(u => !u) || !Array.isArray(foeIds) ||
-        foeIds.length > 15 || new Set(foeIds).size !== foeIds.length) return invalid();
+        !Array.isArray(allyIds) || foeIds.length+allyIds.length > 15 ||
+        new Set([...foeIds,...allyIds]).size !== foeIds.length+allyIds.length) return invalid();
     if (terrain !== null) {
       if (!Array.isArray(terrain) || !terrain.length || terrain.length > 24) return invalid();
       for (const t of terrain) {
@@ -42,7 +47,10 @@
             t.w <= 0 || t.h <= 0 || t.x+t.w > 60 || t.y+t.h > 44) return invalid();
       }
     }
-    if (!foeIds.length && !terrain) return {reason:"Choose at least one opposing unit."};
+    if (!foeIds.length && !allyIds.length && !terrain) {
+      if (scene.foes.length) return {reason:"Choose at least one opposing unit."};
+      if (budget === null) return budgetError();
+    }
     const formation = models().formation(scene.own);
     if (!formation || formation.reason) return formation || invalid();
     if (!formation.coherent) return {reason:"Check coherency first. This formation already has a spacing problem."};
@@ -65,23 +73,42 @@
       enemies.push(...group);
       groups.push(group);
     }
-    return {...board,enemies,groups,terrain:terrain?.map(({name,x,y,w,h},i) => ({name,x,y,w,h,n:i+1})) || []};
+    const selected = allyIds.length ? traffic().prepare(scene,allyIds) : {allies:[]};
+    if (selected.reason) return selected;
+    const {allies} = selected;
+    if (allyIds.length && enemies.length) {
+      // The two pair checks cannot catch collisions across opposing blockers.
+      for (const u of scene.allies) if (allyIds.includes(u?.unitId) && u.models.some(m => seen.has(m.id))) return invalid();
+      for (const a of allies) for (const b of enemies)
+        if (distance(a.pos,b.pos) < a.r+b.r-1e-9) return {reason:"Unresolved. Friendly and opposing bases overlap."};
+    }
+    return {...board,enemies,groups,allies,terrain:terrain?.map(({name,x,y,w,h},i) => ({name,x,y,w,h,n:i+1})) || []};
   }
 
   // Clockwise from up, in the export's upper-left coordinate system.
+  const k = Math.SQRT1_2, vectors = [[0,-1],[k,-k],[1,0],[k,k],[0,1],[-k,k],[-1,0],[-k,-k]];
+  function translation(direction,length) {
+    if (!Number.isInteger(direction) || direction < 0 || direction > 7 ||
+        !Number.isInteger(length) || length < 1 || length > 12) return invalid();
+    const [x,y] = vectors[direction];
+    return {end:[x*length,y*length]};
+  }
   // A positive bend turns right relative to the direction of travel.
   function offsets(direction,length,bend) {
-    if (![direction,length,bend].every(Number.isInteger) || direction < 0 || direction > 7 ||
-        length < 1 || length > 12 || !bend || Math.abs(bend) > 12) return invalid();
-    const k = Math.SQRT1_2, [x,y] = [[0,-1],[k,-k],[1,0],[k,k],[0,1],[-k,k],[-1,0],[-k,-k]][direction];
-    return {end:[x*length,y*length],via:[x*length/2-y*bend,y*length/2+x*bend]};
+    const {end} = translation(direction,length);
+    if (!end || !Number.isInteger(bend) || !bend || Math.abs(bend) > 12) return invalid();
+    const [x,y] = vectors[direction];
+    return {end,via:[end[0]/2-y*bend,end[1]/2+x*bend]};
   }
 
-  function compare(board,end,via) {
+  function compare(board,end,via,budget = null) {
     if (board?.reason) return {reason:board.reason};
+    if (budget !== null && !validBudget(budget)) return budgetError();
     const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
     const origin = [0,0];
-    if ((!board?.groups?.length && !board?.terrain?.length) || !board.friends?.length || !point(end) || !point(via) ||
+    if (!Array.isArray(board?.groups) || !Array.isArray(board.terrain) || !board.friends?.length ||
+        (!board.groups.length && !board.terrain.length && !board.allies?.length && budget === null) ||
+        !point(end) || !point(via) ||
         !distance(origin,end) || !distance(origin,via) || !distance(via,end)) return invalid();
     const {friends,groups,range} = board, api = screen();
     const nearer = (a,b) => !a || b.gap < a.gap ? b : a;
@@ -114,27 +141,58 @@
           if (trial.screened) hits.add(trial.path.enemy.unitId);
         }
       }
-      return {length,obstacle,blocked:!!obstacle || !!hits.size,screened:!!hits.size,hits:[...hits],closest};
+      const collision = board.allies?.length ? traffic().segment(board,from,to) : null;
+      if (collision?.reason) return collision;
+      return {length,obstacle,traffic:collision,blocked:!!obstacle || !!hits.size || !!collision,
+        screened:!!hits.size,hits:[...hits],closest};
     }
     const line = segment(origin,end), first = segment(origin,via), second = segment(via,end);
     for (const leg of [line,first,second]) if (leg.reason) return leg;
-    const direct = {...line,segments:[line]};
+    // VTT aiFormationMovement allows 0.001 px on the full polyline at
+    // 20 px/in. Preserve the signed difference, even inside that tolerance.
+    function route(trial) {
+      const overBudget = budget !== null && trial.length*20 > budget*20+.001;
+      return {...trial,blocked:trial.blocked || overBudget,overBudget,
+        remaining:budget === null ? null : budget-trial.length};
+    }
+    const direct = route({...line,segments:[line]});
     const obstacle = first.obstacle || (second.obstacle && {...second.obstacle,distance:first.length+second.obstacle.distance});
-    const detour = {obstacle,blocked:first.blocked || second.blocked,length:first.length+second.length,screened:first.screened || second.screened,
-      hits:[...new Set([...first.hits,...second.hits])],closest:nearer(first.closest,second.closest),segments:[first,second]};
+    const detour = route({obstacle,traffic:first.traffic || second.traffic,blocked:first.blocked || second.blocked,
+      length:first.length+second.length,screened:first.screened || second.screened,
+      hits:[...new Set([...first.hits,...second.hits])],closest:nearer(first.closest,second.closest),segments:[first,second]});
     return {engaged,start,direct,detour};
   }
   // Keep the same destination and check the entire selected formation.
   // Smallest absolute bend gives the shortest of these symmetric routes.
-  function alternative(board,direction,length) {
+  function shortest(board,direction,length,budget,includeDirect) {
     for (let size=1;size<=12;size++) for (const bend of [-size,size]) {
       const {end,via} = offsets(direction,length,bend);
-      const route = compare(board,end,via).detour;
-      if (route && !route.blocked) return {bend,length:route.length};
+      const trial = compare(board,end,via,budget);
+      if (trial.reason) continue;
+      // Even a direct suggestion needs a gradable bend so reopening it
+      // in the comparison never presents an off-board or disputed pair.
+      const route = includeDirect && !trial.direct.blocked ? "direct" : "detour";
+      const result = trial[route];
+      if (!result.blocked) return {length,bend,route,distance:result.length,remaining:result.remaining};
+      if (result.overBudget || trial.engaged) return null;
     }
     return null;
   }
-  const api = {prepare,offsets,compare,alternative};
+  function alternative(board,direction,length) {
+    const best = shortest(board,direction,length,null,false);
+    return best && {bend:best.bend,length:best.distance};
+  }
+  function recommendation(board,direction,length,budget) {
+    if (!board || board.reason || !validBudget(budget) || translation(direction,length).reason) return null;
+    // No path can be shorter than the direct line. Never extend the
+    // requested distance or change direction to claim a clear route.
+    for (let n=Math.min(length,Math.floor(budget));n>=1;n--) {
+      const best = shortest(board,direction,n,budget,true);
+      if (best) return best;
+    }
+    return null;
+  }
+  const api = {prepare,translation,offsets,compare,alternative,recommendation,entry};
   if (node) module.exports = api;
   else root.WHGameDetour = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -184,8 +184,24 @@
     const addTrial = (id,label,render) => trials.set(id,{label,render});
     if (opts.screen && root.WHGameScreenView)
       addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
-    if (opts.screen && root.WHGameDetourView)
-      addTrial("detour", "Detour", (map,drill) => root.WHGameDetourView.mount(map,drill,opts.screen(),snapshot,opts.terrain));
+    if (opts.screen && root.WHGameDetourView) {
+      let retry;
+      addTrial("detour", "Detour", (map,drill) => {
+        root.WHGameDetourView.mount(map,drill,opts.screen(),snapshot,opts.terrain,opts.saveDetour,retry);
+        retry = null;
+      });
+      controls.retryDetour = card => {
+        retry = card;
+        panel.open = true;
+        view = "detour";
+        draw();
+        return !!query("[data-detour-reveal]");
+      };
+    }
+    if (objective && root.WHGameReachView)
+      addTrial("reach", "Objective reach", (map,drill) => root.WHGameReachView.mount(map,drill,snapshot,objective.id,opts.terrain));
+    if (opts.screen && root.WHGameReplyView)
+      addTrial("reply", "Charge exposure", (map,drill) => root.WHGameReplyView.mount(map,drill,opts.screen()));
     if (objective && opts.screen && root.WHGamePressureView)
       addTrial("pressure", "Marker count", (map,drill) => root.WHGamePressureView.mount(map,drill,opts.screen(),objective.id));
     if (objective && living.length >= 2 && root.WHGameLossView)

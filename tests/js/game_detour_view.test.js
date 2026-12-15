@@ -6,7 +6,7 @@ const {JSDOM} = require("jsdom");
 function setup(t, game="40k") {
   const {window:w} = new JSDOM("<main></main>", {runScripts:"outside-only"});
   t.after(() => w.close());
-  for (const name of ["game_interchange","game_models","game_screen","game_detour","game_detour_view","game_model_view"])
+  for (const name of ["game_interchange","game_models","game_screen","game_traffic","game_detour","game_detour_view","game_model_view"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   const host = w.document.querySelector("main");
   const model = (id,x,y,hp=1) => ({id,pos:[x,y],hp,maxHp:1,base:{shape:"round",widthMm:25.4,heightMm:25.4}});
@@ -155,4 +155,55 @@ test("changing route checks removes stale answers and excluded overlays", t => {
   assert.equal(get("reveal").disabled,true);
   change("mode","screens");
   assert.equal(host.querySelector(".detour-wall"),null);
+});
+
+test("a shorter whole-inch stop must fit the budget and starts a fresh prediction", t => {
+  const {get,change,mount,host} = setup(t);
+  mount();
+  change("mode","budget");
+  assert.equal(get("board"),null);
+  change("budget",4.5);
+  assert.equal(host.querySelector(".screen-enemy"),null);
+  assert.equal(get("margin"),null);
+  get("guess][value=neither").click();
+  get("reveal").click();
+  assert.match(get("answer").textContent,/Correct/);
+  assert.match(get("margin").textContent,/1.50″ over/);
+  assert.match(get("alternative").textContent,/4″ direct/);
+  get("alternative").click();
+  assert.equal(get("length").value,"4");
+  assert.equal(get("budget").value,"4.5");
+  assert.equal(get("answer"),null);
+  assert.equal(get("reveal").disabled,true);
+  get("guess][value=direct").click();
+  get("reveal").click();
+  assert.match(get("margin").textContent,/0.50″ left/);
+  change("budget",5);
+  assert.equal(get("answer"),null);
+});
+
+for (const game of ["aos","40k"]) test(game+" friendly traffic is optional and uses the selected game", t => {
+  const {get,change,mount,own,foes,host} = setup(t,game);
+  const unit = {...own,unitName:"Ally <b>abc</b>",unitId:"friendly",
+    models:[{...own.models[0],id:"f",pos:[13,10]}]};
+  foes[1].models[0].pos = [15,14.2]; // Avoid a disputed exact 3″ enemy screen in AoS.
+  mount({own,foes,allies:[unit]});
+  assert.equal(get("allies").querySelector("b"),null);
+  assert.equal(host.querySelector(".detour-ally"),null);
+  change("mode","allies");
+  assert.equal(get("board"),null);
+  get("friendly").click();
+  change("dir",2);
+  assert.ok(host.querySelector(".detour-ally"));
+  assert.equal(host.querySelector(".detour-stop"),null);
+  get("guess").click();get("reveal").click();
+  assert.equal(get("answer").dataset.detourAnswer,game === "aos" ? "detour" : "both");
+  assert.equal(!!host.querySelector(".detour-stop"),game === "aos");
+  get("friendly").click();
+  assert.equal(get("answer"),null);
+  assert.equal(get("reveal"),null);
+  change("mode","screens");
+  get("friendly").click();
+  assert.ok(host.querySelector(".detour-ally"));
+  assert.ok(host.querySelector(".screen-enemy"));
 });

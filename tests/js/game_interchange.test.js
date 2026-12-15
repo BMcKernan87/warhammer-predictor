@@ -170,7 +170,8 @@ function viewer(t) {
   t.after(() => w.close());
   const $ = selector => w.document.querySelector(selector);
   for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view",
-    "game_detour","game_detour_view","game_pressure","game_pressure_view","game_loss","game_loss_view","game_model_view",
+    "game_traffic","game_detour","game_detour_view","game_reach","game_reach_view","game_reply","game_reply_view",
+    "game_pressure","game_pressure_view","game_loss","game_loss_view","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -569,4 +570,75 @@ for (const game of ["40k","aos"]) test(game+" · tactics drills share only the r
   assert.equal($("[data-loss-map]"),null);
   assert.equal(R.exportText(record),before);
   stepper.destroy();
+});
+
+for (const game of ["40k","aos"]) test(game+" · save the revealed formation during a guess and retry only the same drill", t => {
+  const {w,$,select,render} = viewer(t);
+  const record = R.restore(R.exportText(I.convert(fixture(game)))).record;
+  const before = R.exportText(record), stepper = render(record,{guess:true});
+  const at = record.events.findIndex(e => e.event === "Move");
+  const cue = "Recheck <img src=bad> the second leg";
+  const show = id => $('[data-model-view="'+id+'"]').click();
+  const q = name => $("[data-detour-"+name+"]");
+  const change = (key,value) => {
+    q(key).value=value;
+    q(key).dispatchEvent(new w.Event("change",{bubbles:true}));
+  };
+  if (game === "aos") {
+    select("uA");
+    show("reply");
+    assert.equal($("[data-reply-foe]"),null);
+    assert.doesNotMatch($("[data-trial-drill]").textContent,/Blood Knights/);
+    show("detour");
+    assert.equal(q("foe"),null);
+    assert.equal(q("friendly"),null);
+  }
+  stepper.go(at);
+  select("uA");
+  stepper.go("next");
+  assert.equal(stepper.pending(),at+1);
+  show("reply");
+  assert.equal($("[data-reply-foe]").value,"uB");
+  assert.equal($("[data-reply-answer]"),null);
+  show("reach");
+  assert.equal($("[data-reach-count],[data-reply-board]"),null);
+  assert.ok($("[data-reach-board]"));
+  show("detour");
+  change("budget",6);
+  assert.equal(q("save"), null);
+  q("guess][value=direct").click(); q("reveal").click();
+  assert.equal(q("answer").dataset.detourAnswer,"direct");
+  q("cue").value = cue;
+  q("save").click();
+  const [card] = w.WHRecord.detours(game,R.identity(record));
+  assert.equal(card.ref.cutoffId,stepper.steps[at].eventId);
+  assert.equal(card.ref.mapRevision,"original");
+  assert.equal(card.unitId,"uA");
+  assert.equal(card.trial.budget,6);
+  assert.equal(card.cue,cue);
+  assert.equal(stepper.pending(),at+1);
+  assert.equal(w.WHRecord.attempts(game).length,0);
+  stepper.destroy();
+  const retry = render(record);
+  for (const changed of [{gameId:"different"},{revisionId:"different"},{cutoffId:"missing"},{mapRevision:"new"}])
+    assert.equal(retry.retryDetour({...card,ref:{...card.ref,...changed}}),false);
+  assert.equal(retry.retryDetour({...card,trial:{...card.trial,foeIds:["missing"]}}),false);
+  assert.equal(retry.retryDetour(card),true);
+  assert.equal(retry.at(),at);
+  assert.equal(q("budget").value,"6");
+  assert.equal(q("guess").checked,false);
+  assert.equal(q("reveal").disabled,true);
+  assert.equal(q("answer"),null);
+  assert.doesNotMatch($("main").innerHTML,/second leg/);
+  q("guess").click();q("reveal").click();
+  assert.ok(q("note").textContent.includes(cue));
+  assert.equal(q("note").querySelector("img"),null);
+  q("reset").click();
+  assert.equal(q("note"),null);
+  change("budget",8);
+  q("guess").click();q("reveal").click();
+  assert.doesNotMatch($("main").innerHTML,/second leg/);
+  assert.ok(q("save"));
+  assert.equal(R.exportText(record),before);
+  retry.destroy();
 });

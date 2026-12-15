@@ -527,6 +527,7 @@ function replayMenu() {
   if (!el || !mapReviews) return;
   const games = replayRecords();
   const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
+  const drills = games.map(g => g.simulation ? window.WHRecord?.detours?.(g.game,WHGameRecord.identity(g)) || [] : []);
   const alternatives = games.map(g => window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []);
   const steps = games.map(g => WHGameStepper.steps(g));
   const branchLabel = {hold:"Hold",move:"Move",target:"Change target",activate:"Activate first"};
@@ -535,6 +536,12 @@ function replayMenu() {
       <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
       <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
       ${steps[n].length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}</div>
+      ${drills[n].length ? `<details><summary>Saved movement drills (${drills[n].length})</summary>
+        ${drills[n].map((card,j) => {
+          const step = steps[n].findIndex(s => s.eventId === card.ref.cutoffId);
+          return `<div class="coach-bar"><button type="button" class="lnk" data-detour-retry="${j}" data-study-game="${n}">Retry ${drills[n].length-j} · ${step < 0 ? "missing step" : "move "+(step+1)}</button>
+            <button type="button" class="lnk" data-detour-remove="${j}" data-study-game="${n}" aria-label="Remove movement drill ${drills[n].length-j}">Remove</button></div>`;
+        }).join("")}</details>` : ""}
       ${saved[n].length ? `<details><summary>Bookmarked decisions (${saved[n].length})</summary>${saved[n].map((pin,j) => {
         const target = actionAtPin(steps[n],pin);
         return target < 1 ? "" : `<button type="button" class="lnk" data-pin="${j}" data-try-game="${n}">Practise action ${target}</button>`;
@@ -551,6 +558,18 @@ function replayMenu() {
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
     const n = b.dataset.studyGame ?? b.dataset.tryGame;
+    const card = drills[n][b.dataset.detourRetry ?? b.dataset.detourRemove];
+    if (card) {
+      const status = $("#gx-restore-status");
+      if (b.hasAttribute("data-detour-remove")) {
+        if (WHRecord.removeDetour(card.id)) { replayMenu(); status.textContent = "Movement drill removed."; }
+        else status.textContent = "Could not remove this drill. Check your coaching record.";
+      } else if (openReplay(games[n],false,undefined,card.ref.mapRevision) && !activeReplay.retryDetour(card)) {
+        closeReplay();
+        status.textContent = "This drill needs the original step, units and route settings. Restore its replay backup.";
+      }
+      return;
+    }
     const branch = alternatives[n].find(row => row.id === b.dataset.branchId);
     const pin = branch?.ref || saved[n][b.dataset.pin];
     const target = pin && actionAtPin(steps[n],pin);
