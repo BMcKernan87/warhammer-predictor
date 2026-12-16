@@ -241,7 +241,7 @@ function refreshPredTable() {
   const tb = $("#pred-body"); if (!tb || !PLAN) return;
   tb.innerHTML = ITEMS.filter(x => x.kind === "pred").map(it => `<tr><td>${esc(it.id)}</td><td>${esc(it.statement)}</td><td class="num">${probCell(it)}</td>
     <td><button type="button" class="lnk" data-step="${ITEMS.indexOf(it)}">Show working</button></td></tr>`).join("");
-  tb.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => { STEP = +b.dataset.step; renderStepper(); $("#stepper").scrollIntoView({behavior: "smooth", block: "start"}); }));
+  tb.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => { STEP = +b.dataset.step; renderStepper(); $("#stepper").scrollIntoView({behavior: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"}); }));
 }
 function go(i) { STEP = i; renderStepper(); }
 // ---------------- ranked moves (Pip's likeliest moves per side and round, with chances) ----------------
