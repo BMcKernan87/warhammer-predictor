@@ -101,3 +101,5 @@ R2 status: built 16 December 2026 (Bryan: "Complete r2-5"). Counterplay check, s
 R3 status: built 16 December 2026. Prepare for a game, the list lab, kill-or-score exercises and eight opponent plans per system (DATA.md, "Competitive preparation, phase 2 R3"). WC-041 grows to eight plans. WC-043 (the Nazdreg experiment) now has a template and reference fight; Bryan still writes and saves it from his own lists. WC-044 and WC-045 gain the guided session.
 
 R4 status: built 16 December 2026. Postgame review (WC-049), rules-change awareness (WC-052, from the next export after a baseline) and retention (WC-050) (DATA.md, "Learning and retention, phase 2 R4"). No claim that practice improves play; that would need a preregistered check.
+
+R5 status: built 16 December 2026. Activity navigation and tabletop mode (WC-040, WC-054 partly: touch targets of at least 44px in tabletop mode, no full accessibility audit yet), the version line, one backup file and the deploy plan with rollback and a smoke check (WC-055). Public hosting stays out of scope.

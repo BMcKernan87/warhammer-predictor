@@ -9,7 +9,9 @@ const dir = path.resolve(process.argv[2] || ""), port = +(process.argv[3] || 876
 if (!fs.existsSync(path.join(dir, "index.html"))) { console.error("Give a staged release folder."); process.exit(2); }
 const types = {".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css"};
 const server = http.createServer((req, res) => {
-  const p = path.join(dir, decodeURIComponent(req.url.split("?")[0]));
+  let u = decodeURIComponent(req.url.split("?")[0]);
+  if (u === "/") u = "/index.html";
+  const p = path.join(dir, u);
   if (!p.startsWith(dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {"content-type": types[path.extname(p)] || "application/octet-stream"});
   fs.createReadStream(p).pipe(res);

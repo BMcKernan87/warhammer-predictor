@@ -1386,3 +1386,22 @@ Phase 2 follows an outside review of Pip ("top 15 improvements"). Plan and bug r
   - First answers on positions new to you, week by week over six weeks.
   - Up to two revisits that are due. A revisit is due once 7 or 30 days have passed since the first answer and the position has not been answered since that mark. Misses come first, then longer gaps, then the oldest. They are offered in Today's session when the position is still among today's exercises.
   - These figures are counts only, not ratings.
+
+## Usability and reliability, phase 2 R5 · December 16, 2026
+
+- **Activity navigation** (`web/nav_groups.js`, WHNav). The bar leads with five activities:
+  - **Today** (`#today`) opens Train with Pip › Today.
+  - **My armies** (`#armies`) opens Learn my army.
+  - **Prepare** (`#prepare`) opens Opponents and plans.
+  - **Practice** (`#practice`) opens Practice decisions.
+  - **Review** (`#review`) opens Today at the After a game card.
+
+  The ten research sections sit under **More** with unchanged links, so every old `#` link still works. The bar also shows a version line: the app build from `release.json` and the 40K and AoS rules export dates.
+- **Tabletop mode** (`web/tabletop.js`, `#table`). A phone view to use during a game. It shows:
+  - one coaching focus, the first emphasised skill of the army you train;
+  - a one-tap bookmark on today's game, with a round stepper (1 to 5) and a phase picker. It records only when the bookmark was made, with your focus skill, and opens a follow-up. You write what you did afterwards in Today;
+  - a button to start today's game if none is saved;
+  - the newest playbook's battle card;
+  - a link to your reminders.
+- **One backup file** (`web/full_backup.js`, WHFullBackup; Today › Backup). It holds the coaching record plus this device's replays and map revisions (`pip-replay-v1:*`), saved attackers and targets (`wh-saved-v1`), and reminder settings (`rem40k-v1`, `rem40k-used-v1`). API keys and other local settings are left out. Import merges the record as before, adds local entries this device lacks, and never replaces one that differs: those are counted as conflicts and kept as they are here. Older coaching-record backups still import.
+- **Deploys** (`tools/deploy_plan.py`, `tools/smoke.js`, `docs/DEPLOY.md`). A scripted plan carries the private `meta_*` entries, lists changed and removed files, and records the previous commit and version for rollback. A Playwright smoke check runs at 400px and 1280px before each publish.
