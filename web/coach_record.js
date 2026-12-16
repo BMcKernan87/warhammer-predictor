@@ -354,7 +354,7 @@
   const NEAR = {priority: "counterplay", counterplay: "priority", denial: "scoring", timing: "delivery", trading: "delivery", resources: "timing"};
   // An open challenge takes an answer out of progress, evidence and recommendations.
   const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
-  function recommend(rec, game, items, now = Date.now(), limit = 6) {
+  function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
     const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
     const fam = items.map(q => family(q));
@@ -397,6 +397,9 @@
     const replay = Object.values(rec.attempts).filter(a => a.game === game && a.replay && Object.hasOwn(skills, a.gap))
       .sort((a,b) => b.at - a.at).find(a => a.gap !== follow?.gap && needsPractice(a,a.at));
     if (replay) push(bySkill(skills[replay.gap]), "replay", "Your replay lesson · " + str(replay.lesson, 160));
+    // 1b. Skills your evidence points to (web/skill_profile.js), each with its rule.
+    for (const f of Array.isArray(opts.focus) ? opts.focus : [])
+      if (f && str(f.skill, 60)) push(bySkill(f.skill), "pattern", str(f.why, 80) + " · " + str(f.skill, 60) + ". " + str(f.rule, 200));
     // 2. Confident misses, then 3. misses whose revisit is due.
     const misses = rows.filter(r => !r.ok && !laterOk(r)).reverse();
     for (const r of misses.filter(r => (r.confidence ?? 0) >= 75))
@@ -857,6 +860,15 @@
         dirty.add("profile"); save();
         return clone(army);
       },
+      // Skills to emphasise for one saved army (null restores Pip's default).
+      setEmphasis(armyId, skills) {
+        const a = rec.armies[armyId];
+        if (!a || (skills !== null && (!Array.isArray(skills) || skills.some(x => !str(x, 40))))) return false;
+        const next = {...(rec.profile.emphasis || {})};
+        if (skills === null) delete next[armyId]; else next[armyId] = [...new Set(skills.map(x => str(x, 40)))].slice(0, 8);
+        rec.profile.emphasis = next; rec.profile.updated = now(); dirty.add("profile"); save();
+        return true;
+      },
       setActive(game, id) { if (!rec.armies[id] || rec.armies[id].game !== game) return false; rec.profile.active = {...rec.profile.active, [game]: id}; rec.profile.updated = now(); dirty.add("profile"); save(); return true; },
       // Find the saved army version whose list matches the text on screen.
       armyFor(game, faction, text) {
@@ -993,7 +1005,7 @@
       },
       removePlaybook(id) { if (!rec.playbooks?.[id]) return false; delete rec.playbooks[id]; dirty.add("profile"); save(); return true; },
       assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
-      recommend(game, items, limit) { return recommend(rec, game, items, now(), limit); },
+      recommend(game, items, limit, opts) { return recommend(rec, game, items, now(), limit, opts); },
       progress(game) { return progress(rec, game); },
       // Backup
       exportText() { return JSON.stringify({format: FORMAT, exportedAt: new Date(now()).toISOString(), record: rec}, null, 1); },

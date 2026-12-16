@@ -7,7 +7,9 @@
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const R = () => root.WHRecord;
   const P = () => root.WHPractice || (node && require("./practice.js"));
-  const LENGTHS = [[5, 1], [15, 3], [30, 6]];
+  const F = () => root.WHArmyFocus || (node && require("./army_focus.js"));
+  const SP = () => root.WHSkillProfile || (node && require("./skill_profile.js"));
+  const LENGTHS = [[5, 1], [10, 4], [15, 3], [30, 6]].sort((a, b) => a[0] - b[0]);
   const GOALS = [
     "Before each important move, name the next scoring check",
     "Before one major commitment, predict the strongest reply",
@@ -17,7 +19,7 @@
   ];
   const PHASES = {"40k": ["Deployment", "Command", "Movement", "Shooting", "Charge", "Fight", "Reaction"],
     aos: ["Deployment", "Start of turn", "Hero", "Movement", "Shooting", "Charge", "Combat", "End of turn", "Priority roll"]};
-  let length = 5;
+  let length = 10, replayOpen = null;
 
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
   const pct = (a, b) => b ? a + " / " + b : "–";
@@ -29,25 +31,70 @@
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
     const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k])?.id === act.id);
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
-      ${act ? `<p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
+      ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
-        <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>`
+        <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>
+        ${focusHTML(S, act)}`
         : `<p class="note">No army saved for ${sys(game)} yet. Paste your current list in setup, then save it here.</p>`}
       <div class="tools">${sides.map(([k, f]) => `<button type="button" class="lnk" data-today-save="${k}">Save Army ${k.toUpperCase()} (${esc(f || "no faction")}) as my army</button>`).join("")}</div>
-      ${others.length ? `<label>Switch my army<select data-today-switch>${opt("", "Choose a saved army…", "")}${others.map(a => opt(a.id, a.name + " · " + a.faction, "")).join("")}</select></label>` : ""}
+      ${others.length ? `<label>Train with another saved army<select data-today-switch>${opt("", "Choose a saved army…", "")}${others.map(a => opt(a.id, a.name + " · " + a.faction, "")).join("")}</select></label>` : ""}
     </div>`;
+  }
+
+  // Emphasis, roster changes and plans made for an older version of this army.
+  // Switching armies changes only what Pip trains next; saved plans keep their own army.
+  function focusHTML(S, act) {
+    const A = F(); if (!A) return "";
+    const e = A.emphasis(act, S.record().profile), ch = A.changes(act), old = A.olderPlans(act, S.playbooks(act.game));
+    const skills = A.SKILLS[act.game] || [];
+    const list = xs => xs.length ? xs.map(esc).join(", ") : "none";
+    return `<div class="pip-focus" data-today-focus>
+      <p><b>Emphasis</b> · ${e.skills.length ? e.skills.map(esc).join(" · ") : "none chosen"}</p>
+      <p class="src">${e.own ? "Your choice." : "Pip's suggestion for this army" + (e.why ? ": " + esc(e.why) : ".") + " Coaching judgment, not a finding about your play."}</p>
+      <details><summary>Change emphasis</summary><div class="pip-fields" role="group" aria-label="Skills to emphasise">
+        ${skills.map(k => `<label class="pip-out"><input type="checkbox" data-today-emph value="${esc(k)}"${e.skills.includes(k) ? " checked" : ""}> ${esc(k)}</label>`).join("")}</div>
+        <div class="tools"><button type="button" class="lnk" data-today-emph-save>Save emphasis</button>${e.own ? '<button type="button" class="lnk" data-today-emph-reset>Use Pip\'s suggestion</button>' : ""}</div></details>
+      ${ch && (ch.added.length || ch.removed.length || ch.detachments) ? `<p><b>Changed since version ${ch.from}</b> · added ${list(ch.added)} · removed ${list(ch.removed)}${ch.detachments ? " · detachment " + esc(ch.detachments.from || "none") + " → " + esc(ch.detachments.to || "none") : ""}</p>` : ""}
+      ${old.length ? `<p class="src">${old.length} saved playbook${old.length === 1 ? " was" : "s were"} written for an older version (${[...new Set(old.map(b => "v" + b.army.v))].join(", ")}). Review ${old.length === 1 ? "it" : "them"} in Opponents and plans.</p>` : ""}
+    </div>`;
+  }
+
+  // The evidence behind today's session for the army you are training.
+  function evidence(c, items) {
+    const S = R(), A = F(), P2 = SP(), act = S.active(c.game);
+    if (!P2) return {rows: [], focus: [], act};
+    const em = A && act ? A.emphasis(act, S.record().profile).skills : [];
+    const skills = [...new Set([...items.filter(q => !q.focus).map(q => q.skill), ...em])];
+    const rows = P2.profile(S.attempts(c.game), {army: act, games: S.games(c.game), skills, identify: root.WHGameCourse?.identify,
+      bundle: S.lib?.bundle?.(c.game) || null});
+    return {rows, focus: P2.focus(rows, em), act, em};
+  }
+  function evidenceHTML(ev) {
+    const shown = ev.rows.filter(r => r.answers && r.patterns.some(p => p.id !== "unfamiliar")).slice(0, 6);
+    if (!ev.act) return "";
+    return `<details class="pip-evidence" data-today-evidence><summary>Your evidence · ${esc(ev.act.name)}</summary>
+      ${shown.length ? `<ul>${shown.map(r => `<li><b>${esc(r.skill)}</b> · ${r.patterns.filter(p => p.id !== "unfamiliar").map(p => `<span title="${esc(p.rule)}">${esc(p.label)}</span>`).join(", ")}
+        <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
+        <div class="src">${r.patterns.filter(p => p.id !== "unfamiliar").map(p => esc(p.label) + ": " + esc(p.rule)).join(" ")}</div></li>`).join("")}</ul>`
+        : '<p class="src">Not enough answers for this army yet to name a pattern. Patterns appear only when their rule is met.</p>'}
+      <p class="src">These describe your answers, not your ability. Repeating a familiar position counts as practice but never as improvement. Open challenges are left out.</p></details>`;
   }
 
   function recsCard(c, items) {
     const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
-    const recs = S.recommend(c.game, items, count);
-    return `<div class="pip-card pip-today-main"><h3>Your next session</h3>
+    const ev = evidence(c, items);
+    const recs = S.recommend(c.game, items, count, {focus: ev.focus});
+    const top = ev.focus[0], replay = top && ev.act && typeof root.courseReplay === "function" ? root.courseReplay(c.game, ev.act.faction, top.skill) : null;
+    replayOpen = typeof replay === "function" ? replay : null;
+    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
       ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
         const q = items[r.index];
         return `<li><b>${esc(q.skill)} · ${esc(q.title)}</b>${q.variant ? " · changed fact" : ""}<div class="src">${esc(r.reason)}</div>
           <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}">${i ? "Start this one" : "Start"}</button></li>`;
       }).join("")}</ol>` : `<p class="note">Load the mission and tactic tools before practising.</p>`}
+      ${replayOpen ? `<p><button type="button" class="lnk" data-today-replay>Guided replay · a recorded position for ${esc(top.skill)}</button></p>` : ""}
+      ${evidenceHTML(ev)}
       <p class="src">Each reason comes from your own record. Skipping one does not clear it.</p></div>`;
   }
 
@@ -272,6 +319,7 @@
       const d = b.dataset;
       if (d.todayLength) { length = +d.todayLength; redraw(); }
       else if (d.todayStart) h.start?.(d.todayStart);
+      else if (d.todayReplay !== undefined) { if (!replayOpen?.()) el.querySelector("[data-today-msg]").textContent = "Replay unavailable. Check the original replay and map in Games."; }
       else if (d.todayOpen) h.open?.(d.todayOpen);
       else if (d.todayLoad) { const a = R().active(c.game); if (a) await h.loadArmy?.(d.todayLoad, a); }
       else if (d.todaySave) {
@@ -279,6 +327,11 @@
         const a = R().saveArmy({game: c.game, faction: c.setup["f" + k], detachments: c.setup["d" + k], name: "My " + (c.setup["f" + k] || "army"), text});
         redraw();
         el.querySelector("[data-today-msg]").textContent = a ? "Saved " + a.name + " · version " + a.versions.length + "." : "Paste a list for Army " + k.toUpperCase() + " first.";
+      }
+      else if (d.todayEmphSave !== undefined || d.todayEmphReset !== undefined) {
+        const act = R().active(c.game);
+        const picked = d.todayEmphReset !== undefined ? null : [...el.querySelectorAll("[data-today-emph]:checked")].map(x => x.value);
+        if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
       else if (d.todayErase !== undefined) {
