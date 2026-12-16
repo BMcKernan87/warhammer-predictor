@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /* Offline evaluation of selected frame pairs, never a game reconstruction.
- * No target label, challenge or game information enters either matcher. */
+ * No target label, challenge or game information enters a matcher. */
 (function (root) {
 "use strict";
 const node = typeof module !== "undefined" && module.exports;
 const {match} = node ? require("../web/game_frame_match.js") : root.WHGameFrameMatch;
 const motion = node ? require("../web/game_frame_motion.js") : root.WHGameFrameMotion;
+const identity = node ? require("../web/game_frame_identity.js") : root.WHGameFrameIdentity;
 const {region,validBoard} = node ? require("../web/game_frame_review.js") : root.WHGameFrameReview;
 const {HELD_OUT} = node ? require("../web/game_import.js") : root.WHGameImport;
 
@@ -31,9 +32,12 @@ function validInset(board,point,box) {
   return validBoard(board) && !!region(point,"normal",board) && (!box ||
     (box[0] < board[2] && box[2] > board[0] && box[1] < board[3] && box[3] > board[1]));
 }
+function validOther(point,other,height,board) {
+  return normalized(other,2) && !!region(other,"normal",board) && identity.separated(point,other,height);
+}
 
 function evaluate(pair) {
-  check(fields(pair,["id","game","challenge","orientation","previous","current","point","expected","review","board","between"]) &&
+  check(fields(pair,["id","game","challenge","orientation","previous","current","point","expected","review","board","between","identity","other"]) &&
     ["40k","aos"].includes(pair.game) && challenges.includes(pair.challenge), "Invalid system, challenge or field.");
   const {game,challenge,orientation,point,expected,review,board} = pair;
   check(normalized(point,2) && ["normal","reversed",null].includes(orientation), "Invalid click or orientation.");
@@ -50,14 +54,21 @@ function evaluate(pair) {
       Number.isInteger(r.edits) && r.edits >= 0 && r.edits <= 10000), "Invalid or incomplete review pair.");
   }
   const previous = image(pair.previous), current = image(pair.current);
-  let result = match(previous,current,point), attempted = false;
+  const checked = pair.identity === true;
+  check(pair.identity === undefined || (checked && pair.between !== undefined), "Identity checks require an interval.");
+  check(pair.other === undefined || (checked && validOther(point,pair.other,previous.height,board)),
+    "Expected a separate earlier mark inside the board for an identity check.");
+  let result = checked ? null : match(previous,current,point), attempted = false;
   if (pair.between !== undefined) {
     check(orientation && Array.isArray(pair.between) && pair.between.length >= 2 && pair.between.length <= 29,
       "Expected a confirmed viewpoint and 2–29 intermediate images.");
     // Validate every supplied sample even when the first comparison succeeds.
     const frames = [previous,...Array.from(pair.between,image),current];
     check(frames.every(f => f.height === previous.height), "Interval dimensions differ.");
-    if (result.point === null) {
+    if (checked) {
+      // A failed identity check must withhold even a convincing direct match.
+      result = identity.check(frames,point,board,pair.other ?? null);
+    } else if (result.point === null) {
       attempted = true;
       result = motion.recover(frames,point,board);
     }
@@ -73,7 +84,7 @@ function evaluate(pair) {
     if (x < l || x > r || y < t || y > b) outcome = "wrongTarget";
     else outcome = proposal === expected.region ? "correct" : "wrongRegion";
   }
-  return {game,challenge,outcome,matched:!!result.point,review,attempted};
+  return {game,challenge,outcome,matched:!!result.point,review,attempted,checked,cut:result.cut};
 }
 
 const ratio = (n,d) => d ? n/d : null;
@@ -115,16 +126,23 @@ function run(input) {
   } : null;
   const report = {overall:metrics(rows), byGame:by("game"), byChallenge:by("challenge"), caseNumbers,
     measuredBurden:{pairedCases:paired.length,manual:totals("manual"),assisted:totals("assisted")}};
-  if (input.cases.some(pair => pair.between)) {
+  if (input.cases.some(pair => pair.between && !pair.identity)) {
     const r = metrics(rows.filter(row => row.attempted));
     report.motion = {attempts:r.cases,additionalHints:r.proposals,correct:r.correct,
       wrongTarget:r.wrongTarget,wrongRegion:r.wrongRegion,unsafe:r.unsafe};
+  }
+  const checks = rows.filter(row => row.checked);
+  if (checks.length) {
+    const r = metrics(checks);
+    report.identity = {attempts:r.cases,cuts:checks.filter(row => row.cut).length,
+      hints:r.proposals,correct:r.correct,abstentions:r.abstentions,wrongTarget:r.wrongTarget,
+      wrongRegion:r.wrongRegion,unsafe:r.unsafe,missed:r.missed,withheld:r.withheld};
   }
   return report;
 }
 
 if (!node) {
-  root.WHFrameBenchmark = {run,validInset};
+  root.WHFrameBenchmark = {run,validInset,validOther};
   return;
 }
 

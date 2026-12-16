@@ -50,6 +50,7 @@ function setup(t,game,options={}) {
       event:"moves",unit:name,side:"A",spatial:{unitId:"one"}}))};
   const original = JSON.stringify(source);
   const review = w.WHGameReviews.create(w.localStorage).session(source);
+  w.WHGameFrameIdentity = options.identity;
   const viewer = w.WHGameStepper.render($("main"),source,{review});
   t.after(() => { viewer.destroy(); w.close(); assert.equal(JSON.stringify(source),original); });
   const pair = pairs.find(p => p.game===game && p.challenge==="move");
@@ -249,6 +250,11 @@ test("Repeated names require an explicit choice and a separate confirmation of r
   assert.equal(q("save").disabled,true);
   assert.equal(review.current.edits.observations.length,0);
   q("active").click();
+  assert.equal(q("verification").hidden,false);
+  q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  q("confirm").click();
+  q("verify").click();
   accept();
   const [status,position] = review.current.edits.observations;
   assert.equal(status.kind,"status"); assert.equal(status.value,"active");
@@ -370,15 +376,11 @@ test("A stale video seek retries just the requested time once and never tracks i
   assert.equal(same.q("save").disabled,true);
 });
 
-test("Ambiguous squads need an explicit choice and uncertain placement remains manual", async t => {
+test("An uncertain motion result still allows a manual placement", async t => {
   const {q,choose,mark,accept,review} = await missed(t,"40k",{
-    duplicate:true,result:{point:null,reason:"Multiple possible destinations."}
+    result:{point:null,reason:"Multiple possible destinations."}
   });
   choose("orientation","normal");
-  assert.equal(q("unit").value,"");
-  choose("unit","two");
-  assert.equal(q("track").disabled,true);
-  choose("unit","one");
   await q("track").onclick();
   assert.match(q("match").textContent,/Multiple possible destinations/);
   assert.equal(q("region").value,"");
@@ -427,4 +429,203 @@ for (const interrupt of ["rewind","forget","time","mark","close","replace"]) tes
   assert.equal(calls.length,0);
   assert.equal(review.current.edits.observations.length,1);
   if (interrupt==="mark") assert.match(q("match").textContent,/Your mark/);
+});
+
+const separated = (a,b,h) => Math.hypot((a[0]-b[0])*240,(a[1]-b[1])*h)>=10;
+
+test("The other mark stays inside the board and can be cancelled or cleared independently", async t => {
+  const {w,q,open,choose,mark,accept,review} = setup(t,"40k",{identity:{separated}});
+  await open(0,true); await q("read").onclick();
+  q("bounds").click(); mark(20,12); mark(200,120);
+  mark(); choose("orientation","normal");
+  const canvas = q("photo").querySelector("canvas");
+  const press = key => canvas.dispatchEvent(new w.KeyboardEvent("keydown",{key,shiftKey:true,bubbles:true}));
+  q("confirm").click();
+  q("other").click();
+  assert.equal(q("confirm").checked,false);
+  mark(210,60);
+  assert.equal(q("other-clear").hidden,true);
+  assert.equal(q("region").disabled,true);
+  press("ArrowRight"); press("Enter");
+  assert.equal(q("other-clear").hidden,false);
+  const x = q("other-dot").style.left;
+  assert.notEqual(x,q("dot").style.left);
+  q("other").click(); press("ArrowRight"); press("Escape");
+  assert.equal(q("other-dot").style.left,x);
+  q("other-clear").click();
+  assert.equal(q("other-dot").hidden,true);
+  assert.equal(q("dot").hidden,false);
+  assert.equal(q("region").value,"left");
+  accept();
+  assert.doesNotMatch(review.current.edits.observations[0].evidence,/other squad/i);
+});
+
+async function identityPair(t,game,options={}) {
+  const calls = [];
+  const times = (a,b) => [1,2,3].map(i=>a+(b-a)*i/4);
+  const identity = {
+    times:(a,b) => b-a>=1.5 && b-a<=90 ? times(a,b) : [],
+    separated,
+    check:(frames,point,board,other) => {
+      calls.push({frames,point,board,other});
+      return {point:options.reject ? null : point,reason:"Check the cut.",cut:true,away:1,returned:3};
+    }
+  };
+  const ui = setup(t,game,{times:["00:01","00:21","00:28"],...options,identity});
+  const {w,q,open,viewer,choose,mark,pair,accept} = ui;
+  w.WHGameFrameMotion = {
+    times:(a,b) => b-a<=15 ? times(a,b) : [],
+    recover:() => assert.fail("A lookalike cannot bypass verification by using motion recovery")
+  };
+  // Even when both endpoint patches look alike, the gap may be unsafe.
+  w.WHGameFrameMatch.match = () => ({point:[.6,.45],reason:"Same patch."});
+  await open(0,true); await q("read").onclick();
+  if (options.inset) { q("bounds").click(); mark(20,12); mark(200,120); }
+  mark(); choose("orientation",pair.orientation);
+  if (options.duplicate) choose("unit","two");
+  if (options.other) {
+    q("other").click(); mark(39,63);
+    assert.equal(q("other-clear").hidden,true);
+    q("confirm").click();
+    assert.equal(q("save").disabled,true);
+    mark(180,68);
+    assert.equal(q("other-clear").hidden,false);
+    assert.equal(q("other-dot").hidden,false);
+    assert.equal(q("confirm").checked,false);
+  }
+  if (options.duplicate) q("verify").click();
+  accept();
+  viewer.go("next");
+  ui.$("[data-map-editor]").open = true; q("review").open = true;
+  await q("read").onclick();
+  return {...ui,calls};
+}
+
+for (const game of ["40k","aos"]) test(game+" · check both marks after a camera cut and verify the original squad", async t => {
+  const {w,q,choose,accept,viewer,pair,review,reads,calls} = await identityPair(t,game,{other:true,duplicate:true,inset:true});
+  assert.equal(q("unit").value,"");
+  assert.equal(q("dot").hidden,true);
+  assert.equal(q("prior-other").hidden,false);
+  choose("orientation",pair.orientation);
+  choose("unit","one");
+  assert.equal(q("identity").disabled,true);
+  choose("unit","two");
+  assert.equal(q("track").disabled,true);
+  assert.equal(q("identity").hidden,false);
+  assert.equal(q("identity").disabled,true);
+  q("reuse").click();
+  assert.equal(q("identity").disabled,false);
+  assert.deepEqual(reads,[1,21]);
+  await q("identity").onclick();
+  assert.deepEqual(reads,[1,21,6,11,16]);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].frames.length,5);
+  assert.deepEqual([...calls[0].board],[20/240,12/136,200/240,120/136]);
+  assert.deepEqual([...calls[0].other],[180/240,68/136]);
+  assert.deepEqual([...calls[0].point],[38/240,63/136]);
+  assert.equal(q("region").value,game==="40k" ? "left" : "right");
+  assert.equal(q("verification").hidden,false);
+  assert.equal(q("verify").checked,false);
+  assert.equal(q("confirm").checked,false);
+  q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  assert.equal(review.current.edits.observations.length,1);
+  q("confirm").click(); q("verify").click(); accept();
+  const backup = review.backup();
+  const [,b] = w.WHGameRecord.restore(backup).edits.observations;
+  assert.equal(b.subjectId,"two");
+  assert.equal(b.kind,"position");
+  assert.equal(b.occurredAtEventId,"move-2");
+  for (const text of [/identity/i,/cut/i,/other/i,/1–21s/]) assert.match(b.evidence,text);
+  assert.ok(b.evidence.length<=400);
+  assert.doesNotMatch(backup+JSON.stringify(w.localStorage),/PrivateFilename|rgba|canvas|data:image|blob:/);
+  viewer.go("next");
+  assert.equal(q("video").hidden,true);
+  assert.equal(q("strip").childElementCount,0);
+});
+
+test("An explicit second mark suppresses a direct hint even with unique roster names", async t => {
+  const {q,choose,reads} = await identityPair(t,"40k",{other:true,times:["00:01","00:05","00:09"]});
+  choose("orientation","normal");
+  assert.equal(q("dot").hidden,true);
+  assert.equal(q("region").value,"");
+  assert.equal(q("track").disabled,true);
+  assert.deepEqual(reads,[1,5]);
+});
+
+test("An unresolved cut revokes an earlier direct hint and approval", async t => {
+  const {q,choose,mark,accept,review} = await identityPair(t,"40k",{reject:true});
+  choose("orientation","normal");
+  assert.equal(q("region").value,"centre");
+  q("confirm").click();
+  await q("identity").onclick();
+  assert.equal(q("dot").hidden,true);
+  assert.equal(q("region").value,"");
+  assert.equal(q("confirm").checked,false);
+  assert.equal(q("save").disabled,true);
+  await q("read").onclick();
+  choose("orientation","normal");
+  assert.equal(q("dot").hidden,true);
+  assert.equal(q("region").value,"");
+  mark(180,68);
+  assert.equal(q("verification").hidden,false);
+  q("verify").click(); accept();
+  const [,b] = review.current.edits.observations;
+  assert.equal(b.value,"right");
+  assert.match(b.evidence,/Hand-marked frame/);
+  assert.doesNotMatch(b.evidence,/Reviewed visual match/);
+});
+
+test("A repeated name still needs verification after a failed check and a new hand mark", async t => {
+  const {q,choose,mark,accept,review,calls} = await identityPair(t,"aos",{
+    duplicate:true,reject:true,times:["00:01","00:05","00:09"]
+  });
+  assert.equal(q("unit").value,"");
+  assert.equal(q("dot").hidden,true);
+  choose("unit","two"); choose("orientation","reversed");
+  assert.equal(q("track").disabled,true);
+  await q("identity").onclick();
+  assert.equal(calls.length,1);
+  assert.equal(q("track").disabled,true);
+  mark(180,68);
+  q("verify").click();
+  choose("unit","one");
+  assert.equal(q("verify").checked,false);
+  q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  q("confirm").click(); q("verify").click(); accept();
+  assert.equal(review.current.edits.observations[1].subjectId,"one");
+});
+
+test("Identity checks require the same view, an eligible interval and the same video", async t => {
+  const {q,choose,open,reads,calls} = await identityPair(t,"40k");
+  choose("orientation","reversed");
+  assert.equal(q("identity").disabled,true);
+  await q("identity").onclick();
+  q("time").value="22"; await q("read").onclick();
+  assert.equal(q("identity").hidden,true);
+  assert.deepEqual(reads,[1,21]);
+  q("time").value="2"; await q("read").onclick();
+  choose("orientation","normal");
+  assert.equal(q("identity").hidden,true);
+  await open(1,true); await q("read").onclick();
+  choose("orientation","normal");
+  assert.equal(q("identity").hidden,true);
+  assert.deepEqual(reads,[1,21,2,21]);
+  assert.equal(calls.length,0);
+});
+
+test("Rewinding during an identity check drops the pending result", async t => {
+  let resolve;
+  const {q,choose,viewer,review,calls,reads} = await identityPair(t,"40k",{
+    wait:s => s===6 ? new Promise(r=>{resolve=r;}) : null
+  });
+  choose("orientation","normal");
+  const pending = q("identity").onclick();
+  assert.equal(q("save").disabled,true);
+  viewer.go("prev"); resolve(); await pending;
+  assert.deepEqual(reads,[1,21,6]);
+  assert.equal(calls.length,0);
+  assert.equal(review.current.edits.observations.length,1);
+  assert.equal(q("strip").childElementCount,0);
 });
