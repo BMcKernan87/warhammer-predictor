@@ -17,7 +17,7 @@
     const bases = living(u);
     return [0,1].map(i => bases.reduce((s,m) => s+m.pos[i],0)/bases.length);
   }
-  function diagram(scene,terrain,choices,active,reveal) {
+  function diagram(scene,terrain,choices,active,reveal,showPairs = false) {
     const {own,allies,foes} = scene;
     const start = centre(own);
     const marker = own.objectives.find(o => o.id === choices.objectiveId);
@@ -62,6 +62,10 @@
     if (choices.b) svg += draw(own,choices.b,"b");
     svg += draw(own,choices.a,"a")+discs(own,"plan-origin");
     label(start,"H");
+    if (showPairs) {
+      foes.forEach((u,i) => { if (u.unitId !== choices.foeId) label(centre(u),"E"+(i+1)); });
+      if (choices.reply) allies.forEach((u,i) => label(centre(u),"F"+(i+1)));
+    }
     for (const {p,x,y,name} of labels)
       svg += '<path d="M'+p.join(" ")+'L'+x+' '+y+'" stroke="currentColor" opacity=".5"/>'+
         '<text x="'+x+'" y="'+y+'" font-size="2.5">'+name+'</text>';
@@ -255,6 +259,61 @@
       q("extra").append(b);
       return b;
     }
+    // Reuse the checked endpoints from the main comparison. The other
+    // enemies stay put. Only the declared responder can approach an ally.
+    function moreDistances(plans,chosen,trial) {
+      if (foes.length < 2 && !allies.length) return;
+      const {others,allies:targets} = root.WHGameMove.threats(scene,q("foe").value,plans);
+      if (!others.length && !targets.length) return;
+      const details = make("details");
+      details.dataset.moveThreats = "";
+      details.append(make("summary","Check other charge distances"),
+        make("p","Each pair has its own 2D6 distance test. A roll that reaches one unit says nothing about a second charge. Check eligibility and paths separately."));
+      const board = make("div");
+      board.innerHTML = diagram(scene,terrain,trial,active,true,true);
+      board.firstChild.setAttribute("aria-label","Trial routes. E is the selected enemy. Numbers identify the other units listed below.");
+      details.append(board);
+      const name = (units,id) => {
+        const i = units.findIndex(u => u.unitId === id);
+        return (i+1)+" · "+units[i].unitName;
+      };
+      function comparison(title,rows,before) {
+        const section = make("section");
+        section.append(make("strong",title));
+        const list = make("dl");
+        function entry(label,r,baseline,selected) {
+          const term = make("dt",label);
+          const result = make("dd");
+          if (r?.ways == null) result.textContent = r?.exposureReason || "Unknown";
+          else {
+            result.textContent = fmt(r.gap)+" · "+odds(r);
+            const diff = r.ways-baseline?.ways;
+            const change = baseline?.ways != null && diff ?
+              " · "+Math.abs(diff)+(diff > 0 ? " more" : " fewer")+" rolls" : "";
+            result.append(make("small","Yours #"+r.mover+" · enemy #"+r.enemy+change));
+          }
+          if (selected) term.setAttribute("aria-current","true");
+          list.append(term,result);
+        }
+        if (before) entry("Before",before);
+        if (before && rows.every(r => r?.ways != null)) {
+          // An identical, clear declared reply has one endpoint. The ally
+          // never moves, so its before/after pair is the same for each plan.
+          entry("After",rows[0],before);
+        } else plans.forEach((p,i) => entry(p.label,rows[i],before || rows[0],p === chosen));
+        section.append(list);
+        details.append(section);
+      }
+      if (others.length) {
+        details.append(make("p","Other enemies stay still. Compare each move with holding "+own.unitName+"."));
+        for (const u of others) comparison("Enemy E"+name(foes,u.unitId),u.rows);
+      }
+      if (targets.length) {
+        details.append(make("p","Can "+foe().unitName+" reach a different unit? Compare each reply with the gap before it moved."));
+        for (const u of targets) comparison("Ally F"+name(allies,u.unitId),u.after,u.before);
+      }
+      q("extra").append(details);
+    }
     function commit() {
       if (q("inputs").hidden || !has()) return;
       const t = read(), api = root.WHGameMove;
@@ -367,6 +426,7 @@
         }
         checkpoint = root.WHGameCheckpointView.mount(panel,{scene,terrain,plans,objectiveId:t.objectiveId,observed},facts,changedFacts);
       }
+      moreDistances(plans,chosen,t);
       if (actions?.save) {
         saveStatus = make("p");
         saveButton = action("Save comparison","save",() => {
