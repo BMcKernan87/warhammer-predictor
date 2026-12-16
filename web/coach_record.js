@@ -41,7 +41,7 @@
       (r.guide === undefined || (isObj(r.guide) && Object.keys(r.guide).length === 3 &&
         typeof r.guide.sessionId === "string" && /^guide-[a-zA-Z0-9-]{1,80}$/.test(r.guide.sessionId) &&
         ["holder","bases","resource","stale","screen","place","loss","role"].includes(r.guide.scenarioId) &&
-        [1,2,3].includes(r.guide.ordinal))) &&
+        [1,2,3].includes(r.guide.ordinal) && (r.side === undefined || ["A","B"].includes(r.side)))) &&
       ["sourceHash","gameId","revisionId","eventId","cutoffId"].every(k => str(r[k], 200) && r[k].length <= 200) &&
       (str(r.mapRevision,200) || Number.isInteger(r.mapRevision)) && typeof r.revealed === "boolean" &&
       r.eventId !== "all" && r.eventId !== "start" && r.eventId !== r.cutoffId && a.id === replayKeys(a.game, r).id &&
@@ -113,7 +113,7 @@
     const pin = reference(ref);
     const branches = node ? require("./game_branch.js") : root.WHGameBranch;
     const records = node ? require("./game_record.js") : root.WHGameRecord;
-    const input = branches.normalizePlan(plan);
+    const input = branches.normalizePlan(plan,game);
     const id = "branch-" + records.fingerprint([game,pin,input]);
     return {id, game, ref:pin, plan:input, created};
   }
@@ -200,6 +200,39 @@
 
   // ---------- merge and validation ----------
   const newer = (a, b) => (b && (!a || (b.updated || 0) > (a.updated || 0)) ? b : a);
+  function mergeChallenge(kept,x,y) {
+    const time = row => row.dispute?.closed ?? row.dispute?.at ?? -1;
+    const latest = time(x) > time(y) ? x : y;
+    if (latest.dispute) kept.dispute = clone(latest.dispute);
+  }
+
+  // Two devices can both open a previously unseen board while offline.
+  // Retain both commitments. Credit one opening, independent of import order.
+  function reconcileOpenings(rec) {
+    const firstRevision = new Map();
+    const rows = Object.values(rec.attempts).filter(a => a.course || a.replay)
+      .sort((a,b) => a.at - b.at || a.attemptId.localeCompare(b.attemptId));
+    const first = (k,a) => {
+      const old = rec.exposure[k];
+      if (!old || a.at < old.first) rec.exposure[k] = {first:a.at,attemptId:a.attemptId};
+      return rec.exposure[k].attemptId === a.attemptId;
+    };
+    for (const a of rows) {
+      const initial = first("id:" + a.id,a);
+      if (a.replay) {
+        const {revisions,revision} = replayKeys(a.game,a.replay);
+        rec.exposure[revision] ||= {first:a.at};
+        if (!firstRevision.has(revisions)) firstRevision.set(revisions,revision);
+        if (a.seen === "new" && firstRevision.get(revisions) !== revision) a.seen = "viewed";
+      } else if (a.family && !first("f:" + a.family,a) && a.seen === "new") {
+        a.seen = "familiar";
+      }
+      if (!initial && ["new","viewed","familiar"].includes(a.seen)) {
+        a.seen = "retry";
+        a.retry = true;
+      }
+    }
+  }
   function merge(a, b) {
     const out = clone(a || empty());
     if (!b) return out;
@@ -218,9 +251,7 @@
             ["version","family","faction","option"].some(k => x.course[k] !== y.course[k]))
           throw Error("Conflicting army exercise.");
         const kept = y.compact && !x.compact ? clone(x) : y;
-        const time = row => row.dispute?.closed ?? row.dispute?.at ?? 0;
-        const latest = time(x) > time(y) ? x : y;
-        if (latest.dispute) kept.dispute = clone(latest.dispute);
+        mergeChallenge(kept,x,y);
         out.attempts[id] = kept;
         continue;
       }
@@ -229,6 +260,7 @@
         // Merge only those one-way transitions for the very same commitment.
         if (x.id !== y.id || !sameRef(x.replay, y.replay)) continue;
         const a = y.compact && !x.compact ? clone(x) : y;
+        mergeChallenge(a,x,y);
         a.replay.revealed = !!(x.replay.revealed || y.replay.revealed);
         if (!a.review && x.review) a.review = clone(x.review);
         const lesson = y.lesson ? y : x;
@@ -240,18 +272,13 @@
     }
     for (const [k, x] of Object.entries(b.exposure || {})) {
       const y = out.exposure[k];
-      if (!y || x.first < y.first) out.exposure[k] = clone(x);
+      if (!y || x.first < y.first || (x.first === y.first && typeof x.attemptId === "string" &&
+          typeof y.attemptId === "string" && x.attemptId.localeCompare(y.attemptId) < 0))
+        out.exposure[k] = clone(x);
     }
     // An attempt and its profile sync independently. An interrupted profile
     // write must not make an existing attempt count as a new decision.
-    for (const a of Object.values(out.attempts)) if (a.replay) {
-      const {id, revision} = replayKeys(a.game, a.replay);
-      out.exposure["id:" + id] ||= {first:a.at, attemptId:a.attemptId};
-      out.exposure[revision] ||= {first:a.at};
-    } else if (a.course && a.family) {
-      out.exposure["id:" + a.id] ||= {first:a.at, attemptId:a.attemptId};
-      out.exposure["f:" + a.family] ||= {first:a.at, attemptId:a.attemptId};
-    }
+    reconcileOpenings(out);
     for (const [id, x] of Object.entries(b.armies || {})) {
       const y = out.armies[id];
       if (!y) { out.armies[id] = clone(x); continue; }
@@ -360,7 +387,7 @@
       if (!previous || g.date > previous.date || (g.date === previous.date && g.created > previous.created))
         reports.set(cue.attemptId, g);
     }
-    const needsPractice = (a, since) => a?.replay && Object.hasOwn(skills, a.gap) &&
+    const needsPractice = (a, since) => a?.replay && !disputed(a) && Object.hasOwn(skills, a.gap) &&
       !rows.some(r => r.at > since && r.ok && r.skill === skills[a.gap]);
     const missed = [...reports.values()].filter(g => g.tableLesson.outcome === "missed")
       .sort((a,b) => b.tableLesson.updated - a.tableLesson.updated)
@@ -625,7 +652,7 @@
     }
     function linkable(g, id, t) {
       const lesson = g && lessonFor(rec, g.game, id);
-      if (lesson?.ref.course && disputed(rec.attempts[id])) return null;
+      if (disputed(rec.attempts[id])) return null;
       return lesson && tableId(g.id) && gameDate(g.date) && g.date >= day(t) && !g.tableLesson &&
         !g.result && !g.goalMet && !g.bookmarks?.length && compatibleArmy(rec, g, lesson) ? lesson : null;
     }
@@ -788,14 +815,15 @@
       dispute(attemptId, value) {
         const a = rec.attempts[attemptId];
         if (!a || !isObj(value)) return false;
-        a.dispute = {reason: str(value.reason, 20) || "other", note: str(value.note, 300) || "", at: now(), status: "open"};
+        const at = Math.max(now(), (a.dispute?.closed ?? a.dispute?.at ?? -1) + 1);
+        a.dispute = {reason: str(value.reason, 20) || "other", note: str(value.note, 300) || "", at, status: "open"};
         dirty.add("att:" + attemptId); dirty.add("profile"); save();
         return true;
       },
       withdraw(attemptId) {
         const a = rec.attempts[attemptId];
         if (!a || !disputed(a)) return false;
-        a.dispute = {...a.dispute, status: "withdrawn", closed: now()};
+        a.dispute = {...a.dispute, status: "withdrawn", closed: Math.max(now(),a.dispute.at+1)};
         dirty.add("att:" + attemptId); dirty.add("profile"); save();
         return true;
       },
@@ -838,10 +866,10 @@
       pinLesson(game, attemptId) {
         if (!GAMES.includes(game) || !refreshLocal()) return false;
         const lesson = lessonFor(rec, game, attemptId);
-        if (attemptId !== null && !lesson) return false;
+        if (attemptId !== null && (!lesson || disputed(rec.attempts[attemptId]))) return false;
         if (lesson?.ref.course) {
           const id = rec.profile.active?.[game];
-          if (disputed(rec.attempts[attemptId]) || (id && !compatibleArmy(rec, {army:{id}}, lesson))) return false;
+          if (id && !compatibleArmy(rec, {army:{id}}, lesson)) return false;
         }
         setPin(game, lesson, now()); save();
         return true;

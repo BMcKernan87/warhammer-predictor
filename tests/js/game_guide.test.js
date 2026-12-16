@@ -40,7 +40,7 @@ function session(t,backup) {
   }
   function answer() {
     for (const [key,value] of Object.entries({choice:"My choice <svg>",reason:"Deny the next score",reply:"Block the marker",
-      fallback:"Hold the flank",confidence:"75"})) q('[name="'+key+'"]').value = value;
+      fallback:"Hold the flank",feasibility:"Measure first <svg>",confidence:"75"})) q('[name="'+key+'"]').value = value;
     q("[data-decision-plan] button").click();
     assert.ok(q("[data-decision-reveal]"));
   }
@@ -53,6 +53,68 @@ function session(t,backup) {
 }
 
 for (const game of ["40k","aos"]) {
+  test(game+" simulated pauses cover deployment, field play and a new turn without peeking",() => {
+    const opening=game==="aos" ? "hero" : "command";
+    const phases = ["deploy","deploy","deploy","start",opening,"move","shoot","start",opening,"move"];
+    const view = i => {
+      const side = i>=7 && game==="40k" ? "B" : "A";
+      const round = i<3 ? 0 : i>=7 && game==="aos" ? 2 : 1;
+      const units = (i<2 ? ["A"] : ["A","B"]).map(s=>({side:s,id:"unit"+s,name:"Group "+s,
+        status:"active",pos:[5,4],observedAt:i,locationKind:"simulated"}));
+      return {game,history:[{turn:side}],known:{commandPoints:{a:1,b:2}},
+        frame:{stepIndex:i,simulation:true,objectives:[],units,phase:phases[i],round,
+          action:[5,6,9].includes(i) ? {actorId:"unit"+side} : null}};
+    };
+    for (const side of [undefined,"B"]) {
+      const previous = [];
+      for (const cutoff of [side ? 2 : 0,5,9]) {
+        const pause = Guide.next(previous.length ? previous.at(-1).index+1 : 0,999,previous,i=>{
+          assert.ok(i<=cutoff,"the next frame must stay hidden");
+          return view(i);
+        },null,side);
+        assert.equal(pause.index,cutoff);
+        if (side) assert.equal(pause.unitId,"unitB");
+        previous.push(pause);
+      }
+      assert.equal(Guide.next(10,999,previous,()=>assert.fail("session is complete")),null);
+    }
+    assert.equal(Guide.next(0,2,[],view,null,"B"),null);
+    const transcript = i => {
+      const v = view(i);
+      Object.assign(v.frame,{simulation:false,phase:"Movement",round:1});
+      v.history[0].turn="A";
+      return v;
+    };
+    const pauses = [];
+    for (const cutoff of [0,3,6]) {
+      const pause=Guide.next(pauses.length ? pauses.at(-1).index+1 : 0,7,pauses,transcript);
+      assert.equal(pause.index,cutoff);
+      pauses.push(pause);
+    }
+  });
+
+  test(game+" an army-specific guide keeps its perspective after backup and blind retry",t => {
+    const g=fixture(game);
+    g.spatial.units.push({id:"screen",side:"B",name:"Screen",region:"right",evidence:"Deployment"});
+    const {open,q,answer,S} = session(t);
+    open(g,{guideSide:"B"});
+    const prompt = q("[data-guide-prompt]").textContent;
+    const why = q("[data-guide-prompt] p").textContent;
+    assert.ok(prompt.includes(g.armies.B.faction));
+    assert.match(why,/Screen · recorded right region/);
+    assert.doesNotMatch(why,/West/);
+    answer();
+    q("[data-decision-reveal]").click();
+    const {replay} = S.attempts(game)[0];
+    assert.equal(replay.side,"B");
+    const after = session(t,S.exportText());
+    after.open(g,{guide:replay.guide.sessionId});
+    after.q("[data-guide-retry]").click();
+    assert.equal(after.q("[data-guide-prompt] p").textContent,why);
+    assert.ok(after.q("[data-guide-prompt]").textContent.includes(g.armies.B.faction));
+    assert.doesNotMatch(after.host.innerHTML,/My choice|First result|SECRET/);
+  });
+
   test(game+" guided precommit HTML and optional critique ignore the entire hidden suffix",t => {
     const first = fixture(game), other = structuredClone(first);
     other.source_hash = "UNSEEN-source";other.title = "UNSEEN-data";other.final.note = "UNSEEN-winner";
@@ -91,7 +153,9 @@ for (const game of ["40k","aos"]) {
   });
 
   test(game+" one private session, exact retries, selected cue and backup restore",t => {
-    const g = fixture(game), copy = JSON.stringify(g);
+    const g = fixture(game);
+    g.events[0].turn="A";
+    const copy = JSON.stringify(g);
     const {w,S,open,q,answer,lesson,host} = session(t);
     const stepper = open(g), ref = w.WHGameRecord.identity(g);
     assert.equal(q("[data-guide-summary]"),null);
@@ -113,6 +177,8 @@ for (const game of ["40k","aos"]) {
     assert.match(summary.textContent,/First result/);
     assert.match(summary.textContent,/Destination · Centre/);
     assert.match(summary.textContent,/Third result/);
+    assert.match(summary.textContent,/Round 1 · Movement · Turn A · Plan for A/);
+    assert.ok(summary.textContent.includes("Timing and cost · Measure first <svg>"));
     assert.ok(summary.textContent.includes("Remember backup <svg>"));
     assert.equal(summary.querySelector("svg"),null);
     assert.doesNotMatch(summary.innerHTML,/SECRET/);
@@ -122,6 +188,17 @@ for (const game of ["40k","aos"]) {
     const attempts = S.attempts(game);
     assert.ok(attempts.every(a => a.replay.guide.sessionId===sessions[0].id && a.confidence===75));
     assert.equal(q("[data-guide-cue]").value,"Remember backup <svg>");
+    const takeaway = q("[data-guide-takeaway]"), select = q("[data-guide-choice]");
+    assert.equal(takeaway.hidden,false);
+    assert.match(takeaway.textContent,game==="aos" ? /screen or reserve/ : /replacement/);
+    for (const n of ["1","2"]) {
+      select.value=n;
+      select.dispatchEvent(new w.Event("change"));
+      assert.equal(takeaway.hidden,true);
+      assert.equal(takeaway.textContent,"");
+    }
+    select.value="0";
+    select.dispatchEvent(new w.Event("change"));
     q("[data-guide-pin]").click();
     assert.equal(S.pinnedLesson(game).lesson,"Remember backup <svg>");
     assert.equal(S.pinnedLesson(game==="aos" ? "40k" : "aos"),null);
@@ -181,11 +258,13 @@ test("region, model, stale, unknown and incomplete evidence require different qu
   assert.match(Guide.suggest(v).question,/region/);
   assert.doesNotMatch(Guide.suggest(v).why,/″|inches|held/);
   const {w} = session(t);
-  const snapshot = {version:1,game:"aos",rulesVersion:"aos-4e-autonomous-practice-15",domainVersion:"aos-4e-practice-9",
+  const snapshot = {version:1,game:"aos",step:0,unitId:"one",rulesVersion:"aos-4e-autonomous-practice-15",domainVersion:"aos-4e-practice-9",
     objectives:[{id:"o1",name:"West",pos:[10,10]}],
     models:[{id:"model",hp:1,base:{shape:"round",widthMm:32,heightMm:32},pos:[11,10]}]};
   v.frame.simulation=true;
   assert.equal(w.WHGameGuide.suggest(v,[],()=>snapshot).scenarioId,"bases");
+  assert.equal(w.WHGameGuide.suggest(v,[],()=>({...snapshot,step:1})).scenarioId,"place");
+  assert.equal(w.WHGameGuide.suggest(v,[],()=>({...snapshot,unitId:"other"})).scenarioId,"place");
   snapshot.models[0].base.shape="oval";
   assert.equal(w.WHGameGuide.suggest(v,[],()=>snapshot).scenarioId,"place");
   v.frame.simulation=false;
@@ -195,6 +274,15 @@ test("region, model, stale, unknown and incomplete evidence require different qu
   v.frame.stepIndex++;
   assert.equal(Guide.suggest(v).scenarioId,"stale");
   assert.match(Guide.suggest(v).why,/last seen/);
+  v.frame.simulation=true;
+  const holder=v.frame.units.find(u=>u.id==="one");
+  holder.locationKind="simulated";
+  const current = {...snapshot,unitId:"one",step:v.frame.stepIndex};
+  assert.equal(Guide.suggest(v,[],()=>current).scenarioId,"place");
+  assert.equal(Guide.suggest(v,[],()=>current,"stale").scenarioId,"stale");
+  assert.equal(Guide.suggest(v,[],()=>({...current,step:0})).scenarioId,"stale");
+  assert.equal(Guide.suggest(v,[],()=>({...current,unitId:"other"})).scenarioId,"stale");
+  v.frame.simulation=false;
   v.known.commandPoints={a:1,b:2};
   assert.equal(Guide.suggest(v,[{skill:"Roles"}]).scenarioId,"resource");
   assert.match(Guide.suggest(v,[{skill:"Roles"}]).question,/priority/);
@@ -214,6 +302,7 @@ test("altered, missing or disputed replay evidence never becomes a recommended g
   const other = session(t,JSON.stringify(saved));
   other.open(g,{guide:id});
   assert.equal(other.q("[data-guide-pin]"),null);
+  assert.equal(other.q("[data-guide-takeaway]"),null);
   assert.match(other.q("[data-guide-summary]").textContent,/Challenged/);
   open(g,{guide:id,review:{reviewed:()=>g,current:{id:"other"}}});
   assert.equal(q("[data-guide-retry]"),null);
@@ -225,3 +314,88 @@ test("altered, missing or disputed replay evidence never becomes a recommended g
   assert.equal(q("[data-guide-pin]"),null);
   assert.equal(w.WHGameGuide.sessions("40k",w.WHGameRecord.identity(altered)).length,0);
 });
+
+test("side-free legacy sessions can retry, conflicting sides cannot share a pause",t => {
+  const g = fixture("40k"), {S,open,answer,q} = session(t);
+  open(g);
+  answer();
+  q("[data-decision-reveal]").click();
+  q("[data-guide-finish]").click();
+  q("[data-guide-retry]").click();
+  answer();
+  const saved = JSON.parse(S.exportText());
+  const [first,again] = Object.values(saved.record.attempts);
+  const guide=first.replay.guide.sessionId;
+  again.replay.side="B";
+  const conflict = session(t,JSON.stringify(saved));
+  conflict.open(g,{guide});
+  assert.equal(conflict.q("[data-guide-retry]"),null);
+  assert.equal(conflict.q("[data-guide-pin]"),null);
+  assert.match(conflict.q("[data-guide-summary]").textContent,/Restore the original/);
+  delete first.replay.side;
+  delete again.replay.side;
+  const legacy = session(t,JSON.stringify(saved));
+  legacy.open(g,{guide});
+  legacy.q("[data-guide-retry]").click();
+  assert.match(legacy.q("[data-guide-prompt]").textContent,/Necrons/);
+  assert.doesNotMatch(legacy.host.innerHTML,/My choice|First result|SECRET/);
+});
+
+// Exercise the real Games menu against the same history and map stores as
+// the stepper. No Claude, network or private army data in these fixtures.
+function menu(t,records) {
+  const h = session(t), {w} = h;
+  w.eval(fs.readFileSync(path.join(__dirname,"../../web/game_course.js"),"utf8"));
+  w.GAMES = records;
+  w.$ = s => w.document.querySelector(s);
+  w.esc = x => String(x);
+  w.document.body.insertAdjacentHTML("beforeend",
+    '<div id="replay-menu"></div><details><summary>Backups</summary><input type="file" id="gx-restore"></details>');
+  const app = fs.readFileSync(path.join(__dirname,"../../web/app2.js"),"utf8");
+  w.eval(app.slice(app.indexOf("const mapReviews ="),app.indexOf("function closeReplay()")) +
+    "\nwindow.menu = replayMenu; window.reviews = mapReviews;");
+  return h;
+}
+
+for (const game of ["40k","aos"]) {
+  test(game+" course handoff skips sparse and ambiguous sources and rechecks the selected revision",t => {
+    const g=fixture(game), army=g.armies.B.faction;
+    const mirror=fixture(game);
+    mirror.armies.A.faction=army;
+    const sparse=fixture(game);
+    sparse.events=sparse.events.slice(0,1);
+    sparse.armies.B.list=[];
+    const {w}=menu(t,[mirror,sparse]);
+    w.openReplay=(...args) => { w.called=args; return true; };
+    assert.equal(w.courseReplay(game,army),null);
+    g.spatial.units.push({id:"screen",side:"B",name:"Screen",region:"right",evidence:"Deployment"});
+    w.GAMES.push(g);
+    const open=w.courseReplay(game,army);
+    assert.ok(open());
+    assert.equal(w.called[0],g);
+    assert.deepEqual(w.called.slice(1),[true,undefined,"original",undefined,true,"B"]);
+    g.events[1].event="Another extraction";
+    assert.equal(open(),false);
+    w.benchmarkMode=()=>true;
+    assert.equal(w.courseReplay(game,army),null);
+  });
+
+  test(game+" missing session boards offer restore once and never substitute another edition of the source",t => {
+    const g=fixture(game), {w,open,answer,q,S}=menu(t,[]);
+    open(g); answer(); q("[data-decision-reveal]").click();
+    const ref=S.attempts(game)[0].replay;
+    const after=menu(t,[{...g,source_hash:"another"}]);
+    assert.ok(after.S.importText(S.exportText()).ok);
+    const doc=after.w.document, el=doc.querySelector("#replay-menu");
+    after.w.menu();
+    assert.match(el.textContent,/1 saved board is missing/);
+    assert.doesNotMatch(el.innerHTML,/SECRET|My choice|First result/);
+    el.querySelector("button").click();
+    assert.equal(doc.activeElement.id,"gx-restore");
+    assert.ok(doc.querySelector("details").open);
+    after.w.GAMES.push(g); after.w.menu();
+    assert.doesNotMatch(el.textContent,/missing/);
+    assert.match(el.textContent,/Session reviews/);
+    assert.equal(ref.revisionId,w.WHGameRecord.identity(g).revisionId);
+  });
+}

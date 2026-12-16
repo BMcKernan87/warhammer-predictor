@@ -629,11 +629,16 @@ position, your decision and the later observations. Select one cue for
    AoS uses Into the Fire turn scoring and its own assignment and tie rules.
    Supply the check, current status, effective value per contributing base,
    other friendly and enemy totals, other holdings and any required history.
-   The exercise assumes uniform contributions and fixed other holdings.
-   It excludes tactics and final bonuses. Clear the assumptions to see which
-   results the source geometry alone justifies.
+   Set a common contribution, then change individual models, exclude
+   them or mark them unknown. Check which contributors could change
+   control or VP. Other holdings stay fixed across your plans. When the
+   revealed turn matches a supported window, you can use its timing.
+   The exercise excludes tactics and final bonuses. Clear the assumptions
+   to see which results the source geometry alone justifies.
 5. **Save comparison** keeps the inputs in your coaching record. Reopen it
-   in Games to choose again before seeing results. Matching saved routes can
+   in Games to choose again before seeing results. A matching commitment
+   also shows the prior fallback and scoring assumptions. Changing a
+   route or budget starts a fresh test. Matching saved routes can
    also fill B. Explicitly revealing the recorded action marks it as seen.
    A different acting unit is identified without assigning its action to
    your unit. A pending guess keeps that action hidden.
@@ -642,7 +647,11 @@ position, your decision and the later observations. Select one cue for
 route sees the first unit's resulting position. Check the selected window
 against 40K first player or the two declared AoS round orders. No priority
 roll or resource spend is generated. Deployment remains a discussion of
-setup constraints. Resetting returns to the same recorded formations.
+setup constraints. Look for the first difference between orders and
+check whether a change in route would alter it. **Save sequence** keeps
+the inputs. Use **Saved sequences** in Games for a fresh choice at that
+exact action. If Games reports missing boards after a history import,
+restore the matching replay and map backups to retry.
 
 ### Carry a lesson into another game
 
@@ -654,3 +663,11 @@ and fallback after committing. Use the challenge option if an exercise is
 ambiguous. A relevant miss can suggest a different position or an explicitly
 labelled retry. Take a cue into Today and record whether you used it, missed
 it, had no opportunity or left it unrated. No AI service is needed.
+
+After committing, change one assumption to see whether the reasoning
+still holds. **Open guided replay** appears when a usable replay has your
+army on exactly one side. The prompt stays with that army, even if it
+deployed second. Follow-up exercises include timing and replacement roles
+for all four armies. Expand the progress summary in Today or Ledger to
+compare first attempts, changed facts, retries and tabletop reports. Only
+Used and Missed count as opportunities to use a cue.

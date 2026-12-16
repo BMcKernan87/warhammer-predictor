@@ -186,7 +186,7 @@
     if (opts.screen && root.WHGameMoveView) {
       let preset;
       addTrial("move", "Plan a move", (map,drill) => {
-        root.WHGameMoveView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.movement,preset);
+        root.WHGameMoveView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.movement,preset,opts.observed);
         preset = null;
       });
       controls.retryMove = plan => {
@@ -197,8 +197,20 @@
         return !!query("[data-move-commit]");
       };
     }
-    if (opts.screen && root.WHGameSequenceView)
-      addTrial("sequence","Two units",(map,drill) => root.WHGameSequenceView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.phase));
+    if (opts.screen && root.WHGameSequenceView) {
+      let preset;
+      addTrial("sequence","Two units",(map,drill) => {
+        root.WHGameSequenceView.mount(map,drill,opts.screen(),terrain,objective?.id,opts.phase,opts.movement,preset);
+        preset = null;
+      });
+      controls.retrySequence = plan => {
+        preset = plan;
+        panel.open = true;
+        view = "sequence";
+        draw();
+        return !!query("[data-sequence-reveal]");
+      };
+    }
     if (opts.screen && root.WHGameScreenView)
       addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
     if (opts.screen && root.WHGameDetourView) {

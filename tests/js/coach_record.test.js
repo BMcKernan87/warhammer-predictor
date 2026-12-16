@@ -593,3 +593,22 @@ test("a Detour remains available for backup when storage is full and retries on 
   reopened.init();
   assert.deepEqual(reopened.detours("40k"),[card]);
 });
+
+test("a challenged replay remains in history but stops recommending, pinning and linking the cue", () => {
+  const {s} = store(), id = cue(s,"40k","Name a backup");
+  const items = [{id:"spare",skill:"Roles",title:"Name the replacement"}];
+  assert.equal(s.recommend("40k",items)[0].kind,"replay");
+  const linked = s.saveGame({game:"40k",next:true,lessonId:id});
+  s.saveGame({...linked,lessonOutcome:"missed"});
+  assert.equal(s.recommend("40k",items)[0].kind,"table");
+  assert.ok(s.dispute(id,{reason:"missing"}));
+  assert.equal(s.recommend("40k",items).some(x => ["table","replay"].includes(x.kind)),false);
+  assert.equal(s.pinLesson("40k",id),false);
+  assert.equal(s.saveGame({game:"40k",next:true,lessonId:id}),null);
+  const other = store().s;
+  assert.ok(other.importText(s.exportText()).ok);
+  assert.equal(other.games("40k")[0].tableLesson.outcome,"missed");
+  assert.ok(other.withdraw(id));
+  assert.equal(other.recommend("40k",items)[0].kind,"table");
+  assert.ok(other.pinLesson("40k",id));
+});

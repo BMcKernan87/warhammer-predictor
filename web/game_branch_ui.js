@@ -68,7 +68,7 @@
     const actors = units.filter(unit => !side || unit.side === side);
     const byId = id => units.find(u => u.id === id);
     const unitOptions = list => list.map(u => option(u.id,u.label)).join("");
-    let saved = store.branches(view.game,ref).filter(row => row.plan.kind !== "formation"), selected = null, dirty = false, locked = false, after = null;
+    let saved = store.branches(view.game,ref).filter(row => !["formation","sequence"].includes(row.plan.kind)), selected = null, dirty = false, locked = false, after = null;
     host.innerHTML = '<details class="pip-branch" data-branch-panel><summary>Try an alternative</summary>' +
       '<div class="branch-body"><label data-branch-picker>Saved alternatives at this step<select data-branch-saved></select></label>' +
       '<form data-branch-form novalidate><div class="branch-cols">' +

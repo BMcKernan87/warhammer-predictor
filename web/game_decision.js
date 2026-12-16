@@ -5,6 +5,7 @@
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
   const blocked = () => typeof benchmarkMode === "function" && benchmarkMode();
   const regions = {"a-deployment":"A deployment", left:"Left", centre:"Centre", right:"Right", "b-deployment":"B deployment"};
+  const inches = pos => pos.map(n => +n.toFixed(2)).join(", ") + " inches";
   const sourceLabel = origin => ({"source-observation":"reported", "user-observation":"your observation",
     "user-estimate":"your estimate", inference:"inferred", simulation:"simulated"})[origin] || "source unknown";
   const seen = (game, ref) => { if (!blocked()) root.WHRecord?.markReplay(game, ref); };
@@ -31,7 +32,7 @@
     const parts = [frame.simulation ? "VTT training simulation · " + title : title, "A · " + frame.names.A + ", B · " + frame.names.B,
       vp?.snapshot || vp?.rounds ? (vp.snapshot ? "Simulated VP totals A " : "Reported VP totals A ") + vp.a + ", B " + vp.b + (vp.partial ? " (partial)" : "") : "VP unknown"];
     if (unit) {
-      const loc = unit.pos ? unit.pos.join(", ") + " inches" : unit.region;
+      const loc = unit.pos ? inches(unit.pos) : unit.region;
       const age = frame.stepIndex - unit.observedAt;
       parts.push(unit.name + " · " + (unit.statusObservation ? unit.status : "status unconfirmed") + " · " +
         (loc ? unit.locationKind + " " + loc + (age > 0 ? ", last seen " + age + " steps ago" : "") : "location unknown"));
@@ -48,7 +49,7 @@
     const recorded = after.frame.units.find(u => u.id === actor);
     if (plan.unitId && actor) updates.push(actor === plan.unitId ? "The same unit acted." : "A different unit acted.");
     if (recorded && recorded.observedAt === after.frame.stepIndex) {
-      const to = recorded.pos ? recorded.pos.join(", ") + " inches" : regions[recorded.region];
+      const to = recorded.pos ? inches(recorded.pos) : regions[recorded.region];
       if (to) updates.push("Destination · " + to + " (" + recorded.locationKind + ").");
     }
     for (const u of after.frame.units) {
@@ -184,7 +185,7 @@
       const roster = view.roster?.[prompt.side];
       const entry = {...pin, ...packet, confidence:Number(field("confidence").value) || null,
         replay:{...pin.replay,faction:army.slice(0,120),unitId:unit?.id || null,region:region || null,
-          ...(guide ? {guide:guide.pin} : {}),...(branchId ? {branchId} : {})}};
+          ...(guide ? {guide:guide.pin,side:guide.pause.side} : {}),...(branchId ? {branchId} : {})}};
       committed = true;
       const logged = root.WHPractice.record({...entry, army:Array.isArray(roster) ? S.armyFor(game,army,roster.join("\n")) : null});
       form.remove();

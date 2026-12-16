@@ -529,6 +529,58 @@ window.canPractiseReplay = function(game,ref) {
   return !!source && actionAtPin(WHGameStepper.steps(source),ref) > 0 &&
     mapReviews.session(source).pinned(ref.mapRevision);
 };
+// Only an exact, unambiguous army match can open a board from an exercise.
+// Keep the archive and any result text out of the exercise's DOM.
+window.courseReplay = function(game,faction) {
+  if (activeReplay || !mapReviews || benchmarkMode() || !window.WHGameGuide) return null;
+  const army = window.WHGameCourse?.identify(game,faction);
+  if (!army) return null;
+  for (const g of replayRecords()) {
+    if (g.game !== game || !g.events?.length) continue;
+    const sides = ["A","B"].filter(s => WHGameCourse.identify(game,g.armies?.[s]?.faction) === army);
+    if (sides.length !== 1) continue;
+    const side = sides[0], review = mapReviews.session(g), versions = review.versions();
+    if (versions.length > 1 || (versions.length && versions[0].id !== review.current.id)) continue;
+    // A matching roster may never have appeared on a usable board. Keep
+    // searching before offering a handoff instead of failing on the first one.
+    const current = review.reviewed(), steps = WHGameStepper.steps(current);
+    const pause = WHGameGuide.next(0,steps.length-1,[],n => WHGameStepper.view(current,n,steps),
+      (n,id) => window.WHGameModels?.inspect(g,n,id),side);
+    if (!pause) continue;
+    const pin = review.current.id, ref = WHGameRecord.identity(g);
+    return () => {
+      if (activeReplay || benchmarkMode()) return false;
+      const source = replayRecords().find(x => x.game === game &&
+        Object.entries(WHGameRecord.identity(x)).every(([k,v]) => ref[k] === v));
+      if (!source) return false;
+      const state = mapReviews.session(source);
+      if (state.versions().length > 1 || state.current.id !== pin || !state.pinned(pin)) return false;
+      return !!openReplay(source,true,undefined,pin,undefined,true,side);
+    };
+  }
+  return null;
+};
+// A coaching backup can arrive before its replay. Count missing boards
+// once regardless of the number of commitments or saved alternatives.
+function missingPracticeBoards(games) {
+  if (!window.WHRecord || benchmarkMode()) return 0;
+  const key = r => JSON.stringify([r.gameId,r.sourceHash,r.revisionId]);
+  const sources = new Map(games.map(g => [key(WHGameRecord.identity(g)),g]));
+  const checked = new Set();
+  let missing = 0;
+  function check(r) {
+    const id = key(r), board = JSON.stringify([id,r.mapRevision]);
+    if (checked.has(board)) return;
+    checked.add(board);
+    const source = sources.get(id);
+    if (!source || (r.mapRevision !== "original" && !mapReviews.session(source).pinned(r.mapRevision))) missing++;
+  }
+  for (const game of ["40k","aos"]) {
+    for (const b of WHRecord.branches?.(game) || []) check(b.ref);
+    for (const a of WHRecord.attempts?.(game) || []) if (a.replay?.guide) check(a.replay);
+  }
+  return missing;
+}
 function replayMenu() {
   const el = $("#replay-menu");
   if (!el || !mapReviews) return;
@@ -538,11 +590,16 @@ function replayMenu() {
   const saved = games.map(g => window.WHRecord?.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []);
   const drills = games.map(g => g.simulation ? window.WHRecord?.detours?.(g.game,WHGameRecord.identity(g)) || [] : []);
   const sessions = games.map(g => window.WHGameGuide?.sessions(g.game,WHGameRecord.identity(g)) || []);
-  const comparisons = games.map(g => (window.WHRecord?.branches?.(g.game,WHGameRecord.identity(g)) || [])
-    .filter(b => b.plan.kind === "formation"));
-  const alternatives = games.map(g => (window.WHRecord?.branches?.(g.game, WHGameRecord.identity(g)) || []).filter(b => b.plan.kind !== "formation"));
+  const plans = games.map(g => window.WHRecord?.branches?.(g.game,WHGameRecord.identity(g)) || []);
+  const comparisons = plans.map(rows => rows.filter(b => b.plan.kind === "formation"));
+  const sequences = plans.map(rows => rows.filter(b => b.plan.kind === "sequence"));
+  const alternatives = plans.map(rows => rows.filter(b => !["formation","sequence"].includes(b.plan.kind)));
   const steps = games.map(g => WHGameStepper.steps(g));
   const branchLabel = {hold:"Hold",move:"Move",target:"Change target",activate:"Activate first"};
+  function planLabel(n,b) {
+    const at = actionAtPin(steps[n],b.ref);
+    return at > 0 ? "before action "+at : "missing step";
+  }
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
     `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
       <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
@@ -552,7 +609,9 @@ function replayMenu() {
       ${sessions[n].length ? `<details><summary>Session reviews (${sessions[n].length})</summary>
         ${sessions[n].map((session,j) => `<button type="button" class="lnk" data-guide-game="${n}" data-guide-review="${j}">Review ${sessions[n].length-j} · ${session.count} decision${session.count === 1 ? "" : "s"}</button>`).join("")}</details>` : ""}
       ${comparisons[n].length ? `<details><summary>Saved move comparisons (${comparisons[n].length})</summary>
-        ${comparisons[n].map((b,j) => `<button type="button" class="lnk" data-retry-move="${j}" data-study-game="${n}">Compare again · ${comparisons[n].length-j} · before action ${actionAtPin(steps[n],b.ref)}</button>`).join("")}</details>` : ""}
+        ${comparisons[n].map((b,j) => `<button type="button" class="lnk" data-retry-move="${j}" data-study-game="${n}">Compare again · ${comparisons[n].length-j} · ${planLabel(n,b)}</button>`).join("")}</details>` : ""}
+      ${sequences[n].length ? `<details><summary>Saved sequences (${sequences[n].length})</summary>
+        ${sequences[n].map((b,j) => `<button type="button" class="lnk" data-retry-sequence="${j}" data-study-game="${n}">Try both orders · ${sequences[n].length-j} · ${planLabel(n,b)}</button>`).join("")}</details>` : ""}
       ${drills[n].length ? `<details><summary>Saved movement drills (${drills[n].length})</summary>
         ${drills[n].map((card,j) => {
           const step = steps[n].findIndex(s => s.eventId === card.ref.cutoffId);
@@ -571,6 +630,24 @@ function replayMenu() {
           const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
         }).join("")}</details>` : ""}</div>`).join("") : "";
+  const missing = missingPracticeBoards(games);
+  if (missing) {
+    const notice = document.createElement("p");
+    notice.className = "src";
+    notice.textContent = missing + (missing === 1 ? " saved board is" : " saved boards are") +
+      " missing. Your practice history is safe. Restore the original replay and map to retry. ";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "lnk";
+    button.textContent = "Restore a replay";
+    button.onclick = () => {
+      const input = $("#gx-restore");
+      input.closest("details").open = true;
+      input.focus();
+    };
+    notice.append(button);
+    el.prepend(notice);
+  }
   el.onclick = e => {
     const guided = e.target.closest("[data-guide-game]");
     if (guided) {
@@ -582,11 +659,13 @@ function replayMenu() {
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
     const n = b.dataset.studyGame ?? b.dataset.tryGame;
-    const comparison = comparisons[n][b.dataset.retryMove];
+    const sequence = sequences[n][b.dataset.retrySequence];
+    const comparison = sequence || comparisons[n][b.dataset.retryMove];
     if (comparison) {
-      if (openReplay(games[n],false,undefined,comparison.ref.mapRevision) && !activeReplay.retryMove(comparison)) {
+      if (openReplay(games[n],false,undefined,comparison.ref.mapRevision) &&
+          !(sequence ? activeReplay.retrySequence(sequence) : activeReplay.retryMove(comparison))) {
         closeReplay();
-        $("#gx-restore-status").textContent = "This comparison needs its original unit, action and preceding step. Restore its replay backup.";
+        $("#gx-restore-status").textContent = "Restore the original replay and map to retry this plan with the same units, settings and action.";
       }
       return;
     }
@@ -618,7 +697,7 @@ function closeReplay() {
   $("#replay-home").hidden = benchmarkMode();
   replayKey = ""; renderGames();
 }
-function openReplay(g,practice = false,target,mapRevision,branch,guide) {
+function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide) {
   if (!g || !mapReviews || benchmarkMode()) return;
   const host = $("#replay-open"), review = mapReviews.session(g);
   if (mapRevision && !review.pinned(mapRevision)) {
@@ -654,7 +733,7 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide) {
     runExtract({record:g,file,button:enrich,out});
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
-    practice,target,review,branch,guide,
+    practice,target,review,branch,guide,guideSide,
     study:(step,pin) => { if (openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });

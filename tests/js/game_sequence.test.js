@@ -1,7 +1,8 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), {JSDOM} = require("jsdom");
-const {compare,timing} = require("../../web/game_sequence.js");
+const {compare,timing,normalizePlan,alternative} = require("../../web/game_sequence.js");
+const Record = require("../../web/coach_record.js");
 
 function board(game,first=[20,20],second=[14,20]) {
   const aos = game === "aos";
@@ -133,7 +134,7 @@ function screen(t) {
     q(s).dispatchEvent(new w.Event("change",{bubbles:true}));
   };
   const [map,host] = w.document.body.children;
-  const mount = (s,phase) => w.WHGameSequenceView.mount(map,host,s,[],"o1",phase);
+  const mount = (s,phase,actions,preset) => w.WHGameSequenceView.mount(map,host,s,[],"o1",phase,actions,preset);
   return {w,q,host,map,change,mount};
 }
 
@@ -198,3 +199,128 @@ test("deployment remains qualitative, missing allies and setup review never expo
   assert.match(host.textContent,/two living friendly/);
   assert.equal(q("guess"),null);
 });
+
+for (const game of ["40k","aos"]) {
+  const saved = inputs => ({kind:"sequence",unitId:"u1",trial:{version:1,...inputs}});
+  test(game+" · canonical plans contain inputs only and reject the wrong timing or aliased units", () => {
+    const raw = saved(plan(game));
+    const valid = normalizePlan(raw,game);
+    assert.deepEqual(valid,raw);
+    raw.trial.b.dir = 4;
+    assert.equal(valid.trial.b.dir,2);
+    assert.deepEqual(normalizePlan(valid),valid);
+    assert.throws(() => normalizePlan(valid,game === "40k" ? "aos" : "40k"));
+    for (const patch of [{version:2},{allyId:"u1"},{foeId:"u1"},{foeId:"u2"},{foeId:42},{objectiveId:""},
+      {a:order(-1,2)},{b:order(8,2)},{a:order(1,0,-1)},{b:order(1,5,13)},{a:order(1,13)},
+      {b:order(3,2,0,-1)},{a:order(1,3,0,Infinity)},{a:order(1,5,0,1007)},{window:"instant"},
+      {answer:"ab"},{a:{...order(0,0),ok:true}}])
+      assert.throws(() => normalizePlan({...valid,trial:{...valid.trial,...patch}},game));
+    assert.throws(() => normalizePlan({...valid,grade:"passed"},game));
+    const s = board(game);
+    s.own.objectives.push({...s.own.objectives[0]});
+    assert.ok(compare(s,[],raw.trial).reason);
+  });
+
+  test(game+" · explain the first missed check even if a later route is blocked", () => {
+    const s = board(game), p = plan(game,order(2,6),order(2,6,0,1),"each");
+    const result = compare(s,[],p);
+    assert.equal(result.answer,"neither");
+    assert.equal(result.ab.missed,"a");
+    assert.equal(result.ab.blocked,"b");
+    assert.equal(result.ab.steps.length,1);
+    assert.equal(result.ba.blocked,"b");
+    assert.equal(result.ba.missed,undefined);
+    assert.equal(alternative(s,[],p,result.answer),null);
+  });
+
+  test(game+" · a changed checkpoint genuinely flips a handoff to a tie and reopens blind", t => {
+    const {mount,q,host} = screen(t);
+    const s = board(game,[20,20],[26,22]), p = plan(game,order(6,6),order(6,4),"each");
+    const immutable = structuredClone({s,p});
+    assert.ok(mount(s,"Movement",null,saved(p)));
+    assert.equal(q("change"),null);
+    assert.equal(q("risk"),null);
+    q("guess][value=ba").click();q("reveal").click();
+    assert.match(q("difference").textContent,/0 bases with unit 1 first, 2 with unit 2 first/);
+    assert.equal(host.querySelectorAll("[data-sequence-risk]").length,2);
+    assert.match(q("result").textContent,/who can cover/);
+    assert.equal(q("change").dataset.sequenceChange,"window");
+    assert.match(q("change").parentElement.textContent,/turn end → Both/);
+    q("change").click();
+    assert.equal(q("window").value,"end");
+    assert.equal(q("answer"),null);
+    assert.equal(q("reveal").disabled,true);
+    assert.equal(q("difference"),null);
+    q("guess][value=both").click();q("reveal").click();
+    assert.equal(q("answer").dataset.sequenceAnswer,"both");
+    assert.match(q("difference").textContent,/Both pass/);
+    assert.match(q("change").parentElement.textContent,/2 then 1/);
+    assert.deepEqual({s,p},immutable);
+  });
+
+  test(game+" · saved sequence survives a backup with its original pin and neither answer nor grade", t => {
+    const {mount,q,host,change} = screen(t);
+    const s = board(game), p = plan(game), preset = saved(p);
+    const ref = {gameId:game+"-example",sourceHash:"example",revisionId:"r1",
+      mapRevision:"map-test",cutoffId:"f6",eventId:"f7"};
+    const device = () => { const store = Record.create(); store.init(); return store; };
+    const source = device(), fresh = device();
+    const actions = {saveSequence:plan => source.saveBranch(game,ref,plan)};
+    assert.ok(mount(s,"Deployment",actions,preset));
+    assert.equal(q("save"),null);
+    q("guess][value=neither").click();q("reveal").click();
+    assert.match(q("difference").textContent,/Unit 2 cannot go first/);
+    assert.match(q("risk").textContent,/More exposed/);
+    const stale = q("save");
+    change("a-length",3);
+    stale.click();
+    assert.equal(source.branches(game).length,0);
+    change("a-length",4);
+    q("guess][value=ab").click();q("reveal").click();q("save").click();
+    assert.equal(q("save").disabled,true);
+    const one = source.branches(game)[0];
+    assert.deepEqual(one.plan,preset);
+    assert.deepEqual(one.ref,ref);
+    for (let i=0;i<2;i++) assert.equal(fresh.importText(source.exportText()).ok,true);
+    assert.equal(fresh.attempts(game).length,0);
+    assert.equal(fresh.branches(game).length,1);
+    assert.equal(fresh.branches(game,{...ref,mapRevision:"map-other"}).length,0);
+    const blank = fresh.branches(game,ref)[0].plan;
+    assert.ok(mount(s,"Movement",actions,blank));
+    assert.equal(q("a-length").value,"4");
+    assert.equal(q("b-length").value,"6");
+    assert.equal(q("reveal").disabled,true);
+    assert.equal(host.querySelector("input:checked"),null);
+    assert.equal(q("save"),null);
+    assert.equal(q("answer"),null);
+    assert.equal(q("risk"),null);
+    for (const bad of [{...blank,unitId:"missing"},saved({...p,objectiveId:"wrong"}),saved({...p,allyId:"missing"}),
+      saved({...p,foeId:"unknown"}),saved({...p,foeId:""}),saved({...p,b:order(2,3,0,9.75)})]) {
+      assert.equal(mount(s,"Movement",actions,bad),false);
+      assert.equal(q("reveal"),null);
+    }
+  });
+
+  test(game+" · both movement budgets independently retain their recorded source and value", t => {
+    const {mount,q,change} = screen(t);
+    const s = board(game);
+    for (const u of [s.own,...s.allies,...s.foes]) {
+      u.version = 2;
+      u.movementVersion = 1;
+      const first = u === s.own;
+      u.movement = {basis:first ? "normal" : "spent",allowance:first ? 6.25 : 0,sourceFrame:"f6",profileRef:"test-"+u.unitId};
+    }
+    const p = saved(plan(game,order(2,4,0,6.25),order(0,0,0,0)));
+    assert.ok(mount(s,"Movement",null,p));
+    assert.match(q("a-source").textContent,/Recorded normal.*test-u1.*f6/);
+    assert.match(q("b-source").textContent,/Recorded spent.*test-u2.*f6/);
+    assert.equal(q("a-budget").value,"6.25");
+    assert.equal(q("b-budget").value,"0");
+    assert.equal(q("b-dir").disabled,true);
+    change("b-budget",1);
+    assert.match(q("b-source").textContent,/Hypothetical/);
+    assert.match(q("a-source").textContent,/Recorded/);
+    s.own.movement.allowance = 6;
+    assert.equal(mount(s,"Movement",null,p),false);
+  });
+}

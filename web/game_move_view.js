@@ -68,7 +68,7 @@
     return svg+'</svg>';
   }
 
-  function mount(map,host,source,terrain=[],objectiveId,actions,preset) {
+  function mount(map,host,source,terrain=[],objectiveId,actions,preset,observed) {
     map.replaceChildren();
     host.replaceChildren();
     const {own,foes=[],allies=[]} = source || {};
@@ -146,6 +146,18 @@
       ...(k === "r" ? {budget:+q("r-budget").value} : {bend:+q(k+"-bend").value})});
     const read = () => ({version:1,objectiveId:q("objective").value,foeId:q("foe").value,budget:+q("budget").value,
       a:get("a"),b:q("second").checked ? get("b") : null,reply:q("counter").checked ? get("r") : null});
+    const differences = (t,v) => {
+      const fields = [];
+      if (t.objectiveId !== v.objectiveId) fields.push("marker");
+      if (t.foeId !== v.foeId) fields.push("enemy");
+      if (t.budget !== v.budget) fields.push("movement budget");
+      if (t.reply?.dir !== v.reply?.dir || t.reply?.length !== v.reply?.length) fields.push("reply path");
+      if (t.reply?.budget !== v.reply?.budget) fields.push("reply budget");
+      return fields;
+    };
+    // Prior private notes and scoring inputs never populate a retry prompt.
+    const sameTrial = (t,v) => !differences(t,v).length && sameRoute(t.a,v.a) &&
+      (!t.b && !v.b || !!t.b && !!v.b && sameRoute(t.b,v.b));
     if (preset) {
       q("objective").value = preset.objectiveId;
       q("foe").value = preset.foeId;
@@ -156,30 +168,28 @@
       setRoute("a",preset.a);
       if (preset.b) setRoute("b",preset.b);
       if (preset.reply) setRoute("r",preset.reply);
-      const same = root.WHGameRecord.fingerprint;
-      if (same(read()) !== same(preset) || (preset.foeId && !foe()) ||
+      if (!sameTrial(read(),preset) || (preset.foeId && !foe()) ||
+          (preset.version === 2 && !root.WHGameCheckpoint?.normalizeFacts(preset.scoring,own.game,own)) ||
           [...host.querySelectorAll("select")].some(el => el.selectedIndex < 0)) {
         host.textContent = "Restore the original unit, marker, opponent and route settings.";
         return;
       }
     }
-    const matches = (a,b) => a.budget === b.budget && a.foeId === b.foeId && a.objectiveId === b.objectiveId &&
-      ((!a.reply && !b.reply) || (a.reply && b.reply && a.reply.length === b.reply.length &&
-       a.reply.dir === b.reply.dir && a.reply.budget === b.reply.budget));
     function offerSaved(t) {
       const box = q("saved");
       box.replaceChildren();
       if (!t.b || !actions?.saved) return;
       const candidates = actions.saved();
-      const routes = candidates.filter(v => matches(t,v)).flatMap(v => [v.a,v.b]).filter(Boolean);
+      const routes = candidates.filter(v => !differences(t,v).length).flatMap(v => [v.a,v.b]).filter(Boolean)
+        .filter((r,i,all) => all.findIndex(x => sameRoute(x,r)) === i);
       if (routes.length) {
         box.innerHTML = select("saved-route","Load a matching saved route");
         option("saved-route","","Choose a route");
         routes.forEach((r,i) => option("saved-route",i,directions[r.dir]+" "+r.length+"″ · "+
           (r.bend ? "bend "+r.bend+"″" : "direct")));
       }
-      if (candidates.some(v => !matches(t,v)))
-        box.append(make("p","Other saved routes use a different marker, opponent, budget or response."));
+      const changed = [...new Set(candidates.flatMap(v => differences(t,v)))];
+      if (changed.length) box.append(make("p","Other saved routes differ in "+changed.join(", ")+"."));
       if (q("saved-route")) q("saved-route").onchange = e => {
         if (e.target.value !== "") setRoute("b",routes[+e.target.value]);
       };
@@ -294,13 +304,14 @@
         line("New gap",p => fmt(p.response?.gap));
         line("New pair",p => pair(p.response));
         line("After reply",p => p.response && !p.response.blocked ? odds(p.response) : "—");
+        line("Enemy bases in range after reply",p => p.response?.count ?? "—");
       }
       out.append(table);
       for (const p of plans) {
         const r = p.row;
         const issues = [r.reason,r.countReason,r.exposureReason].filter(Boolean);
         if (t.reply && !r.blocked) {
-          const why = p.response?.reason || p.response?.exposureReason || (p.key === "b" ? b : a).reply?.reason;
+          const why = p.response?.reason || p.response?.exposureReason || p.response?.countReason || (p.key === "b" ? b : a).reply?.reason;
           if (why) issues.push("Reply · "+why);
         }
         if (issues.length) out.append(make("p",p.label+" · "+[...new Set(issues)].join(" ")));
@@ -321,26 +332,54 @@
       if (t.reply) {
         out.append(make("p","Enemy reply · "+directions[t.reply.dir]+" "+fmt(t.reply.length)+" with "+fmt(t.reply.budget)+" available."));
         if (q("fallback").value.trim()) out.append(make("p","Your fallback · "+q("fallback").value.trim()));
+        const r = chosen.response, baseline = chosen.row;
+        if (r?.ways != null && baseline.ways != null) {
+          const diff = r.ways-baseline.ways;
+          out.append(make("p","For "+chosen.label+", that reply gives the enemy "+
+            (diff ? Math.abs(diff)+(diff>0 ? " more" : " fewer")+" successful rolls out of 36" : "the same number of successful rolls")+
+            " for distance. What would make your fallback fail?"));
+        } else out.append(make("p","Check the reply path and eligibility before relying on your fallback."));
+        out.append(make("p","One declared enemy move only. No casualties, combat or later activations are simulated."));
       }
       out.append(make("p","Which marker gain justifies the risk? Check who can take over if the enemy responds."));
       out.append(make("p",(own.game === "40k" ? "40K · Roll the full gap." : "AoS · Reach within ½″.")+
         " Plain 2D6 distance only. Check charge eligibility, paths, modifiers and rerolls separately. Coverage alone cannot award control or VP."));
+      const prior = preset?.version === 2 && sameTrial(t,preset) ? preset : null;
+      if (prior?.fallback) {
+        const last = make("p","Previous fallback · "+prior.fallback);
+        last.dataset.movePrevious = "";
+        q("extra").append(last);
+      }
+      let checkpoint, saveButton, saveStatus;
+      function changedFacts(facts) {
+        if (!saveButton) return;
+        saveButton.disabled = !facts;
+        saveStatus.textContent = facts ? "" : "Check the scoring inputs before saving.";
+      }
       if (root.WHGameCheckpointView && t.objectiveId) {
         const details = make("details"), panel = make("div");
         details.append(make("summary","Test a scoring check"),panel);
         q("extra").append(details);
-        root.WHGameCheckpointView.mount(panel,{scene,terrain,plans,objectiveId:t.objectiveId});
+        const facts = prior?.scoring || {};
+        if (Object.keys(facts).length) {
+          details.open = true;
+          details.insertBefore(make("p","Restored practice assumptions for this comparison."),panel);
+        }
+        checkpoint = root.WHGameCheckpointView.mount(panel,{scene,terrain,plans,objectiveId:t.objectiveId,observed},facts,changedFacts);
       }
       if (actions?.save) {
-        const note = make("p");
-        const save = action("Save comparison","save",() => {
-          if (!save.isConnected) return;
-          const saved = actions.save(t);
-          save.disabled = !!saved;
-          note.textContent = saved ? "Reopen from Games → Saved move comparisons. "+(root.WHRecord?.savedLabel?.() || "") :
+        saveStatus = make("p");
+        saveButton = action("Save comparison","save",() => {
+          if (!saveButton.isConnected) return;
+          const scoring = checkpoint ? checkpoint.read() : prior?.scoring || {};
+          if (!scoring) return changedFacts(null);
+          const fallback = t.reply ? q("fallback").value.trim() : "";
+          const saved = actions.save(fallback || Object.keys(scoring).length ? {...t,version:2,fallback,scoring} : t);
+          saveButton.disabled = !!saved;
+          saveStatus.textContent = saved ? "Reopen from Games → Saved move comparisons. "+(root.WHRecord?.savedLabel?.() || "") :
             "Unable to save. Check the replay and your coaching record.";
         });
-        q("extra").append(note);
+        q("extra").append(saveStatus);
       }
       if (actions?.reveal) {
         const record = make("p");

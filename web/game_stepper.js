@@ -128,7 +128,7 @@
     const guide = opts.practice && opts.guide && identity && root.WHGameGuide;
     const offered = [];
     const inspect = (at,id) => root.WHGameModels?.inspect(source,at,id);
-    const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect);
+    const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect,opts.guideSide);
     const opening = guide && opts.guide === true && scan(0);
     const reviewing = guide && typeof opts.guide === "string";
     const sessionId = guide && (reviewing ? opts.guide : guide.newSession());
@@ -272,6 +272,8 @@
           saved:() => valid() ? (root.WHRecord?.branches?.(source.game,ref(at+1)) || [])
             .filter(b => b.plan.kind === "formation" && b.plan.unitId === unitId).map(b => b.plan.trial) : [],
           save:trial => valid() && root.WHRecord?.saveBranch?.(source.game,ref(at+1),{kind:"formation",unitId,trial}),
+          saveSequence:plan => valid() && plan?.kind === "sequence" && plan.unitId === unitId &&
+            root.WHRecord?.saveBranch?.(source.game,ref(at+1),plan),
           reveal:() => {
             if (!valid() || pending !== null) return "Finish the pending guess before revealing the next action.";
             const next = list[at+1], id = next.spatial?.unitId;
@@ -282,8 +284,12 @@
             return [actor,next.unit,next.event,centre ? "Recorded centre after this action ("+centre+")" : "No matching measured endpoint."].filter(Boolean).join(" · ");
           }
         } : null;
+        // Source events on simulations stay in original frame order.
+        const frame = at ? source.events[at-1] : source.vtt?.initial;
+        const observed = {mission:source.vtt?.mission,round:list[at].round,phase:list[at].phase,
+          turn:list[at].turn,kind:frame?.kind};
         const view = root.WHGameModelView.mount(panel,snapshot,{
-          phase:list[i].phase, movement,
+          phase:list[i].phase, movement, observed,
           open:prior?.view.open,
           // Capture the revealed step. A pending guess must not advance the exercise.
           terrain:source.spatial.terrain,
@@ -389,7 +395,7 @@
         sessionId,list,skipped,study,read:n => view(g,n,list),retry({target,r}) {
           if (destroyed || target < 1) return;
           const at = target-1;
-          const pause = guide.suggest(view(g,at,list),[],id => inspect(at,id),r.guide.scenarioId);
+          const pause = guide.suggest(view(g,at,list),[],id => inspect(at,id),r.guide.scenarioId,r.side);
           if (!pause) {
             host.querySelector("h3").textContent = "Restore the original replay and map to retry this pause.";
             return;
@@ -560,19 +566,24 @@
     if (practice && guide) offer(opening);
     else if (practice) practise(Number.isInteger(opts.target) && opts.target > 0 && opts.target < list.length ? opts.target : targets[0], opts.branch);
     else draw(false);
-    function retryMove(branch) {
-      if (branch?.plan?.kind !== "formation" || !source.simulation || practice || destroyed ||
+    function retryPlan(branch,kind,method) {
+      if (branch?.plan?.kind !== kind || !source.simulation || practice || destroyed ||
           branch.game !== source.game || !identity || !Object.keys(identity).every(k => branch.ref?.[k] === identity[k]) ||
           branch.ref.mapRevision !== (review?.current.id || "original")) return false;
       const step = list.findIndex((item,n) => item.eventId === branch.ref.cutoffId && list[n+1]?.eventId === branch.ref.eventId);
       if (step < 0) return false;
+      let plan;
+      try { plan = root.WHGameBranch.normalizePlan(branch.plan,source.game); }
+      catch (_) { return false; }
       inspector = null;
-      focusUnit = branch.plan.unitId;
+      focusUnit = plan.unitId;
       go(step);
-      if (inspector?.unitId !== branch.plan.unitId || !inspector.view.retryMove?.(branch.plan)) return false;
+      if (inspector?.unitId !== plan.unitId || !inspector.view[method]?.(plan)) return false;
       openInspector();
       return true;
     }
+    const retryMove = branch => retryPlan(branch,"formation","retryMove");
+    const retrySequence = branch => retryPlan(branch,"sequence","retrySequence");
     function retryDetour(card) {
       if (destroyed || practice || !source.simulation || card?.game !== source.game ||
           !identity || !Object.keys(identity).every(k => identity[k] === card.ref?.[k]) ||
@@ -588,7 +599,7 @@
       openInspector();
       return true;
     }
-    return {steps:list, stop, retryMove, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
+    return {steps:list, stop, retryMove, retrySequence, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
   const api = {steps, known, units, matches, view, reference, decisions, render};

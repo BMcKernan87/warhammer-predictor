@@ -82,8 +82,8 @@
   function lessonPicker(form, game, redraw) {
     const S = R(), box = form.querySelector("[data-today-cues]"), planned = form.dataset.todayGame;
     const active = S.active(game), pin = S.pinnedLesson(game);
-    const choices = S.attempts(game).reverse().filter(a => (a.replay?.revealed ||
-      (a.course && a.dispute?.status !== "open" && root.WHGameCourse?.source(a) &&
+    const choices = S.attempts(game).reverse().filter(a => a.dispute?.status !== "open" && (a.replay?.revealed ||
+      (a.course && root.WHGameCourse?.source(a) &&
         (!active || root.WHGameCourse.identify(game,active.faction) === root.WHGameCourse.identify(game,a.course.faction)))) && a.lesson &&
       (!a.army?.id || !active || active.id === a.army.id));
     if (!choices.length && !pin) { box.replaceChildren(); return; }
@@ -98,12 +98,15 @@
       const a = choices.find(x => x.attemptId === select?.value);
       const pinned = pin && pin.attemptId === a?.attemptId;
       const waiting = pin && !choices.some(x => x.attemptId === pin.attemptId);
+      const reason = pin?.dispute?.status === "open" ? "The pinned cue has an open challenge." :
+        pin?.army?.id && active && active.id !== pin.army.id ? "A cue is pinned for a different saved army." :
+        "The pinned cue is unavailable for this plan.";
       const opponent = form.elements.opponent;
       if (!planned && opponent.value === opponent.defaultValue && opponent.value === faction(a))
         opponent.value = "";
       box.querySelector("[data-today-preview]").innerHTML = `${a ? `<p>${esc(a.lesson)}</p>
         <p class="src">${pinned ? "Pinned · " : ""}${a.retry ? "Retry" : ["viewed","familiar"].includes(a.seen) ? "Previously seen" : "First attempt"}${faction(a) ? " · " + esc(faction(a)) : ""}</p>` : ""}
-        ${waiting ? '<p class="src">A cue is pinned for a different saved army.</p>' : ""}`;
+        ${waiting ? '<p class="src">'+reason+'</p>' : ""}`;
       box.querySelector("[data-today-actions]").innerHTML = `
         ${a && planned && S.canLinkLesson(planned, a.attemptId) ? '<button type="button" class="go sm" data-today-link>Add cue to planned game</button>' : ""}
         ${a && !pinned ? `<button type="button" class="lnk" data-today-pin>${pin ? "Replace pin" : "Pin for later"}</button>` : ""}
@@ -146,8 +149,11 @@
     const linked = games.filter(g => g.tableLesson);
     if (!linked.length) return "";
     const past = linked.filter(g => g.date <= today);
-    const counts = outcomes.map(([v, name]) => name + " " + past.filter(g => g.tableLesson.outcome === v).length);
+    const count = outcome => past.filter(g => g.tableLesson.outcome === outcome).length;
+    const counts = outcomes.map(([v, name]) => name + " " + count(v));
     if (linked.length > past.length) counts.push("Upcoming " + (linked.length - past.length));
+    const use = root.WHGameCourse?.opportunityText?.(count("used"),count("missed"));
+    if (use) counts.push(use);
     return `<p data-today-lessons><b>${linked.some(g => g.tableLesson.ref?.course) ? "Practice" : "Replay"} cues · self-reported</b><br>${counts.join(" · ")}<span class="src">These reports track what you noticed. They do not grade your play.</span></p>`;
   }
 
@@ -317,9 +323,15 @@
       message.focus({preventScroll: true});
     }
     const next = el.querySelector("[data-today-game]");
-    next.refreshCourseCue = system => { if (game === system) lessonPicker(next,game,done); };
+    const refreshProgress = () => root.WHGameCourse?.refreshProgress?.(el.querySelector(".pip-today"),S,game);
+    next.refreshCourseCue = system => {
+      if (game !== system) return;
+      lessonPicker(next,game,done);
+      refreshProgress();
+    };
     lessonPicker(next, game, done);
     const retryCourse = root.WHGameCourseView?.followUp(el,game);
+    if (!retryCourse) refreshProgress();
     for (const b of el.querySelectorAll("[data-today-retry]")) {
       const fields = [...b.form.querySelectorAll("select, textarea")].map(field => [field, field.value]);
       b.onclick = () => {
