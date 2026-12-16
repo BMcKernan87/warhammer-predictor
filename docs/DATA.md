@@ -677,14 +677,6 @@ The full 40K export (Wahapedia, updated 2026-12-11 22:06) was then read the same
 - The reported-change notes (`web/balance_notes.js`) step aside for factions whose data already has the update (`inData`): the prompt says to use the datasheets, and only the mission note stays. Factions not yet updated keep their [Unverified] notes.
 - Tested in `tests/js/balance_update.test.js`.
 
-## Age of Sigmar December 2026 Battlescroll (2026-12-16)
-
-Games Workshop's December 2026 Battlescroll (16 December) changed 251 AoS points values (192 cuts, 59 rises) and some rules, for example the four momentum abilities now add the battle round number to their dice. The page's AoS data is still Wahapedia's export of 2026-11-22, so it predates all of that.
-- The official Battle Profiles PDF was downloaded with Bryan's OK, but its terms forbid text and data mining, so no points were taken from it. The points will come in with a Wahapedia AoS export dated on or after 2026-12-16, compiled the same way as the 40K exports.
-- Until then, AoS analyses get an AOS DATA line (`aosDataNote` in `web/ground.js`): the export date, that it predates the Battlescroll, and that Pip must say so when points or rules could matter and must not guess new values. The line disappears once `rules/index.json` `aos.last_update` is 2026-12-16 or later. Prompt version `pip-tactical-10`.
-- The navigation version line adds "(before Dec 2026 Battlescroll)" after the AoS export date, and AoS worldwide data collected before 2026-12-16 is labelled as predating the Battlescroll (`BALANCE_UPDATES.aos`).
-- Tests: `tests/js/balance_update.test.js`, `tests/js/nav_groups.test.js`.
-
 ## December 2026 rules for the last four factions (2026-12-16)
 
 Wahapedia's 40K export updated 2026-12-15 11:53 was read the same way as on 2026-12-12 (built-in browser on Bryan's computer, gzip and base64 in the page, decoded in the container) and compiled with `rules_build.build_40k`. AoS files are unchanged.
