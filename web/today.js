@@ -9,7 +9,7 @@
   const P = () => root.WHPractice || (node && require("./practice.js"));
   const F = () => root.WHArmyFocus || (node && require("./army_focus.js"));
   const SP = () => root.WHSkillProfile || (node && require("./skill_profile.js"));
-  const LENGTHS = [[5, 1], [10, 4], [15, 3], [30, 6]].sort((a, b) => a[0] - b[0]);
+  const LENGTHS = [[5, 1], [15, 3], [30, 6]];
   const GOALS = [
     "Before each important move, name the next scoring check",
     "Before one major commitment, predict the strongest reply",
@@ -19,7 +19,7 @@
   ];
   const PHASES = {"40k": ["Deployment", "Command", "Movement", "Shooting", "Charge", "Fight", "Reaction"],
     aos: ["Deployment", "Start of turn", "Hero", "Movement", "Shooting", "Charge", "Combat", "End of turn", "Priority roll"]};
-  let length = 10, replayOpen = null;
+  let length = 15, replayOpen = null;
 
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
   const pct = (a, b) => b ? a + " / " + b : "–";
@@ -86,7 +86,11 @@
     const recs = S.recommend(c.game, items, count, {focus: ev.focus});
     const top = ev.focus[0], replay = top && ev.act && typeof root.courseReplay === "function" ? root.courseReplay(c.game, ev.act.faction, top.skill) : null;
     replayOpen = typeof replay === "function" ? replay : null;
-    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>
+    // Exercises are built from the army selected as yours in setup. Say so when
+    // that is not the army you are training.
+    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k])?.id === ev.act.id;
+    const mismatch = ev.act && !loaded ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
+    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
       ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
         const q = items[r.index];
