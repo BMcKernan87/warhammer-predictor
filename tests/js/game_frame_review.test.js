@@ -2,7 +2,7 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const {JSDOM} = require("jsdom");
 const fs = require("node:fs");
-const {region,seconds} = require("../../web/game_frame_review.js");
+const {region,seconds,validBoard} = require("../../web/game_frame_review.js");
 const pairs = require("./fixtures/frame_pairs.js")().cases;
 
 test("Explicit orientation and valid time are required to interpret inputs", () => {
@@ -13,6 +13,24 @@ test("Explicit orientation and valid time are required to interpret inputs", () 
   assert.equal(seconds("[01:02:03.4]"),3723.4);
   assert.equal(seconds("0"),0);
   for (const s of ["","11:60","5.9s","-4","[3","02:02:02:02","6:04 later"]) assert.equal(seconds(s),null);
+});
+
+test("An inset uses the board's thirds and excludes all four margins", () => {
+  const board = [.25,.1,.85,.9];
+  assert.ok(validBoard([0,0,.1,.1]));
+  assert.equal(region([.4,.5],"normal"),"centre");
+  assert.equal(region([.4,.5],"normal",board),"left");
+  assert.equal(region([.4,.5],"reversed",board),"right");
+  assert.equal(region([.55,.5],"reversed",board),"centre");
+  assert.equal(region([.85,.9],"normal",board),"right");
+  assert.equal(region([.25,.1],"normal",board),"left");
+  assert.equal(region([.4,.5],"",board),null);
+  for (const point of [[.24,.5],[.86,.5],[.4,.09],[.4,.91]]) assert.equal(region(point,"normal",board),null);
+  for (const bad of [null,{},[0,0,1],[0,0,1,1,1],[-.1,0,1,1],[0,0,1,1.1],[0,NaN,1,1],
+    [.9,0,.1,1],[0,.9,1,.1],[.48,0,.52,1],[0,.48,1,.52]]) {
+    assert.ok(!validBoard(bad));
+    assert.equal(region([.5,.5],"normal",bad),null);
+  }
 });
 
 function setup(t,game,options={}) {
@@ -55,9 +73,9 @@ function setup(t,game,options={}) {
     Object.defineProperty(q("file"),"files",{configurable:true,value:[{i,video,name:"PrivateFilename.png"}]});
     await q("file").onchange();
   };
-  function mark() {
+  function mark(clientX=38, clientY=63) {
     const canvas = q("photo").querySelector("canvas");
-    canvas.dispatchEvent(new w.MouseEvent("click",{clientX:38,clientY:63,bubbles:true}));
+    canvas.dispatchEvent(new w.MouseEvent("click",{clientX,clientY,bubbles:true}));
   }
   function choose(k,v) { q(k).value=v; q(k).dispatchEvent(new w.Event("change",{bubbles:true})); }
   function accept() {
@@ -68,6 +86,111 @@ function setup(t,game,options={}) {
   viewer.go(1);
   return {w,$,q,open,mark,accept,choose,review,viewer,pair,source,reads,closed:()=>closed};
 }
+
+test("Setting board corners retains a hand mark but invalidates approval and blocks margin overrides", async t => {
+  const {q,open,mark,choose,review} = setup(t,"40k");
+  await open(0);
+  mark(95,40); choose("orientation","normal");
+  assert.equal(q("region").value,"centre");
+  q("confirm").click();
+  assert.equal(q("save").disabled,false);
+  q("bounds").click();
+  assert.equal(q("confirm").checked,false);
+  mark(80,12);
+  q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  mark(220,120);
+  assert.equal(q("confirm").checked,false);
+  choose("orientation","normal");
+  assert.equal(q("region").value,"left");
+  mark(50,40);
+  assert.equal(q("region").value,"");
+  choose("region","left"); q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  assert.equal(review.current.edits.observations.length,0);
+  q("full").click();
+  assert.equal(q("confirm").checked,false);
+  mark(95,40); choose("orientation","normal");
+  assert.equal(q("region").value,"centre");
+});
+
+test("Keyboard corners exclude side panels and cancelling a replacement preserves the board", async t => {
+  const {w,q,open,mark,choose,viewer} = setup(t,"40k");
+  await open(0);
+  const canvas = q("photo").querySelector("canvas");
+  function press(key,n=1) {
+    for (let i=0;i<n;i++) canvas.dispatchEvent(new w.KeyboardEvent("keydown",
+      {key,shiftKey:key!=="Enter",bubbles:true,cancelable:true}));
+  }
+  q("bounds").click();
+  // Move to known edges, independent of where the cursor starts.
+  press("ArrowLeft",11); press("ArrowUp",11); press("ArrowRight",3); press("Enter");
+  press("ArrowRight",11); press("ArrowDown",11); press("Enter");
+  mark(95,40); choose("orientation","normal");
+  assert.equal(q("region").value,"left");
+  q("bounds").click();
+  mark(2,2); mark(4,4);
+  assert.equal(q("save").disabled,true);
+  q("bounds").click();
+  mark(95,40); choose("orientation","normal");
+  assert.equal(q("region").value,"left");
+  assert.equal(viewer.at(),1);
+});
+
+for (const game of ["40k","aos"]) test(game+" · a matched point uses the prior board only until reframed", async t => {
+  const {w,q,open,mark,choose,accept,review,viewer,pair} = setup(t,game);
+  await open(0);
+  q("bounds").click();
+  mark(150,122); mark(20,8);
+  mark(); choose("orientation",pair.orientation);
+  accept();
+  viewer.go("next"); await open(1);
+  assert.match(q("match").textContent,/Possible match/);
+  assert.equal(q("region").value,"");
+  choose("orientation",pair.orientation);
+  // The synthetic token at x=115 is in the screen centre, but the board spans x=20–150.
+  assert.equal(q("region").value,game==="40k" ? "right" : "left");
+  q("confirm").click();
+  assert.equal(q("save").disabled,false);
+  if (game === "aos") {
+    q("save").click();
+    const [,b] = w.WHGameRecord.restore(review.backup()).edits.observations;
+    assert.match(b.evidence,/Reviewed visual match.*Board.*%/);
+    assert.equal(b.value,"left");
+    return;
+  }
+  q("full").click();
+  assert.equal(q("confirm").checked,false);
+  choose("orientation",pair.orientation); choose("region","centre"); q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  mark(115,28);
+  assert.equal(q("region").value,"centre");
+  accept();
+  const [a,b] = w.WHGameRecord.restore(review.backup()).edits.observations;
+  assert.match(a.evidence,/Board.*%/);
+  assert.match(b.evidence,/Hand-marked frame/);
+  assert.equal(b.value,"centre");
+});
+
+test("When a patch is lost, reusing the board still needs a fresh mark and approval", async t => {
+  const {w,q,open,mark,choose,accept,review,viewer} = setup(t,"40k");
+  await open(0);
+  assert.equal(q("reuse").hidden,true);
+  q("bounds").click(); mark(80,12); mark(220,120);
+  mark(95,40); choose("orientation","normal"); accept();
+  w.WHGameFrameMatch.match = () => ({point:null,reason:"No match."});
+  viewer.go("next"); await open(1);
+  assert.equal(q("reuse").hidden,false);
+  q("reuse").click();
+  choose("orientation","normal"); q("confirm").click();
+  assert.equal(q("save").disabled,true);
+  mark(95,40);
+  assert.equal(q("region").value,"left");
+  assert.equal(q("confirm").checked,false);
+  accept();
+  const [,b] = w.WHGameRecord.restore(review.backup()).edits.observations;
+  assert.match(b.evidence,/Hand-marked frame.*Board/);
+});
 
 for (const game of ["40k","aos"]) test(game+" · two reviewed frames keep evidence independent and rewind safely", async t => {
   const {w,$,q,viewer,open,mark,choose,accept,review,pair,source} = setup(t,game);

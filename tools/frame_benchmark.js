@@ -5,7 +5,7 @@
 "use strict";
 const node = typeof module !== "undefined" && module.exports;
 const {match} = node ? require("../web/game_frame_match.js") : root.WHGameFrameMatch;
-const {region} = node ? require("../web/game_frame_review.js") : root.WHGameFrameReview;
+const {region,validBoard} = node ? require("../web/game_frame_review.js") : root.WHGameFrameReview;
 const {HELD_OUT} = node ? require("../web/game_import.js") : root.WHGameImport;
 
 const challenges = ["move","contrast","hold","camera","occlusion","duplicate","cut","return","incomplete","unoriented","substitute"];
@@ -24,16 +24,25 @@ function image(frame) {
     Uint8ClampedArray.from(root.atob(rgba), c => c.charCodeAt(0))};
 }
 
+// A single inset applies to a fixed overhead view in both frames. The source
+// must be on the board even if the map's orientation remains unknown.
+function validInset(board,point,box) {
+  return validBoard(board) && !!region(point,"normal",board) && (!box ||
+    (box[0] < board[2] && box[2] > board[0] && box[1] < board[3] && box[3] > board[1]));
+}
+
 function evaluate(pair) {
-  check(fields(pair,["id","game","challenge","orientation","previous","current","point","expected","review"]) &&
+  check(fields(pair,["id","game","challenge","orientation","previous","current","point","expected","review","board"]) &&
     ["40k","aos"].includes(pair.game) && challenges.includes(pair.challenge), "Invalid system, challenge or field.");
-  const {game,challenge,orientation,point,expected,review} = pair;
+  const {game,challenge,orientation,point,expected,review,board} = pair;
   check(normalized(point,2) && ["normal","reversed",null].includes(orientation), "Invalid click or orientation.");
   if (expected !== null) {
     check(fields(expected,["box","region"]) && ["left","centre","right"].includes(expected.region) &&
       normalized(expected.box,4) && expected.box[0] < expected.box[2] && expected.box[1] < expected.box[3],
       "Expected a labelled target and region, or null for required abstention.");
   }
+  if (board !== undefined)
+    check(validInset(board,point,expected?.box), "Invalid board bounds or target outside the board.");
   if (review !== undefined) {
     check(fields(review,["manual","assisted"]) && [review.manual,review.assisted].every(r =>
       fields(r,["seconds","edits"]) && Number.isFinite(r.seconds) && r.seconds > 0 && r.seconds <= 86400 &&
@@ -41,7 +50,7 @@ function evaluate(pair) {
   }
   const result = match(image(pair.previous),image(pair.current),point);
   check(result.point === null || normalized(result.point,2), "Invalid matcher output.");
-  const proposal = result.point && region(result.point,orientation);
+  const proposal = result.point && region(result.point,orientation,board);
   let outcome;
   if (!proposal) outcome = expected ? "missed" : "withheld";
   else if (!expected) outcome = "unsafe";
@@ -96,7 +105,7 @@ function run(input) {
 }
 
 if (!node) {
-  root.WHFrameBenchmark = {run};
+  root.WHFrameBenchmark = {run,validInset};
   return;
 }
 

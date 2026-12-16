@@ -492,21 +492,29 @@ Only use permitted material. Leave blind evaluation games out.
    the action has a readable timestamp, it supplies the latest permitted
    offset on the same timeline. A browser may show an adjacent frame near
    a cut. Check the preview, especially with clips, or use a screenshot.
-2. Check the squad number. Mark a distinctive feature at the unit's centre.
+2. Use a complete, straight overhead view. If score panels surround the
+   board, choose **Mark board edges** and tap two opposite corners of the
+   tabletop. You can also use the arrow keys and Enter for each corner.
+   Check the outline. **Use whole image** removes it. Leave cropped or
+   angled boards unresolved.
+3. Check the squad number. Mark a distinctive feature at the unit's centre.
    You can tap or use the arrow keys, with Shift for larger moves. Confirm
-   which side of the image corresponds to the map's left. A fully visible,
-   straight overhead board filling the frame can support a rough left,
-   centre or right third. Leave other views unresolved.
-3. Check the estimate or adjust the region. Approving it replaces any point
+   which side corresponds to the map's left. The dashed lines divide the
+   selected board into rough thirds. Marks outside the board cannot be saved.
+4. Check the estimate or adjust the region. Approving it replaces any point
    for this unit at this step on the reviewed map. The source stays intact.
    For an inactive unit, verify a return separately. No image can establish
    a casualty, legal return, distance in inches, scoring or control here.
-4. At the **next** step, open the same panel. Select another screenshot
+5. At the **next** step, open the same panel. Select another screenshot
    or show the next time from the retained video. A similar image patch
    may suggest a unit and mark. Expand **Compare with the previous frame**
    to check both observations. A similar squad can replace the original
    between frames. Choose a different unit or mark manually if needed.
-   Check the orientation again. **Leave unchanged** discards the proposal.
+   Check the orientation and outline again. A possible match carries over
+   the previous board. Changing the edges discards the suggested mark.
+   If there is no match and the camera framing is identical, you can
+   **Reuse previous edges** and mark the unit by hand. **Leave unchanged**
+   discards the proposal.
 
 The comparison uses only a hand-marked sample and one subsequent frame.
 Accepted machine hints never become automatic references. Undo, changing
