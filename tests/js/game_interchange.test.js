@@ -747,3 +747,51 @@ test("Changing a reviewed map preserves formation study but invalidates any pinn
   assert.equal(w.WHRecord.branches("40k").length,2);
   st.destroy();
 });
+
+for (const game of ["40k","aos"]) test(game+" · other threats appear on commitment only, including one reply against a stationary ally",t => {
+  const {w,$} = viewer(t);
+  const g = I.convert(fixture(game));
+  const step = g.events.findIndex(e => e.event === "Move");
+  function unit(side,id,pos,name) {
+    const u = w.WHGameModels.inspect(g,step,"u"+side);
+    assert.ok(!u.reason);
+    return {...u,unitName:name,unitId:id,models:[{...u.models[0],id:id+"0",pos}]};
+  }
+  const scene = {own:unit("A","holder",[10,10],"Holder"),
+    allies:[unit("A","relief",[16,20],"Relief <img>")],
+    foes:[unit("B","foe",[22,20],"Screen"),unit("B","other",[20,14],"Screen")]};
+  const original = JSON.stringify(scene);
+  $("main").innerHTML = "<div id='map'></div><section></section>";
+  const q = k => $("[data-move-"+k+"]");
+  w.WHGameMoveView.mount($("#map"),$("section"),scene,[],"o1");
+  const choose = () => {
+    q("choice][value=a").click();
+    assert.equal(q("threats"),null);
+    q("commit").click();
+    assert.equal(q("threats").open,false);
+    q("threats").querySelector("summary").click();
+  };
+  choose();
+  assert.match(q("threats").textContent,/Enemy E2 · Screen/);
+  assert.doesNotMatch(q("threats").textContent,/Ally F|Relief/);
+  assert.equal(q("threats").querySelectorAll("dd").length,2);
+  q("reset").click();
+  q("counter").click();
+  q("second").click();
+  choose();
+  const panel = q("threats");
+  assert.match(panel.textContent,/Ally F1 · Relief <img>/);
+  assert.equal(panel.querySelector("img"),null);
+  assert.match(panel.querySelector("svg").textContent,/E2/);
+  assert.match(panel.querySelector("svg").textContent,/F1/);
+  assert.equal(panel.querySelectorAll("section").length,2);
+  const [other,ally] = panel.querySelectorAll("section");
+  assert.deepEqual([...other.querySelectorAll("dt")].map(e=>e.textContent),["Hold","A","B"]);
+  assert.equal(other.querySelector("[aria-current]").textContent,"A");
+  assert.deepEqual([...ally.querySelectorAll("dt")].map(e=>e.textContent),["Before","After"]);
+  assert.match(ally.textContent,/\/36/);
+  assert.equal(w.WHRecord.attempts(game).length,0);
+  q("reset").click();
+  assert.equal(q("threats"),null);
+  assert.equal(JSON.stringify(scene),original);
+});

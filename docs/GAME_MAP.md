@@ -624,6 +624,12 @@ position, your decision and the later observations. Select one cue for
    each resulting position, including newly occupied space. Recheck
    eligibility, abilities, modifiers, vertical movement, special terrain,
    charges and combat at the table. The response is a single player choice.
+   When more units are visible, expand **Check other charge distances**.
+   Numbered enemies stay in place while you compare Hold, A and B.
+   With a reply, check its reach to each numbered friendly unit too.
+   Each gap uses the closest living bases. The two badge numbers identify
+   your model and the enemy model within those units. Count each roll
+   separately. A blocked move has no endpoint to measure.
 4. **Test a scoring check** opens an optional five-marker practice example.
    40K uses Inescapable Dominion and its supported primary windows and caps.
    AoS uses Into the Fire turn scoring and its own assignment and tie rules.

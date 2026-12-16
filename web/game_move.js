@@ -117,7 +117,56 @@
     if (!move.blocked && move.reason) return move;
     return {hold:{stationary:choice.hold,response:hold},move:{stationary:choice.move,response:move}};
   }
-  const api = {compare,respond};
+  // These rows come from compare/respond. Keep their badge numbers and
+  // reject a different step, a changed formation or a blocked endpoint.
+  function endpoint(source,row,hold = false) {
+    const unit = row?.snapshot;
+    if (row?.blocked !== false || row.unresolved || row.reason || !unit ||
+        unit.unitId !== source.unitId || unit.side !== source.side || unit.step !== source.step ||
+        unit.game !== source.game || unit.version !== source.version ||
+        !models().formation(source)?.coherent || !models().formation(unit)?.coherent ||
+        unit.models.length !== source.models.length) return null;
+    let shift = hold ? [0,0] : null;
+    for (const [i,m] of unit.models.entries()) {
+      const original = source.models[i];
+      if (m.id !== original.id || m.hp !== original.hp || m.maxHp !== original.maxHp) return null;
+      if (!m.hp) continue;
+      shift ||= m.pos.map((n,j) => n-original.pos[j]);
+      if (m.base.widthMm !== original.base.widthMm ||
+          m.pos.some((n,j) => Math.abs(n-original.pos[j]-shift[j]) > 1e-9)) return null;
+    }
+    return unit;
+  }
+
+  // One roll comparison per opposing pair. The other foes stay put and
+  // only the selected opponent can respond to a committed move.
+  function threats(scene,foeId,plans) {
+    const {own,foes,allies=[]} = scene || {}, empty = {others:[],allies:[]};
+    if (!own || !Array.isArray(foes) || !Array.isArray(allies) || foes.length+allies.length > 15 ||
+        !Array.isArray(plans) || !plans.length || plans.length > 3) return empty;
+    const units = [own,...foes,...allies];
+    if (units.some(u => !u?.unitId) || new Set(units.map(u => u.unitId)).size !== units.length) return empty;
+    const opponent = foes.find(u => u.unitId === foeId);
+    if (!opponent) return empty;
+    function against(player,foe) {
+      if (!player || !foe) return {exposureReason:"Blocked or unresolved route. Check the original formation."};
+      if (player.side !== own.side || player.step !== own.step || player.game !== own.game ||
+          player.version !== own.version || foe.version !== own.version)
+        return {exposureReason:"Check the formations at this step."};
+      if (!models().formation(player)?.coherent) return {exposureReason:"Check the friendly formation’s coherency."};
+      return exposure(player,foe);
+    }
+    const movers = plans.map(p => endpoint(own,p?.row,p?.key === "hold"));
+    const others = foes.filter(u => u !== opponent).map(u => ({
+      unitId:u.unitId,rows:movers.map(player => against(player,u))
+    }));
+    if (!plans.some(p => p?.response)) return {others,allies:[]};
+    const replies = plans.map((p,i) => movers[i] && endpoint(opponent,p?.response));
+    return {others,allies:allies.map(u => ({
+      unitId:u.unitId,before:against(u,opponent),after:replies.map(foe => against(u,foe))
+    }))};
+  }
+  const api = {compare,respond,threats};
   if (node) module.exports = api;
   else root.WHGameMove = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

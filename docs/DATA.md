@@ -1224,6 +1224,13 @@ required in the interchange.
   The supported checks are Inescapable Dominion for 40K and Into the Fire
   for AoS. A matching revealed clock can fill timing on request. The
   exercise never imports the next recorded score as an assumption.
+* After commitment, the movement comparison can show individual distance
+  checks against other revealed enemies and from the responding enemy
+  to stationary allies. All pairs use the same frame and checked plan
+  endpoints. Occupied space, unsupported bases and an existing engagement
+  can withhold a roll. A missing roll does not count as zero exposure.
+  These conditional pairings are transient. They supply no joint chance,
+  charge legality, target selection or additional enemy movement.
 * A sequence plan has its own v1 trial. It pins the two units, routes,
   allowances, marker, selected opponent and system-specific turn order
   and window. It shares the branch store and event checks. The previous

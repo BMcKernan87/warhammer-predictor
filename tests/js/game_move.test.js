@@ -1,6 +1,6 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
-const {compare,respond} = require("../../web/game_move.js");
+const {compare,respond,threats} = require("../../web/game_move.js");
 const charge = require("../../web/game_reply.js");
 
 function scene(game="40k",ours=[[10,20]],theirs=[[20,20]],marker=[16,20],mm=25.4) {
@@ -214,4 +214,84 @@ test("versioned budgets respect precision and spent zero, terrain classification
   assert.ok(compare(s,[wall],{...trial,budget:33}).reason);
   s.foes[0].version = 1;
   assert.ok(compare(s,[wall],trial).reason);
+});
+
+function multiple(game,response={dir:4,length:4,budget:4}) {
+  const s = scene(game,[[10,20],[10,21]],[[20,20],[20,21]]);
+  const b = s.foes[0];
+  s.foes.unshift(extra(b,"Z",1,20));
+  s.foes.push(extra(b,"C",10,31));
+  const e = extra(s.own,"E",29,20);
+  e.models.push({...e.models[0],id:"E1",pos:[29,21]});
+  s.allies.push(e,extra(s.own,"D",20,31));
+  const a = respond(s,[],trial,response), other = respond(s,[],{...trial,dir:4},response);
+  const plans = [["hold",a.hold],["a",a.move],["b",other.move]]
+    .map(([key,{stationary:row,response}]) => ({key,row,response}));
+  return {s,plans};
+}
+
+for (const game of ["40k","aos"]) {
+  test(game+" · separate rolls for each revealed opponent and each ally in the reply", () => {
+    const {s,plans} = multiple(game);
+    const original = structuredClone({s,plans});
+    const {others,allies} = threats(s,"B",plans);
+    assert.deepEqual({s,plans},original);
+    assert.deepEqual(others.map(u => u.unitId),["Z","C"]);
+    assert.deepEqual(others.map(u => u.rows.map(r => r.ways)),[[15,1,10],[10,6,30]]);
+    assert.deepEqual(allies.map(u => u.unitId),["E","D"]);
+    const [e,d] = allies;
+    assert.deepEqual(e.before,{gap:8,ways:15,need:8,mover:1,enemy:1});
+    for (const row of e.after) {
+      assert.ok(Math.abs(row.gap-(Math.sqrt(90)-1)) < 1e-10);
+      assert.deepEqual([row.mover,row.enemy,row.need,row.ways],game === "40k" ? [2,1,9,10] : [2,1,8,15]);
+    }
+    assert.deepEqual(d.before,{gap:9,ways:10,need:9,mover:1,enemy:2});
+    assert.deepEqual(d.after.map(r => [r.gap,r.ways]),[[5,30],[5,30],[5,30]]);
+    const still = multiple(game,{dir:4,length:0,budget:0});
+    for (const u of threats(still.s,"B",still.plans).allies)
+      assert.deepEqual(u.after,[u.before,u.before,u.before]);
+    assert.deepEqual(threats(s,"B",plans.map(({key,row}) => ({key,row}))),{others,allies:[]});
+  });
+
+  test(game+" · blocked, engaged and non-coherent units withhold only affected rolls", () => {
+    const {s,plans} = multiple(game,{dir:6,length:5,budget:5});
+    const {allies,others} = threats(s,"B",plans);
+    assert.equal(allies[0].after[0].ways,0);
+    assert.match(allies[0].after[1].exposureReason,/Blocked/);
+    assert.equal(others[1].rows[1].ways,6);
+    s.allies[0].models[1].pos[1] += 6;
+    s.foes[0].models[0].pos = [8,20];
+    const changed = threats(s,"B",plans);
+    assert.match(changed.others[0].rows[0].exposureReason,/outside/);
+    assert.match(changed.allies[0].before.exposureReason,/coherency/);
+    assert.equal(changed.allies[0].after[0].ways,undefined);
+    assert.deepEqual(changed.allies[1],allies[1]);
+  });
+}
+
+test("individual routes cannot mix source frames, identities, formations or unresolved steps", () => {
+  const {s,plans} = multiple("40k");
+  const empty = {others:[],allies:[]};
+  assert.deepEqual(threats(s,"future",plans),empty);
+  assert.deepEqual(threats({...s,foes:[null]},"B",plans),empty);
+  assert.deepEqual(threats(s,"B",null),empty);
+  for (const edit of [p => p.row.blocked = true,p => p.row.snapshot.step++,
+    p => p.row.snapshot.models[0].id = "different",p => p.row.snapshot.models[0].pos[0] += .5,
+    p => p.row.snapshot.models = null,p => p.row.unresolved = true]) {
+    const changed = structuredClone(plans);
+    edit(changed[1]);
+    const {others,allies} = threats(s,"B",changed);
+    assert.ok(others[0].rows[1].exposureReason);
+    assert.ok(allies[0].after[1].exposureReason);
+    assert.equal(others[0].rows[0].ways,15);
+    assert.equal(allies[0].after[2].ways,10);
+  }
+  plans[2].response.snapshot.unitId = "C";
+  s.allies[1].step++;
+  s.foes[0].step++;
+  const {others,allies} = threats(s,"B",plans);
+  assert.ok(others[0].rows.every(r => r.exposureReason));
+  assert.ok(allies[1].before.exposureReason);
+  assert.ok(allies[0].after[2].exposureReason);
+  assert.equal(allies[0].after[0].ways,10);
 });
