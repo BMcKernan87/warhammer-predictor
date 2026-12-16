@@ -17,7 +17,7 @@
 
   // This branch compares source formations. Never coerce a reviewed group
   // marker, region or old worksheet into a measured model position.
-  function formationPlan(input) {
+  function formationPlan(input,game) {
     const exact = (o,keys) => dictionary(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o,k));
     const budget = v => Number.isFinite(v) && v >= 0 && v <= 1006;
     const direction = v => Number.isInteger(v) && v >= 0 && v < 8;
@@ -25,17 +25,32 @@
     const route = r => exact(r,["dir","length","bend"]) && direction(r.dir) && length(r.length) &&
       Number.isInteger(r.bend) && Math.abs(r.bend) <= 12;
     const {unitId,trial:t} = input;
+    const fields = ["version","objectiveId","foeId","budget","a","b","reply"];
+    if (t?.version === 2) fields.push("fallback","scoring");
     requireThat(exact(input,["kind","unitId","trial"]) && validId(unitId) &&
-      exact(t,["version","objectiveId","foeId","budget","a","b","reply"]) && t.version === 1 &&
+      exact(t,fields) && [1,2].includes(t.version) &&
       (t.objectiveId === "" || validId(t.objectiveId)) && (t.foeId === "" || validId(t.foeId)) &&
       t.foeId !== unitId && budget(t.budget) && route(t.a) && (t.b === null || route(t.b)) &&
       (t.reply === null || (t.foeId && exact(t.reply,["dir","length","budget"]) &&
         direction(t.reply.dir) && length(t.reply.length) && budget(t.reply.budget))),
       "Check the formation, routes and available movement.");
-    return {kind:"formation",unitId,trial:{...t,a:{...t.a},b:t.b && {...t.b},reply:t.reply && {...t.reply}}};
+    const trial = {...t,a:{...t.a},b:t.b && {...t.b},reply:t.reply && {...t.reply}};
+    if (t.version === 2) {
+      const api = typeof module !== "undefined" && module.exports ? require("./game_checkpoint.js") : root.WHGameCheckpoint;
+      const scoring = api?.normalizeFacts(t.scoring,game);
+      requireThat(scoring && (t.objectiveId || !Object.keys(scoring).length) &&
+        typeof t.fallback === "string" && t.fallback.length <= 180 && t.fallback.trim() === t.fallback &&
+        (!t.fallback || t.reply), "Check the saved scoring assumptions and response.");
+      trial.scoring = scoring;
+    }
+    return {kind:"formation",unitId,trial};
   }
-  function normalizePlan(input) {
-    if (input?.kind === "formation") return formationPlan(input);
+  function normalizePlan(input,game) {
+    if (input?.kind === "formation") return formationPlan(input,game);
+    if (input?.kind === "sequence") {
+      const api = typeof module !== "undefined" && module.exports ? require("./game_sequence.js") : root.WHGameSequence;
+      return api.normalizePlan(input,game);
+    }
     requireThat(dictionary(input) && Object.keys(input).every(key => fields.includes(key)), "Unrecognized alternative plan.");
     requireThat(typeof input.kind === "string" && Object.hasOwn(verbs,input.kind) && validId(input.unitId), "Select an order and a unit.");
     const plan = {kind:input.kind, unitId:input.unitId};
@@ -99,8 +114,8 @@
   function context(view, input, side) {
     const frame = view?.frame;
     requireThat(["40k","aos"].includes(view?.game) && view.game === frame?.system, "Choose a supported replay.");
-    const plan = normalizePlan(input);
-    requireThat(plan.kind !== "formation", "Open this plan in the source model inspector.");
+    const plan = normalizePlan(input,view.game);
+    requireThat(!["formation","sequence"].includes(plan.kind), "Open this plan in the source model inspector.");
     const unit = entity(frame.units,plan.unitId);
     requireThat(unit?.status === "active" && (!side || unit.side === side), "Choose an available acting unit at this step.");
     const target = entity(frame.units,plan.targetId);

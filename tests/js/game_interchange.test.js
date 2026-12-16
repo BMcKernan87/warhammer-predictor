@@ -171,7 +171,7 @@ function viewer(t) {
   const $ = selector => w.document.querySelector(selector);
   for (const name of ["game_map","game_map_view","game_record","game_interchange","game_models","game_formation_view","game_screen","game_screen_view",
     "game_traffic","game_detour","game_detour_view","game_reach","game_reach_view","game_reply","game_reply_view",
-    "game_pressure","game_pressure_view","game_loss","game_loss_view","game_move","game_move_view","game_branch","game_model_view",
+    "game_pressure","game_pressure_view","game_loss","game_loss_view","game_move","game_checkpoint","game_checkpoint_view","game_move_view","game_sequence","game_sequence_view","game_branch","game_model_view",
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
@@ -660,9 +660,13 @@ for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at
   assert.match(q("result").textContent,/PlanHoldAB/);
   assert.match(q("result").textContent,/After reply/);
   assert.equal(q("result").querySelector("img"),null);
+  $("[data-checkpoint-example]").click();
   q("save").click();
   const [saved] = w.WHRecord.branches(game);
   assert.equal(saved.plan.kind,"formation");
+  assert.equal(saved.plan.trial.version,2);
+  assert.equal(saved.plan.trial.fallback,"<img src=bad> fall back");
+  assert.equal(saved.plan.trial.scoring.round,2);
   assert.equal(saved.ref.cutoffId,st.steps[at].eventId);
   assert.equal(saved.ref.eventId,st.steps[at+1].eventId);
   assert.ok(saved.plan.trial.reply && saved.plan.trial.b);
@@ -688,7 +692,13 @@ for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at
   assert.equal(q("second").checked,true);
   assert.equal(q("saved-route").options.length,3);
   assert.equal(q("choice").checked,false);
+  assert.equal(q("previous"),null);
+  assert.equal($("[data-checkpoint-round]"),null);
+  assert.doesNotMatch($("main").innerHTML,/fall back/);
   choose();
+  assert.match(q("previous").textContent,/<img src=bad> fall back/);
+  assert.equal(q("previous").querySelector("img"),null);
+  assert.equal($("[data-checkpoint-round]").value,"2");
   q("reset").click();
   q("budget").value="0";
   q("budget").dispatchEvent(new w.Event("change",{bubbles:true}));
@@ -697,6 +707,8 @@ for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at
   assert.equal(q("commit").disabled,true);
   choose();
   assert.match(q("result").textContent,/Blocked/);
+  assert.equal(q("previous"),null);
+  assert.equal($("[data-checkpoint-round]").value,"");
   assert.equal(R.exportText(record),before);
   assert.equal(w.WHRecord.attempts(game).length,0);
   next.destroy();

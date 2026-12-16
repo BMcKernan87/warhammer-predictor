@@ -1214,16 +1214,33 @@ required in the interchange.
   revision, map revision, revealed cutoff and adjacent target event must
   match. The inspector validates unit IDs and choices against that frame.
   Old marker plans remain group-level exercises. No plan writes a model
-  position, recorded score, result or graded attempt. The fallback text
-  and optional scoring assumptions are temporary.
+  position, recorded score, result or graded attempt.
+* A v2 formation trial can also carry a fallback of up to 180 characters
+  with a declared reply and conditional scoring inputs. Reopening restores
+  the route controls. Only a fresh commitment on the same trial reveals
+  those notes and inputs. Overrides use living model IDs from that frame.
+  An excluded contributor counts zero. A missing value remains unknown
+  if its contribution matters. Other holdings are fixed assumptions.
+  The supported checks are Inescapable Dominion for 40K and Into the Fire
+  for AoS. A matching revealed clock can fill timing on request. The
+  exercise never imports the next recorded score as an assumption.
+* A sequence plan has its own v1 trial. It pins the two units, routes,
+  allowances, marker, selected opponent and system-specific turn order
+  and window. It shares the branch store and event checks. The previous
+  choice, evaluation and trial endpoints stay out of the backup.
 * Guided practice adds an optional session ID, ordinal and scenario ID
   to the existing replay reference on a committed attempt. The guide
   evaluates revealed evidence one step at a time and stops at most three
-  times. Reviews group exact attempts and retries. A skip creates no
+  times. Simulation pauses span setup, field activity and a later turn
+  when available. An optional side preserves a handoff from an army
+  exercise. A sparse, ambiguous or conflicting recording is skipped.
+  Reviews group exact attempts and retries. A skip creates no
   grade. The skip count is local to that run. A cue and a later self-report
   are separate from the observed action. Restore both the source replay
   with its map and the coaching record to resume on another device.
-* `game_course.js` supplies 16 authored practice decisions and eight
+  Games counts missing source and map pairs once across session reviews
+  and saved plans. A newer extraction cannot supply the missing evidence.
+* `game_course.js` supplies 16 authored practice decisions and 16
   additional boards across four armies. Attempts retain a versioned
   exercise reference, position family, faction and selected option.
   Alternate facts on a familiar board and retries do not count as new
@@ -1234,11 +1251,19 @@ required in the interchange.
   An unavailable pinned replay cannot supply a new exercise. The coach
   uses supported saved-army matches and notes locally. It does not export
   them to a simulation or claim a list's historical performance.
+* When offline records are merged, an identical exercise or replay action
+  can receive first-attempt credit once. Changed facts and re-extractions
+  remain distinct from fresh boards. Open challenges and withdrawals
+  follow the latest recorded change on the same commitment. An open
+  challenge blocks new recommendations and cue links while preserving
+  existing reports. Today and Ledger group progress by system, army and
+  skill. Cue use is Used divided by Used plus Missed. No chance and
+  Unrated appear separately and never enter that denominator.
 
 ### Verification
 
 From the project root with the documented jsdom dependency, run
-`node --test tests/js/game_{move,interchange,interchange_v2,guide,checkpoint,sequence,course}.test.js`
+`node --test tests/js/game_{move,interchange,interchange_v2,guide,checkpoint,sequence,course,course_view}.test.js`
 in Bash, then run the complete repository test scripts. All new inputs are
 synthetic. An offline build or a local synthetic stage exercises the UI
 only. Publishing the full coach still requires the authorized rules bundle,

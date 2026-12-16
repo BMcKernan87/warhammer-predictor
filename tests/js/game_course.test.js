@@ -11,10 +11,25 @@ function record(storage = null) {
 }
 const miss = q => q.choices.findIndex((v,i) => !contract.isRight(q,i));
 const answer = (S,q,pick = q.answer) => C.commit(S,q,pick,C.open(S,q));
+function replay(S,army,gap,skill = "Scoring") {
+  const {game,faction} = C.armies[army], sourceHash = "pin-"+army;
+  const pin = S.replayPin(game,{gameId:game+"-"+sourceHash,sourceHash,revisionId:"rev-test",mapRevision:"m-2",
+    eventId:"event-2",cutoffId:"event-1",faction});
+  const a = S.addAttempt({game,source:"game",skill,...pin});
+  if (gap) {
+    S.revealReplay(a.attemptId);
+    S.replayLesson(a.attemptId,"Private <img> cue",gap);
+  }
+  return a;
+}
+function report(S,a,outcome,result="win") {
+  const g = S.saveGame({game:a.game,next:true,date:S.today(),lessonId:a.attemptId});
+  return S.saveGame({...g,result,lessonOutcome:outcome});
+}
 
-test("sixteen army decisions and eight different transfer boards use the graded scenario contract", () => {
+test("sixteen army decisions and sixteen different transfer boards use the graded scenario contract", () => {
   const cards = Object.keys(C.armies).flatMap(C.deck);
-  assert.equal(new Set(cards.map(q => q.id)).size,24);
+  assert.equal(new Set(cards.map(q => q.id)).size,32);
   assert.equal(cards.filter(q => !q.transfer).length,16);
   assert.deepEqual(new Set(cards.map(q => q.grade)),new Set(Object.keys(contract.GRADES)));
   for (const q of cards) {
@@ -35,7 +50,7 @@ for (const [army,result] of Object.entries({necrons:"used",orks:"missed",orruks:
   test(army+" first attempt, transfer, table report and retry reconcile after restore",() => {
     const S = record(), cards = C.deck(army), [q,,,alt] = cards, game = q.game;
     assert.equal(cards.filter(q => !q.transfer).length,4);
-    assert.equal(cards.filter(q => q.transfer).length,2);
+    assert.equal(cards.filter(q => q.transfer).length,4);
     assert.equal(q.family,alt.family);
     assert.notEqual(q.answer,alt.answer);
     assert.equal(C.suggest(S,game),null);
@@ -72,6 +87,11 @@ for (const [army,result] of Object.entries({necrons:"used",orks:"missed",orruks:
     const ledger = W.progress(T.record(),game);
     const [{newN,newOk,retries,famN}] = ledger.skills;
     assert.deepEqual([ledger.total,newN,newOk,retries,famN],[4,2,1,1,1]);
+    const [group] = C.progress(T,game);
+    assert.deepEqual([group.army,group.newN,group.newOk,group.retries,group.retryOk,group.famN,group.famOk],
+      [army,2,1,1,1,1,1]);
+    assert.equal(group.exact + group.conditional + group.judgment,4);
+    assert.equal(group[{"":"unrated","no-chance":"noChance",used:"used",missed:"missed"}[result]],1);
     assert.equal(T.games(game).length,1);
     assert.equal(W.validate(W.compact(T.record(),0)).ok,true);
   });
@@ -160,6 +180,124 @@ test("only an available, revealed replay with a declared matching gap can seed a
   assert.equal(C.suggest(S,game,army,available),null);
 });
 
+test("timing and replacement gaps lead each army to its own board and skip challenged retries",() => {
+  for (const [army,{game}] of Object.entries(C.armies)) {
+    for (const [gap,skill] of [["feasibility","Timing"],["fallback","Roles"]]) {
+      const S = record(), next = () => C.suggest(S,game,army,() => true);
+      replay(S,army,gap);
+      const {q,retry} = next();
+      assert.equal(q.id,"field-"+army+"-transfer-"+skill.toLowerCase());
+      assert.equal(q.skill,skill);
+      assert.equal(retry,false);
+      assert.equal(C.suggest(S,game,army,() => false),null);
+      assert.equal(C.progress(S,game)[0].reviewed,1);
+      assert.equal(C.progress(S,game)[0].newN,0);
+      const a = answer(S,q,miss(q));
+      assert.equal(a.seen,"new");
+      assert.equal(next().retry,true);
+      S.dispute(a.attemptId,{reason:"missing"});
+      assert.equal(next(),null);
+      S.withdraw(a.attemptId);
+      assert.equal(answer(S,q).seen,"retry");
+      assert.equal(next(),null);
+    }
+  }
+});
+
+test("each linked game is counted once and only Used and Missed enter the opportunity rate",() => {
+  const S = record(), [q] = C.deck("necrons"), a = answer(S,q);
+  const html = () => C.progressHTML(S,q.game);
+  report(S,a,"no-chance");
+  report(S,a,"");
+  S.saveGame({game:q.game,next:true,date:"2099-03-01",lessonId:a.attemptId});
+  assert.match(html(),/Used 0 · Missed 0 · No chance 1 · Unrated 1 · Upcoming 1/);
+  assert.doesNotMatch(html(),/%/);
+  assert.equal(C.suggest(S,q.game),null);
+  const miss = report(S,a,"missed");
+  assert.match(C.suggest(S,q.game).reason,/missed/);
+  assert.match(html(),/Used on 0 of 1 opportunity \(0%\)/);
+  report(S,a,"used","loss");
+  assert.equal(C.suggest(S,q.game),null);
+  assert.match(html(),/Used on 1 of 2 opportunities \(50%\)/);
+  S.saveGame({...miss,result:"draw",lessonOutcome:"no-chance"});
+  assert.match(html(),/Used on 1 of 1 opportunity \(100%\)/);
+  S.dispute(a.attemptId,{reason:"missing"});
+  assert.doesNotMatch(html(),/Drill goals met/);
+  assert.match(html(),/Challenged 1/);
+  assert.match(html(),/Used 1 · Missed 0 · No chance 2 · Unrated 1/);
+});
+
+test("a clean restore separates old, missing, unfinished, challenged and mixed-army evidence",() => {
+  const S = record();
+  const [q] = C.deck("necrons"), [o] = C.deck("orks");
+  const first = answer(S,q);
+  const stale = answer(S,o,miss(o));
+  replay(S,"necrons");
+  const keep = replay(S,"orruks","keep","Roles");
+  report(S,keep,"missed");
+  replay(S,"soulblight","keep","<img onerror=alert(1)>");
+  S.addAttempt({game:"aos",source:"drill",id:"unrelated",skill:"Roles",ok:true});
+  S.dispute(first.attemptId,{reason:"missing"});
+  const backup = JSON.parse(S.exportText());
+  backup.record.attempts[stale.attemptId].id = "field-orks-no-longer-here";
+  W.compact(backup.record,0);
+  const T = record();
+  assert.ok(T.importText(JSON.stringify(backup)).ok);
+  const n = C.progress(T,"40k"), a = C.progress(T,"aos");
+  assert.deepEqual(n.map(t => [t.army,t.unresolved,t.challenged,t.newN]),[["necrons",1,1,0],["orks",1,0,0]]);
+  assert.deepEqual(a.map(t => [t.army,t.skill,t.reviewed,t.missed,t.newN]),[["orruks","Roles",1,1,0],["soulblight","Other",1,0,0]]);
+  assert.equal(C.suggest(T,"40k"),null);
+  assert.equal(C.suggest(T,"aos","orruks",() => true).q.skill,"Roles");
+  assert.doesNotMatch(C.progressHTML(T,"aos"),/Necrons|Orks|Private|<img|onerror/);
+  assert.doesNotMatch(C.progressHTML(T,"40k"),/Orruk|Soulblight/);
+  assert.deepEqual(C.progress(T,"other"),[]);
+});
+
+test("a corrected replay and renamed extraction do not count as new drills or new reviews",() => {
+  const S = record(), a = replay(S,"necrons","keep"), game = a.game;
+  for (const change of [{mapRevision:"m-3"},{revisionId:"new-extraction",eventId:"renamed"}]) {
+    const pin = S.replayPin(game,{...a.replay,...change});
+    const again = S.addAttempt({game,source:"game",skill:a.skill,...pin});
+    S.revealReplay(again.attemptId);
+    S.replayLesson(again.attemptId,"Check the next scoring window","keep");
+  }
+  const [t] = C.progress(S,game);
+  assert.deepEqual([t.reviewed,t.replayNew,t.replaySeen,t.replayRetries],[3,1,1,1]);
+  assert.deepEqual([t.newN,t.famN,t.retries],[0,0,0]);
+  assert.match(C.progressHTML(S,game),/self-reviews 3 · New 1 · Previously seen 1 · Retries 1/);
+  assert.equal(C.suggest(S,game,"necrons",() => assert.fail("No eligible gap")),null);
+});
+
+test("Today and Ledger expose the same optional army totals without replacing a draft",() => {
+  const {window:w} = new JSDOM("<main></main><aside></aside>",{runScripts:"outside-only",url:"https://example.invalid"});
+  w.localStorage.setItem("pip-practice-v1-40k",JSON.stringify([{game:"40k",id:"prior",source:"drill",skill:"Timing",ok:true,at:1}]));
+  for (const file of ["scenario_contract","coach_record","game_course","practice","today"])
+    w.eval(fs.readFileSync(path.join(__dirname,"../../web",file+".js"),"utf8"));
+  const S = w.WHRecord, [q,,,variant] = C.deck("orks"), game = q.game;
+  const today = w.document.querySelector("main"), ledger = w.document.querySelector("aside");
+  assert.equal(C.progressHTML(S,game),"");
+  const first = answer(S,q,miss(q));
+  report(S,first,"used");
+  w.WHToday.renderTable(today,game);
+  const form = today.querySelector("[data-today-game]");
+  form.querySelector("[name=opponent]").value = "Draft";
+  const summary = el => el.querySelector("[data-army-progress]");
+  assert.equal(summary(today).open,false);
+  assert.match(today.querySelector("[data-today-lessons]").textContent,/Used on 1 of 1 opportunity/);
+  summary(today).open = true;
+  answer(S,variant);
+  form.refreshCourseCue(game);
+  assert.equal(today.querySelectorAll("[data-army-progress]").length,1);
+  assert.equal(summary(today).open,true);
+  assert.equal(today.querySelector("[name=opponent]").value,"Draft");
+  ledger.innerHTML = w.WHPractice.progressHTML(game,true);
+  assert.match(ledger.textContent,/first attempts 0 \/ 1/);
+  assert.match(ledger.textContent,/older practice 1 \/ 1/);
+  assert.match(summary(ledger).textContent,/New 0\/1 · Familiar 1\/1 · Retries —/);
+  assert.equal(summary(ledger).textContent,summary(today).textContent);
+  w.close();
+});
+
 test("exact matches, private notes after commitment, challenge withdrawal and Today handoff",() => {
   const {window:w} = new JSDOM("<main></main><aside></aside>",{runScripts:"outside-only",url:"https://example.invalid"});
   for (const file of ["scenario_contract","coach_record","game_course","game_course_view","today"])
@@ -220,4 +358,50 @@ test("the practice ledger separates first positions, familiar variants and retri
   S.withdraw(first.attemptId);
   assert.match(ledger(),/first attempts <b>0 \/ 1/);
   w.close();
+});
+
+test("independent devices cannot earn two new credits for the same army board or a changed fact",() => {
+  for (const army of Object.keys(C.armies)) {
+    const [one,,,sibling] = C.deck(army);
+    for (const second of [one,sibling]) {
+      const left = record(), right = record();
+      answer(left,one); answer(right,second);
+      const data = [left.exportText(),right.exportText()];
+      let comparison;
+      for (const order of [data,[...data].reverse()]) {
+        const S = record();
+        for (const payload of [...order,...order]) assert.ok(S.importText(payload).ok);
+        const attempts = S.attempts(one.game);
+        assert.equal(attempts.length,2);
+        const status = attempts.map(a => [a.attemptId,a.seen]).sort();
+        if (comparison) assert.deepEqual(status,comparison);
+        comparison = status;
+        assert.deepEqual(status.map(x => x[1]).sort(),["new",one === second ? "retry" : "familiar"].sort());
+        const [summary] = C.progress(S,one.game);
+        assert.equal(summary.newN,1);
+        assert.equal(summary.retries + summary.famN,1);
+      }
+    }
+  }
+});
+
+test("replay challenge updates merge separately from a reveal, and a renamed extraction remains familiar",() => {
+  const local = record(), other = record(), restored = record();
+  const a = replay(local,"necrons","scoring"), game = a.game;
+  assert.ok(restored.importText(local.exportText()).ok);
+  local.dispute(a.attemptId,{reason:"missing"});
+  const challenged = local.exportText();
+  assert.ok(restored.importText(challenged).ok);
+  assert.equal(restored.disputes(game).length,1);
+  local.withdraw(a.attemptId);
+  assert.ok(restored.importText(local.exportText()).ok);
+  assert.ok(restored.importText(challenged).ok);
+  assert.equal(restored.disputes(game).length,0);
+  const pin = other.replayPin(game,{...a.replay,revisionId:"new",eventId:"replacement"});
+  const b = other.addAttempt({game,source:"game",skill:a.skill,...pin});
+  other.revealReplay(b.attemptId);
+  other.replayLesson(b.attemptId,"Check the marker","keep");
+  assert.ok(restored.importText(other.exportText()).ok);
+  const [summary] = C.progress(restored,game);
+  assert.deepEqual([summary.replayNew,summary.replaySeen],[1,1]);
 });

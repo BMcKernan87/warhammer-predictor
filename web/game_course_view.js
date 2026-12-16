@@ -16,6 +16,176 @@
       button("transfer",retry ? "No new board · retry" : "Try a different board",q.id);
   }
 
+  // Small checks use the facts of this authored exercise only. No saved
+  // profiles, historical positions or later answers feed these calculations.
+  function checkFor(q) {
+    const choose = (title,labels,read) => ({title,labels,read});
+    const compare = (title,...effects) => choose(title,q.choices,i => effects[i]);
+    const travel = (budget,labels,distances) => choose("Test a route",labels,i => {
+      const d = distances[i];
+      return d+"″ against "+budget+"″ · "+(d > budget ? (d-budget)+"″ too far." : (budget-d)+"″ left.");
+    });
+    const split = (west,east,add,oppWest,oppEast) =>
+      choose("Assign the unit’s Control",["West","East"],i => {
+        const w = west+(i ? 0 : add), e = east+(i ? add : 0);
+        const result = (a,b) => a+" vs "+b+(a>b ? " · ahead" : a<b ? " · behind" : " · tied");
+        return "West "+result(w,oppWest)+". East "+result(e,oppEast)+".";
+      });
+    switch (q.id) {
+      case "field-necrons-anchor":
+      case "field-necrons-relief":
+        return choose("Count both markers",q.choices,i => {
+          const home = i || q.id === "field-necrons-relief" ? 2 : 0;
+          const east = i ? 0 : 1;
+          const total = home+east;
+          return "Home "+home+" + East "+east+" = "+total+(total === 1 ? " point." : " points.");
+        });
+      case "field-necrons-margin":
+        return choose("Extra bases at Centre",["None","One","Two"],n => {
+          const total = 4+2*n;
+          return "4 + "+n+" × 2 = "+total+" OC against 5. "+(total>5 ? "You take Centre." : "Centre stays out of reach.");
+        });
+      case "field-necrons-reply":
+        return compare("What can still protect Centre?",
+          "The Wraiths are away from Centre. East pays nothing this round.",
+          "The Wraiths cover the approach to the Warriors.",
+          "The West lane stays open. The Wraiths can replace the Warriors.");
+      case "field-orks-stage":
+      case "field-orks-clear":
+        return choose("Price the opposing reply",q.choices,i => {
+          const gain = i ? 2 : 0, cost = i && q.id === "field-orks-stage" ? 3 : 0;
+          const total = gain-cost;
+          return "Deny "+gain+" − lose "+cost+" = "+total+(Math.abs(total) === 1 ? " net point." : " net points.");
+        });
+      case "field-orks-route":
+        return travel(6,["Detour · 3″ + 4″","Rally point · 5″"],[3+4,5]);
+      case "field-orks-replacement":
+        return compare("Who moves to the lane?",
+          "The Gretchin leave Home empty. No other marker pays this round.",
+          "The Trukk covers the lane. The Gretchin remain at Home for the check.");
+      case "field-orruks-priority":
+      case "field-orruks-first":
+        return compare("Follow the declared turn order",q.id === "field-orruks-first" ?
+          "Orruks act before the reply. The push keeps its 2-point opportunity." :
+          "The opponent acts first. The 2-point opportunity drops to 0.",
+          "Shelter preserves the 1-point opportunity through either opening.");
+      case "field-orruks-activation":
+        return compare("Play through the next activation",
+          "Brutes secure one lane. The reply removes the Ardboyz before their activation.",
+          "Ardboyz secure one lane before the reply. Brutes still secure the other.");
+      case "field-orruks-control":
+        return split(5,2,3,3,4);
+      case "field-soulblight-screen":
+      case "field-soulblight-returned":
+        return compare("Check the Gate before counting the flank",
+          "The Wolves cover the Gate. No flank point.",
+          q.id === "field-soulblight-returned" ?
+            "A legal return and placement at the Gate are confirmed. The Wolves can add 1 on the flank." :
+            "Return timing and placement are unconfirmed. The flank point alone cannot guarantee coverage.");
+      case "field-soulblight-cavalry":
+        return compare("Check access after the reply",
+          "Centre keeps a covered route available.",
+          "The opponent can close West behind the Knights. Crossing now scores nothing.",
+          "The rear keeps a route open to next turn’s objective.");
+      case "field-soulblight-allocation":
+        return choose("Recount the Gate",["Before losses","After both losses"],i =>
+          (2-2*i)+" outside. In range, 3 × 2 = 6 Control against 5.");
+      case "field-necrons-transfer-ring":
+        return choose("Wraiths assigned to West",["0","1","2","3"],n => {
+          const w = 4+2*n, e = 3+2*(3-n);
+          return "West "+w+" vs 7. East "+e+" vs 4. Win "+(Number(w>7)+Number(e>4))+" of 2 comparisons.";
+        });
+      case "field-necrons-transfer-retreat":
+        return travel(4,q.choices,[3,5]);
+      case "field-orks-transfer-clock":
+        return compare("Count the checks that pay",
+          "Right loses the Boyz before either check. 0 + 0 = 0 points.",
+          "Left pays 1 now. The Boyz cannot cross for the later checks.");
+      case "field-orks-transfer-corridor":
+        return travel(5,["Protect North","Protect South"],[4,6]);
+      case "field-orruks-transfer-junction":
+        return compare("Check the second route",
+          "Ardboyz end on the crossing. The Gore-gruntas cannot pass.",
+          "Gore-gruntas pass through. The empty crossing is still available to the Ardboyz.");
+      case "field-orruks-transfer-narrow":
+        return choose("Count only the front models",["Before the change","After the change"],i =>
+          (4-i)+" × 2 = "+(8-2*i)+" Control against 6. "+(i ? "A tie needs a separate ownership check." : "You lead by 2."));
+      case "field-soulblight-transfer-brink":
+        return split(1,3,4,5,6);
+      case "field-soulblight-transfer-gap":
+        return choose("Test the enemy’s distance roll",["West · 7+","East · 9+"],i => {
+          const need = i ? 9 : 7;
+          let ways = 0;
+          for (let a=1;a<=6;a++) for (let b=1;b<=6;b++) if (a+b>=need) ways++;
+          return ways+" of 36 dice pairs reach "+need+"+. Check paths and eligibility separately.";
+        });
+      case "field-necrons-transfer-timing":
+        return choose("Test the arrival time",["Move now","Move next turn"],i => i ?
+          "The next Command check comes before Movement. The Immortals arrive too late." :
+          "Immortals reach the Bridge before the next Command check. Home is already covered.");
+      case "field-necrons-transfer-roles":
+        return compare("Check all three jobs",
+          "Immortals hold Home. Warriors block Gate. Wraiths keep Centre.",
+          "Moving the Wraiths leaves Centre empty.",
+          "The Warriors reach Gate, but nobody holds Home.");
+      case "field-orks-transfer-timing":
+        return choose("Test the earlier spend",["Spend 0 CP","Spend 1 CP"],i =>
+          "2 − "+i+" = "+(2-i)+" CP left. "+(i ? "The response is 1 CP short." : "The response costs all 2 CP."));
+      case "field-orks-transfer-roles":
+        return choose("Test the replacement after losing the Boyz",["Stage west","Stage east"],i => i ?
+          "The reserve cannot cross from East in time. West has no replacement." :
+          "Meganobz can replace the screen at West. Gretchin keep East.");
+      case "field-orruks-transfer-timing":
+        return choose("Test the Bridge window",["Reposition now","Move next turn"],i => i ?
+          "The opponent tests the Bridge before your next turn. The move is too late." :
+          "The Ardboyz reach the Bridge before the opponent opens next round.");
+      case "field-orruks-transfer-roles":
+        return choose("Who takes Far?",["Ardboyz","Gore-gruntas"],i => {
+          const far = i ? 8 : 4, near = i ? 4 : 8;
+          return "Near leaves "+(near-3)+"″. Far "+(far>=7 ? "leaves "+(far-7)+"″." : "is "+(7-far)+"″ too far.");
+        });
+      case "field-soulblight-transfer-timing":
+        return compare("Review the first Gate test",
+          "The supplied return comes after the test. The Wolves cannot cover it.",
+          "The Knights cover the test before the Wolves can return.",
+          "The Knights cannot get back in time. The Wolves are still absent.");
+      case "field-soulblight-transfer-roles":
+        return compare("Which lanes remain in reach?",
+          "West only. The Knights cannot answer a move on East.",
+          "East only. The Knights cannot answer a move on West.",
+          "Either lane. Commit to one after the opponent chooses.");
+    }
+  }
+
+  function inspect(host,q,key) {
+    const check = checkFor(q);
+    if (!check) return;
+    host.innerHTML = `<fieldset><legend>${esc(check.title)}</legend>${check.labels.map((label,i) =>
+      `<label><input type="radio" name="${key}-test" data-course-test value="${i}"> ${esc(label)}</label>`
+    ).join("")}</fieldset><p data-course-effect role="status"></p>`;
+    host.onchange = () => {
+      const pick = host.querySelector("[data-course-test]:checked");
+      if (pick) find(host,"effect").textContent = check.read(+pick.value);
+    };
+  }
+
+  function replayLink(host,q) {
+    const open = root.courseReplay?.(q.game,q.faction);
+    if (typeof open !== "function") return;
+    const question = q.skill === "Priority" ? "Who can act next, and which activation could you lose?" :
+      q.skill === "Timing" ? "Which decision has to happen before the next check?" :
+      q.skill === "Roles" ? "Who could take over if the current holder leaves?" :
+      q.skill === "Scoring" ? "Who can contribute "+(q.game === "40k" ? "OC" : "Control")+" at the next check?" :
+      "Which reply could break the plan, and who can take over?";
+    host.innerHTML = '<p class="src">Try a fresh position with '+esc(q.faction)+'. '+esc(question)+'</p>'+
+      button("replay","Open guided replay");
+    const start = find(host,"replay");
+    start.onclick = () => {
+      if (!host.isConnected || host.hidden || !host.contains(start)) return;
+      if (!open()) host.textContent = "Replay unavailable. Check the original replay and map in Games.";
+    };
+  }
+
   function play(host,q,finish,inToday=false) {
     const S = store(), C = ui(), scenario = root.WHScenario, key = "pack-"+(++serial);
     const opening = C.open(S,q), saved = C.active(S,q);
@@ -69,7 +239,7 @@
         <p><b>${a.ok ? "Fits this exercise." : "Recheck the plan."}</b> ${esc(accepted)}.</p>
         <p>${esc(q.why)}</p>
         <p class="src">${esc(scenario.GRADES[q.grade])} · ${esc(q.source)}</p>
-        <details><summary>Check the reasoning</summary><p>${esc(q.check)}</p>
+        <details><summary>Check the reasoning</summary><p>${esc(q.check)}</p><div data-course-check></div>
         ${theme ? '<p>Army book · '+esc(theme)+'</p>' : ""}</details>
         ${note ? '<details><summary>My note · '+esc(q.unit)+'</summary><p>'+esc(note)+'</p></details>' : ""}
         <p><b>Fallback</b> · ${esc(q.fallback)}</p>
@@ -80,7 +250,11 @@
         <p data-course-status role="status"></p>
         <div data-course-challenge></div>
         ${next && !inToday ? '<div data-course-practise>'+prompt(next)+'</div>' : ""}
+        ${inToday ? "" : '<div data-course-replay-link></div>'}
       </div>`;
+      inspect(find(host,"check"),q,key);
+      const replay = find(host,"replay-link");
+      if (replay) replayLink(replay,q);
       find(host,"result").focus();
       const pin = find(host,"pin"), message = find(host,"status");
       pin.onclick = () => {
@@ -119,6 +293,7 @@
         pin.disabled = disputed || S.pinnedLesson(q.game)?.attemptId === a.attemptId;
         const practice = find(host,"practise");
         if (practice) practice.hidden = disputed;
+        if (replay) replay.hidden = disputed;
       }
       renderChallenge(false);
     };
@@ -161,6 +336,7 @@
     panel.before(area);
     function close(pinned) {
       if (!panel.parentNode) area.after(panel);
+      C.refreshProgress?.(panel,S,game);
       if (pinned === true) panel.querySelector("[data-today-game]")?.refreshCourseCue?.(game);
       const offer = C.suggest(S,game);
       area.innerHTML = offer ? '<div class="pip-card">'+prompt(offer)+'</div>' : "";

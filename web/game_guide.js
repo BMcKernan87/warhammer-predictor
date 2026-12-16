@@ -13,17 +13,20 @@
 
   // No next action, event identity, replay length, future phase or result is an
   // input here. Pick the side to practise from the board, not the hidden actor.
-  function suggest(view, previous = [], inspect, requested) {
+  function suggest(view, previous = [], inspect, requested, preferredSide) {
     const {frame,history,game,known} = view;
     if (!frame || known.final) return null;
     const active = frame.units.filter(u => u.status === "active");
     const current = history.at(-1);
     const acting = active.find(u => u.id === frame.action?.actorId);
-    const side = acting?.side || active.find(u => u.side === (current?.turn || current?.first))?.side || active[0]?.side;
+    const side = preferredSide || acting?.side || active.find(u => u.side === (current?.turn || current?.first))?.side || active[0]?.side;
     if (!side) return null;
     const own = active.filter(u => u.side === side);
+    // A chosen army may still be waiting to deploy. Don't silently switch
+    // sides or use a future roster entry as the prompt's subject.
+    if (!own.length) return null;
     const placed = u => !!(u.region || u.pos);
-    const focus = acting || own.find(placed) || own[0];
+    const focus = acting?.side === side ? acting : own.find(placed) || own[0];
     const age = u => frame.stepIndex - u.observedAt;
     const identify = u => "#" + (frame.units.indexOf(u)+1)+" "+u.name;
     const unit = identify(focus);
@@ -35,16 +38,20 @@
     }
     const marker = frame.objectives.find(o => o.controlObservation && o.owner === side);
     if (marker) {
-      const since = frame.stepIndex-marker.controlObservation.occurredAt;
+      const recorded = marker.controlObservation.occurredAt;
+      const since = Number.isInteger(recorded) ? frame.stepIndex-recorded : null;
       offer("holder","Scoring",marker.name+" · "+side+" held it at the last check"+(since ? " ("+since+" actions ago)" : "")+".",
         "Who covers this marker if you commit the current holder? Check the scoring window.",8);
     }
     const snapshot = frame.simulation && inspect?.(focus.id);
-    if (snapshot && !snapshot.reason && snapshot.models.some(m => m.hp > 0)) {
+    const currentModels = snapshot && !snapshot.reason && snapshot.game === game &&
+      snapshot.step === frame.stepIndex && snapshot.unitId === focus.id && snapshot.models.some(m => m.hp > 0);
+    if (currentModels) {
       const lessons = snapshot.objectives.map(o => ({o,rows:root.WHGameModels?.lesson(snapshot,o.id)?.rows}))
         .filter(x => x.rows?.length && x.rows.every(r => r.inRange !== null));
       const near = lessons.find(x => x.rows.some(r => r.inRange)) || lessons[0];
       if (near) offer("bases","Scoring",unit+" · the simulation shows model positions and base sizes for a check at "+near.o.name+".",
+        frame.round === 0 ? "Which approach would you cover from this setup? Name a backup if the opponent closes it." :
         "Would you hold or move? Measure from the recorded bases and name the enemy reply. Coverage alone cannot settle control.",9);
     }
     const cp = known.commandPoints?.[side.toLowerCase()];
@@ -55,7 +62,10 @@
     if (placed(focus)) {
       const where = focus.pos ? "group marker" : regions[focus.region]+" region";
       const evidence = unit+" · "+focus.locationKind+" "+where;
-      if (age(focus)>0) offer("stale","Roles",evidence+", last seen "+age(focus)+" actions ago.",
+      // Simulation frames retain unchanged models. Only a valid snapshot
+      // confirms a carried placement. Preserve old explicit stale retries.
+      const retained = focus.locationKind === "simulated" && currentModels;
+      if (age(focus)>0 && (!retained || requested === "stale")) offer("stale","Roles",evidence+", last seen "+age(focus)+" actions ago.",
         "Which role can you still trust? Identify the placement to confirm before relying on a screen.",9);
       else {
         if (foe) offer("screen","Counterplay",evidence+". "+identify(foe)+" also has a current placement.",
@@ -73,20 +83,33 @@
     return options.sort((a,b) => b.weight-a.weight)[0];
   }
 
-  // Stop at the first useful disclosed position. Never search ahead for
-  // the most dramatic subsequent result. Adjacent identical prompts wait
-  // for a change of focus or a fresh turn.
-  function next(from,limit,previous,read,inspect) {
+  // VTT exports can include many individual deployment and bookkeeping
+  // frames. Take one setup, wait for field play, then a new turn or round.
+  // Short transcripts often omit clocks. Space repeated phases without
+  // skipping genuine changes of phase, even in a two-decision recording.
+  // Never use remaining length or upcoming outcomes to rank a stop.
+  function next(from,limit,previous,read,inspect,preferredSide) {
     if (previous.length >= 3) return null;
     const last = previous.at(-1);
     for (let i=from;i<limit;i++) {
       const v = read(i);
-      const p = suggest(v,previous,id => inspect?.(i,id));
+      if (!v.frame) continue;
+      const {round,phase,simulation,action} = v.frame;
+      const setup = /^deploy/i.test(phase);
+      const owner = v.history.at(-1)?.turn;
+      const clock = [round,owner].join("/");
+      const turn = [clock,phase].join("/");
+      if (last) {
+        if (setup && last.setup) continue;
+        if (simulation) {
+          if (!action?.actorId && /^(command|start|hero)$/i.test(phase)) continue;
+          if (!last.setup && owner && last.clock === clock) continue;
+        }
+        if (turn === last.turn && i-last.index < 3) continue;
+      }
+      const p = suggest(v,previous,id => inspect?.(i,id),undefined,preferredSide);
       if (!p) continue;
-      const turn = [v.frame.round,v.history.at(-1).turn,v.frame.phase].join("/");
-      if (last && last.scenarioId === p.scenarioId && last.unitId === p.unitId &&
-          turn === last.turn && i-last.index < 3) continue;
-      return {...p,index:i,turn};
+      return {...p,index:i,turn,clock,setup};
     }
     return null;
   }
@@ -121,7 +144,10 @@
     }
     const stops = [...grouped.values()].map(group => {
       const a = group[0], r = a.replay;
-      const same = group.every(x => x.replay.cutoffId === r.cutoffId && x.replay.eventId === r.eventId &&
+      // Old sessions inferred the side. New attempts with conflicting
+      // perspectives cannot safely share a retry target.
+      const sides = new Set(group.map(x => x.replay.side).filter(Boolean));
+      const same = sides.size < 2 && group.every(x => x.replay.cutoffId === r.cutoffId && x.replay.eventId === r.eventId &&
         x.replay.guide.scenarioId === r.guide.scenarioId);
       const target = same ? list.findIndex((s,i) => i > 0 && s.eventId === r.eventId && list[i-1].eventId === r.cutoffId) : -1;
       return {a,r,target,group};
@@ -141,6 +167,7 @@
       return '<p class="src">'+exposure+(a.confidence == null ? "" : " · "+esc(a.confidence)+"% confidence")+
         ' · '+esc(assessment(a))+'</p><p><b>Your plan</b> · '+esc(a.choice)+'</p>'+
         (a.reason ? '<p>Purpose · '+esc(a.reason)+'</p>' : '')+
+        (a.feasibility ? '<p>Timing and cost · '+esc(a.feasibility)+'</p>' : '')+
         (a.reply ? '<p>Expected reply · '+esc(a.reply)+'</p>' : '')+
         (a.fallback ? '<p>Fallback · '+esc(a.fallback)+'</p>' : '')+
         (a.lesson ? '<p>Saved cue · '+esc(a.lesson)+'</p>' : '');
@@ -153,7 +180,12 @@
       const updates = visible && root.WHGameDecision.observations(read(target-1),read(target),r);
       if (visible) for (const row of group)
         if (row.replay.revealed && row.dispute?.status !== "open") choices.push(row);
+      const at = target > 0 && list[target-1];
+      const when = at && [at.round ? "Round "+at.round : "",at.phase,
+        at.round && ["A","B"].includes(at.turn) ? "Turn "+at.turn : "",
+        r.side ? "Plan for "+r.side : ""].filter(Boolean).join(" · ");
       return '<section class="card"><h4>Pause '+r.guide.ordinal+' · '+esc(a.skill)+'</h4>'+
+        (when ? '<p class="src">'+esc(when)+'</p>' : '')+
         '<details><summary>What was known</summary><p>'+esc(a.position)+'</p></details>'+
         attempt(a)+(group.length>1 ? '<details><summary>Later attempts · '+(group.length-1)+'</summary>'+
           group.slice(1).map(attempt).join("")+'</details>' : '')+
@@ -164,6 +196,19 @@
           '<button class="lnk" type="button" data-guide-retry="'+i+'">Retry this pause</button>')+'</section>';
     });
     choices.sort((a,b) => Number(!!gap(b))-Number(!!gap(a)));
+    // Prompts to act on the player's own assessment only. No tactical
+    // diagnosis follows from an ungraded plan, the recorded roll or result.
+    const checks = game === "aos" ? {
+      scoring:"Before leaving a marker, check the battleplan window and name the replacement assigned to it.",
+      feasibility:"Check the activation window. If a response costs resources, confirm they are still available.",
+      counterplay:"Name the opponent’s reply if they take the next turn. Then check the other priority order.",
+      fallback:"Name the screen or reserve that can take over if the opponent acts again before you."
+    } : {
+      scoring:"Before moving a holder, check the next scoring window and count the OC staying behind.",
+      feasibility:"Measure the route and confirm eligibility, timing and available CP before committing.",
+      counterplay:"Name one enemy reply and check its route against the screen after your move.",
+      fallback:"Choose a replacement before committing the first unit. Check whether it can reach the marker in time."
+    };
     const label = game === "40k" ? "40K" : "AoS";
     host.innerHTML = '<div data-guide-summary><h3 tabindex="-1">Your decision review</h3>'+
       (skipped ? '<p class="src">Skipped in this run · '+skipped+'. Skips are ungraded.</p>' : '')+
@@ -173,6 +218,7 @@
       (choices.length ? '<label>Take one lesson to the table<select data-guide-choice>'+
         choices.map((a,j) => '<option value="'+j+'">Pause '+a.replay.guide.ordinal+' · '+esc(gap(a) || a.skill)+
           (a.retry ? " · retry" : "")+'</option>').join("")+'</select></label>'+
+        '<p data-guide-takeaway hidden></p>'+
         '<label>Tabletop cue<input data-guide-cue maxlength="240"></label>'+
         '<button type="button" class="go sm" data-guide-pin>'+(store.pinnedLesson(game) ? "Replace next " : "Take to next ")+label+' game</button>'+
         '<p role="status" data-guide-status></p>' : '')+
@@ -186,13 +232,17 @@
     if (study) panel.querySelector("[data-guide-study]").onclick = () => current() && study();
     if (!choices.length) return;
     const select = panel.querySelector("[data-guide-choice]");
+    const takeaway = panel.querySelector("[data-guide-takeaway]");
     const cue = panel.querySelector("[data-guide-cue]");
     const pin = panel.querySelector("[data-guide-pin]");
     const status = panel.querySelector("[data-guide-status]");
     const chosen = () => choices[+select.value];
     select.onchange = () => {
-      cue.value = chosen().lesson || "";
-      cue.readOnly = !!chosen().lesson;
+      const a = chosen();
+      takeaway.hidden = !gap(a);
+      takeaway.textContent = takeaway.hidden ? "" : "At the table · "+checks[a.gap];
+      cue.value = a.lesson || "";
+      cue.readOnly = !!a.lesson;
       status.textContent = cue.readOnly ? "Use this saved cue." : "Name one check to make at your next game.";
     };
     select.onchange();
