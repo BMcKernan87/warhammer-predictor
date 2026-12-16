@@ -150,9 +150,24 @@
         // Even at zero, wait for the requested seek. Never substitute the
         // poster or the last frame. The time is a media offset, not a frame ID.
         await wait("seeked", () => { media.currentTime = seconds; });
-        check(media && !media.seeking && media.readyState >= 2 && Math.abs(media.currentTime-seconds) <= 0.001,
-          "The selected time could not be verified. Choose a screenshot.");
-        return capture(media,media.videoWidth,media.videoHeight,seconds);
+        // Some low-rate WebM decoders stay at EOF on the first backward
+        // seek after a scan. Reload the same local blob once, then verify
+        // the requested time as usual. Keep the original abort and timeout.
+        if (media && media.currentTime===duration && seconds<duration) {
+          await wait("loadedmetadata", () => { media.src = url; });
+          check(media && media.duration===duration,decodeError);
+          await wait("seeked", () => { media.currentTime = seconds; });
+        }
+        // A seek may finish before the decoder has painted any pixels.
+        // Retry the same offset once. A blank frame must not seed a scan.
+        for (let attempt=0;attempt<2;attempt++) {
+          check(media && !media.seeking && media.readyState >= 2 && Math.abs(media.currentTime-seconds) <= 0.001,
+            "The selected time could not be verified. Choose a screenshot.");
+          const frame=await capture(media,media.videoWidth,media.videoHeight,seconds);
+          if (frame.data[3] || frame.data.some((v,i)=>i%4===3 && v)) return frame;
+          if (!attempt && media) await wait("seeked", () => { media.currentTime = seconds; });
+        }
+        throw new FrameError(decodeError);
       });
     }
     return {kind:video ? "video" : "image",duration,read,destroy};

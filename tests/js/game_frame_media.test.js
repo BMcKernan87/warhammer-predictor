@@ -46,7 +46,12 @@ function harness() {
       if (tag !== "canvas") return media;
       return {getContext:() => ({
         drawImage() {},
-        getImageData:(x,y,w,h) => ({data:new Uint8ClampedArray(4*w*h)})
+        getImageData:(x,y,w,h) => {
+          const data=new Uint8ClampedArray(4*w*h);
+          if (w===240 && !(media.blankReads>0)) data[3]=255;
+          else if (w===240) media.blankReads--;
+          return {data};
+        }
       })};
     }
   };
@@ -85,6 +90,38 @@ test("Require a finite, explicit video offset and discard interrupted or unavail
   source.destroy(); source.destroy();
   await assert.rejects(pending,/closed/);
   await assert.rejects(source.read(0),/closed/);
+  assert.equal(active.size,0);
+});
+
+test("Retry an unpainted frame only at the same offset, then fail closed", async () => {
+  const {open,media} = harness(), source=await open(mp4);
+  media.blankReads=1;
+  assert.equal((await source.read(2.5)).seconds,2.5);
+  assert.equal(media.currentTime,2.5);
+  media.blankReads=3;
+  await assert.rejects(source.read(0),/could not read/);
+  assert.equal(media.blankReads,1);
+  assert.equal(media.currentTime,0);
+  source.destroy();
+});
+
+test("Recover a local video stuck at EOF once and refuse a second unverified seek", async () => {
+  const {open,active,media} = harness(), source = await open(mp4);
+  let calls=0;
+  Object.defineProperty(media,"currentTime",{
+    get(){return this.time;},
+    set(t){
+      calls++;
+      this.time=calls===2 ? t : this.duration;
+      queueMicrotask(()=>this.onseeked?.());
+    }
+  });
+  assert.equal((await source.read(2)).seconds,2);
+  assert.equal(calls,2);
+  await assert.rejects(source.read(1),/could not be verified/);
+  assert.equal(calls,4);
+  assert.equal(active.size,1);
+  source.destroy();
   assert.equal(active.size,0);
 });
 

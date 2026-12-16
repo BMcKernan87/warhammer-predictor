@@ -516,6 +516,37 @@ Only use permitted material. Leave blind evaluation games out.
    **Reuse previous edges** and mark the unit by hand. **Leave unchanged**
    discards the proposal.
 
+### Scan a video for possible moves
+
+In Study, choose a local video and **Show this frame** at a clear,
+straight overhead view. If the picture includes score panels, use **Mark
+board edges** first. No unit mark is needed for a scan.
+
+1. Open **Scan for movement**, choose 4 seconds to 10 minutes and check
+   the overhead view and outline. Use seconds or MM:SS on the video's own
+   clock. Keep the whole interval within what was known at this step.
+   A readable action time limits the latest frame. With no timestamp
+   you must establish the cutoff yourself.
+2. Choose **Scan video**. Pip checks one sample per second locally.
+   Cancel to discard work in progress. A camera change can split the
+   interval, and the scanner may miss small moves or group placements.
+3. Compare the two rings. **Dismiss** a hand, dice or an irrelevant pair.
+   Several placements can belong to one action. **Use before frame** or
+   **Use after frame** opens just that time in the usual editor. Verify
+   it belongs to this step, then select the numbered squad and mark it
+   yourself. No position is approved by choosing a time.
+
+The queue stays in the open review. Changing the source, editing the
+board, leaving the step or accepting a correction can clear it. A quiet
+interval does not prove that every unit stayed put. If you already know
+the move, the shorter hand-marked comparison below can be more useful.
+
+Without a game record, open [the standalone scanner](../tools/movement_scan.html)
+with the adjacent web scripts available. Choose a reference, tap opposite
+corners of the tabletop and scan. **Export times** saves only the remaining
+pairs of clip offsets to a private JSON file. This separate tool has no
+replay cutoff or access to map corrections.
+
 ### When a hand obscures a move
 
 In Study, keep the original video selected. If the next step shows the

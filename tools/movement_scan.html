@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>Pip · Find possible moves</title>
+<link rel="stylesheet" href="../web/game_frame_queue.css">
+<style>
+:root{color-scheme:dark;--ink:#f3f1e9;--soft:#b0c1bf;--line:#3d5258;--a:#8fe0cd;--gold:#f6c474;--panel:#152429;--bg:#0c1519}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:clamp(1rem,3vw,2.5rem) clamp(.85rem,4vw,2.5rem) 3rem}
+h1,h2,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:400;line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(2.1rem,5vw,3.45rem);margin:1.25rem 0 .7rem}h2{font-size:clamp(1.35rem,3vw,1.85rem)}
+header,.row{display:flex;gap:.8rem;flex-wrap:wrap;align-items:center}
+header{padding-bottom:.85rem;justify-content:space-between;border-bottom:1px solid var(--line)}
+header b,.label{font-size:.8rem;letter-spacing:.13em;text-transform:uppercase;color:var(--a);font-weight:bold}
+small,header span{font-size:.88rem;color:var(--soft)}
+p{color:var(--soft);max-width:72ch}
+.panel{padding:clamp(.85rem,2vw,1.5rem);border:1px solid var(--line);border-radius:.6rem;margin:1.25rem 0;background:var(--panel)}
+.stack{display:grid;gap:.85rem;min-width:0}
+button,.choose,input,select{font:inherit;min-width:0;max-width:100%}
+button,.choose,input:not([type=checkbox]),select{min-height:44px;border-radius:.38rem;border:1px solid #65848b;background:var(--bg);color:var(--ink);padding:.5rem .8rem}
+button,.choose,summary{cursor:pointer}
+.choose,#export,#showReference{background:var(--a);border-color:var(--a);color:#082724;font-weight:650}
+button:disabled{opacity:.55;cursor:default}
+button:enabled:hover,.choose:hover{border-color:var(--gold)}
+:focus-visible,#clip:focus-visible+.choose,#photo:focus-within{outline:3px solid var(--gold);outline-offset:3px}
+input[type=checkbox]{accent-color:var(--a)}
+#clip{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+#referenceControls{align-items:end}
+#referenceTime{display:block;width:100%;margin-top:.3rem;font-variant-numeric:tabular-nums}
+#referenceControls label{min-width:0;flex:0 1 16rem}
+#message{color:var(--gold)}#message:empty{display:none}
+#board{display:grid;grid-template-columns:minmax(0,2fr) minmax(15rem,1fr);align-items:center;gap:1.2rem}
+#photo{position:relative;overflow:hidden;isolation:isolate}
+#photo canvas{width:100%;height:auto;display:block;cursor:crosshair}
+#photo canvas[aria-disabled=true]{cursor:default}
+#photo span{position:absolute;pointer-events:none}
+#outline{border:2px solid var(--gold);box-shadow:0 0 0 1px #0c1519,inset 0 0 0 1px #0c1519,0 0 0 2000px #050b0db3}
+.point{transform:translate(-50%,-50%);border:3px solid var(--gold);box-shadow:0 0 0 2px var(--bg),inset 0 0 0 2px var(--bg);width:20px;height:20px}
+#cursor{border-radius:50%;border-color:var(--a)}
+#selection{font-variant-numeric:tabular-nums;color:var(--gold);font-size:.92rem}
+#queueHost{margin:1.25rem 0;min-width:0;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);padding-top:1rem;margin-top:1.5rem}
+@media(max-width:740px){#board{grid-template-columns:minmax(0,1fr)}.row{gap:.65rem}#referenceControls label{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Pip &nbsp; / &nbsp; Games</b><span>Private video review</span></header>
+<h1>Find possible moves</h1>
+<p>Choose a clear overhead view. Pip looks for changes on the tabletop and queues moments to check, up to ten minutes at a time.</p>
+<section class="panel stack" aria-label="Local video">
+  <div class="row">
+    <input type="file" id="clip" accept="video/mp4,video/webm">
+    <label for="clip" class="choose">Choose video</label>
+    <small id="duration">MP4 or WebM · up to 512 MiB</small>
+    <button id="forget" hidden>Forget video</button>
+  </div>
+  <div class="row" id="referenceControls" hidden>
+    <label>Overhead frame time<input type="text" id="referenceTime" value="0" placeholder="Seconds or MM:SS" autocomplete="off"></label>
+    <button id="showReference">Show frame</button>
+    <small>Seconds or MM:SS from the start of the clip</small>
+  </div>
+  <p id="message" role="status"></p>
+</section>
+<section id="board" hidden>
+  <div id="photo">
+    <span id="outline" hidden></span><span class="point" id="corner" hidden></span><span class="point" id="cursor" hidden></span>
+  </div>
+  <div class="stack">
+    <h2>Check the board</h2>
+    <p id="guide">If the board fills the picture, continue below. To exclude score panels, tap two opposite corners of the tabletop.</p>
+    <small>Keyboard users can focus the frame, move with arrow keys and press Enter for each corner. Hold Shift for larger steps.</small>
+    <p id="selection" role="status"></p>
+    <div class="row">
+      <button id="cancelCorner" hidden>Cancel mark</button>
+      <button id="whole" hidden>Use whole picture</button>
+    </div>
+  </div>
+</section>
+<div id="queueHost"></div>
+<section id="download" class="panel stack" hidden>
+  <h2>Keep the times you want to revisit</h2>
+  <p>Dismiss unwanted suggestions above. The private JSON lists the remaining start and end times in seconds. It omits the video, filename and marks. It cannot change a Games record.</p>
+  <div><button id="export" disabled>Export times</button></div>
+  <small>Changing the board, showing a new frame or leaving this page clears the list.</small>
+</section>
+<footer class="stack">
+  <span class="label">Local to this tab</span>
+  <p>Open a video you have permission to study. Leave blind evaluation games out. The video stays on this device.</p>
+  <small>Hands, dice and camera cuts can create false leads. Check every suggestion against the original clip. Only you can identify the squad and confirm a move.</small>
+</footer>
+</main>
+<script src="../web/game_import.js"></script>
+<script src="../web/game_frame_media.js"></script>
+<script src="../web/game_frame_motion.js"></script>
+<script src="../web/game_frame_review.js"></script>
+<script src="../web/game_frame_scan.js"></script>
+<script src="../web/game_frame_queue.js"></script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const full = [0,0,1,1], time = el("referenceTime"), host = el("queueHost");
+const say = text => { el("message").textContent = text; };
+let reader, controller, reference, queue, corner;
+let board = full, cursor = [.5,.5], intervals = [], busy = false;
+
+function setBusy(value) {
+  busy = value;
+  time.disabled = el("showReference").disabled = el("whole").disabled = value;
+  reference?.canvas.setAttribute("aria-disabled",String(value));
+  el("export").disabled = value || !intervals.length || !!corner;
+}
+function list(items) {
+  // Only the remaining pairs of times can leave this tab.
+  intervals = items.map(({start,end}) => ({start,end}));
+  el("export").textContent = "Export times · " + intervals.length;
+  el("export").disabled = !intervals.length || busy || !!corner;
+  el("download").hidden = !intervals.length || !!corner;
+}
+function clearQueue() {
+  queue?.destroy();
+  queue = null;
+  host.replaceChildren();
+  list([]);
+}
+function clearFrame() {
+  clearQueue();
+  reference?.canvas.remove();
+  reference = corner = null;
+  board = full;
+  cursor = [.5,.5];
+  el("board").hidden = true;
+  el("cursor").hidden = true;
+  host.hidden = false;
+}
+function forget() {
+  controller?.abort();
+  clearFrame();
+  reader?.destroy();
+  reader = null;
+  el("clip").value = "";
+  el("duration").textContent = "MP4 or WebM · up to 512 MiB";
+  el("forget").hidden = el("referenceControls").hidden = true;
+  time.value = "0";
+  setBusy(false);
+  say("");
+}
+el("forget").onclick = forget;
+window.addEventListener("pagehide",forget);
+el("clip").onchange = async () => {
+  const file = el("clip").files[0];
+  if (!file) return;
+  forget();
+  controller = new AbortController();
+  const {signal} = controller;
+  el("forget").hidden = false;
+  say("Opening video…");
+  try {
+    const opened = await WHGameFrameMedia.open(file,{signal});
+    if (signal.aborted) return opened.destroy();
+    if (opened.kind !== "video" || opened.duration <= 4) {
+      opened.destroy();
+      say("Choose a video longer than four seconds.");
+      return;
+    }
+    reader = opened;
+    el("duration").textContent = +reader.duration.toFixed(3) + " seconds";
+    el("referenceControls").hidden = false;
+    say("Choose a time when the whole board is visible from above.");
+  } catch (err) {
+    if (!signal.aborted) say(err.message);
+  }
+};
+
+function mount() {
+  clearQueue();
+  const frame = reference, rect = board;
+  const active = () => !!frame && reference === frame && rect === board;
+  queue = WHGameFrameQueue.mount(host,{reader,reference,board,active,
+    onBusy(value) { if (active()) setBusy(value); },
+    onChange({items}) { if (active()) list(items); }
+  });
+  host.querySelector("[data-frame-scan]").open = true;
+}
+const pct = v => +(v*100).toFixed(1)+"%";
+function place(id,[x,y]) {
+  el(id).style.left = pct(x);
+  el(id).style.top = pct(y);
+  el(id).hidden = false;
+}
+function drawBoard() {
+  const [l,t,r,b] = board;
+  el("cancelCorner").hidden = el("corner").hidden = !corner;
+  el("whole").hidden = board === full || !!corner;
+  el("outline").hidden = board === full || !!corner;
+  host.hidden = !!corner;
+  el("download").hidden = !!corner || !intervals.length;
+  el("export").disabled = busy || !!corner || !intervals.length;
+  if (corner) {
+    place("corner",corner);
+    el("selection").textContent = "Choose the opposite corner.";
+  } else if (board === full) {
+    el("selection").textContent = "Using the whole picture.";
+  } else {
+    place("outline",board);
+    el("outline").style.width = pct(r-l);
+    el("outline").style.height = pct(b-t);
+    el("selection").textContent = "Board from "+pct(l)+", "+pct(t)+" to "+pct(r)+", "+pct(b)+".";
+  }
+}
+function finish(next) {
+  corner = null;
+  el("cursor").hidden = true;
+  if (next) { board = next; mount(); }
+  drawBoard();
+}
+function pick([x,y]) {
+  if (![x,y].every(n => n>=0 && n<=1)) return;
+  if (!corner) {
+    corner = cursor = [x,y];
+    drawBoard();
+    return;
+  }
+  const [u,v] = corner;
+  const next = [Math.min(u,x),Math.min(v,y),Math.max(u,x),Math.max(v,y)];
+  if (!WHGameFrameReview.validBoard(next)) {
+    el("selection").textContent = "Choose an opposite corner spanning at least 10% of the width and height.";
+    return;
+  }
+  finish(next);
+}
+el("cancelCorner").onclick = () => finish();
+el("whole").onclick = () => finish(full);
+function display(frame) {
+  reference = frame;
+  el("board").hidden = false;
+  const {canvas} = frame;
+  el("photo").prepend(canvas);
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label","Overhead frame at " + frame.seconds + " seconds. Mark board corners with arrows and Enter.");
+  canvas.setAttribute("aria-describedby","guide selection");
+  canvas.onclick = e => {
+    if (busy || reference !== frame) return;
+    const rect = canvas.getBoundingClientRect();
+    el("cursor").hidden = true;
+    pick([(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]);
+  };
+  canvas.onkeydown = e => {
+    if (busy || reference !== frame) return;
+    if (e.key === "Enter") { e.preventDefault(); pick(cursor); return; }
+    if (e.key === "Escape") { e.preventDefault(); finish(); return; }
+    const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if (!Array.isArray(delta)) return;
+    e.preventDefault();
+    cursor = cursor.map((n,k) => Math.max(0,Math.min(1,n+delta[k]*(e.shiftKey ? .1 : .01))));
+    place("cursor",cursor);
+    el("selection").textContent = "Cursor " + cursor.map(pct).join(", ") + " · Enter to set " + (corner ? "opposite" : "first") + " corner.";
+  };
+  drawBoard();
+  mount();
+}
+time.oninput = () => { if (!busy) { clearFrame(); say(""); } };
+time.onkeydown = e => { if (e.key === "Enter") el("showReference").click(); };
+el("showReference").onclick = async () => {
+  if (busy || !reader) return;
+  clearFrame();
+  const seconds = WHGameFrameReview.seconds(time.value);
+  if (seconds === null || seconds >= reader.duration) return say("Choose a time within the video.");
+  const {signal} = controller;
+  setBusy(true);
+  say("Reading the reference frame…");
+  try {
+    const frame = await reader.read(seconds);
+    if (signal.aborted) return;
+    display(frame);
+    say("");
+  } catch (err) {
+    if (!signal.aborted) { clearFrame(); say(err.message); }
+  } finally {
+    if (!signal.aborted) setBusy(false);
+  }
+};
+el("export").onclick = () => {
+  if (busy || !intervals.length || corner) return;
+  const json = JSON.stringify({format:"pip-movement-times-v1",intervals},null,2);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([json],{type:"application/json"}));
+  link.download = "pip-movement-times.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),1000);
+};
+</script>
+</body>
+</html>
