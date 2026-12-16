@@ -226,21 +226,11 @@ function dataNote(idx) {
   return `\n- December 2026 balance update not yet in the page's faction data: datasheets, army rules, detachments and stratagems come from an older Wahapedia export (${date}), so that update's faction rule changes and its new Strategic Commander CP ability are missing. Where a REPORTED CHANGES block is given, use it as [Unverified] notes on what changed; otherwise say so when one of those could matter. Do not guess the new wording or points.` +
     (pu ? `\n- POINTS: unit, enhancement and detachment points come from Wahapedia's export of ${pd}, which includes the December 2026 balance update's points${pn ? ` except for ${pn}, which Wahapedia had not updated yet (their points are still the older ones)` : ""}.` : "") + missions;
 }
-// Age of Sigmar: the 16 December 2026 Battlescroll changed 251 points values and some rules. The page's AoS data is a
-// Wahapedia export; until an export dated on or after it is compiled, Pip is told its points and warscrolls predate it.
-const AOS_BATTLESCROLL = {date: "2026-12-16", name: "December 2026 Battlescroll"};
-function aosDataNote(idx) {
-  const s = idx && idx.aos;
-  if (!s) return "";
-  const date = String(s.last_update || "").slice(0, 10);
-  if (date >= AOS_BATTLESCROLL.date) return "";
-  return `\n- AOS DATA: warscrolls, points and faction rules come from Wahapedia's export of ${date || "an unknown date"}, before the ${AOS_BATTLESCROLL.name} (${AOS_BATTLESCROLL.date}), which changed many points values and some rules (for example momentum abilities). Points totals and rules on this page may be out of date: say so when they could matter, and do not guess the new points or wording.`;
-}
-const coreRules = () => { const idx = typeof IDX !== "undefined" ? IDX : null; return GAME === "aos" ? aosDataNote(idx) : CORE_RULES_40K + dataNote(idx); };
+const coreRules = () => GAME === "aos" ? "" : CORE_RULES_40K + dataNote(typeof IDX !== "undefined" ? IDX : null);
 
 // ---------- worldwide edition data (Listhammer, GTs + RTTs since the last balance update) ----------
 // Balance updates newer than a data collection are named on the page, so a forecast never claims to reflect rules it predates.
-const BALANCE_UPDATES = {"40k": [{date: "2026-12-09", name: "December 2026 balance update"}], aos: [AOS_BATTLESCROLL]};
+const BALANCE_UPDATES = {"40k": [{date: "2026-12-09", name: "December 2026 balance update"}], aos: []};
 function worldPeriod(g, m) {
   const base = m && m.period ? m.period : "since the last balance update";
   const later = m && m.collected ? (BALANCE_UPDATES[g] || []).filter(u => u.date > m.collected) : [];

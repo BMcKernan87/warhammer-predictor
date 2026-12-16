@@ -16,8 +16,7 @@
   function versionText(release, idx) {
     const app = release?.commit ? "App " + release.commit.slice(0, 7) + (release.dirty ? " (dirty)" : "") : "App build unverified";
     const date = g => String(idx?.[g]?.last_update || "unknown").slice(0, 10);
-    const aos = date("aos"), stale = idx?.aos && aos !== "unknown" && aos < "2026-12-16" ? " (before Dec 2026 Battlescroll)" : "";
-    return app + " · rules 40K " + date("40k") + " · AoS " + aos + stale;
+    return app + " · rules 40K " + date("40k") + " · AoS " + date("aos");
   }
   // Rearrange an existing <nav>: activity links first, the old links inside "More".
   function build(nav, doc) {

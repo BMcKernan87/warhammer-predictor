@@ -21,8 +21,6 @@ test("builds activity links and keeps every old link", () => {
 
 test("version line names the build and both rules exports", () => {
   assert.equal(N.versionText({commit: "5b56045abcdef"}, {"40k": {last_update: "2026-12-11 22:06:35"}, aos: {last_update: "2026-11-23"}}),
-    "App 5b56045 · rules 40K 2026-12-11 · AoS 2026-11-23 (before Dec 2026 Battlescroll)");
-  assert.equal(N.versionText({commit: "5b56045abcdef"}, {"40k": {last_update: "2026-12-11"}, aos: {last_update: "2026-12-18 10:00"}}),
-    "App 5b56045 · rules 40K 2026-12-11 · AoS 2026-12-18");
+    "App 5b56045 · rules 40K 2026-12-11 · AoS 2026-11-23");
   assert.equal(N.versionText(null, null), "App build unverified · rules 40K unknown · AoS unknown");
 });
