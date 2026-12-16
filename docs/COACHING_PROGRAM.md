@@ -94,4 +94,4 @@ Bugs reported by the review, all reproduced on main 226c26e and fixed in PR 82: 
 
 Changes to the review's proposals: skill states are evidence patterns with their rules shown, not "weak/strong" ratings, and claims of improvement still need a preregistered holdout.
 
-R1 status: army focus, emphasis and the skill profile are built (DATA.md, "Personalized coaching, phase 2 R1"). Replay selection by skill is next.
+R1 status: built 16 December 2026. Army focus, emphasis, the skill profile and Today's session (PR 83), and replays chosen by skill with Priority and Timing pauses (DATA.md, "Personalized coaching, phase 2 R1"). How often a replay is available depends on which VTT replays are imported; transcript-only games have no positions and supply no pauses. R2 to R5 wait for a go-ahead.

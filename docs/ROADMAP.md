@@ -271,7 +271,7 @@ A plan to turn Pip into a coaching loop for four personal armies (two per system
 
 ### Phase 2 · 16 December 2026
 
-An outside review proposed 15 improvements in five releases. Phase 2 R1 (personalized coaching) is under way: three confirmed bugs fixed (PR 82), army focus with per-army emphasis and roster-change notes, a skill profile whose patterns always show their rule, and Today's session led by that evidence. R2 to R5 wait for a go-ahead. See `docs/COACHING_PROGRAM.md`, "Phase 2".
+An outside review proposed 15 improvements in five releases. Phase 2 R1 (personalized coaching) is built: three confirmed bugs fixed (PR 82), army focus with per-army emphasis and roster-change notes, a skill profile whose patterns always show their rule, Today's session led by that evidence, and guided replays chosen by skill with new Priority and Timing pauses. R2 to R5 wait for a go-ahead. See `docs/COACHING_PROGRAM.md`, "Phase 2".
 
 ## Games map replay · 13 December 2026 (America/Denver)
 
