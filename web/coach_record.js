@@ -872,6 +872,18 @@
         rec.profile.emphasis = next; rec.profile.updated = now(); dirty.add("profile"); save();
         return true;
       },
+      // Rules-change awareness (phase 2 R4, WC-052): per faction, the export
+      // sha and a fingerprint of each unit in your saved armies, as last acknowledged.
+      rulesSeen(game, faction) { const x = rec.profile.rulesSeen?.[game]?.[norm(faction)]; return x ? clone(x) : null; },
+      setRulesSeen(game, faction, snap) {
+        if (!GAMES.includes(game) || !str(faction, 80) || !isObj(snap) || !isObj(snap.units) || Object.keys(snap.units).length > 200) return false;
+        const units = {};
+        for (const [k, v] of Object.entries(snap.units)) if (str(k, 120) && /^[0-9a-f]{1,16}$/.test(String(v))) units[str(k, 120)] = String(v);
+        const all = {...(rec.profile.rulesSeen || {})};
+        all[game] = {...(all[game] || {}), [norm(faction)]: {sha: str(snap.sha, 64), date: str(snap.date, 30), units, at: now()}};
+        rec.profile.rulesSeen = all; rec.profile.updated = now(); dirty.add("profile"); save();
+        return true;
+      },
       setActive(game, id) { if (!rec.armies[id] || rec.armies[id].game !== game) return false; rec.profile.active = {...rec.profile.active, [game]: id}; rec.profile.updated = now(); dirty.add("profile"); save(); return true; },
       // Find the saved army version whose list matches the text on screen.
       armyFor(game, faction, text) {
@@ -957,6 +969,23 @@
         rec.assignments[a.id] = a;
         dirty.add("profile"); save();
         return clone(a);
+      },
+      // Postgame review (phase 2 R4, WC-049): up to three bookmarked decisions,
+      // assumptions, what worked and failed, dice recorded with their odds, one
+      // lesson and two exercises. Stored on the game, so it syncs with it.
+      saveGameReview(gameId, x) {
+        const g = rec.games[gameId];
+        if (!g || !isObj(x) || !str(x.lesson, 300)) return null;
+        const marks = new Set((g.bookmarks || []).map(b => b.at));
+        const t = now(), decisions = (Array.isArray(x.decisions) ? x.decisions : []).filter(at => marks.has(at)).slice(0, 3);
+        const dice = (Array.isArray(x.dice) ? x.dice : []).filter(d => isObj(d) && marks.has(d.at) && Number.isInteger(d.need) && Number.isInteger(d.rolled) && [1, 2, 3].includes(d.dice))
+          .slice(0, 3).map(d => ({at: d.at, dice: d.dice, need: d.need, rolled: d.rolled}));
+        g.review = {decisions, assumptions: str(x.assumptions, 400), worked: str(x.worked, 400), failed: str(x.failed, 400), dice,
+          lesson: str(x.lesson, 300), exercises: (Array.isArray(x.exercises) ? x.exercises : []).map(e => str(e, 120)).filter(Boolean).slice(0, 2),
+          created: g.review?.created || t, updated: t};
+        g.updated = Math.max(t, (g.updated ?? -1) + 1);
+        dirty.add("profile"); save();
+        return clone(g.review);
       },
       // Your own note on a unit, kept by army and unit name so a roster edit never removes it.
       note(game, faction, unit) { return rec.notes?.[[game, norm(faction), norm(unit)].join("|")]?.text || ""; },

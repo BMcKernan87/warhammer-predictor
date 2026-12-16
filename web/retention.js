@@ -1,0 +1,77 @@
+/* Retention (phase 2 R4, review item 13, WC-050). From your own practice
+ * record: how first answers hold up when the same position comes back after 7
+ * and after 30 days, how often each confidence level was right, and how first
+ * answers on positions new to you change week by week. Counts only, no ratings;
+ * open challenges are excluded. Revisits that are due come back in Today.
+ * Exposes WHRetention. */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const DAY = 864e5, WEEK = 7 * DAY;
+  const usable = a => a && a.source === "drill" && typeof a.ok === "boolean" && Number.isFinite(a.at) && !(a.dispute && a.dispute.status === "open");
+  function byPosition(attempts) {
+    const m = new Map();
+    for (const a of attempts.filter(usable).sort((x, y) => x.at - y.at)) {
+      if (!m.has(a.id)) m.set(a.id, []);
+      m.get(a.id).push(a);
+    }
+    return m;
+  }
+  // For each gap (7, 30 days): positions answered again at least that long after
+  // the first answer. firstOk counts those positions' first answers; laterOk the
+  // first answer given after the gap.
+  function revisits(attempts, gaps = [7, 30]) {
+    const m = byPosition(attempts);
+    return gaps.map(days => {
+      let n = 0, firstOk = 0, laterOk = 0;
+      for (const rows of m.values()) {
+        const later = rows.find(r => r.at - rows[0].at >= days * DAY);
+        if (!later) continue;
+        n++; firstOk += +rows[0].ok; laterOk += +later.ok;
+      }
+      return {days, n, firstOk, laterOk};
+    });
+  }
+  // Positions whose next revisit is due: first answered 7+ (or 30+) days ago
+  // and not answered since that mark.
+  function due(attempts, now = Date.now(), limit = 3) {
+    const out = [];
+    for (const [id, rows] of byPosition(attempts)) {
+      const first = rows[0].at, last = rows.at(-1).at;
+      for (const days of [30, 7]) {
+        if (now - first >= days * DAY && last - first < days * DAY) { out.push({id, days, skill: rows[0].skill, first, wasOk: rows.at(-1).ok}); break; }
+      }
+    }
+    // Misses and longer gaps first, then the oldest.
+    return out.sort((a, b) => (a.wasOk - b.wasOk) || (b.days - a.days) || (a.first - b.first)).slice(0, limit);
+  }
+  function calibration(attempts) {
+    return [50, 75, 90].map(level => {
+      const rows = attempts.filter(a => usable(a) && a.confidence === level);
+      return {level, n: rows.length, ok: rows.filter(a => a.ok).length};
+    });
+  }
+  // First answers on positions new to you (seen === "new"), by week, newest last.
+  function weekly(attempts, now = Date.now(), weeks = 6) {
+    const rows = attempts.filter(a => usable(a) && a.seen === "new" && !a.retry);
+    return Array.from({length: weeks}, (_, i) => {
+      const end = now - (weeks - 1 - i) * WEEK, start = end - WEEK;
+      const w = rows.filter(a => a.at > start && a.at <= end);
+      return {start, n: w.length, ok: w.filter(a => a.ok).length};
+    });
+  }
+  const pct = (k, n) => (n ? Math.round(k / n * 100) + "%" : "–");
+  function html(attempts, now = Date.now()) {
+    const r = revisits(attempts), cal = calibration(attempts), wk = weekly(attempts, now);
+    if (!attempts.some(usable)) return "";
+    return '<details class="pip-retention" data-retention><summary>Retention</summary>' +
+      '<table class="pip-table"><thead><tr><th scope="col">Came back after</th><th scope="col">Positions</th><th scope="col">First answer right</th><th scope="col">Answer after the gap right</th></tr></thead><tbody>' +
+      r.map(x => '<tr><th scope="row">' + x.days + ' days</th><td>' + x.n + '</td><td>' + pct(x.firstOk, x.n) + '</td><td>' + pct(x.laterOk, x.n) + '</td></tr>').join("") +
+      '</tbody></table><p><b>Confidence against correctness</b> · ' + cal.map(c => c.level + '% said: ' + (c.n ? c.ok + ' of ' + c.n + ' right (' + pct(c.ok, c.n) + ')' : 'none')).join(' · ') + '</p>' +
+      '<p><b>First answers on positions new to you, by week</b> · ' + wk.map(w => pct(w.ok, w.n) + ' of ' + w.n).join(' → ') + '</p>' +
+      '<p class="src">Counts from your own record. Small numbers move a lot; these describe your answers, not your play.</p></details>';
+  }
+  const api = {revisits, due, calibration, weekly, html, DAY};
+  if (node) module.exports = api;
+  else root.WHRetention = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

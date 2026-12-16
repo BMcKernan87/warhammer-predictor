@@ -99,3 +99,5 @@ R1 status: built 16 December 2026. Army focus, emphasis, the skill profile and T
 R2 status: built 16 December 2026 (Bryan: "Complete r2-5"). Counterplay check, side-by-side comparison and board overlays (DATA.md, "Tactical decisions, phase 2 R2"). WC-033 to WC-037 and WC-039 gain the overlay board and the comparison table; shooting lines of sight and retreat routes stay flagged as not modelled.
 
 R3 status: built 16 December 2026. Prepare for a game, the list lab, kill-or-score exercises and eight opponent plans per system (DATA.md, "Competitive preparation, phase 2 R3"). WC-041 grows to eight plans. WC-043 (the Nazdreg experiment) now has a template and reference fight; Bryan still writes and saves it from his own lists. WC-044 and WC-045 gain the guided session.
+
+R4 status: built 16 December 2026. Postgame review (WC-049), rules-change awareness (WC-052, from the next export after a baseline) and retention (WC-050) (DATA.md, "Learning and retention, phase 2 R4"). No claim that practice improves play; that would need a preregistered check.

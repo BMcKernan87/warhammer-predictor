@@ -80,6 +80,17 @@
       <p class="src">These describe your answers, not your ability. Repeating a familiar position counts as practice but never as improvement. Open challenges are left out.</p></details>`;
   }
 
+  // Revisits due at 7 and 30 days (phase 2 R4), for positions still in today's exercises.
+  function revisitHTML(c, items) {
+    const RT = root.WHRetention;
+    if (!RT) return "";
+    const ids = new Set(items.map(q => q.id));
+    const rows = RT.due(R().attempts(c.game), Date.now(), 6).filter(d => ids.has(d.id)).slice(0, 2);
+    return rows.length ? `<p data-today-revisit><b>Revisit</b> · ${rows.map(d => {
+      const q = items.find(x => x.id === d.id);
+      return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.days}-day revisit${d.wasOk ? "" : " · last answer missed"}</span>`;
+    }).join(" · ")}</p>` : "";
+  }
   function recsCard(c, items) {
     const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
     const ev = evidence(c, items);
@@ -97,6 +108,7 @@
         return `<li><b>${esc(q.skill)} · ${esc(q.title)}</b>${q.variant ? " · changed fact" : ""}<div class="src">${esc(r.reason)}</div>
           <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}">${i ? "Start this one" : "Start"}</button></li>`;
       }).join("")}</ol>` : `<p class="note">Load the mission and tactic tools before practising.</p>`}
+      ${revisitHTML(c, items)}
       ${replayOpen ? `<p><button type="button" class="lnk" data-today-replay>Guided replay · a recorded position for ${esc(top.skill)}</button></p>` : ""}
       ${evidenceHTML(ev)}
       <p class="src">Each reason comes from your own record. Skipping one does not clear it.</p></div>`;
@@ -234,6 +246,7 @@
           <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
           <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>` : ""}
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
+        ${g.bookmarks?.length && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
       </details>`;
     const older = games.slice(3).filter(g => g.tableLesson);
     return `<div class="pip-card"><h3>After a game</h3>
@@ -243,14 +256,56 @@
       ${skills.length ? `<p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p>` : ""}</div>`;
   }
 
+  // Rules changes (phase 2 R4): compare the focus army's units with the export
+  // you last acknowledged. Needs the page's rules loader; fills in asynchronously.
+  async function rulesCard(host, c) {
+    const RW = root.WHRulesWatch, act = R().active(c.game);
+    const loader = typeof root.rulesFor === "function" ? root.rulesFor : null;
+    const current = typeof GAME !== "undefined" ? GAME : root.GAME;
+    const idx = typeof IDX !== "undefined" ? IDX : root.IDX;
+    if (!host || !RW || !act || !loader || current !== c.game || !idx?.[c.game]) return;
+    let data;
+    try { data = await loader(act.faction); } catch (_) { data = null; }
+    if (!data?.units || !host.isConnected) return;
+    const date = String(idx[c.game].last_update || "");
+    const ids = c.game === "aos" && act.faction === "Orruk Warclans" ? ["IJ", "KB"] : null;
+    const sha = (idx[c.game].factions || []).filter(f => ids ? ids.includes(f.id) : f.faction === act.faction).map(f => f.sha256).join("+") || date;
+    const texts = R().armies(c.game).filter(a => a.faction === act.faction).map(a => a.versions.at(-1)?.text || "");
+    const names = RW.namesIn(texts, data), old = R().rulesSeen(c.game, act.faction);
+    const snap = RW.snapshot(data, names, sha, date);
+    const olderCount = RW.older([...R().playbooks(c.game), ...R().attempts(c.game)], date);
+    const tail = olderCount ? `<p class="src">${olderCount} saved answer${olderCount === 1 ? "" : "s"} or playbook${olderCount === 1 ? "" : "s"} used an older rules export and keep that date.</p>` : "";
+    if (!old) {
+      R().setRulesSeen(c.game, act.faction, snap);
+      host.innerHTML = `<div class="pip-card" data-rules-watch="baseline"><h3>Rules changes · ${esc(act.faction)}</h3><p class="src">Baseline recorded for ${names.length} unit${names.length === 1 ? "" : "s"} with rules data ${esc(date)}. Changes are listed after the next rules export.</p>${tail}</div>`;
+      return;
+    }
+    if (old.sha === sha) {
+      if (names.some(n => !(n in old.units))) R().setRulesSeen(c.game, act.faction, {...snap, units: {...old.units, ...snap.units}});
+      host.innerHTML = tail ? `<div class="pip-card" data-rules-watch="same"><h3>Rules changes · ${esc(act.faction)}</h3><p class="src">No change since rules data ${esc(old.date || date)}.</p>${tail}</div>` : "";
+      return;
+    }
+    const d = RW.diff(old, data, Object.keys(old.units));
+    const units = [...d.changed, ...d.removed];
+    const notes = Object.fromEntries(Object.entries(R().record().notes || {}).filter(([k]) => k.startsWith(c.game + "|" + act.faction.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim() + "|")));
+    const hits = RW.affected(units, {armies: R().armies(c.game).filter(a => a.faction === act.faction), playbooks: R().playbooks(c.game), experiments: R().experiments(c.game), notes});
+    host.innerHTML = `<div class="pip-card" data-rules-watch="changed"><h3>Rules changes · ${esc(act.faction)}</h3>
+      <p>New rules data ${esc(date)} (last acknowledged ${esc(old.date || "unknown")}). ${units.length ? `${d.changed.length} of your units changed${d.removed.length ? `, ${d.removed.length} no longer in the export` : ""}.` : "None of your units changed."}</p>
+      ${units.length ? `<p>${d.changed.map(esc).join(", ")}${d.removed.length ? ` · removed: ${d.removed.map(esc).join(", ")}` : ""}</p>` : ""}
+      ${hits.length ? `<p><b>Check these</b></p><ul>${hits.map(h => `<li>${esc(h.kind)} · ${esc(h.label)} <span class="src">${h.units.map(esc).join(", ")}</span></li>`).join("")}</ul>` : ""}
+      <p class="src">A change means the datasheet text, points or profile differs; open the unit to see what. Nothing here was rewritten.</p>${tail}
+      <div class="tools"><button type="button" class="lnk" data-rules-ack>Mark as checked</button></div></div>`;
+    host.querySelector("[data-rules-ack]").onclick = () => { R().setRulesSeen(c.game, act.faction, snap); host.innerHTML = `<p class="src">Marked as checked for rules data ${esc(date)}.</p>`; };
+  }
   function progressCard(c) {
     const p = R().progress(c.game);
     const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
+    const retention = root.WHRetention ? root.WHRetention.html(R().attempts(c.game)) : "";
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
       ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
-      <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p></div>`;
+      <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p>${retention}</div>`;
   }
 
   function courseCard(c, items) {
@@ -316,7 +371,15 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c)}</div>
-      ${reviewCard(c, items)}${courseCard(c, items)}${progressCard(c)}${glossaryCard()}${backupCard()}</div>`;
+      ${reviewCard(c, items)}${courseCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
+    rulesCard(el.querySelector("[data-today-rules]"), c);
+    if (root.WHPostgame) {
+      const seen = new Set(R().attempts(c.game).map(a => a.id)), games = R().games(c.game);
+      for (const host of el.querySelectorAll("[data-postgame]")) {
+        const g = games.find(x => x.id === host.dataset.postgame);
+        if (g) root.WHPostgame.mount(host, g, items, seen);
+      }
+    }
     const redraw = () => render(el, c, h);
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
