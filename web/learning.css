@@ -473,3 +473,17 @@
 .pip-army-practice [hidden],.pip-army-practice+.pip-today[hidden]{display:none}
 .pip-army-practice [tabindex]{scroll-margin-top:5rem}
 @media(min-width:700px){.pip-army-practice .course-armies,.pip-army-practice .course-steps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Phase 2 R2: counterplay card, side-by-side comparison, board overlays */
+.pip-counterplay{margin:.6rem 0;border:1px solid var(--line,#ccc);border-radius:8px;padding:.4rem .6rem}
+.pip-counterplay label{display:block;margin:.3rem 0}
+.pip-counterplay input{width:100%;box-sizing:border-box}
+.pip-compare-scroll{overflow-x:auto}
+.pip-compare table{border-collapse:collapse;min-width:100%}
+.pip-compare th,.pip-compare td{border:1px solid var(--line,#ccc);padding:.3rem .4rem;vertical-align:top;text-align:left;font-size:.9em}
+.pip-compare td[data-measured="no"]{font-style:italic}
+.pip-models .overlay-board{fill:none;stroke:var(--line,#999);stroke-width:2}
+.pip-models .overlay-move{fill:none;stroke:var(--model-side,#3a6);stroke-width:2;stroke-dasharray:6 4}
+.pip-models .overlay-screen{fill:var(--brass-soft);fill-opacity:.25;stroke:none}
+.pip-models .overlay-control{fill:none;stroke:var(--brass);stroke-width:2;stroke-dasharray:3 3}
+.pip-models .overlay-charge{stroke:var(--brass);stroke-width:2.5}
+.overlay-toggles label{display:inline-block;margin-right:.8rem}

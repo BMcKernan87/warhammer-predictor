@@ -677,12 +677,14 @@
           '</b> '+esc(q.choices[q.answer])+'</p>'+also(q)+'<p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+
           (q.grade&&S?'<p class="src" data-grade="'+esc(q.grade)+'">Grade · '+esc(S.GRADES[q.grade])+'</p>':'')+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+
           (S&&r.attemptId?challengeHTML():'')+'</div>'+
-          (R?.results(entry.checks)||"")+'<div data-written></div>'+
+          (R?.results(entry.checks)||"")+'<div data-written></div><div data-counterplay-host></div>'+
           '<div class="tools"><button type="button" class="go sm" data-next>'+(firstHalf?"Change one fact":"Next · "+esc(items[follow].skill))+
           '</button><button type="button" class="lnk" data-retry>Retry</button><button type="button" class="lnk" data-test-focus hidden></button></div><div data-last-history>'+progressHTML(game)+'</div>';
         form.querySelectorAll("details.pip-extend").forEach(x=>x.open=false);
         offerProbe();
         mountChallenge(form,game,r.attemptId);
+        if(r.attemptId&&root.WHCounterplay)root.WHCounterplay.mount(form.querySelector("[data-counterplay-host]"),
+          {key:"attempt:"+r.attemptId,game,label:q.title,skill:q.skill,hints:{reply:entry.reply,failure:entry.fallback,assumption:entry.feasibility,goal:entry.reason}});
         R?.mount(form.querySelector("[data-written]"),entry,review=>{
           const result=attachReview(game,r.attemptId,review);
           offerProbe();

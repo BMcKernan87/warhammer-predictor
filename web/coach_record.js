@@ -22,7 +22,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, branches: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, counterplay: {}, branches: {},
       detours: {}, profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -286,8 +286,8 @@
       for (const v of x.versions || []) if (!versions.has(v.v)) versions.set(v.v, clone(v));
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
-    out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {};
-    for (const kind of ["assignments", "notes", "experiments", "playbooks"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {}; out.counterplay = out.counterplay || {};
+    for (const kind of ["assignments", "notes", "experiments", "playbooks", "counterplay"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
     // A newer result or bookmark from another device cannot erase a review,
     // or silently move it to a different attempt.
@@ -329,6 +329,9 @@
     for (const k of ["experiments", "playbooks"])
       if (rec[k] !== undefined && (!isObj(rec[k]) || Object.entries(rec[k]).some(([id, x]) => !isObj(x) || x.id !== id || !GAMES.includes(x.game))))
         return {ok: false, error: "The saved " + (k === "experiments" ? "list experiments are" : "playbooks are") + " damaged."};
+    if (rec.counterplay !== undefined && (!isObj(rec.counterplay) ||
+        Object.entries(rec.counterplay).some(([k, x]) => !isObj(x) || x.key !== k || !GAMES.includes(x.game) || !isObj(x.answers))))
+      return {ok: false, error: "The saved counterplay answers are damaged."};
     if (rec.branches !== undefined && (!isObj(rec.branches) ||
         Object.entries(rec.branches).some(([id,row]) => !readBranch(id,row))))
       return {ok:false, error:"A saved alternative or its replay reference is damaged."};
@@ -1002,6 +1005,22 @@
           failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
         rec.playbooks[b.id] = b; dirty.add("profile"); save();
         return clone(b);
+      },
+      // Counterplay cards (phase 2 R2): five questions on one committed decision,
+      // keyed by what was decided ("attempt:<id>", "branch:<id>", "playbook:<id>").
+      counterplay(key) { const x = rec.counterplay?.[key]; return x ? clone(x) : null; },
+      counterplays(game) { return Object.values(rec.counterplay || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
+      saveCounterplay(x) {
+        const key = str(x?.key, 120);
+        if (!isObj(x) || !GAMES.includes(x.game) || !/^(attempt|branch|playbook):[\w.:-]{1,100}$/.test(key) || !isObj(x.answers)) return null;
+        rec.counterplay = rec.counterplay || {};
+        const old = rec.counterplay[key], t = now();
+        if (!old && Object.keys(rec.counterplay).length >= 300) return null;
+        const answers = {};
+        for (const k of ["goal", "reply", "assumption", "failure", "flexible"]) answers[k] = str(x.answers[k], 300);
+        const row = {key, game: x.game, kind: key.split(":")[0], label: str(x.label, 160), skill: str(x.skill, 40), answers, created: old ? old.created : t, updated: t};
+        rec.counterplay[key] = row; dirty.add("profile"); save();
+        return clone(row);
       },
       removePlaybook(id) { if (!rec.playbooks?.[id]) return false; delete rec.playbooks[id]; dirty.add("profile"); save(); return true; },
       assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
