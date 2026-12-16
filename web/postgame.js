@@ -1,0 +1,89 @@
+/* Postgame review (phase 2 R4, review item 11, WC-049). Turns a game's
+ * bookmarks into a short review: up to three decisions, the assumptions behind
+ * them, what worked, what failed, one lesson and two exercises. Dice are
+ * separated from decisions only where you record what you needed and what you
+ * rolled: Pip then states the odds of that roll, nothing more. Saved with
+ * WHRecord.saveGameReview. Exposes WHPostgame. */
+(function (root) {
+  "use strict";
+  const node = typeof module !== "undefined" && module.exports;
+  const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  // Chance that `dice` D6 roll `need` or more (exact enumeration).
+  function chance(need, dice = 2) {
+    if (![1, 2, 3].includes(dice) || !Number.isInteger(need)) return null;
+    let ok = 0, all = 0;
+    const walk = (k, sum) => { if (!k) { all++; if (sum >= need) ok++; return; } for (let f = 1; f <= 6; f++) walk(k - 1, sum + f); };
+    walk(dice, 0);
+    return {ok, all, p: ok / all};
+  }
+  // What a recorded roll says, and only that.
+  function diceNote(d) {
+    const c = chance(d.need, d.dice);
+    if (!c) return "";
+    const pct = Math.round(c.p * 100) + "%";
+    const made = d.rolled >= d.need;
+    return "Needed " + d.need + "+ on " + d.dice + "D6 (" + pct + ", " + c.ok + "/" + c.all + ") · rolled " + d.rolled + " · " + (made ? "made it" : "missed") + ". " +
+      (made ? "" : c.p >= 2 / 3 ? "A likely roll missed: review the decision on its own terms, not the result." :
+        c.p < 0.5 ? "This roll was more likely to fail than succeed: the decision to rely on it is what to review." :
+        "A close roll: ask whether a safer option existed.");
+  }
+  // Two exercises in the skills of the chosen decisions, unseen first.
+  function exercises(items, skills, seen = new Set()) {
+    const want = [...new Set(skills.map(s => String(s).toLowerCase()))];
+    const pool = (items || []).filter(q => !q.focus && want.includes(String(q.skill).toLowerCase()))
+      .sort((a, b) => (seen.has(a.id) - seen.has(b.id)) || want.indexOf(a.skill.toLowerCase()) - want.indexOf(b.skill.toLowerCase()));
+    const out = [];
+    for (const q of pool) if (out.length < 2 && !out.some(x => x.skill === q.skill)) out.push(q);
+    for (const q of pool) if (out.length < 2 && !out.includes(q)) out.push(q);
+    return out;
+  }
+  function html(g, items, seen) {
+    const marks = g.bookmarks || [], r = g.review || {};
+    if (!marks.length) return "";
+    const chosen = new Set(r.decisions?.length ? r.decisions : marks.slice(0, 3).map(b => b.at));
+    const diceFor = at => (r.dice || []).find(d => d.at === at) || {};
+    const ex = exercises(items, marks.filter(b => chosen.has(b.at)).map(b => b.skill), seen);
+    const area = (k, label, ph) => '<label>' + esc(label) + '<input data-pg="' + k + '" maxlength="400" placeholder="' + esc(ph) + '" value="' + esc(r[k] || "") + '"></label>';
+    return '<details class="pip-postgame" data-postgame-form' + (r.updated ? "" : " open") + '><summary>Postgame review' + (r.updated ? ' <span class="src">· saved</span>' : '') + '</summary>' +
+      '<p class="src">Pick up to three decisions. Write what you assumed then. Record dice only if you know what you needed and rolled.</p>' +
+      marks.map(b => {
+        const d = diceFor(b.at);
+        return '<fieldset><legend><label><input type="checkbox" data-pg-pick value="' + b.at + '"' + (chosen.has(b.at) ? " checked" : "") + '> Round ' + esc(b.round || "?") + ' · ' + esc(b.phase) + ' · ' + esc(b.did) + '</label></legend>' +
+          '<div class="pip-fields"><label>Dice<select data-pg-dice="' + b.at + '"><option value="">No roll recorded</option>' + [1, 2, 3].map(n => '<option value="' + n + '"' + (d.dice === n ? " selected" : "") + '>' + n + 'D6</option>').join("") + '</select></label>' +
+          '<label>Needed<input data-pg-need="' + b.at + '" inputmode="numeric" maxlength="2" value="' + esc(d.need ?? "") + '"></label>' +
+          '<label>Rolled<input data-pg-rolled="' + b.at + '" inputmode="numeric" maxlength="2" value="' + esc(d.rolled ?? "") + '"></label></div>' +
+          (d.dice ? '<p class="src" data-pg-note>' + esc(diceNote(d)) + '</p>' : '') + '</fieldset>';
+      }).join("") +
+      area("assumptions", "What I assumed", "Distances, rolls, what they would do") + area("worked", "What worked", "") + area("failed", "What failed", "") +
+      '<label>One lesson<input data-pg="lesson" maxlength="300" required value="' + esc(r.lesson || "") + '" placeholder="Next game I will…"></label>' +
+      (ex.length ? '<p><b>Two exercises</b></p><ul>' + ex.map(q => '<li><button type="button" class="lnk" data-today-start="' + esc(q.id) + '">' + esc(q.skill + " · " + q.title) + '</button></li>').join("") + '</ul>' : '') +
+      '<div class="tools"><button type="button" class="go sm" data-pg-save>Save review</button></div><p class="src" role="status" data-pg-msg></p></details>';
+  }
+  function mount(host, g, items, seen) {
+    const R = root.WHRecord;
+    host.innerHTML = html(g, items, seen);
+    const save = host.querySelector("[data-pg-save]");
+    if (!save || !R?.saveGameReview) return;
+    save.onclick = () => {
+      const v = k => host.querySelector('[data-pg="' + k + '"]').value;
+      const decisions = [...host.querySelectorAll("[data-pg-pick]:checked")].map(x => +x.value);
+      const dice = [];
+      for (const sel of host.querySelectorAll("[data-pg-dice]")) {
+        const at = sel.dataset.pgDice, n = +sel.value, need = parseInt(host.querySelector('[data-pg-need="' + at + '"]').value, 10),
+          rolled = parseInt(host.querySelector('[data-pg-rolled="' + at + '"]').value, 10);
+        if (n && Number.isInteger(need) && Number.isInteger(rolled)) dice.push({at: +at, dice: n, need, rolled});
+      }
+      const msg = host.querySelector("[data-pg-msg]");
+      if (decisions.length > 3) { msg.textContent = "Pick at most three decisions."; return; }
+      if (!v("lesson").trim()) { msg.textContent = "Write one lesson first."; return; }
+      const ex = exercises(items, (g.bookmarks || []).filter(b => decisions.includes(b.at)).map(b => b.skill), seen).map(q => q.id);
+      const saved = R.saveGameReview(g.id, {decisions, dice, assumptions: v("assumptions"), worked: v("worked"), failed: v("failed"), lesson: v("lesson"), exercises: ex});
+      if (!saved) { msg.textContent = "Could not save this review."; return; }
+      mount(host, {...g, review: saved}, items, seen);
+      host.querySelector("[data-pg-msg]").textContent = "Review saved.";
+    };
+  }
+  const api = {chance, diceNote, exercises, html, mount};
+  if (node) module.exports = api;
+  else root.WHPostgame = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
