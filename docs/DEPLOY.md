@@ -11,6 +11,7 @@ The Coach page is published as a Claude artifact for Bryan's own use. It is not 
    - It carries the live page's private `meta_*` entries into the staged manifest and recomputes the digest.
    - It writes `<new-dir>.DEPLOY.json`, which lists the changed and removed files, what to publish, and the rollback commit and version.
 3. **Smoke check.** Run `node tools/smoke.js <new-dir>` with Playwright available. It serves the release and opens it at 400px and 1280px. It visits each activity link, Games and tabletop mode, and fails on any page error or horizontal overflow. Blocked font or CDN requests are ignored.
+   Then run `node tools/a11y.js <new-dir>`. In light and dark mode at 400px and 1280px it visits the activity views, starts a practice decision, opens the preparation flow and tabletop mode, and fails on controls without a name or label, targets under 24x24px (a checkbox or radio counts its label), text under WCAG AA contrast, controls reached by Tab with no visible focus, images without alt or duplicate ids.
 4. **Publish.** Publish the files in `publish` (changed files plus `release.json`) with the artifact tools, and remove the files in `removed`. Because the artifact is public, pass `shared_live: public` and the artifact title.
 5. **Record.** Note the new version id and the source commit. The live page should equal `main`.
 
