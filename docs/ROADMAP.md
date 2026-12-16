@@ -269,6 +269,10 @@ Regression checks use synthetic cards in the round plans, trials, review, decisi
 
 A plan to turn Pip into a coaching loop for four personal armies (two per system) is tracked in `docs/COACHING_PROGRAM.md`, with its backlog in `docs/coaching_backlog_2026-12-13.csv`. R0 (baseline checks) is recorded there: the live page matches `main`, staging reproduces it, and all four coaching journeys run in both systems at phone and desktop widths. R1 is built: the Today screen, the private coaching record with backup, My armies, the game goal and bookmark, progress counts, and two new exercises (Necron beam and AoS charge-or-hold). See DATA.md, "Coaching record and Today". R2 is built: the course with evidence states, the quick check, army books with your notes, a glossary and 12 practice families per system. R3 is built: every practice case passes a scenario contract, feedback shows a grade, you can challenge feedback, AoS replays take who goes first in each round, and there are two new timing lessons. R4 is built: measuring lessons on exact boards, a move-by-move view of games imported from transcripts (with a guess mode), and Plan first in the five-round replay. R5 is built: an opponent portfolio of four plans per system, plan-first playbooks with battle cards, list experiments in the private record, a practice clock, and multi-file transcript import.
 
+### Phase 2 · 16 December 2026
+
+An outside review proposed 15 improvements in five releases. Phase 2 R1 (personalized coaching) is under way: three confirmed bugs fixed (PR 82), army focus with per-army emphasis and roster-change notes, a skill profile whose patterns always show their rule, and Today's session led by that evidence. R2 to R5 wait for a go-ahead. See `docs/COACHING_PROGRAM.md`, "Phase 2".
+
 ## Games map replay · 13 December 2026 (America/Denver)
 
 **Games → Study on the map** shows a

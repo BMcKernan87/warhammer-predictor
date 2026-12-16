@@ -98,8 +98,10 @@
   function playbooksHTML(c) {
     const list = R().playbooks(c.game);
     return `<div class="pip-card"><h3>My playbooks</h3>${list.length ? `<ul class="pip-plan-list">${list.map(b => {
-      const m = missing(b);
-      return `<li><b>vs ${esc(b.opponent)}</b> <span class="src">${m.length ? "missing " + esc(m.join(", ")) : "complete"}</span>
+      const m = missing(b), a = planArmy(b);
+      const latest = a.versions?.[a.versions.length - 1]?.v;
+      const who = a.missing ? "army no longer saved" : a.unrecorded ? "army not recorded" : esc(a.name || a.faction) + (a.pinV ? " v" + a.pinV : "") + (a.pinV && latest > a.pinV ? " · made for an older version (now v" + latest + ")" : "");
+      return `<li><b>vs ${esc(b.opponent)}</b> <span class="src">${who} · ${m.length ? "missing " + esc(m.join(", ")) : "complete"}</span>
         <span class="tools"><button type="button" class="lnk" data-prep-edit="${esc(b.id)}">Open</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-delpb="${esc(b.id)}">Delete</button></span></li>`;
     }).join("")}</ul>` : `<p class="note">No playbooks yet. Choose an opponent above, or write one for your next opponent:</p>`}
       <div class="tools"><label>Opponent<input data-prep-custom maxlength="120" placeholder="Faction or player-free description"></label><button type="button" class="lnk" data-prep-customgo>New playbook</button></div></div>`;

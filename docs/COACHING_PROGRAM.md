@@ -85,3 +85,13 @@ Built 14 December 2026, after Bryan's go-ahead ("Go for R5"). Train with Pip has
 - List experiments (WC-042): hypothesis, before and after lists, what changed (lines outside the change are flagged), fixed context, observations marked supports/against/unclear, and a reversal criterion. Stored in the private record and its backup.
 - Transcript import: the Games tab takes several files at once and skips held-out evaluation games, duplicate copies, War Room re-runs and short files.
 - Not done: Bryan's own experiments (WC-043), the benefit and resource audit (WC-044), and knowledge cutoffs for battle-report studies (WC-046).
+
+## Phase 2: the "top 15 improvements" review (16 December 2026)
+
+An outside review of Pip (pasted by Bryan on 16 December 2026) proposed 15 improvements in five releases: R1 personalized coaching (adaptive coaching, armies at the centre, replay coaching), R2 tactical decisions (counterplay, alternatives, threat overlays), R3 competitive preparation (matchup prep, list lab, missions, more opponents), R4 learning and retention (postgame review, rules-change awareness, retention), R5 usability and reliability (navigation and tabletop mode, versioning, backups, deploys). Phase 2 succeeds this program's unstarted R6: WC-049, WC-050 and WC-052 move to phase 2 R4; WC-040, WC-054 and WC-055 to phase 2 R5; WC-038 to phase 2 R1. WC-053 (hosted AI) and WC-051's independent reviewer stay dropped. Public hosting is out of scope.
+
+Bugs reported by the review, all reproduced on main 226c26e and fixed in PR 82: army exercises opened a guided replay for another skill (the skill was never passed to the replay), a saved Necrons battle card showed the Orks army after switching (cards used the selected army), and a wrong answer closed a game follow-up.
+
+Changes to the review's proposals: skill states are evidence patterns with their rules shown, not "weak/strong" ratings, and claims of improvement still need a preregistered holdout.
+
+R1 status: army focus, emphasis and the skill profile are built (DATA.md, "Personalized coaching, phase 2 R1"). Replay selection by skill is next.
