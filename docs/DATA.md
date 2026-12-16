@@ -949,6 +949,14 @@ history with an event ID, frame reference, evidence and estimate provenance.
 Confirming an observed return adds a distinct status observation. Rewinding
 or restoring a backup cannot replay the media.
 
+An optional rectangle excludes broadcast panels when assigning board thirds.
+It requires a complete overhead view. Both axes must span at least a tenth
+of the image to avoid accidental tiny selections. The matching inputs and
+frame digest stay unchanged. The edges are recorded as percentages in the
+approved estimate's evidence. A changed rectangle invalidates approval
+and any machine mark. Older estimates remain readable. An off-board mark
+cannot establish a region even through a manual override.
+
 The [private evaluation tool](FRAME_EVALUATION.md) runs independently of the
 Games page. Its labels contain reduced images and must stay private. The
 synthetic set yielded six region suggestions on 22 pairs. Four were correct

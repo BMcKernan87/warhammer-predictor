@@ -4,10 +4,21 @@
   "use strict";
   const names = {left:"Left", centre:"Centre", right:"Right"};
   const orientations = {normal:"Left on screen is map left", reversed:"Left on screen is map right"};
-  const validPoint = p => Array.isArray(p) && p.length === 2 && p.every(n => Number.isFinite(n) && n >= 0 && n <= 1);
-  function region(point, orientation) {
-    if (!validPoint(point) || !Object.hasOwn(orientations,orientation)) return null;
-    const x = orientation === "normal" ? point[0] : 1-point[0];
+  const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  const validPoint = p => Array.isArray(p) && p.length === 2 && fraction(p[0]) && fraction(p[1]);
+  const full = [0,0,1,1];
+  // The matcher and digest always see the original image. These edges only
+  // locate its visible tabletop for an approximate horizontal third.
+  function validBoard(board) {
+    return Array.isArray(board) && board.length === 4 && board.every(fraction) &&
+      board[2]-board[0] >= .1-Number.EPSILON && board[3]-board[1] >= .1-Number.EPSILON;
+  }
+  function region(point, orientation, board = full) {
+    if (!validPoint(point) || !Object.hasOwn(orientations,orientation) || !validBoard(board)) return null;
+    const [left,top,right,bottom] = board;
+    if (point[0]<left || point[0]>right || point[1]<top || point[1]>bottom) return null;
+    const across = (point[0]-left)/(right-left);
+    const x = orientation === "normal" ? across : 1-across;
     return x < 1/3 ? "left" : x < 2/3 ? "centre" : "right";
   }
   function seconds(raw) {
@@ -59,8 +70,13 @@
           <div class="frame-grid">
             <div>
               <p class="src" data-frame-ref></p>
-              <div data-frame-photo><span data-frame-dot hidden></span></div>
-              <p class="src">Tap the centre of a visible unit, or focus the image and use the arrow keys. Shift moves farther.</p>
+              <div data-frame-photo><span data-frame-area></span><span data-frame-dot hidden></span></div>
+              <div class="coach-bar">
+                <button type="button" class="lnk" data-frame-bounds>Mark board edges</button>
+                <button type="button" class="lnk" data-frame-reuse hidden>Reuse previous edges</button>
+                <button type="button" class="lnk" data-frame-full hidden>Use whole image</button>
+              </div>
+              <p class="src" role="status" data-frame-guide></p>
               <p data-frame-match role="status"></p>
               <details data-frame-before hidden><summary>Compare with the previous frame</summary>
                 <p class="src" data-frame-prior></p><div class="frame-prior-photo"><span hidden></span></div>
@@ -69,11 +85,11 @@
             <div>
               <label>Visible unit<select data-frame-unit></select></label>
               <label>Full board view<select data-frame-orientation></select></label>
-              <p class="src">Use a straight overhead view with the full board filling the image. Leave cropped or angled views unresolved.</p>
+              <p class="src">Use a complete overhead view. Mark the board edges to exclude score panels. Leave cropped or angled views unresolved.</p>
               <label>Estimated region<select data-frame-region></select></label>
               <p class="src" data-frame-change></p>
               <label class="pip-out" data-frame-return hidden><input type="checkbox" data-frame-active>I also verified that this unit is active again.</label>
-              <label class="pip-out"><input type="checkbox" data-frame-confirm>I checked the unit, region and timing at this step.</label>
+              <label class="pip-out"><input type="checkbox" data-frame-confirm>I checked the unit, board edges, region and timing at this step.</label>
               <div class="coach-bar">
                 <button type="button" class="go sm" data-frame-save disabled>Accept estimate</button>
                 <button type="button" class="lnk" data-frame-skip>Leave unchanged</button>
@@ -97,6 +113,7 @@
       const unit = () => frame.units.find(u => u.id === q("unit").value);
       const say = text => { q("message").textContent = text; };
       let image, point, matched, reader = previous?.video, busy = false, disposed = false;
+      let board = full, picking = false, corner, cursorPoint;
       const abort = new AbortController();
       const live = () => !disposed && host.contains(panel);
       function videoControls() {
@@ -109,6 +126,9 @@
       else if (anchor) say("Sample retained locally for comparison at the next step. Closing Study clears it.");
       function resetImage() {
         image = point = null;
+        board = full;
+        picking = false;
+        corner = cursorPoint = null;
         matched = false;
         q("photo").querySelector("canvas")?.remove();
         q("before").querySelector("canvas")?.remove();
@@ -133,7 +153,7 @@
       }
       function canSave() {
         const u = unit();
-        return live() && !busy && image && region(point,q("orientation").value) &&
+        return live() && !busy && !picking && image && region(point,q("orientation").value,board) &&
           Object.hasOwn(names,q("region").value) && u && (u.status === "active" || q("active").checked) &&
           q("confirm").checked && (!matched || (anchor && u.id === anchor.unitId && anchor.orientation === q("orientation").value));
       }
@@ -142,10 +162,14 @@
         q("confirm").checked = false;
         const u = unit(), estimate = q("region").value;
         q("return").hidden = !u || u.status === "active";
-        q("photo").classList.toggle("frame-thirds",!!q("orientation").value);
+        q("area").classList.toggle("frame-thirds",!picking && !!q("orientation").value);
+        q("region").disabled = picking || !region(point,q("orientation").value,board) ||
+          (matched && q("orientation").value !== anchor?.orientation);
         const old = u?.pos ? "Board point" : names[u?.region] || (u?.region ? "Deployment zone" : "Unknown position");
-        let reason = !u ? "Choose a squad by its number. Similar names need your review." :
+        let reason = picking ? "Finish marking the board or cancel." :
+          !u ? "Choose a squad by its number. Similar names need your review." :
           !point ? "Mark the unit in the image." :
+          !region(point,"normal",board) ? "The mark is outside the board. Check the edges or mark the unit again." :
           !q("orientation").value ? "Confirm the full board orientation before estimating." :
           matched && q("orientation").value !== anchor?.orientation ? "The viewpoint changed. Mark this unit yourself." :
           !estimate ? "Choose a region or leave unchanged." :
@@ -156,31 +180,99 @@
         q("change").textContent = reason;
         enable();
       }
+      function dot(p) {
+        q("dot").hidden = !p;
+        if (p) {
+          q("dot").style.left = percent(p[0]);
+          q("dot").style.top = percent(p[1]);
+        }
+      }
       function mark(p, automatic = false) {
         point = p;
         matched = automatic;
-        q("dot").hidden = false;
-        q("dot").style.left = percent(p[0]); q("dot").style.top = percent(p[1]);
-        q("region").value = region(p,q("orientation").value) || "";
+        dot(p);
+        q("region").value = region(p,q("orientation").value,board) || "";
         q("match").textContent = (automatic ? "Possible match" : "Your mark") + " · " + percent(p[0]) + " across, " + percent(p[1]) + " down.";
         preview();
       }
+      function boardControls() {
+        const [l,t,r,b] = board;
+        const area = q("area");
+        Object.assign(area.style,{left:percent(l),top:percent(t),width:percent(r-l),height:percent(b-t)});
+        area.classList.toggle("frame-inset",board !== full);
+        area.hidden = picking;
+        q("bounds").textContent = picking ? "Cancel board selection" : "Mark board edges";
+        q("reuse").hidden = picking || !previous || previous.board === full || board === previous.board ||
+          image.height !== previous.pixels.height;
+        q("full").hidden = picking || board === full;
+        q("guide").textContent = picking ?
+          "Select " + (corner ? "the opposite corner" : "one corner") + " of the whole board. Tap or use arrow keys and Enter." :
+          (board !== full ? "Check the outlined board. " : "") +
+          "Tap the unit or use arrow keys to mark it. Shift moves farther.";
+        image.canvas.setAttribute("aria-label",picking ? q("guide").textContent : "Mark the visible unit with arrow keys");
+        dot(picking ? cursorPoint : point);
+        preview();
+      }
+      function setBoard(next) {
+        picking = false;
+        corner = cursorPoint = null;
+        if (next) {
+          board = next;
+          if (matched) {
+            matched = false;
+            point = null;
+            q("match").textContent = "Board changed. Mark the unit yourself.";
+          }
+          q("region").value = region(point,q("orientation").value,board) || "";
+        }
+        boardControls();
+      }
+      function select(p) {
+        if (!validPoint(p)) return;
+        if (!picking) return mark(p);
+        if (!corner) {
+          corner = cursorPoint = p;
+          boardControls();
+          return;
+        }
+        const box = [Math.min(p[0],corner[0]),Math.min(p[1],corner[1]),
+          Math.max(p[0],corner[0]),Math.max(p[1],corner[1])];
+        if (!validBoard(box)) {
+          q("guide").textContent = "Choose the opposite corner. The board must span at least 10% of each image dimension.";
+          return;
+        }
+        setBoard(box);
+      }
+      q("bounds").onclick = () => {
+        if (picking) return setBoard(null);
+        picking = true;
+        cursorPoint = [.5,.5];
+        boardControls();
+        image.canvas.focus();
+      };
+      q("full").onclick = () => setBoard(full);
+      q("reuse").onclick = () => {
+        if (previous && !q("reuse").hidden) setBoard(previous.board);
+      };
       function show(next) {
         image = next;
         const canvas = image.canvas;
         q("photo").prepend(canvas);
         canvas.tabIndex = 0;
-        canvas.setAttribute("aria-label","Mark the visible unit with arrow keys");
         canvas.onclick = e => {
           const b = canvas.getBoundingClientRect();
-          const p = [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height];
-          if (validPoint(p)) mark(p);
+          select([(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height]);
         };
         canvas.onkeydown = e => {
+          if (picking && e.key === "Enter") { e.preventDefault(); select(cursorPoint); return; }
+          if (picking && e.key === "Escape") { e.preventDefault(); setBoard(null); return; }
           const delta = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
           if (!Array.isArray(delta)) return;
           e.preventDefault();
-          mark((point || [.5,.5]).map((v,k) => Math.max(0,Math.min(1,v + delta[k]*(e.shiftKey ? .1 : .01)))));
+          const start = picking ? cursorPoint : point || [.5,.5];
+          const p = start.map((v,k) => Math.max(0,Math.min(1,v + delta[k]*(e.shiftKey ? .1 : .01))));
+          if (picking) { cursorPoint = p; dot(p); }
+          else mark(p);
         };
         q("ref").textContent = (image.seconds == null ? "Screenshot" : "Video · " + image.seconds + "s") +
           " · Frame " + image.hash.slice(0,12) + " · Step " + (index+1);
@@ -199,13 +291,14 @@
           const match = prior?.status === "active" && later && image.hash !== previous.hash ?
             root.WHGameFrameMatch.match(previous.pixels,image,previous.point) : null;
           if (match?.point) {
+            board = previous.board;
             q("unit").value = unique(frame,prior.id);
             mark(match.point,true);
           } else {
             q("match").textContent = (match?.reason || "No eligible later view.") + " Mark manually or leave unchanged.";
           }
         }
-        preview();
+        boardControls();
       }
       function working(value) {
         busy = value;
@@ -268,7 +361,7 @@
         preview();
       };
       q("orientation").onchange = () => {
-        q("region").value = matched && anchor?.orientation !== q("orientation").value ? "" : region(point,q("orientation").value) || "";
+        q("region").value = matched && anchor?.orientation !== q("orientation").value ? "" : region(point,q("orientation").value,board) || "";
         preview();
       };
       q("active").onchange = q("region").onchange = preview;
@@ -280,7 +373,8 @@
         const ref = sourceRef(image);
         const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
           percent(point[0]) + " across, " + percent(point[1]) + " down", orientations[orientation],
-          region(point,orientation) !== value ? "Region adjusted in review" : "Approximate board third"].join(" · ");
+          ...(board === full ? [] : ["Board edges (left, top, right, bottom) " + board.map(percent).join(", ")]),
+          region(point,orientation,board) !== value ? "Region adjusted in review" : "Approximate board third"].join(" · ");
         const position = {kind:"position",subjectId:u.id,value,precision:"region",provenance:"user-estimate",sourceRef:ref,evidence};
         const updates = [position];
         if (u.status !== "active") updates.unshift({kind:"status",subjectId:u.id,value:"active",precision:"unknown",
@@ -293,7 +387,7 @@
         canvas.setAttribute("aria-label","Previous frame with the reviewed mark");
         const video = !matched && reader?.kind === "video" ? reader : null;
         if (anchor?.video !== video) clear();
-        anchor = matched ? null : {index,eventId:step.eventId,unitId:u.id,orientation,point,value,name:u.name,canvas,
+        anchor = matched ? null : {index,eventId:step.eventId,unitId:u.id,orientation,point,board,value,name:u.name,canvas,
           pixels:{width,height,data},hash,seconds,video,ref,evidence};
         save({...edits,observations:[...retained,...updates]});
       };
@@ -307,7 +401,7 @@
     }
     return {mount,clear};
   }
-  const api = {session,region,seconds};
+  const api = {session,region,seconds,validBoard};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameFrameReview = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

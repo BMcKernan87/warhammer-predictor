@@ -363,6 +363,9 @@
 .pip-frame [data-frame-photo],.pip-frame .frame-prior-photo{position:relative;margin:.5rem auto;max-width:100%;width:fit-content;isolation:isolate}
 .pip-frame canvas{display:block;max-width:100%;height:auto;cursor:crosshair}
 .pip-frame canvas:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.pip-frame [data-frame-area]{position:absolute;pointer-events:none}
+.pip-frame .frame-inset{outline:2px solid #ffda53;box-shadow:0 0 0 3px #21252a}
+.pip-frame :is([data-frame-bounds],[data-frame-full]){min-height:44px}
 .pip-frame .frame-thirds::before,.pip-frame .frame-thirds::after{content:"";pointer-events:none;position:absolute;top:0;bottom:0;border-left:2px dashed white;filter:drop-shadow(0 0 1px #000);left:33.333%}
 .pip-frame .frame-thirds::after{left:66.667%}
 .pip-frame .frame-prior-photo canvas{cursor:default}

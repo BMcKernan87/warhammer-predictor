@@ -36,6 +36,26 @@ test("Paired synthetic scenes exercise both systems without scoring abstentions 
   assert.equal(groups.substitute.accuracy,0);
 });
 
+test("An inset changes only region assignment, respecting orientation and withholding outside matches", () => {
+  const input = structuredClone({...pairs,cases:pairs.cases.filter(p => p.challenge === "move")});
+  for (const row of input.cases) row.expected.region = row.game === "40k" ? "right" : "left";
+  assert.equal(run(input).overall.wrongRegion,2);
+  for (const row of input.cases) row.board = [.06,.08,.62,.86];
+  const {overall,byGame} = run(input);
+  assert.equal(overall.visualMatches,2);
+  assert.equal(byGame["40k"].correct,1);
+  assert.equal(byGame.aos.correct,1);
+  for (const row of input.cases) {
+    row.expected = null;
+    row.board = [.06,.08,.4,.86];
+  }
+  assert.equal(run(input).overall.visualMatches,2);
+  assert.equal(run(input).overall.withheld,2);
+  const unknown = structuredClone(select("unoriented"));
+  unknown.cases[0].board = [.06,.08,.62,.86];
+  assert.deepEqual(run(unknown),run(select("unoriented")));
+});
+
 test("Wrong targets, wrong regions, unsafe proposals and manual entries are separate costs", () => {
   const input = structuredClone(select("move","hold","camera","cut","substitute"));
   input.cases[0].expected.region = "left";
@@ -79,6 +99,9 @@ test("Malformed inputs are rejected instead of deflating the denominator", () =>
     a=>a.cases[0].id="bad id", a=>a.cases[0].game="other", a=>a.cases[0].challenge="other",
     a=>a.cases[0].id=[...require("../../web/game_import.js").HELD_OUT][0]+"-frame",
     a=>a.cases[0].point=[0,1.1], a=>a.cases[0].point=[NaN,0], a=>a.cases[0].orientation="north",
+    a=>a.cases[0].board=null, a=>a.cases[0].board=[0,0,1], a=>a.cases[0].board=[0,0,1,1.1],
+    a=>a.cases[0].board=[.2,0,1,1], a=>a.cases[0].board=[0,0,.4,1],
+    a=>a.cases[0].board=[.14,.43,.18,.52], a=>a.cases[0].board=[1,0,0,1],
     a=>delete a.cases[0].expected, a=>a.cases[0].expected.box=[0,0,0,1],
     a=>a.cases[0].expected.region="none", a=>a.cases[0].previous.height=10000,
     a=>a.cases[0].current.rgba="bad", a=>a.cases[0].current.url="external",

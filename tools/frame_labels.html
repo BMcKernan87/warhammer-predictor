@@ -20,6 +20,7 @@ button{color:#1a4663}button:disabled{opacity:.5;cursor:default}
 details,[role=status],.view,.row{margin:.65rem 0}summary{font-weight:600}
 [role=status]{color:#874209}
 .view{position:relative;max-width:100%}canvas{width:100%;display:block;cursor:crosshair}
+.inset{position:absolute;pointer-events:none;border:2px dashed #b0fbff;box-shadow:0 0 0 1px #17262b,inset 0 0 0 1px #17262b}
 mark{position:absolute;pointer-events:none;background:transparent;border:2px solid #fadd25;box-shadow:0 0 0 2px #17262b, inset 0 0 0 1px #17262b}
 .dot{width:15px;height:15px;border-radius:50%;transform:translate(-50%,-50%)}
 .coords label{flex-basis:5rem}li{padding:.25rem 0;overflow-wrap:anywhere}
@@ -45,6 +46,15 @@ li button{margin-left:.6rem}
 <label>Map region<select id="region"><option value="">Choose</option><option value="none">No reliable target</option><option value="left">Left</option><option value="centre">Centre</option><option value="right">Right</option></select></label>
 </div>
 <p>Enter coordinates as percentages from the top left. If the unit or its board region cannot be established, choose <b>No reliable target</b>.</p>
+<details id="board"><summary>Board inside a broadcast frame · optional</summary>
+<p>Use only when both frames show the same complete overhead board. Enter all four edges as percentages of the full image. Check the dashed outline in both previews. Leave blank for a board that fills the frame.</p>
+<div class="row coords">
+<label>Left %<input type="number" min="0" max="100" step="any"></label>
+<label>Top %<input type="number" min="0" max="100" step="any"></label>
+<label>Right %<input type="number" min="0" max="100" step="any"></label>
+<label>Bottom %<input type="number" min="0" max="100" step="any"></label>
+</div>
+</details>
 <details id="burden"><summary>Paired review · optional</summary>
 <p>Enter actual measurements from both reviews or leave all four fields blank.</p>
 <div class="row">
@@ -80,12 +90,25 @@ const challenges = {move:"Move",contrast:"Contrast change",hold:"Hold",camera:"C
   incomplete:"Incomplete view",unoriented:"Unclear orientation",substitute:"Look-alike replacement"};
 for (const [id,name] of Object.entries(challenges)) byId("challenge").add(new Option(name,id));
 
+const edges = [...document.querySelectorAll("#board input")];
+const bounds = () => edges.map(input => input.valueAsNumber/100);
+function outline() {
+  const board = bounds(), [l,t,r,b] = board;
+  for (const edge of document.querySelectorAll(".inset")) {
+    edge.hidden = !WHGameFrameReview.validBoard(board);
+    if (edge.hidden) continue;
+    edge.style.left = 100*l+"%"; edge.style.top = 100*t+"%";
+    edge.style.width = 100*(r-l)+"%"; edge.style.height = 100*(b-t)+"%";
+  }
+}
+for (const input of edges) input.oninput = outline;
+
 function view(id,labels) {
   const host = byId(id), one = labels.length === 2;
   host.insertAdjacentHTML("beforeend", `
     <label>${one ? "Earlier" : "Later"} screenshot or clip<input type="file" accept="image/png,image/jpeg,video/webm,video/mp4"></label>
     <div hidden><div class="row"><label>Time in seconds<input type="number" min="0" step="any"></label><button>Show frame</button></div></div>
-    <p role="status"></p><div class="view"><mark hidden></mark></div>
+    <p role="status"></p><div class="view"><span class="inset" hidden></span><mark hidden></mark></div>
     <div class="row coords">${labels.map(label => `<label>${label} %<input type="number" min="0" max="100" step="any"></label>`).join("")}</div>`);
   const get = selector => host.querySelector(selector);
   const file = get("[type=file]"), time = get("[type=number]"), show = get("button");
@@ -109,6 +132,10 @@ function view(id,labels) {
   }
   for (const input of inputs) input.oninput = paint;
   function reset() {
+    if (frame) {
+      for (const input of edges) input.value = "";
+      outline();
+    }
     frame?.canvas.remove(); frame = null; marker.hidden = true; note.textContent = "";
     for (const input of inputs) input.value = "";
   }
@@ -202,6 +229,11 @@ byId("add").onclick = () => {
     return say("Mark the later target and confirm orientation, or choose no reliable target.");
   const pair = {id:"pair-"+(serial+1),game,challenge,orientation:orientation === "unknown" ? null : orientation,
     point,expected:region === "none" ? null : {box,region}};
+  if (edges.some(e => e.value || !e.validity.valid)) {
+    pair.board = bounds();
+    if (!WHFrameBenchmark.validInset(pair.board,point,pair.expected?.box))
+      return say("Enter all four board edges, at least 10% apart on each axis. Check both marks are on the board.");
+  }
   const measurements = [...document.querySelectorAll("#burden input")];
   if (measurements.some(e => e.value || !e.validity.valid)) {
     if (measurements.some(e => !e.value || !e.validity.valid) || measurements.some((e,i) => !(i%2) && e.valueAsNumber <= 0))

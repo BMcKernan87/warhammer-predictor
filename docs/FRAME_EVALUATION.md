@@ -65,11 +65,17 @@ It displays no matcher suggestions during labelling.
 3. Identify the system, challenge and later camera orientation. Supply the
    map region independently when the target is identifiable. Leave uncertain
    positions unlabelled by choosing **No reliable target**.
+   If the same complete overhead board appears inside both broadcast frames,
+   open **Board inside a broadcast frame** and enter the four table edges
+   as percentages from the image's top left. Verify the dashed outline in
+   both previews. The tool clears those edges after adding a pair or replacing
+   a preview. Leave the fields blank for a board filling the image. A cropped
+   or angled board still requires an unknown viewpoint.
 4. Optionally enter matched measurements under **Paired review**. Choose
    **Add pair**, check the queue and use **Export labels** before closing.
    The queue exists in memory only. The exported JSON contains private
    image pixels. Store it securely.
-4. Choose **Finish labelling and evaluate** to lock edits for this session
+5. Choose **Finish labelling and evaluate** to lock edits for this session
    and run the same evaluator locally. **Download results without images**
    exports aggregate metrics and case numbers. This report omits file
    names, image data and private case IDs. The original label export remains
@@ -88,11 +94,18 @@ following fields.
 | `challenge` | `move`, `hold`, `contrast`, `camera`, `occlusion`, `duplicate`, `cut`, `return`, `incomplete`, `unoriented` or `substitute`. |
 | `previous`, `current` | Each is an object with `width` 240, `height` 60–480, and `rgba`, base64 of the row-major 8-bit RGBA bytes. |
 | `point` | Prior mark as `[x,y]` fractions of image width and height from the upper left. |
+| `board` | Optional `[left,top,right,bottom]` rectangle in full-image fractions. Width and height must each span at least 10% of the image. The earlier mark must be inside and any later target box must overlap the rectangle. Omit to use the full image. |
 | `orientation` | `normal` if screen left is map left, `reversed` if screen left is map right. Use `null` for unclear or partial views. |
 | `expected` | `{"box":[0.45,0.12,0.51,0.26],"region":"centre"}` for a visible target. Box edges are left, top, right, bottom in normalized image fractions. Region is `left`, `centre` or `right`. Use `null` when a hint must be withheld. |
 | `review` | Optional paired observations in the form `{"manual":{"seconds":27,"edits":1},"assisted":{"seconds":33,"edits":2}}`. Values here are examples. |
 
 ## Reading the report
+
+The matcher uses the same full images and mark with or without a board
+rectangle. The rectangle changes where the three map regions begin and end.
+A visual match outside it yields no region. Mark and target coordinates
+remain relative to the full image. For a comparison, keep all labels fixed
+and vary only the board rectangle.
 
 - `coverage` divides region hints by all cases. `labelledCoverage` counts
   hints on locatable targets divided by the number of those targets.
