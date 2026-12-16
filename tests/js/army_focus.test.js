@@ -81,4 +81,7 @@ assert.match(el.querySelector(".pip-today-main li .src").textContent, /^Repeated
 assert.match(el.querySelector("[data-today-evidence]").textContent, /Scoring · Repeated mistake/);
 assert.match(el.querySelector("[data-today-evidence]").textContent, /First answers on new positions 0 \/ 2 right/);
 assert.match(el.querySelector("[data-today-evidence]").textContent, /not your ability/);
+assert.match(el.querySelector("[data-today-mismatch]").textContent, /use Army A in setup \(Necrons\), not My Necrons/, "the list on screen is not the saved version");
+T.render(el, {...c, setup: {...c.setup, la: necNow.versions.at(-1).text}}, {});
+assert.equal(el.querySelector("[data-today-mismatch]"), null);
 console.log("army focus ok");
