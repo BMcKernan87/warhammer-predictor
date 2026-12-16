@@ -75,6 +75,19 @@
             "Which area needs support if this group leaves? Only a region is known.",6);
       }
     }
+    // Priority (AoS): the round's second turn is under way, so a priority roll
+    // comes before the next round. Only revealed turns in this round are read.
+    const owner = current?.turn, round = frame.round;
+    const turnsThisRound = new Set(history.filter(e => e.round === round && (e.turn === "A" || e.turn === "B")).map(e => e.turn));
+    if (game === "aos" && Number.isInteger(round) && round >= 1 && round < 5 && turnsThisRound.size === 2 && (owner === "A" || owner === "B"))
+      offer("priority","Priority","Round "+round+" · side "+owner+" has the second turn. A priority roll comes before round "+(round+1)+".",
+        owner === side ? "If you win the next roll and go again, what do you set up now? If you lose it, which unit is exposed to two enemy turns in a row?" :
+          "If the opponent wins the next roll and takes two turns in a row, which of your units is exposed? What would you protect now?",7);
+    // Timing from the recorded phase order when command points are not recorded.
+    if (!Number.isInteger(cp) && (owner === "A" || owner === "B") && /^(movement|shooting|charge|hero)$/i.test(String(frame.phase || "")))
+      offer("timing","Timing",String(frame.phase)+" phase of round "+round+" · side "+owner+"'s turn.",
+        game === "aos" ? "Which decision has to happen before the end of this turn, and what changes if the opponent acts next?" :
+          "Which decision has to happen before the next scoring check? Name the phase it falls in.",5);
     if (known.destroyed?.some(u => u.side === side)) offer("loss","Roles","A previous round records a loss for side "+side+".",
       "Who can replace the lost role? Confirm any return before relying on it.",6);
     offer("role","Roles",unit+(placed(focus) ? " is on the reviewed map." : " has no confirmed position here."),

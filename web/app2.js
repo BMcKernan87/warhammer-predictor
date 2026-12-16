@@ -535,6 +535,10 @@ window.courseReplay = function(game,faction,skill) {
   if (activeReplay || !mapReviews || benchmarkMode() || !window.WHGameGuide) return null;
   const army = window.WHGameCourse?.identify(game,faction);
   if (!army) return null;
+  // A pause you have already answered in this replay and skill is offered
+  // only when no unseen one exists, and then labelled as previously seen.
+  const answered = (window.WHRecord?.attempts?.(game) || []).filter(a => a.replay?.guide);
+  let fallback = null;
   for (const g of replayRecords()) {
     if (g.game !== game || !g.events?.length) continue;
     const sides = ["A","B"].filter(s => WHGameCourse.identify(game,g.armies?.[s]?.faction) === army);
@@ -548,7 +552,9 @@ window.courseReplay = function(game,faction,skill) {
       (n,id) => window.WHGameModels?.inspect(g,n,id),side,skill);
     if (!pause) continue;
     const pin = review.current.id, ref = WHGameRecord.identity(g);
-    return () => {
+    const seen = answered.some(a => a.replay.gameId === ref.gameId && a.replay.sourceHash === ref.sourceHash &&
+      a.replay.eventId === steps[pause.index]?.eventId && a.replay.guide.scenarioId === pause.scenarioId);
+    const open = () => {
       if (activeReplay || benchmarkMode()) return false;
       const source = replayRecords().find(x => x.game === game &&
         Object.entries(WHGameRecord.identity(x)).every(([k,v]) => ref[k] === v));
@@ -557,8 +563,10 @@ window.courseReplay = function(game,faction,skill) {
       if (state.versions().length > 1 || state.current.id !== pin || !state.pinned(pin)) return false;
       return !!openReplay(source,true,undefined,pin,undefined,true,side,skill);
     };
+    if (!seen) return open;
+    if (!fallback) { open.seen = true; fallback = open; }
   }
-  return null;
+  return fallback;
 };
 // A coaching backup can arrive before its replay. Count missing boards
 // once regardless of the number of commitments or saved alternatives.

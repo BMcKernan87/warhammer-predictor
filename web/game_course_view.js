@@ -182,7 +182,8 @@
       q.skill === "Roles" ? "Who could take over if the current holder leaves?" :
       q.skill === "Scoring" ? "Who can contribute "+(q.game === "40k" ? "OC" : "Control")+" at the next check?" :
       "Which reply could break the plan, and who can take over?";
-    host.innerHTML = '<p class="src">Try a fresh position with '+esc(q.faction)+'. '+esc(question)+'</p>'+
+    host.innerHTML = '<p class="src">'+(open.seen ? 'Previously seen position with '+esc(q.faction)+'. No unseen '+esc(q.skill)+' position is available yet. ' :
+      'Try a fresh position with '+esc(q.faction)+'. ')+esc(question)+'</p>'+
       button("replay","Open guided replay");
     const start = find(host,"replay");
     start.onclick = () => {

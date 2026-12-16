@@ -423,3 +423,61 @@ for (const game of ["40k","aos"]) {
     assert.equal(w.courseReplay(game,army,"Priority"),null);
   });
 }
+
+// Coverage over all 32 army exercises: each opens a pause in its own skill
+// or offers nothing. A richer replay with recorded turns supplies Priority
+// (AoS) and Timing pauses without command points.
+function rich(game) {
+  const g = fixture(game);
+  g.source_hash = "rich-" + game;
+  g.spatial.units.push({id:"screen",side:"B",name:"Screen",region:"right",evidence:"Deployment"});
+  g.spatial.objectives.push({id:"o2",name:"East",owner:"B",evidence:"Opening control"});
+  g.events = [
+    {eventId:"a",round:1,turn:"A",phase:"Movement",unit:"Holder",side:"A",event:"Moved",result:"r1",
+      spatial:{unitId:"one",region:"centre",evidence:"Observed placement"}},
+    {eventId:"b",round:1,turn:"B",phase:"Movement",unit:"Screen",side:"B",event:"Moved",result:"r2",
+      spatial:{unitId:"screen",region:"centre",evidence:"Observed placement"}},
+    {eventId:"c",round:1,turn:"B",phase:"Charge",unit:"Screen",side:"B",event:"Charged",result:"r3"},
+    {eventId:"d",round:2,turn:"A",phase:"Movement",unit:"Backup",side:"A",event:"Moved",result:"r4"},
+    {eventId:"e",round:2,turn:"B",phase:"Shooting",unit:"Screen",side:"B",event:"Shot",result:"r5"},
+    {eventId:"f",round:2,turn:"B",phase:"Charge",unit:"Screen",side:"B",event:"Waited",result:"SECRET-FINAL"}];
+  g.destroyed = [{side:"A",unit:"Holder",round:1,by:"Screen"}];
+  return g;
+}
+test("all 32 army exercises open a same-skill pause or none",t => {
+  const C = require("../../web/game_course.js");
+  const tally = {};
+  for (const army of Object.keys(C.armies)) {
+    const {game,faction} = C.armies[army];
+    const g = rich(game);
+    if (C.identify(game,g.armies.B.faction) === army) { const a = g.armies.A; g.armies.A = g.armies.B; g.armies.B = a; }
+    const {w} = menu(t,[g]);
+    w.openReplay = (...args) => { w.called = args; return true; };
+    const side = ["A","B"].find(s => C.identify(game,g.armies[s].faction) === army);
+    const steps = Step.steps(g), read = n => Step.view(g,n,steps);
+    for (const q of C.deck(army)) {
+      const open = w.courseReplay(game,faction,q.skill);
+      const p = Guide.next(0,steps.length-1,[],read,undefined,side,q.skill);
+      assert.equal(typeof open === "function",!!p,q.id);
+      if (p) assert.equal(p.skill,q.skill,q.id);
+      if (open) { w.called = null; assert.ok(open()); assert.equal(w.called[7],q.skill,q.id); }
+      const k = open ? "match" : "none";
+      tally[k] = (tally[k] || 0) + 1;
+    }
+  }
+  assert.equal((tally.match || 0) + (tally.none || 0),32);
+  // The richer replay covers every skill the four decks use.
+  assert.equal(tally.none || 0,0,JSON.stringify(tally));
+});
+
+test("aos priority pause reads only turns already revealed in this round",() => {
+  const g = rich("aos"), steps = Step.steps(g), read = n => Step.view(g,n,steps);
+  const firstTurn = steps.findIndex(s => s.eventId === "a");
+  assert.equal(Guide.suggest(read(firstTurn),[],undefined,"priority","A"),null,"one turn revealed: no priority pause yet");
+  const p = Guide.next(0,steps.length-1,[],read,undefined,"A","Priority");
+  assert.equal(p.scenarioId,"priority");
+  assert.match(p.why,/^Round 1 · side B has the second turn\. A priority roll comes before round 2\./);
+  assert.doesNotMatch(JSON.stringify(p),/SECRET|r4|r5/);
+  const k = rich("40k"), ks = Step.steps(k);
+  assert.equal(Guide.next(0,ks.length-1,[],n => Step.view(k,n,ks),undefined,"A","Priority"),null,"40K has no priority roll");
+});

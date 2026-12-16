@@ -40,7 +40,7 @@
     return isObj(r) && a.source === "game" &&
       (r.guide === undefined || (isObj(r.guide) && Object.keys(r.guide).length === 3 &&
         typeof r.guide.sessionId === "string" && /^guide-[a-zA-Z0-9-]{1,80}$/.test(r.guide.sessionId) &&
-        ["holder","bases","resource","stale","screen","place","loss","role"].includes(r.guide.scenarioId) &&
+        ["holder","bases","resource","stale","screen","place","loss","role","priority","timing"].includes(r.guide.scenarioId) &&
         [1,2,3].includes(r.guide.ordinal) && (r.side === undefined || ["A","B"].includes(r.side)))) &&
       ["sourceHash","gameId","revisionId","eventId","cutoffId"].every(k => str(r[k], 200) && r[k].length <= 200) &&
       (str(r.mapRevision,200) || Number.isInteger(r.mapRevision)) && typeof r.revealed === "boolean" &&

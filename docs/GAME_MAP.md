@@ -753,8 +753,11 @@ still holds. **Open guided replay** appears when a usable replay has your
 army on exactly one side and a pause in the exercise's own skill. The
 prompt stays with that army and skill, even if it deployed second. When
 no replay has a pause in that skill, the exercise says so instead of
-opening one for a different skill (fixed 2026-12-16; the guided replay
-has no Priority pause yet). Follow-up exercises include timing and replacement roles
+opening one for a different skill (fixed 2026-12-16). AoS replays with
+recorded turns offer a Priority pause after both turns of a round, and
+replays without command points offer a Timing pause from the phase order.
+A position you have already answered is offered again only when no
+unseen one exists, labelled as previously seen. Follow-up exercises include timing and replacement roles
 for all four armies. Expand the progress summary in Today or Ledger to
 compare first attempts, changed facts, retries and tabletop reports. Only
 Used and Missed count as opportunities to use a cue.
