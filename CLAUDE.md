@@ -18,12 +18,12 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                                    # 50 tests
+python -m pytest                                    # 53 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 139 scripts
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 142 scripts
 ```
 
-- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (60 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (62 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
 - CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
 
@@ -37,6 +37,6 @@ python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add
 python -m http.server --directory <new-dir>
 ```
 
-Check pages at phone width (400px) and desktop width. Staging writes `release.json` with the source commit and file hashes. The data forecast's `meta_*` aggregates are built from private data and only appear when passed with `--extras`.
+Check pages at phone width (400px) and desktop width (`node tools/smoke.js <staged-dir>` does both). Deploy steps and rollback: `docs/DEPLOY.md`. Staging writes `release.json` with the source commit and file hashes. The data forecast's `meta_*` aggregates are built from private data and only appear when passed with `--extras`.
 
 Tools that read `data/private/` or the rules bundle (run only with Bryan's inputs): `tools/build_web_data.py`, `aos_split.py`, `det_check.py`, `games_with_lists.py`, `herald_from_browser.py`, `save_event.py`, `skill_check.py`, `unit_impact.py`, `world_check.py`, `unitfreq.js`, `unitfreq_aos.py`, `featrun.js` (also Playwright), `winmix.js` (needs `meta_40k.json`), and the `whpredict factions` / `report` / `import-herald` commands.
