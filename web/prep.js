@@ -37,8 +37,10 @@
   }
   function cardText(b, army) {
     const [f, s] = BRANCH[b.game];
-    const ver = army ? army.name || army.faction : "army not saved";
-    const v = army?.versions?.length ? " v" + army.versions[army.versions.length - 1].v : "";
+    // The card names the army and version the plan was written for, never
+    // whichever army is selected now.
+    const ver = army?.missing ? "army no longer saved" : army?.unrecorded ? "army not recorded" : army ? army.name || army.faction : "army not saved";
+    const v = army?.pinV ? " v" + army.pinV : army?.versions?.length ? " v" + army.versions[army.versions.length - 1].v : "";
     const rules = b.bundle?.date ? "rules data " + b.bundle.date : "rules data date unknown";
     return [`PIP BATTLE CARD · ${sys(b.game)} · vs ${b.opponent}`, `${ver}${v} · ${rules}`, "",
       "PLAN: " + b.plan, "",
@@ -46,6 +48,13 @@
       s.toUpperCase() + ": " + (b.secondOpen || "—"), "  Their reply: " + (b.secondReply || "—"), "  Then: " + (b.secondRevise || "—"), "",
       "IF IT FAILS: " + (b.failure || "—"), "ENDGAME: " + (b.endgame || "—"), "NOT YET CHECKED: " + (b.unverified || "—"),
       "PRACTICE FOCUS: " + (b.focus || "—")].join("\n");
+  }
+  // Resolve the army a playbook was saved with.
+  function planArmy(b) {
+    if (!b?.army?.id) return {unrecorded: true};
+    const a = R()?.armies(b.game).find(x => x.id === b.army.id);
+    if (!a) return {missing: true};
+    return {...a, pinV: a.versions.some(x => x.v === b.army.v) ? b.army.v : null};
   }
   async function save(text, name, msg) {
     let downloads = null;
@@ -137,7 +146,7 @@
     const draw = () => {
       let top = "";
       if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
-      else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, R().active(c.game)); }
+      else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
       el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
     };
@@ -160,7 +169,7 @@
       else if (d.prepDelpb) { R().removePlaybook(d.prepDelpb); if (ui.open?.b?.id === d.prepDelpb || ui.open?.id === d.prepDelpb) ui.open = null; draw(); }
       else if (d.prepCard) { if (ui.open?.kind === "form" && ui.open.b?.id === d.prepCard) R().savePlaybook({...ui.open.b, ...read(), game: c.game}); ui.open = {kind: "card", id: d.prepCard}; stopTimer(); draw(); }
       else if (d.prepCancel !== undefined) { ui.open = null; stopTimer(); draw(); }
-      else if (d.prepSavecard) { const pb = R().playbooks(c.game).find(x => x.id === d.prepSavecard); await save(cardText(pb, R().active(c.game)), "pip-battle-card-" + new Date().toISOString().slice(0, 10) + ".txt", el.querySelector("[data-prep-msg]")); }
+      else if (d.prepSavecard) { const pb = R().playbooks(c.game).find(x => x.id === d.prepSavecard); await save(cardText(pb, planArmy(pb)), "pip-battle-card-" + new Date().toISOString().slice(0, 10) + ".txt", el.querySelector("[data-prep-msg]")); }
       else if (d.prepPrint !== undefined) { try { root.print?.(); } catch (_) { el.querySelector("[data-prep-msg]").textContent = "Printing is blocked here. Save as text instead."; } }
       else if (d.prepBrief !== undefined) {
         // WC-047: a timed pregame brief. Say the card aloud; the clock only paces you.
@@ -187,7 +196,7 @@
     };
     draw();
   }
-  const api = {render, missing, diff, cardText, BRANCH};
+  const api = {render, missing, diff, cardText, planArmy, BRANCH};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPrep = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

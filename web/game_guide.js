@@ -13,7 +13,7 @@
 
   // No next action, event identity, replay length, future phase or result is an
   // input here. Pick the side to practise from the board, not the hidden actor.
-  function suggest(view, previous = [], inspect, requested, preferredSide) {
+  function suggest(view, previous = [], inspect, requested, preferredSide, wantSkill) {
     const {frame,history,game,known} = view;
     if (!frame || known.final) return null;
     const active = frame.units.filter(u => u.status === "active");
@@ -80,7 +80,10 @@
     offer("role","Roles",unit+(placed(focus) ? " is on the reviewed map." : " has no confirmed position here."),
       "What job should this unit do? State one fact to check before relying on that plan.",4);
     if (requested) return options.find(p => p.scenarioId === requested) || null;
-    return options.sort((a,b) => b.weight-a.weight)[0];
+    // An army exercise asks for one skill. Never substitute a pause that
+    // practises something else; the caller searches further or says so.
+    const pool = wantSkill ? options.filter(p => p.skill === wantSkill) : options;
+    return pool.sort((a,b) => b.weight-a.weight)[0] || null;
   }
 
   // VTT exports can include many individual deployment and bookkeeping
@@ -88,7 +91,7 @@
   // Short transcripts often omit clocks. Space repeated phases without
   // skipping genuine changes of phase, even in a two-decision recording.
   // Never use remaining length or upcoming outcomes to rank a stop.
-  function next(from,limit,previous,read,inspect,preferredSide) {
+  function next(from,limit,previous,read,inspect,preferredSide,wantSkill) {
     if (previous.length >= 3) return null;
     const last = previous.at(-1);
     for (let i=from;i<limit;i++) {
@@ -107,7 +110,7 @@
         }
         if (turn === last.turn && i-last.index < 3) continue;
       }
-      const p = suggest(v,previous,id => inspect?.(i,id),undefined,preferredSide);
+      const p = suggest(v,previous,id => inspect?.(i,id),undefined,preferredSide,wantSkill);
       if (!p) continue;
       return {...p,index:i,turn,clock,setup};
     }

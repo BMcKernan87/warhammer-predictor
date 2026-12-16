@@ -94,3 +94,19 @@ test("the plans page asks for your plan before showing the opponent, then builds
   assert.match(el.textContent, /− 5 Nobz \(outside the target\)/);
   assert.match(el.textContent, /1 change is outside the target package/);
 });
+
+test("a battle card names the army and version it was written for, not the army selected now", () => {
+  const S = W.create({storage: memory()}); S.init();
+  const old = global.WHRecord; global.WHRecord = S;
+  try {
+    const nec = S.saveArmy({game: "40k", faction: "Necrons", name: "My Necrons", text: "10 Necron Warriors\nOverlord"});
+    const pb = S.savePlaybook({game: "40k", opponent: "Rush plan", plan: "Hold home", army: {id: nec.id, v: 1}});
+    S.saveArmy({game: "40k", faction: "Necrons", name: "My Necrons", text: "20 Necron Warriors\nOverlord"});
+    S.saveArmy({game: "40k", faction: "Orks", name: "My Orks", text: "10 Boyz\nWarboss"});
+    assert.equal(S.active("40k").name, "My Orks");
+    const line = b => PR.cardText(b, PR.planArmy(b)).split("\n")[1];
+    assert.match(line(S.playbooks("40k")[0]), /^My Necrons v1 · /);
+    assert.match(line({...pb, army: null}), /^army not recorded · /);
+    assert.match(line({...pb, army: {id: "army-gone", v: 1}}), /^army no longer saved · /);
+  } finally { global.WHRecord = old; }
+});
