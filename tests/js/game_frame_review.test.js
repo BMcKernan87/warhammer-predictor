@@ -51,6 +51,10 @@ function setup(t,game,options={}) {
   const original = JSON.stringify(source);
   const review = w.WHGameReviews.create(w.localStorage).session(source);
   w.WHGameFrameIdentity = options.identity;
+  if (options.scan) {
+    w.WHGameFrameScan = {scan:options.scan};
+    w.eval(fs.readFileSync(require.resolve("../../web/game_frame_queue.js"),"utf8"));
+  }
   const viewer = w.WHGameStepper.render($("main"),source,{review});
   t.after(() => { viewer.destroy(); w.close(); assert.equal(JSON.stringify(source),original); });
   const pair = pairs.find(p => p.game===game && p.challenge==="move");
@@ -58,7 +62,7 @@ function setup(t,game,options={}) {
   const reads = [];
   let closed = 0;
   w.WHGameFrameMedia = {open:async file => ({
-    kind:file.video ? "video" : "image",duration:30,destroy:()=>closed++,
+    kind:file.video ? "video" : "image",duration:options.duration ?? 30,destroy:()=>closed++,
     async read(time) {
       reads.push(time);
       if (options.wait) await options.wait(time);
@@ -628,4 +632,188 @@ test("Rewinding during an identity check drops the pending result", async t => {
   assert.equal(calls.length,0);
   assert.equal(review.current.edits.observations.length,1);
   assert.equal(q("strip").childElementCount,0);
+});
+
+// Exercise the Study editor and its queue against a synthetic detector.
+// Pixel comparisons have their own tests. These two hints must never become
+// automatic edits, unit selections or references for another comparison.
+async function scanPanel(t,game,options={}) {
+  const calls = [];
+  const scan = async request => {
+    calls.push(request);
+    request.onProgress({done:1,total:21});
+    if (options.pending) await options.pending;
+    if (options.error) throw new Error("PrivateFilename.png blob:private");
+    return {samples:21,skipped:2,truncated:false,candidates:options.candidates ?? [
+      {start:2,end:7,from:[.16,.4],to:[.4,.5]},
+      {start:10,end:17,from:[.4,.5],to:[.6,.3]}
+    ]};
+  };
+  const ui = setup(t,game,{times:["00:20","00:25","00:28"],...options,scan});
+  const {w,q,open,mark} = ui;
+  const s = key => ui.$("[data-scan-"+key+"]");
+  const tick = () => new Promise(r=>w.setTimeout(r,0));
+  const click = async key => { s(key).click(); await tick(); };
+  const input = (key,value) => {
+    s(key).value = value;
+    s(key).dispatchEvent(new w.Event("input",{bubbles:true}));
+  };
+  await open(0,true);
+  await q("read").onclick();
+  if (options.inset) { q("bounds").click(); mark(20,12); mark(160,120); }
+  assert.equal(q("scan").hidden,false);
+  q("scan").open=true;
+  await tick();
+  return {...ui,calls,s,tick,click,input};
+}
+
+for (const game of ["40k","aos"]) test(game+" · review a queue, discard a suggestion and mark the chosen time by hand", async t => {
+  const {w,q,s,click,calls,reads,choose,pair,mark,accept,review,viewer} = await scanPanel(t,game,{inset:true});
+  const backup = review.backup();
+  assert.deepEqual(reads,[20]);
+  await click("run");
+  assert.equal(calls.length,0);
+  await click("confirm"); await click("run");
+  assert.equal(calls.length,1);
+  const [{reference,board,start,end,limit}] = calls;
+  assert.deepEqual([reference.seconds,start,end,limit],[20,0,20,20]);
+  assert.deepEqual([...board],[20/240,12/136,160/240,120/136]);
+  assert.deepEqual(reads,[20,2,7]);
+  assert.equal(s("pair").querySelectorAll("canvas").length,2);
+  assert.equal(s("select").options.length,2);
+  assert.equal(s("prev").disabled,true);
+  await click("next");
+  assert.equal(s("select").value,"1");
+  assert.equal(s("next").disabled,true);
+  await click("prev");
+  await click("dismiss");
+  assert.equal(s("select").options.length,1);
+  await click("use-before");
+  assert.equal(seconds(q("time").value),10);
+  assert.equal(q("unit").value,"");
+  assert.equal(s("results").hidden,false);
+  await click("use-after");
+  assert.equal(seconds(q("time").value),17);
+  assert.equal(q("dot").hidden,true);
+  assert.equal(q("orientation").value,"");
+  assert.equal(q("confirm").checked,false);
+  assert.equal(q("save").disabled,true);
+  assert.equal(viewer.at(),1);
+  assert.equal(review.backup(),backup);
+  choose("unit","one"); choose("orientation",pair.orientation);
+  mark(130,60);
+  assert.equal(q("region").value,game==="40k" ? "right" : "left");
+  accept();
+  const saved = review.backup();
+  const [row] = w.WHGameRecord.restore(saved).edits.observations;
+  assert.equal(review.current.edits.observations.length,1);
+  assert.equal(row.kind,"position");
+  assert.equal(row.occurredAtEventId,"move-1");
+  assert.match(row.sourceRef,/Video 17s/);
+  assert.match(row.evidence,/Hand-marked frame.*Board/);
+  assert.doesNotMatch(saved+JSON.stringify(w.localStorage),/PrivateFilename|candidates|rgba|canvas|data:image|blob:/);
+});
+
+test("Scan limits apply before any detection or preview reads, even with a long video", async t => {
+  const {s,click,input,calls,reads} = await scanPanel(t,"40k",{times:["12:00"],duration:1200});
+  assert.equal(seconds(s("start").value),120);
+  assert.equal(seconds(s("end").value),720);
+  for (const [a,b] of [["10:00","12:00.001"],["00:01","11:59"],["","10:01"],["-5","10"],["1","4"],["4","2"]]) {
+    input("start",a); input("end",b);
+    if (!s("confirm").checked) await click("confirm");
+    await click("run");
+    assert.equal(calls.length,0,a+" to "+b);
+    assert.deepEqual(reads,[720]);
+  }
+});
+
+test("Reject an entire queue with a future endpoint before previewing even its first pair", async t => {
+  const {s,click,reads,review} = await scanPanel(t,"40k",{candidates:[
+    {start:1,end:5,from:[.2,.3],to:[.4,.5]},
+    {start:10,end:20.001,from:[.4,.5],to:[.6,.5]}
+  ]});
+  await click("confirm"); await click("run");
+  assert.deepEqual(reads,[20]);
+  assert.equal(s("results").hidden,true);
+  assert.equal(s("select").options.length,0);
+  assert.equal(review.current.edits.observations.length,0);
+});
+
+test("Editing a completed scan interval removes the previews and any usable times", async t => {
+  const {s,q,click,input,reads} = await scanPanel(t,"aos");
+  await click("confirm"); await click("run");
+  assert.equal(s("pair").querySelectorAll("canvas").length,2);
+  input("end","00:12");
+  assert.equal(s("pair").childElementCount,0);
+  assert.equal(s("select").options.length,0);
+  assert.equal(s("use-after").disabled,true);
+  await click("use-after");
+  assert.deepEqual(reads,[20,2,7]);
+  assert.equal(seconds(q("time").value),20);
+});
+
+for (const interrupt of ["cancel","next step","close","replace","forget"]) test("Discard a late scan on "+interrupt, async t => {
+  let release;
+  const pending = new Promise(r=>{ release=r; });
+  const {q,s,click,tick,viewer,open,calls,reads,review} = await scanPanel(t,"aos",{pending});
+  await click("confirm"); await click("run");
+  assert.equal(calls.length,1);
+  const pair = s("pair");
+  if (interrupt==="cancel") await click("cancel");
+  if (interrupt==="next step") viewer.go("next");
+  if (interrupt==="close") q("review").open=false;
+  if (interrupt==="replace") await open(1,true);
+  if (interrupt==="forget") q("clear").click();
+  await tick();
+  release(); await tick();
+  assert.equal(calls[0].signal.aborted,true);
+  assert.deepEqual(reads,[20]);
+  assert.equal(pair.querySelectorAll("canvas").length,0);
+  assert.equal(review.current.edits.observations.length,0);
+});
+
+test("A delayed preview cannot populate another step or start its second read", async t => {
+  let release;
+  const {s,click,tick,viewer,reads,review} = await scanPanel(t,"40k",{
+    wait:time => time===2 ? new Promise(r=>{release=r;}) : null
+  });
+  await click("confirm"); await click("run");
+  assert.deepEqual(reads,[20,2]);
+  const pair = s("pair");
+  viewer.go("next"); release(); await tick();
+  assert.deepEqual(reads,[20,2]);
+  assert.equal(pair.querySelectorAll("canvas").length,0);
+  assert.equal(review.current.edits.observations.length,0);
+});
+
+test("A cancelled preview releases the reader before another scan can begin", async t => {
+  let release, first=true;
+  const {q,s,click,tick,calls,reads} = await scanPanel(t,"aos",{
+    wait:time => time===2 && first ? new Promise(r=>{release=r; first=false;}) : null
+  });
+  await click("confirm"); await click("run");
+  assert.deepEqual(reads,[20,2]);
+  await click("cancel"); await click("run");
+  assert.equal(calls[0].signal.aborted,true);
+  assert.equal(calls.length,1);
+  assert.equal(q("read").disabled,true);
+  release(); await tick();
+  assert.equal(s("pair").childElementCount,0);
+  assert.equal(q("read").disabled,false);
+  if (!s("confirm").checked) await click("confirm");
+  await click("run");
+  assert.equal(calls.length,2);
+  assert.deepEqual(reads,[20,2,2,7]);
+  assert.equal(s("pair").querySelectorAll("canvas").length,2);
+});
+
+test("A failed scan exposes no decoder details and leaves manual review available", async t => {
+  const {q,s,click,reads,mark,choose,accept,review} = await scanPanel(t,"40k",{error:true});
+  await click("confirm"); await click("run");
+  assert.deepEqual(reads,[20]);
+  assert.equal(s("results").hidden,true);
+  assert.ok(s("status").textContent);
+  assert.doesNotMatch(q("review").textContent,/PrivateFilename|blob:private/);
+  choose("unit","one"); choose("orientation","normal"); mark(); accept();
+  assert.equal(review.current.edits.observations.length,1);
 });

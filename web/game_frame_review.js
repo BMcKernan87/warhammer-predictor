@@ -67,6 +67,7 @@
         </div>
         <p class="src" role="status" data-frame-message></p>
         <div data-frame-body hidden>
+          <div data-frame-queue></div>
           <div class="frame-grid">
             <div>
               <p class="src" data-frame-ref></p>
@@ -124,8 +125,38 @@
       let times = [], tracking = false, generation = 0, checkedSamples = 0;
       const identity = root.WHGameFrameIdentity;
       let other = null, identityTimes = [], identityResult = null;
+      let queue, scanning = false;
       const abort = new AbortController();
       const live = () => !disposed && host.contains(panel);
+      const editor = host.closest("[data-map-editor]");
+      const cancelScan = () => queue?.cancel();
+      function mountQueue() {
+        const open = q("scan")?.open;
+        queue?.destroy();
+        queue = null;
+        if (reader?.kind !== "video" || !root.WHGameFrameScan || !root.WHGameFrameQueue ||
+            reader.duration<=4 || (limit!=null && limit<4)) return;
+        // Reuse only the selected time. Explicitly bypass all automatic
+        // identity and point suggestions for a queue selection.
+        queue = root.WHGameFrameQueue.mount(q("queue"),{
+          reader,reference:image,board,limit,
+          active:() => live() && panel.open && editor?.open !== false && !picking && !busy && !tracking,
+          onBusy(value) {
+            scanning = value;
+            if (!live()) return;
+            q("read").disabled = busy || tracking || scanning;
+            q("confirm").checked = q("verify").checked = false;
+            trackControls();
+            enable();
+          },
+          async use(time) {
+            q("time").value = String(time);
+            await load(false,board);
+            if (live() && image?.seconds === time) image.canvas.focus();
+          }
+        });
+        if (open) q("scan").open = true;
+      }
       function videoControls() {
         q("video").hidden = reader?.kind !== "video";
         q("time").value = limit == null ? "" : String(limit);
@@ -134,7 +165,8 @@
       videoControls();
       if (previous) say("A reviewed sample is available. Choose the next frame from the same view.");
       else if (anchor) say("Sample retained locally for comparison at the next step. Closing Study clears it.");
-      function resetImage() {
+      function resetImage(keepQueue=false) {
+        if (!keepQueue) { queue?.destroy(); queue = null; }
         times = identityTimes = [];
         other = null;
         cancelTrack();
@@ -177,7 +209,7 @@
         (u.id === previous?.unitId && (!previous.unique || previous.other)));
       function canSave() {
         const u = unit();
-        return live() && !busy && !tracking && !picking && image && region(point,q("orientation").value,board) &&
+        return live() && !busy && !tracking && !scanning && !picking && image && region(point,q("orientation").value,board) &&
           Object.hasOwn(names,q("region").value) && u && (u.status === "active" || q("active").checked) &&
           (!needsVerification(u) || q("verify").checked) &&
           q("confirm").checked && (!matched || (anchor && u.id === anchor.unitId && anchor.orientation === q("orientation").value));
@@ -219,6 +251,7 @@
         }
       }
       function mark(p, automatic = false) {
+        cancelScan();
         if (other && !identity.separated(p,other,image.height)) {
           q("guide").textContent = "Mark your squad away from the blue square or clear the other mark first.";
           preview();
@@ -235,6 +268,7 @@
         boardControls();
       }
       function boardControls() {
+        q("queue").hidden = !!picking;
         const [l,t,r,b] = board;
         const area = q("area");
         Object.assign(area.style,{left:percent(l),top:percent(t),width:percent(r-l),height:percent(b-t)});
@@ -268,6 +302,7 @@
         if (next) {
           cancelTrack();
           board = next;
+          mountQueue();
           if (matched) {
             matched = false;
             point = null;
@@ -304,6 +339,7 @@
       }
       q("bounds").onclick = () => {
         if (picking) return setBoard(null);
+        cancelScan();
         if (tracking) cancelTrack();
         picking = "board";
         cursorPoint = [.5,.5];
@@ -313,6 +349,7 @@
       q("other").onclick = () => {
         if (q("other").hidden) return;
         if (picking) return setBoard(null);
+        cancelScan();
         picking = "other";
         cursorPoint = other || point;
         boardControls();
@@ -323,7 +360,7 @@
       q("reuse").onclick = () => {
         if (previous && !q("reuse").hidden) setBoard(previous.board);
       };
-      function show(next) {
+      function show(next,manualBoard) {
         image = next;
         const canvas = image.canvas;
         q("photo").prepend(canvas);
@@ -346,6 +383,12 @@
         q("ref").textContent = (image.seconds == null ? "Screenshot" : "Video · " + image.seconds + "s") +
           " · Frame " + image.hash.slice(0,12) + " · Step " + (index+1);
         q("body").hidden = false;
+        if (manualBoard) {
+          board = manualBoard;
+          q("match").textContent = "Choose the squad and mark it by hand. Check this frame against the current step.";
+          boardControls();
+          return;
+        }
         q("unit").value = unique(frame,focus || frame.action?.actorId) || "";
         q("match").textContent = "Mark a distinct unit to compare it with the next step.";
         if (previous && anchor === previous) {
@@ -383,6 +426,7 @@
           }
         }
         boardControls();
+        mountQueue();
       }
       function cancelTrack() {
         generation++;
@@ -402,8 +446,8 @@
           q("orientation").value !== previous.orientation ? "Confirm the same overhead orientation." :
           board === previous.board ? "" : previous.board === full ? "Use the whole image only if the view is unchanged." :
           "Reuse the previous edges only if the view is unchanged.";
-        q("track").disabled = !!need || q("track").hidden;
-        q("identity").disabled = !!need || q("identity").hidden;
+        q("track").disabled = scanning || !!need || q("track").hidden;
+        q("identity").disabled = scanning || !!need || q("identity").hidden;
         q("progress").textContent = need || (identityTimes.length ?
           "After a camera cut or with similar squads, compare " + identityTimes.length + " local samples for identity." :
           "Check " + times.length + " local samples for a possible placement.");
@@ -437,6 +481,9 @@
         const frames = [prior.pixels], strip = doc.createDocumentFragment();
         const samples = [1,2,3].map(n => Math.round(n*(offsets.length+1)/4)-1);
         try {
+          const pending = root.WHGameFrameQueue?.whenIdle(video);
+          if (pending) await pending;
+          if (!valid()) return;
           for (const [i,time] of offsets.entries()) {
             q("progress").textContent = "Checking sample " + (i+1) + " of " + offsets.length + "…";
             const {width,height,data,canvas,seconds:offset} = await video.read(time);
@@ -502,9 +549,9 @@
         for (const key of ["file","time","read","clear"]) q(key).disabled = value;
         enable();
       }
-      async function load(replace) {
+      async function load(replace,manualBoard) {
         if (!live() || busy) return;
-        resetImage(); working(true); stop();
+        resetImage(!!manualBoard); working(true); stop();
         try {
           if (replace) {
             closeReader();
@@ -528,6 +575,9 @@
             return;
           }
           say("Reading one frame…");
+          const pending = root.WHGameFrameQueue?.whenIdle(reader);
+          if (pending) await pending;
+          if (!live()) return;
           let result = await reader.read(time);
           if (!live()) return;
           // A browser can emit seeked while still displaying the previous
@@ -539,7 +589,7 @@
           }
           say("Similar units can look identical. Check the squad number and viewpoint." +
             (time == null ? "" : " At a camera cut, verify the preview or use a screenshot."));
-          show(result);
+          show(result,manualBoard);
         } catch (err) {
           if (live()) { resetImage(); say(err.message || "Could not read this frame."); }
         } finally {
@@ -553,11 +603,19 @@
       }
       panel.addEventListener("focusin",stop);
       panel.addEventListener("click",stop);
-      panel.addEventListener("toggle",() => { if (!panel.open && tracking) cancelTrack(); });
+      panel.addEventListener("toggle",() => {
+        if (!panel.open) {
+          cancelScan();
+          if (tracking) cancelTrack();
+        }
+      });
+      const editorToggle = () => { if (!editor.open) cancelScan(); };
+      editor?.addEventListener("toggle",editorToggle);
       q("file").onchange = () => load(true);
       q("read").onclick = () => load(false);
       q("time").oninput = () => { resetImage(); say("Show the new frame before accepting an estimate."); };
       q("unit").onchange = () => {
+        cancelScan();
         if (tracking || unit()?.id !== previous?.unitId) cancelTrack();
         q("active").checked = false;
         if (matched && unit()?.id !== previous?.unitId) {
@@ -567,6 +625,7 @@
         preview();
       };
       q("orientation").onchange = () => {
+        cancelScan();
         if (tracking) cancelTrack();
         q("region").value = matched && anchor?.orientation !== q("orientation").value ? "" : region(point,q("orientation").value,board) || "";
         preview();
@@ -608,6 +667,7 @@
       };
       return () => {
         disposed = true;
+        editor?.removeEventListener("toggle",editorToggle);
         if (!reader || reader !== anchor?.video) abort.abort();
         previous = null;
         closeReader();

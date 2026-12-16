@@ -1004,6 +1004,37 @@ check from reverting to a two-frame hint. Neither those flags nor decoded
 images enter the record. The same image checks run independently of the
 40K and AoS rules and cannot update score or control.
 
+### Local movement scan · December 15, 2026
+
+The optional [scan queue](GAME_MAP.md#scan-a-video-for-possible-moves)
+accepts a fixed overhead reference, its normalized board rectangle and a
+4–600 second interval from a local video. The reference and all requested
+offsets must respect a known action cutoff. The standalone tool has no game
+context. The reader can retry a blank decode or a backward seek stuck at
+the end of a video. A retry uses the same local file and requested time.
+
+The scan samples once per second from the start, keeping at most 16 reduced
+frames for overlapping comparisons. An unclear or unregistered sample
+breaks continuity. Within a fixed view, small areas that settle after a
+change supply possible origins for the existing pickup and placement
+check. Local contrast, nearby motion and similarity of the endpoint
+patches can rule out a pair. At least one endpoint must have enough space
+for a full surrounding sample. Nearby overlapping duplicates are combined.
+At most 30 candidate intervals appear in chronological order.
+
+These are review cues. A brief cut between samples can go unseen. A
+temporary placement can look final, and hands or similar miniatures can
+create false matches. There is no claim of complete movement coverage,
+identity, rules legality, scoring or saved review time.
+
+The queue holds times and two image-relative marks. No clip, candidate
+or pixel array enters a game, a backup or an assistant request. A chosen
+time opens the usual manual frame editor with its approvals reset. Only
+an accepted correction uses the existing position evidence. The separate
+tool can export `pip-movement-times-v1` with a list of `intervals`, each
+containing `start` and `end` in seconds. It omits filenames, marks and
+pixels. This is a private list of time offsets, never a game import.
+
 ## Replay lessons in a later tabletop game · December 14, 2026
 
 The [tabletop follow-up](GAME_MAP.md#take-a-lesson-to-the-table) extends
