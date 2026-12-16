@@ -7,15 +7,16 @@ const PF = require("../../web/portfolio.js"), PR = require("../../web/prep.js"),
 
 function memory() { const m = new Map(); return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)}; }
 
-test("four distinct opposing plans per system, each with goals, replies and a list", () => {
+test("eight distinct opposing plans per system, each with goals, replies and a list", () => {
   for (const g of ["40k", "aos"]) {
     const L = PF.list(g);
-    assert.equal(L.length, 4);
-    assert.equal(new Set(L.map(p => p.plan)).size, 4);
-    assert.equal(new Set(L.map(p => p.faction)).size, 4);
+    assert.equal(L.length, 8);
+    assert.equal(new Set(L.map(p => p.plan)).size, 8);
+    assert.equal(new Set(L.map(p => p.faction)).size, 8);
     for (const p of L) {
       assert.ok(p.goals.length >= 3 && p.replies.length >= 3 && p.punishes && p.practise.length);
-      assert.ok(PF.lines(p).length >= 8);
+      // Few-model armies (Knights, Gargants) have six or seven entries.
+      assert.ok(PF.lines(p).length >= 6);
       assert.match(p.note, /not a tournament list/);
       const army = PF.asArmy(p, g);
       assert.equal(army.versions[0].text, p.list);
