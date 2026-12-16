@@ -70,19 +70,22 @@
           <div class="frame-grid">
             <div>
               <p class="src" data-frame-ref></p>
-              <div data-frame-photo><span data-frame-area></span><span data-frame-dot hidden></span></div>
+              <div data-frame-photo><span data-frame-area></span><span data-frame-dot hidden></span><span data-frame-other-dot hidden></span></div>
               <div class="coach-bar">
                 <button type="button" class="lnk" data-frame-bounds>Mark board edges</button>
                 <button type="button" class="lnk" data-frame-reuse hidden>Reuse previous edges</button>
                 <button type="button" class="lnk" data-frame-full hidden>Use whole image</button>
+                <button type="button" class="lnk" data-frame-other hidden>Mark other squad</button>
+                <button type="button" class="lnk" data-frame-other-clear hidden>Clear other mark</button>
               </div>
               <p class="src" role="status" data-frame-guide></p>
               <p data-frame-match role="status"></p>
               <button type="button" class="lnk" data-frame-track hidden disabled>Check between frames</button>
+              <button type="button" class="lnk" data-frame-identity hidden disabled>Check squad identity</button>
               <p class="src" role="status" data-frame-progress></p>
               <div data-frame-strip></div>
               <details data-frame-before hidden><summary>Compare with the previous frame</summary>
-                <p class="src" data-frame-prior></p><div class="frame-prior-photo"><span hidden></span></div>
+                <p class="src" data-frame-prior></p><div class="frame-prior-photo"><span data-frame-prior-dot hidden></span><span data-frame-prior-other hidden></span></div>
               </details>
             </div>
             <div>
@@ -92,6 +95,7 @@
               <label>Estimated region<select data-frame-region></select></label>
               <p class="src" data-frame-change></p>
               <label class="pip-out" data-frame-return hidden><input type="checkbox" data-frame-active>I also verified that this unit is active again.</label>
+              <label class="pip-out" data-frame-verification hidden><input type="checkbox" data-frame-verify>I verified this numbered squad. Similar squads can swap places off camera.</label>
               <label class="pip-out"><input type="checkbox" data-frame-confirm>I checked the unit, board edges, region and timing at this step.</label>
               <div class="coach-bar">
                 <button type="button" class="go sm" data-frame-save disabled>Accept estimate</button>
@@ -118,6 +122,8 @@
       let image, point, matched, reader = previous?.video, busy = false, disposed = false;
       let board = full, picking = false, corner, cursorPoint;
       let times = [], tracking = false, generation = 0, checkedSamples = 0;
+      const identity = root.WHGameFrameIdentity;
+      let other = null, identityTimes = [], identityResult = null;
       const abort = new AbortController();
       const live = () => !disposed && host.contains(panel);
       function videoControls() {
@@ -129,7 +135,8 @@
       if (previous) say("A reviewed sample is available. Choose the next frame from the same view.");
       else if (anchor) say("Sample retained locally for comparison at the next step. Closing Study clears it.");
       function resetImage() {
-        times = [];
+        times = identityTimes = [];
+        other = null;
         cancelTrack();
         image = point = null;
         board = full;
@@ -140,7 +147,8 @@
         q("before").querySelector("canvas")?.remove();
         q("before").hidden = true;
         q("before").open = false;
-        q("dot").hidden = q("body").hidden = true;
+        q("dot").hidden = q("other-dot").hidden = q("prior-other").hidden = q("body").hidden = true;
+        q("verify").checked = false;
         q("region").value = q("orientation").value = q("unit").value = "";
         q("confirm").checked = q("active").checked = false;
         q("save").disabled = true;
@@ -157,22 +165,38 @@
         videoControls();
         say("Local frames cleared. No map change made.");
       }
+      // Re-seeking can yield slightly different pixels at the same time.
+      // Keep a failed check binding for both the frame and that local seek.
+      function previousCheck() {
+        if (!previous || !image) return;
+        const byFrame = previous.checks.get(image.hash);
+        const byTime = reader && reader === previous.video && previous.checks.get(image.seconds);
+        return byTime === "failed" ? byTime : byFrame || byTime;
+      }
+      const needsVerification = u => !!u && (!unique(frame,u.id) || previousCheck() ||
+        (u.id === previous?.unitId && (!previous.unique || previous.other)));
       function canSave() {
         const u = unit();
         return live() && !busy && !tracking && !picking && image && region(point,q("orientation").value,board) &&
           Object.hasOwn(names,q("region").value) && u && (u.status === "active" || q("active").checked) &&
+          (!needsVerification(u) || q("verify").checked) &&
           q("confirm").checked && (!matched || (anchor && u.id === anchor.unitId && anchor.orientation === q("orientation").value));
       }
       const enable = () => { q("save").disabled = !canSave(); };
       function preview() {
-        q("confirm").checked = false;
+        q("confirm").checked = q("verify").checked = false;
         const u = unit(), estimate = q("region").value;
+        q("verification").hidden = !point || !needsVerification(u);
+        q("other").hidden = !identity || !point || matched || picking === "board" ||
+          !region(point,"normal",board) || reader?.kind !== "video";
+        q("other-clear").hidden = !!picking || !other;
         q("return").hidden = !u || u.status === "active";
         q("area").classList.toggle("frame-thirds",!picking && !!q("orientation").value);
         q("region").disabled = picking || !region(point,q("orientation").value,board) ||
           (matched && q("orientation").value !== anchor?.orientation);
         const old = u?.pos ? "Board point" : names[u?.region] || (u?.region ? "Deployment zone" : "Unknown position");
-        let reason = picking ? "Finish marking the board or cancel." :
+        let reason = picking === "other" ? "Choose a different squad for comparison or cancel." :
+          picking ? "Finish marking the board or cancel." :
           !u ? "Choose a squad by its number. Similar names need your review." :
           !point ? "Mark the unit in the image." :
           !region(point,"normal",board) ? "The mark is outside the board. Check the edges or mark the unit again." :
@@ -187,41 +211,58 @@
         trackControls();
         enable();
       }
-      function dot(p) {
-        q("dot").hidden = !p;
+      function dot(p,key="dot") {
+        q(key).hidden = !p;
         if (p) {
-          q("dot").style.left = percent(p[0]);
-          q("dot").style.top = percent(p[1]);
+          q(key).style.left = percent(p[0]);
+          q(key).style.top = percent(p[1]);
         }
       }
       function mark(p, automatic = false) {
-        if (!automatic) cancelTrack();
+        if (other && !identity.separated(p,other,image.height)) {
+          q("guide").textContent = "Mark your squad away from the blue square or clear the other mark first.";
+          preview();
+          return;
+        }
+        if (!automatic) {
+          cancelTrack();
+          times = identityTimes = [];
+        }
         point = p;
         matched = automatic;
-        dot(p);
         q("region").value = region(p,q("orientation").value,board) || "";
         q("match").textContent = (automatic ? "Possible match" : "Your mark") + " · " + percent(p[0]) + " across, " + percent(p[1]) + " down.";
-        preview();
+        boardControls();
       }
       function boardControls() {
         const [l,t,r,b] = board;
         const area = q("area");
         Object.assign(area.style,{left:percent(l),top:percent(t),width:percent(r-l),height:percent(b-t)});
         area.classList.toggle("frame-inset",board !== full);
-        area.hidden = picking;
+        area.hidden = picking === "board";
+        q("bounds").hidden = picking === "other";
+        q("other").textContent = picking === "other" ? "Cancel other mark" : other ? "Replace other mark" : "Mark other squad";
         q("bounds").textContent = picking ? "Cancel board selection" : "Mark board edges";
         q("reuse").hidden = picking || !previous || previous.board === full || board === previous.board ||
           image.height !== previous.pixels.height;
         q("full").hidden = picking || board === full;
-        q("guide").textContent = picking ?
+        q("guide").textContent = picking === "other" ?
+          "Mark a different visible squad for comparison. Tap or use arrow keys and Enter. Escape cancels." :
+          picking ?
           "Select " + (corner ? "the opposite corner" : "one corner") + " of the whole board. Tap or use arrow keys and Enter." :
+          other ? "Gold circle · your squad. Blue square · other squad for comparison only." :
           (board !== full ? "Check the outlined board. " : "") +
           "Tap the unit or use arrow keys to mark it. Shift moves farther.";
         image.canvas.setAttribute("aria-label",picking ? q("guide").textContent : "Mark the visible unit with arrow keys");
-        dot(picking ? cursorPoint : point);
+        dot(picking === "board" ? cursorPoint : point);
+        dot(picking === "other" ? cursorPoint : other,"other-dot");
         preview();
       }
       function setBoard(next) {
+        if (next && other && !region(other,"normal",next)) {
+          q("guide").textContent = "Include the other squad in the board or cancel and clear its mark first.";
+          return;
+        }
         picking = false;
         corner = cursorPoint = null;
         if (next) {
@@ -239,6 +280,15 @@
       function select(p) {
         if (!validPoint(p)) return;
         if (!picking) return mark(p);
+        if (picking === "other") {
+          if (!region(p,"normal",board) || !identity.separated(point,p,image.height)) {
+            q("guide").textContent = "Choose a separate squad inside the board, away from the gold mark.";
+            return;
+          }
+          other = p;
+          setBoard(null);
+          return;
+        }
         if (!corner) {
           corner = cursorPoint = p;
           boardControls();
@@ -255,11 +305,20 @@
       q("bounds").onclick = () => {
         if (picking) return setBoard(null);
         if (tracking) cancelTrack();
-        picking = true;
+        picking = "board";
         cursorPoint = [.5,.5];
         boardControls();
         image.canvas.focus();
       };
+      q("other").onclick = () => {
+        if (q("other").hidden) return;
+        if (picking) return setBoard(null);
+        picking = "other";
+        cursorPoint = other || point;
+        boardControls();
+        image.canvas.focus();
+      };
+      q("other-clear").onclick = () => { other = null; setBoard(null); };
       q("full").onclick = () => setBoard(full);
       q("reuse").onclick = () => {
         if (previous && !q("reuse").hidden) setBoard(previous.board);
@@ -281,7 +340,7 @@
           e.preventDefault();
           const start = picking ? cursorPoint : point || [.5,.5];
           const p = start.map((v,k) => Math.max(0,Math.min(1,v + delta[k]*(e.shiftKey ? .1 : .01))));
-          if (picking) { cursorPoint = p; dot(p); }
+          if (picking) { cursorPoint = p; dot(p,picking === "other" ? "other-dot" : "dot"); }
           else mark(p);
         };
         q("ref").textContent = (image.seconds == null ? "Screenshot" : "Video · " + image.seconds + "s") +
@@ -293,23 +352,33 @@
           const prior = frame.units.find(u => u.id === previous.unitId);
           const photo = q("before").querySelector(".frame-prior-photo");
           photo.prepend(previous.canvas);
-          const dot = photo.querySelector("span");
-          dot.style.left = percent(previous.point[0]); dot.style.top = percent(previous.point[1]);
-          dot.hidden = q("before").hidden = false;
-          q("prior").textContent = previous.name + " · " + names[previous.value] + " · Frame " + previous.hash.slice(0,12);
+          dot(previous.point,"prior-dot");
+          dot(previous.other,"prior-other");
+          q("before").hidden = false;
+          q("prior").textContent = previous.name + " · " + names[previous.value] + " · Frame " + previous.hash.slice(0,12) +
+            (previous.other ? " · Gold circle marks your squad. Blue square marks the other squad." : "");
           const later = previous.seconds == null || image.seconds == null || image.seconds > previous.seconds;
-          const match = prior?.status === "active" && later && image.hash !== previous.hash ?
-            root.WHGameFrameMatch.match(previous.pixels,image,previous.point) : null;
+          const eligible = prior?.status === "active" && later && image.hash !== previous.hash;
+          const retained = eligible && reader?.kind === "video" && reader === previous.video &&
+            previous.pixels.height === image.height;
+          const duplicate = prior && (!previous.unique || !unique(frame,prior.id));
+          const checked = previousCheck();
+          const guarded = duplicate || previous.other || checked;
+          if (retained && identity && checked !== "failed") identityTimes = identity.times(previous.seconds,image.seconds);
+          const match = eligible && !guarded ? root.WHGameFrameMatch.match(previous.pixels,image,previous.point) : null;
           if (match?.point) {
             board = previous.board;
-            q("unit").value = unique(frame,prior.id);
+            q("unit").value = prior.id;
             mark(match.point,true);
           } else {
-            q("match").textContent = (match?.reason || "No eligible later view.") + " Mark manually or leave unchanged.";
-            if (match && reader?.kind === "video" && reader === previous.video && root.WHGameFrameMotion) {
+            if (duplicate) q("unit").value = "";
+            const reason = checked === "failed" ? "Squad identity unresolved." :
+              guarded ? "Check the previous squad number and compare the two views." :
+              match?.reason || "No eligible later view.";
+            q("match").textContent = reason + " Mark manually or leave unchanged.";
+            if (match && retained && root.WHGameFrameMotion) {
               times = root.WHGameFrameMotion.times(previous.seconds,image.seconds);
-              if (!times.length) q("match").textContent += " Interval checks need two views 1.5–15 seconds apart.";
-              if (times.length && (!previous.unique || !unique(frame,prior.id))) q("unit").value = "";
+              if (!times.length) q("match").textContent += " Movement checks need two views 1.5–15 seconds apart.";
             }
           }
         }
@@ -318,41 +387,58 @@
       function cancelTrack() {
         generation++;
         checkedSamples = 0;
+        identityResult = null;
         q("strip").replaceChildren();
         q("progress").textContent = "";
         q("track").hidden = q("track").disabled = true;
+        q("identity").hidden = q("identity").disabled = true;
       }
       function trackControls() {
-        const available = times.length && !point && !picking && !checkedSamples;
-        q("track").hidden = !available;
-        if (!available || tracking) return;
+        q("track").hidden = !times.length || !!point || !!picking || !!checkedSamples;
+        q("identity").hidden = !identityTimes.length || !!picking || !!checkedSamples;
+        if ((q("track").hidden && q("identity").hidden) || tracking) return;
         const need = unit()?.id !== previous.unitId ? "Select the previous squad · " +
           [...q("unit").options].find(o => o.value === previous.unitId).textContent :
           q("orientation").value !== previous.orientation ? "Confirm the same overhead orientation." :
           board === previous.board ? "" : previous.board === full ? "Use the whole image only if the view is unchanged." :
           "Reuse the previous edges only if the view is unchanged.";
-        q("track").disabled = !!need;
-        q("progress").textContent = need || "Check " + times.length + " local samples for a possible placement.";
+        q("track").disabled = !!need || q("track").hidden;
+        q("identity").disabled = !!need || q("identity").hidden;
+        q("progress").textContent = need || (identityTimes.length ?
+          "After a camera cut or with similar squads, compare " + identityTimes.length + " local samples for identity." :
+          "Check " + times.length + " local samples for a possible placement.");
       }
-      // Only sample a gap in the retained video after the direct comparison
-      // failed. A change of evidence invalidates even an in-flight seek.
-      q("track").onclick = async () => {
+      // Motion follows a direct miss. An explicit identity check supersedes
+      // any earlier hint, including when the check fails or is interrupted.
+      async function inspect(checkIdentity) {
+        const offsets = checkIdentity ? identityTimes : times;
         const id = generation, prior = previous, video = reader, end = image;
+        const remember = state => prior.checks.set(end.hash,state).set(end.seconds,state);
         const valid = () => live() && panel.open && host.closest("[data-map-editor]")?.open !== false &&
           id === generation && prior && prior === anchor &&
           video === prior.video && video === reader && end && end === image && seconds(q("time").value) === end.seconds &&
-          !point && !picking && unit()?.id === prior.unitId && unit().status === "active" &&
+          (!point || checkIdentity && matched) && !picking && unit()?.id === prior.unitId && unit().status === "active" &&
           prior.orientation === q("orientation").value && board === prior.board;
-        if (busy || tracking || q("track").disabled || !valid() || times.length < 2 || times.length > 29 ||
-            !times.every((s,i) => s > (i ? times[i-1] : prior.seconds) && s < end.seconds)) return;
+        if (busy || tracking || q(checkIdentity ? "identity" : "track").disabled || !valid() ||
+            offsets.length < 2 || offsets.length > 29 ||
+            !offsets.every((s,i) => s > (i ? offsets[i-1] : prior.seconds) && s < end.seconds)) return;
         stop();
-        q("confirm").checked = false;
-        tracking = q("read").disabled = q("track").disabled = q("confirm").disabled = true;
+        tracking = q("read").disabled = q("track").disabled = q("identity").disabled = q("confirm").disabled = true;
+        if (checkIdentity) {
+          remember("pending");
+          times = [];
+          point = null;
+          matched = false;
+          dot(null);
+          q("region").value = "";
+          q("match").textContent = "Identity unverified. Check the squad before marking it.";
+        }
+        preview();
         const frames = [prior.pixels], strip = doc.createDocumentFragment();
-        const samples = [1,2,3].map(n => Math.round(n*(times.length+1)/4)-1);
+        const samples = [1,2,3].map(n => Math.round(n*(offsets.length+1)/4)-1);
         try {
-          for (const [i,time] of times.entries()) {
-            q("progress").textContent = "Checking sample " + (i+1) + " of " + times.length + "…";
+          for (const [i,time] of offsets.entries()) {
+            q("progress").textContent = "Checking sample " + (i+1) + " of " + offsets.length + "…";
             const {width,height,data,canvas,seconds:offset} = await video.read(time);
             if (!valid()) return;
             if (offset !== time) throw Error("Unexpected sample time.");
@@ -371,14 +457,35 @@
               strip.append(button);
             }
           }
-          const result = root.WHGameFrameMotion.recover([...frames,end],prior.point,board);
-          checkedSamples = times.length;
+          const result = checkIdentity ? identity.check([...frames,end],prior.point,board,prior.other) :
+            root.WHGameFrameMotion.recover([...frames,end],prior.point,board);
+          checkedSamples = offsets.length;
           q("strip").replaceChildren(strip);
-          q("progress").textContent = "Checked " + times.length + " samples. Tap a view to enlarge. Verify the squad and watch for temporary placements.";
-          if (region(result.point,prior.orientation,board)) mark(result.point,true);
-          else q("match").textContent = result.reason + " Mark manually or leave unchanged.";
+          const possible = !!region(result.point,prior.orientation,board);
+          let guidance = "Verify the squad and watch for temporary placements.";
+          if (checkIdentity) {
+            identityResult = result;
+            remember(possible ? "review" : "failed");
+            identityTimes = [];
+            const returned = offsets[result.returned-1];
+            guidance = !possible ? "Squad identity unresolved." :
+              result.cut ? "Camera cut. " + (Number.isFinite(returned) ? "Board visible again at " + returned + "s. " : "") +
+              "Check for off-camera swaps." : "No cut detected in the samples. Check the squad number.";
+          }
+          q("progress").textContent = "Checked " + offsets.length + " samples. Tap a view to enlarge. " + guidance;
+          if (possible) {
+            mark(result.point,true);
+            if (checkIdentity && result.reason) q("match").textContent += " " + result.reason;
+          } else q("match").textContent = result.reason + " Mark manually or leave unchanged.";
         } catch {
-          if (valid()) q("match").textContent = "Could not compare the interval. Mark manually or leave unchanged.";
+          if (valid()) {
+            if (checkIdentity) {
+              remember("failed");
+              identityTimes = [];
+              q("progress").textContent = "";
+            }
+            q("match").textContent = "Could not compare the interval. Mark manually or leave unchanged.";
+          }
         } finally {
           tracking = q("confirm").disabled = false;
           if (live() && !busy) {
@@ -387,7 +494,9 @@
             enable();
           }
         }
-      };
+      }
+      q("track").onclick = () => inspect(false);
+      q("identity").onclick = () => inspect(true);
       function working(value) {
         busy = value;
         for (const key of ["file","time","read","clear"]) q(key).disabled = value;
@@ -463,15 +572,20 @@
         preview();
       };
       q("active").onchange = q("region").onchange = preview;
-      q("confirm").onchange = enable;
+      q("verify").onchange = q("confirm").onchange = enable;
       q("clear").onclick = q("skip").onclick = forget;
       q("save").onclick = () => {
         if (!canSave()) return;
         const u = unit(), value = q("region").value, orientation = q("orientation").value;
         const ref = sourceRef(image);
+        const comparison = matched && identityResult ? anchor.other : other;
         const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
           ...(matched && checkedSamples ?
             ["Video " + anchor.seconds + "–" + image.seconds + "s · " + checkedSamples + " intermediate samples"] : []),
+          ...(needsVerification(u) ? ["Verified squad identity"] : []),
+          ...(matched && identityResult ? [identityResult.cut ? "Camera cut" : "No sampled cut",
+            identityResult.moved ? "Moved" : "Same spot"] : []),
+          ...(comparison ? ["Other squad " + comparison.map(percent).join(", ")] : []),
           percent(point[0]) + " across, " + percent(point[1]) + " down", orientations[orientation],
           ...(board === full ? [] : ["Board edges (left, top, right, bottom) " + board.map(percent).join(", ")]),
           region(point,orientation,board) !== value ? "Region adjusted in review" : "Approximate board third"].join(" · ");
@@ -489,7 +603,7 @@
         if (matched) closeReader();
         if (anchor?.video !== video) clear();
         anchor = matched ? null : {index,eventId:step.eventId,unitId:u.id,unique:!!unique(frame,u.id),orientation,point,board,value,name:u.name,canvas,
-          pixels:{width,height,data},hash,seconds,video,ref,evidence};
+          pixels:{width,height,data},hash,seconds,video,ref,evidence,other,checks:new Map()};
         save({...edits,observations:[...retained,...updates]});
       };
       return () => {

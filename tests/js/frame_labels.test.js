@@ -11,7 +11,7 @@ function setup(t) {
   const q = sel => w.document.querySelector(sel);
   for (const s of w.document.querySelectorAll("script[src]")) {
     const file = s.getAttribute("src");
-    assert.match(file,/^(\.\.\/web\/game_(frame_(match|media|review|motion)|import)|frame_benchmark)\.js$/);
+    assert.match(file,/^(\.\.\/web\/game_(frame_(match|media|review|motion|identity)|import)|frame_benchmark)\.js$/);
     w.eval(fs.readFileSync(require.resolve("../../tools/"+file),"utf8"));
   }
   w.eval(q("script:not([src])").textContent);
@@ -153,6 +153,7 @@ test("Video intervals require the same clip, support cancellation and stay blind
   const text = await download();
   assert.doesNotMatch(text,/private.mp4|preview-/);
   assert.deepEqual(JSON.parse(text).cases[0].between,Array(3).fill(row.previous));
+  assert.ok(!("identity" in JSON.parse(text).cases[0]));
   assert.equal(tried,0);
   q("#finish").click();
   assert.equal(tried,1);
@@ -161,4 +162,87 @@ test("Video intervals require the same clip, support cancellation and stay blind
   const summary = await download();
   assert.equal(JSON.parse(summary).motion.attempts,1);
   assert.doesNotMatch(summary,/rgba|between|private.mp4/);
+});
+
+test("Check squad identity samples a single clip, previews an earlier rival and exports only intended fields", async t => {
+  const {w,q,download} = setup(t);
+  const row = fixtures.find(r => r.challenge==="hold" && r.game==="aos");
+  const reads = [];
+  let checks = 0, mismatch = true;
+  w.WHGameFrameIdentity.check = () => { checks++; return {point:null,cut:true}; };
+  w.WHGameFrameMedia = {open:async file => ({
+    kind:"video",duration:100,destroy(){},
+    async read(seconds) {
+      reads.push(seconds);
+      const {width,height,rgba} = seconds === 26 ? row.current : row.previous;
+      const hash = seconds === 26 && file.slot==="previous" && mismatch ? "other" : "preview-"+seconds;
+      return {canvas:w.document.createElement("canvas"),width,height,data:Buffer.from(rgba,"base64"),seconds,hash};
+    }
+  })};
+  for (const slot of ["previous","current"]) {
+    const file = q("#"+slot+" [type=file]");
+    Object.defineProperty(file,"files",{value:[{name:"private.mp4",slot}]});
+    await file.onchange();
+    q("#"+slot+" [type=number]").value = slot==="previous" ? "1" : "26";
+    await q("#"+slot+" button").onclick();
+  }
+  w.document.querySelectorAll("#previous .coords input").forEach((input,i) => input.value = row.point[i]*100);
+  w.document.querySelectorAll("#board input").forEach((field,i) => field.value = [10,8,95,92][i]);
+  q("#game").value = row.game;
+  q("#challenge").value = "cut";
+  q("#region").value = "none";
+  q("#orientation").value = "unknown";
+  q("#between").click(); q("#identity").click();
+  assert.equal(q("#between").checked,false);
+  assert.equal(q("#other").hidden,false);
+  await q("#add").onclick();
+  assert.match(q("#message").textContent,/confirmed orientation.*1.5–90/);
+  q("#orientation").value = row.orientation;
+  function mark(x,y) {
+    for (const [key,value] of [["X",x],["Y",y]]) {
+      const field = q("#other"+key);
+      field.value = value ?? ""; field.dispatchEvent(new w.Event("input"));
+    }
+  }
+  for (const [x,y] of [[25],[16,46],[4,50],[104,50]]) {
+    mark(x,y);
+    await q("#add").onclick();
+    assert.match(q("#message").textContent,/separate similar squad/);
+  }
+  mark(60,55);
+  assert.equal(q("#previous #otherMark").hidden,false);
+  assert.equal(q("#otherMark").style.left,"60%");
+  assert.equal(q("#current #otherMark"),null);
+  q("#between").click();
+  assert.equal(q("#identity").checked,false);
+  assert.equal(q("#other").hidden,true);
+  assert.equal(q("#otherMark").hidden,true);
+  assert.equal(q("#otherX").value,"");
+  q("#identity").click();
+  await q("#add").onclick();
+  assert.match(q("#message").textContent,/same video/);
+  mismatch = false;
+  reads.length = 0;
+  mark(60,55);
+  await q("#add").onclick();
+  const times = [...w.WHGameFrameIdentity.times(1,26)];
+  assert.deepEqual(reads,[1,26,...times]);
+  assert.match(q("li").textContent,/Squad identity check/);
+  assert.equal(q("#identity").checked,false);
+  assert.equal(q("#otherY").value,"");
+  assert.equal(q("#otherMark").hidden,true);
+  assert.equal(checks,0);
+  q("#export").click();
+  const text = await download(), [pair] = JSON.parse(text).cases;
+  assert.doesNotMatch(text,/private.mp4|preview-/);
+  assert.deepEqual(pair.other,[.6,.55]);
+  assert.equal(pair.identity,true);
+  assert.equal(pair.between.length,times.length);
+  q("#finish").click();
+  assert.equal(checks,1);
+  assert.match(q("#results").textContent,/Location hints · 0. Abstentions · 1/);
+  q("#summary").click();
+  const summary = await download();
+  assert.equal(JSON.parse(summary).identity.withheld,1);
+  assert.doesNotMatch(summary,/rgba|between|private.mp4|other|motion|pair-1/);
 });

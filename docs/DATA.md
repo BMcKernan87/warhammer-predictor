@@ -984,6 +984,26 @@ pixels stay out of the record and cannot become automatic references.
 The separate [evaluation tool](FRAME_EVALUATION.md) can include intermediate
 pixels in a private label export. Never commit that file.
 
+### Squad identity and returning views · December 15, 2026
+
+In Study, the [identity check](GAME_MAP.md#when-two-squads-look-alike-or-the-camera-cuts-away)
+samples 2–29 intermediate times over 1.5–90 seconds in one open video.
+The prior hand mark and optional comparison mark are normalized to the
+whole image. The marks must be at least ten reduced pixels apart.
+The check compares distributed edges within the selected board and
+local appearance around the marks. It can recognize one sampled loss
+of the overhead view. A displacement across that gap is unresolved.
+Even a perfect visual match cannot establish identity across an unseen
+exchange. The reviewer must verify the numbered unit.
+
+The optional comparison point and any accepted check details are text
+in the existing position evidence. The other squad receives no update.
+Only an explicit return confirmation can add a status observation. The
+session remembers checks against the prior reference to prevent a failed
+check from reverting to a two-frame hint. Neither those flags nor decoded
+images enter the record. The same image checks run independently of the
+40K and AoS rules and cannot update score or control.
+
 ## Replay lessons in a later tabletop game · December 14, 2026
 
 The [tabletop follow-up](GAME_MAP.md#take-a-lesson-to-the-table) extends

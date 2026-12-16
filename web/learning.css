@@ -365,7 +365,7 @@
 .pip-frame canvas:focus-visible{outline:3px solid var(--a);outline-offset:3px}
 .pip-frame [data-frame-area]{position:absolute;pointer-events:none}
 .pip-frame .frame-inset{outline:2px solid #ffda53;box-shadow:0 0 0 3px #21252a}
-.pip-frame :is([data-frame-bounds],[data-frame-full],[data-frame-reuse],[data-frame-track]){min-height:44px}
+.pip-frame :is([data-frame-bounds],[data-frame-full],[data-frame-reuse],[data-frame-track],[data-frame-identity],[data-frame-other],[data-frame-other-clear]){min-height:44px}
 .pip-frame [data-frame-strip]{display:flex;flex-wrap:wrap;gap:.35rem}
 .pip-frame [data-frame-strip] button{flex:1;min-width:0;padding:.2rem;background:var(--panel);color:var(--ink);font-size:.85rem;cursor:zoom-in}
 .pip-frame [data-frame-strip] button[aria-pressed=true]{flex-basis:100%;cursor:zoom-out}
@@ -374,7 +374,8 @@
 .pip-frame .frame-thirds::before,.pip-frame .frame-thirds::after{content:"";pointer-events:none;position:absolute;top:0;bottom:0;border-left:2px dashed white;filter:drop-shadow(0 0 1px #000);left:33.333%}
 .pip-frame .frame-thirds::after{left:66.667%}
 .pip-frame .frame-prior-photo canvas{cursor:default}
-.pip-frame [data-frame-dot],.pip-frame .frame-prior-photo span{position:absolute;z-index:1;pointer-events:none;width:24px;height:24px;border:3px solid #ffda53;border-radius:50%;box-shadow:0 0 0 2px #21252a,inset 0 0 0 2px #21252a;transform:translate(-50%,-50%)}
+.pip-frame [data-frame-dot],.pip-frame [data-frame-other-dot],.pip-frame .frame-prior-photo span{position:absolute;z-index:1;pointer-events:none;width:24px;height:24px;border:3px solid #ffda53;border-radius:50%;box-shadow:0 0 0 2px #21252a,inset 0 0 0 2px #21252a;transform:translate(-50%,-50%)}
+.pip-frame [data-frame-other-dot],.pip-frame .frame-prior-photo [data-frame-prior-other]{border-color:#57dcff;border-radius:3px}
 .pip-frame [data-frame-match]{font-size:.88rem;margin:.5rem 0}
 .pip-frame .pip-out{display:flex;align-items:center;gap:.55rem;text-transform:none;letter-spacing:0;font-size:.9rem;min-height:44px;color:var(--ink)}
 .pip-frame .pip-out input{min-height:auto;min-width:18px;width:18px;height:18px;margin:0}

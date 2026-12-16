@@ -9,6 +9,7 @@ test("Paired synthetic scenes exercise both systems without scoring abstentions 
   const report = main(["--synthetic"]);
   assert.equal(report.sample,"synthetic");
   assert.ok(!("motion" in report));
+  assert.ok(!("identity" in report));
   assert.deepEqual(report.measuredBurden,{pairedCases:0,manual:null,assisted:null});
   for (const game of ["40k","aos"]) {
     const r = report.byGame[game];
@@ -35,6 +36,77 @@ test("Paired synthetic scenes exercise both systems without scoring abstentions 
   assert.equal(groups.substitute.unsafe,2);
   assert.equal(groups.substitute.labelledCoverage,null);
   assert.equal(groups.substitute.accuracy,0);
+});
+
+test("After a synthetic cut, the evaluator retains a hold and withholds a displaced look-alike in both systems", () => {
+  const cases = pairs.cases.filter(row => ["hold","substitute"].includes(row.challenge)).map(row => {
+    const away = pairs.cases.find(r => r.game === row.game && r.challenge === "cut").current;
+    return {...row,identity:true,between:[row.previous,away,row.current]};
+  });
+  const report = run({...pairs,cases});
+  assert.equal(report.identity.cuts,4);
+  assert.equal(report.identity.hints,2);
+  assert.equal(report.identity.abstentions,2);
+  for (const game of ["40k","aos"]) {
+    assert.equal(report.byGame[game].correct,1);
+    assert.equal(report.byGame[game].withheld,1);
+  }
+});
+
+test("Identity checks replace direct hits, keep labels private and score location hints separately", t => {
+  const input = structuredClone({...pairs,cases:pairs.cases.filter(p => ["move","hold","substitute"].includes(p.challenge))});
+  const middle = [input.cases[0].previous,input.cases[0].current];
+  for (const row of input.cases) {
+    row.identity = true;
+    row.between = middle;
+  }
+  const first = input.cases[0];
+  first.other = [.55,.74];
+  first.board = [.06,.08,.95,.92];
+  const responses = [null,first.point,null,first.point,[201/240,63/136],first.point];
+  let n = 0;
+  t.mock.method(require("../../web/game_frame_motion.js"),"recover",() => assert.fail("unexpected recovery"));
+  t.mock.method(require("../../web/game_frame_identity.js"),"check",(...args) => {
+    assert.equal(args.length,4);
+    const [frames,point,board,other] = args, row = input.cases[n];
+    assert.deepEqual(point,row.point);
+    assert.deepEqual(board,row.board);
+    assert.deepEqual(other,row.other ?? null);
+    assert.equal(frames.length,4);
+    for (const [i,frame] of frames.entries()) {
+      assert.deepEqual(Object.keys(frame).sort(),["data","height","width"]);
+      assert.equal(Buffer.from(frame.data).toString("base64"),[row.previous,...middle,row.current][i].rgba);
+    }
+    return {point:responses[n++],cut:n <= 3,reason:"private reason"};
+  });
+  // Distinguish a visually correct hit in the wrong region from a different unit.
+  input.cases[4].expected.box = [.8,.4,.9,.5];
+  const report = run(input);
+  assert.equal(n,6);
+  assert.ok(!("motion" in report));
+  assert.deepEqual(report.identity,{attempts:6,cuts:3,hints:4,correct:1,abstentions:2,wrongTarget:1,
+    wrongRegion:1,unsafe:1,missed:1,withheld:1});
+  assert.deepEqual(report.caseNumbers,{missed:[1],correct:[2],withheld:[3],wrongTarget:[4],wrongRegion:[5],unsafe:[6]});
+  assert.equal(report.byGame["40k"].withheld,1);
+  assert.equal(report.byGame.aos.unsafe,1);
+  assert.doesNotMatch(JSON.stringify(report),/rgba|other|private reason|between|40k-move/);
+  n = 0;
+  input.cases.push({...first,id:"motion-hit",identity:undefined,other:undefined});
+  const mixed = run(input);
+  assert.equal(mixed.motion.attempts,0);
+  assert.equal(mixed.overall.proposals,5);
+  assert.deepEqual(mixed.identity,report.identity);
+});
+
+test("Identity mode requires an interval and validates the optional mark against the earlier board", () => {
+  const input = select("move"), [row] = input.cases;
+  const interval = {...row,identity:true,between:[row.previous,row.current],board:[.06,.08,.95,.92]};
+  for (const pair of [
+    {...row,identity:true}, {...interval,identity:false}, {...interval,identity:"true"},
+    {...interval,identity:undefined,other:[.8,.7]}, {...interval,orientation:null},
+    ...[null,[],[1],[.6,NaN],[.6,1.1],[.04,.5],[.6,.97],row.point,
+        [row.point[0],row.point[1]+9/row.previous.height]].map(other => ({...interval,other}))
+  ]) assert.throws(() => run({...input,cases:[pair]}),/interval|mark|viewpoint/);
 });
 
 test("Only failed direct matches try motion and their additional hints keep the same scoring rules", t => {

@@ -4,6 +4,7 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const {match} = require("../../web/game_frame_match.js");
 const {recover,times} = require("../../web/game_frame_motion.js");
+const {check} = require("../../web/game_frame_identity.js");
 
 const width = 240, height = 135, board = [.18,.08,.82,.92];
 const normal = ([x,y]) => [x/width,y/height];
@@ -76,6 +77,20 @@ for (const game of ["40k","aos"]) test(game+" · a lifted model reappears on dif
 
 // Early appearance, an instant swap and an intervening cut give the same
 // endpoints as the positive example. Only their middle frames differ.
+for (const game of ["40k","aos"]) test(game+" · recover a visible lift with a stationary second mark", () => {
+  for (const kind of ["move","cut","early","duplicate"]) {
+    const {frames,point,target} = scene(game,kind);
+    const result = check(frames,point,board,normal([106,104]));
+    if (kind!=="move") {
+      assert.equal(result.point,null,kind);
+      continue;
+    }
+    assert.ok(result.moved,result.reason);
+    assert.equal(result.cut,false);
+    assert.ok(Math.hypot(result.point[0]*width-target[0],result.point[1]*height-target[1])<=5);
+  }
+});
+
 for (const kind of ["cut","early","instant","hidden","duplicate","remains","unrelated"])
   test("no suggestion · "+kind, () => {
     const {frames,point} = scene("40k",kind);

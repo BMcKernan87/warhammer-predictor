@@ -547,6 +547,29 @@ are limited to 16 MiB and videos to 512 MiB. The comparison uses reduced
 images. The [evaluation guide](FRAME_EVALUATION.md) explains the limits and
 the separate, private export of labelled image pairs for testing.
 
+### When two squads look alike or the camera cuts away
+
+1. Mark the numbered squad by hand on a full overhead view. If another
+   squad looks similar, choose **Mark other squad** and tap its centre.
+   The blue square is a comparison point only. Leave it out if the two
+   marks are too close to separate. Approve the first estimate.
+2. Keep that video open. At the next step show a frame 1.5–90 seconds
+   later with the same fixed overhead view. Select the original squad
+   number, confirm orientation and reuse the board edges where applicable.
+   A repeated name or second mark disables the ordinary automatic hint.
+3. Choose **Check squad identity**. This replaces any earlier suggestion.
+   Inspect the sampled views before and after the cut. A hint requires
+   the same board and stable marks on both sides of a single interruption.
+   When a squad moves during an uninterrupted shot, the check can also
+   suggest a placement if the other marked squad stays put.
+4. Verify the squad number separately before accepting. Identical models
+   can trade places out of sight and a cut can fall between samples.
+   If the check fails, identify the squad manually or leave the map
+   unchanged. Moving the mark or changing the time clears the suggestion.
+
+This check estimates a board third. It never moves the comparison squad,
+establishes objective control or decides which models survived.
+
 ## Decision practice
 
 Start directly from Games or stop in Study before an action. The phase menu

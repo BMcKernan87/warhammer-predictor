@@ -24,7 +24,8 @@ details,[role=status],.view,.row{margin:.65rem 0}summary{font-weight:600}
 mark{position:absolute;pointer-events:none;background:transparent;border:2px solid #fadd25;box-shadow:0 0 0 2px #17262b, inset 0 0 0 1px #17262b}
 .dot{width:15px;height:15px;border-radius:50%;transform:translate(-50%,-50%)}
 .coords label{flex-basis:5rem}li{padding:.25rem 0;overflow-wrap:anywhere}
-#between{display:inline-block;width:1.2rem;min-height:1.2rem;vertical-align:middle;margin:0 .35rem 0 0}
+#between,#identity{display:inline-block;width:1.2rem;min-height:1.2rem;vertical-align:middle;margin:0 .35rem 0 0}
+#otherMark{border-color:#b0fbff;border-radius:0}
 li button{margin-left:.6rem}
 </style>
 </head>
@@ -67,6 +68,15 @@ li button{margin-left:.6rem}
 </details>
 <label><input type="checkbox" id="between">Include frames between these times</label>
 <p>Optional for the same fixed overhead video, 1.5–15 seconds apart. Adding a pair reads and exports up to 29 extra images. Use the same board edges and orientation throughout.</p>
+<label><input type="checkbox" id="identity">Check squad identity</label>
+<p>Use this option for look-alikes or a camera cut. Choose the same fixed overhead view before and after, 1.5–90 seconds apart in one clip. This check replaces direct matching and exports up to 29 extra images. It can suggest a location. Only a reviewer can confirm identity.</p>
+<div id="other" hidden>
+<p>Optional · Mark a similar squad in the <b>earlier</b> image. Enter percentages of the full image from the top left. Check the blue square in the preview or leave both fields blank.</p>
+<div class="row coords">
+<label>Similar squad X %<input type="number" min="0" max="100" step="any" id="otherX"></label>
+<label>Similar squad Y %<input type="number" min="0" max="100" step="any" id="otherY"></label>
+</div>
+</div>
 <button type="button" id="add">Add pair</button>
 <button type="button" id="cancel" hidden>Cancel reading</button>
 <p role="status" id="message"></p>
@@ -85,6 +95,7 @@ li button{margin-left:.6rem}
 <script src="../web/game_frame_media.js"></script>
 <script src="../web/game_frame_match.js"></script>
 <script src="../web/game_frame_motion.js"></script>
+<script src="../web/game_frame_identity.js"></script>
 <script src="../web/game_frame_review.js"></script>
 <script src="frame_benchmark.js"></script>
 <script>
@@ -139,7 +150,7 @@ function view(id,labels) {
   function reset() {
     cancel();
     if (frame) {
-      byId("between").checked = false;
+      chooseMode();
       for (const input of edges) input.value = "";
       outline();
     }
@@ -163,6 +174,7 @@ function view(id,labels) {
       const result = await source.read(t);
       if (source !== reader) return;
       frame = result; area.prepend(frame.canvas);
+      if (one) paintOther();
       note.textContent = result.seconds === null ? "Check the still." : "Check this preview at " + t + "s, especially near cuts.";
       frame.canvas.onclick = e => {
         if (sampling) return;
@@ -196,6 +208,26 @@ function view(id,labels) {
   return {coords,frame:() => frame,file:() => file.files[0],clear() { close(); file.value = ""; }};
 }
 const before = view("previous",["X","Y"]), after = view("current",["Left","Top","Right","Bottom"]);
+const otherInputs = [byId("otherX"),byId("otherY")];
+const otherPoint = () => otherInputs.map(e => e.valueAsNumber/100);
+const otherMark = document.createElement("mark");
+otherMark.id = "otherMark"; otherMark.className = "dot"; otherMark.hidden = true;
+byId("previous").querySelector(".view").append(otherMark);
+function paintOther() {
+  otherMark.hidden = !before.frame() || !byId("identity").checked || otherInputs.some(e => !e.value || !e.validity.valid);
+  if (otherMark.hidden) return;
+  const [x,y] = otherPoint();
+  otherMark.style.left = x*100+"%"; otherMark.style.top = y*100+"%";
+}
+function chooseMode(id) {
+  byId("between").checked = id === "between";
+  byId("identity").checked = id === "identity";
+  byId("other").hidden = id !== "identity";
+  if (id !== "identity") for (const input of otherInputs) input.value = "";
+  paintOther();
+}
+for (const id of ["identity","between"]) byId(id).onchange = () => chooseMode(byId(id).checked ? id : null);
+for (const input of otherInputs) input.oninput = paintOther;
 function pixels({width,height,data}) {
   let bytes = "";
   for (let i = 0; i < data.length; i += 8192) bytes += String.fromCharCode(...data.subarray(i,i+8192));
@@ -226,7 +258,7 @@ async function sample(times,first,last) {
     for (const preview of [first,last]) {
       if (signal.aborted) break;
       if (!preview.hash || (await reader.read(preview.seconds)).hash !== preview.hash)
-        return say("Both previews must come from the same video.");
+        return say("Could not reproduce both previews from the same video. Check the clip and retry. If needed, adjust the times and review both previews again.");
     }
     for (const t of times) {
       if (signal.aborted) break;
@@ -257,7 +289,8 @@ function update() {
   pairs.forEach((row,i) => {
     const item = document.createElement("li"), button = document.createElement("button");
     item.textContent = [row.id,row.game,challenges[row.challenge],row.expected?.region || "No reliable target"].join(" · ") +
-      (row.between ? " · " + row.between.length + " intermediate frames" : "");
+      (row.between ? " · " + row.between.length + " intermediate frames" : "") +
+      (row.identity ? " · Squad identity check" : "");
     button.textContent = "Remove";
     button.onclick = () => {
       bytes -= JSON.stringify(row).length + (pairs.length > 1 ? 1 : 0);
@@ -297,10 +330,21 @@ byId("add").onclick = async () => {
     pair.review = {manual:{seconds:m,edits:n},assisted:{seconds:a,edits:b}};
   }
   pair.previous = pixels(first); pair.current = pixels(last);
-  if (byId("between").checked) {
-    const times = sameClip ? WHGameFrameMotion.times(first.seconds,last.seconds) : [];
+  const identity = byId("identity").checked;
+  if (identity || byId("between").checked) {
+    if (identity && byId("between").checked) return say("Choose only one interval option.");
+    const mode = identity ? WHGameFrameIdentity : WHGameFrameMotion;
+    const times = sameClip ? mode.times(first.seconds,last.seconds) : [];
     if (!times.length || !pair.orientation || first.height !== last.height)
-      return say("Use the same overhead clip with a confirmed orientation and a gap of 1.5–15 seconds.");
+      return say("Use the same overhead clip with a confirmed orientation and a gap of 1.5–" + (identity ? 90 : 15) + " seconds.");
+    if (identity) {
+      pair.identity = true;
+      if (otherInputs.some(e => e.value || !e.validity.valid)) {
+        pair.other = otherPoint();
+        if (!WHFrameBenchmark.validOther(point,pair.other,first.height,pair.board))
+          return say("Enter both percentages for a separate similar squad on the board, or clear both fields.");
+      }
+    }
     if (bytes + (times.length+2)*pair.previous.rgba.length > 32*1048576)
       return say("This interval would exceed 32 MiB. Export the existing batch first.");
     pair.between = await sample(times,first,last);
@@ -343,6 +387,12 @@ byId("finish").onclick = () => {
     const {attempts,additionalHints,correct} = report.motion;
     summary.push("Checked intervening frames on " + attempts + " direct misses. " + additionalHints +
       " additional hints are included above. " + correct + " matched both target and region.");
+  }
+  if (report.identity) {
+    const {attempts,cuts,hints,correct,abstentions} = report.identity;
+    summary.push("Squad identity checks · " + attempts + ". Detected cuts · " + cuts +
+      ". Location hints · " + hints + ". Abstentions · " + abstentions + ". Matched target and region · " +
+      correct + ". Confirm identity by hand, especially after a cut.");
   }
   for (const text of summary) {
     const p = document.createElement("p");
