@@ -84,6 +84,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 ## Coaching principles and reported December changes (2026-12-10)
 - [x] Five coaching principles in Pip's method and prompts (`web/coaching.js`, DATA.md "How Pip coaches"): intent, macro and archetype, tempo with a course correction, micro checks on battle cards, preparation and the calm line under pressure. Game plans carry archetype, tempo and `if_behind`; plan cards run a coaching check and a mission-fit fact. Prompt version `pip-tactical-4`.
 - [x] Reported December 2026 changes per faction for Pip and the evidence card (`web/balance_notes.js`), tagged [Unverified], no points values.
+- [x] AoS December 2026 Battlescroll staleness: AOS DATA line for Pip, version-line tag and worldwide-data label until a newer AoS export is compiled (DATA.md "Age of Sigmar December 2026 Battlescroll"). Prompt version `pip-tactical-10`.
+- [ ] Compile a Wahapedia AoS export dated 2026-12-16 or later to bring in the Battlescroll points (the official PDF forbids text and data mining).
 - [ ] Replace the reported notes with the compiled rules once a newer Wahapedia export exists (Bryan approved the download; waiting on the export).
 - [ ] Measure it: does the tempo and course-correction advice help on fresh, preregistered games? No accuracy claim until then.
 
