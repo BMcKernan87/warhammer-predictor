@@ -88,7 +88,7 @@
       (onCommit ? '<button class="go sm" type="button" data-branch-commit>Commit this alternative</button>' : '') +
       '<button class="lnk" type="button" data-branch-reset>Reset changes</button></div></form>' +
       '<p class="src" role="status" tabindex="-1" data-branch-status></p><div data-branch-preview></div>' +
-      '<div data-branch-comparison></div></div></details>';
+      '<div data-branch-comparison></div><div data-branch-sidebyside></div><div data-branch-counterplay></div></div></details>';
     const get = key => host.querySelector('[data-branch-' + key + ']');
     const field = key => host.querySelector('[data-branch-field="' + key + '"]');
     const value = key => field(key)?.value.trim() || "";
@@ -149,6 +149,18 @@
         message.textContent = error.message; preview.append(message);
       }
     }
+    // Side by side (phase 2 R2): every saved alternative at this step, plus the
+    // counterplay card for the one selected.
+    function extras() {
+      const side2 = get("sidebyside"), cp = get("counterplay");
+      if (side2) side2.innerHTML = root.WHDecisionCompare ?
+        root.WHDecisionCompare.html(root.WHDecisionCompare.table(view,saved,side,id => store.counterplay?.("branch:"+id))) : "";
+      if (cp) {
+        if (selected && root.WHCounterplay) root.WHCounterplay.mount(cp,{key:"branch:"+selected.id,game:view.game,
+          label:"Alternative · "+(byId(selected.plan.unitId)?.label || "unit"),hints:{reply:selected.plan.reply,assumption:selected.plan.assumption}});
+        else cp.replaceChildren();
+      }
+    }
     function savedOptions() {
       const label = (row,index) => {
         const {kind,unitId,destination,targetId} = row.plan;
@@ -175,6 +187,7 @@
       }
       configure(); field("targetId").value = p.targetId || "";
       savedOptions(); preview();
+      extras();
     }
     function save() {
       if (!live() || locked) return null;

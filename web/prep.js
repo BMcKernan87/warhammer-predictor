@@ -93,7 +93,7 @@
       ${area("unverified", "Facts I have not checked", "Their wargear, a rule, a distance, the mission")}
       <label>Practice focus<select data-pb="focus"><option value="">Choose a skill</option>${SKILLS[c.game].map(k => `<option${b.focus === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
       <p class="src" data-pb-check>${miss.length ? "Still missing: " + esc(miss.join(", ")) + "." : "Complete: both branches, their replies, a failure plan and unchecked facts."}</p>
-      <div class="tools"><button type="button" class="go sm" data-prep-savepb>Save playbook</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-cancel>Close</button></div></div>`;
+      <div class="tools"><button type="button" class="go sm" data-prep-savepb>Save playbook</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-cancel>Close</button></div><div data-pb-counterplay></div></div>`;
   }
   function playbooksHTML(c) {
     const list = R().playbooks(c.game);
@@ -151,6 +151,9 @@
       else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
       el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
+      const pb = ui.open?.kind === "form" && ui.open.b?.id ? ui.open.b : null, host = el.querySelector("[data-pb-counterplay]");
+      if (pb && host && root.WHCounterplay) root.WHCounterplay.mount(host, {key: "playbook:" + pb.id, game: c.game, label: "Playbook vs " + pb.opponent, skill: pb.focus,
+        hints: {goal: pb.plan, reply: pb.firstReply || pb.secondReply, failure: pb.failure, assumption: pb.unverified}});
     };
     const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.value]));
     const stopTimer = () => { clearInterval(ui.timer); ui.timer = null; };
