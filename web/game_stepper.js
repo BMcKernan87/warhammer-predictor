@@ -128,7 +128,7 @@
     const guide = opts.practice && opts.guide && identity && root.WHGameGuide;
     const offered = [];
     const inspect = (at,id) => root.WHGameModels?.inspect(source,at,id);
-    const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect,opts.guideSide);
+    const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect,opts.guideSide,opts.guideSkill);
     const opening = guide && opts.guide === true && scan(0);
     const reviewing = guide && typeof opts.guide === "string";
     const sessionId = guide && (reviewing ? opts.guide : guide.newSession());

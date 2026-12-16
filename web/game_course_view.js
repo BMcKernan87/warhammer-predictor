@@ -170,8 +170,13 @@
   }
 
   function replayLink(host,q) {
-    const open = root.courseReplay?.(q.game,q.faction);
-    if (typeof open !== "function") return;
+    const open = root.courseReplay?.(q.game,q.faction,q.skill);
+    if (typeof open !== "function") {
+      // Say why there is no handoff instead of opening a pause for another skill.
+      if (typeof root.courseReplay === "function")
+        host.innerHTML = '<p class="src" data-course-noreplay>No replay position for '+esc(q.skill)+' with '+esc(q.faction)+' yet. Import a replay with this army to practise it on a recorded board.</p>';
+      return;
+    }
     const question = q.skill === "Priority" ? "Who can act next, and which activation could you lose?" :
       q.skill === "Timing" ? "Which decision has to happen before the next check?" :
       q.skill === "Roles" ? "Who could take over if the current holder leaves?" :

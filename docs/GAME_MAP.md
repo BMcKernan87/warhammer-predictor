@@ -750,8 +750,11 @@ it, had no opportunity or left it unrated. No AI service is needed.
 
 After committing, change one assumption to see whether the reasoning
 still holds. **Open guided replay** appears when a usable replay has your
-army on exactly one side. The prompt stays with that army, even if it
-deployed second. Follow-up exercises include timing and replacement roles
+army on exactly one side and a pause in the exercise's own skill. The
+prompt stays with that army and skill, even if it deployed second. When
+no replay has a pause in that skill, the exercise says so instead of
+opening one for a different skill (fixed 2026-12-16; the guided replay
+has no Priority pause yet). Follow-up exercises include timing and replacement roles
 for all four armies. Expand the progress summary in Today or Ledger to
 compare first attempts, changed facts, retries and tabletop reports. Only
 Used and Missed count as opportunities to use a cue.

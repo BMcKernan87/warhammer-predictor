@@ -373,7 +373,7 @@ for (const game of ["40k","aos"]) {
     const open=w.courseReplay(game,army);
     assert.ok(open());
     assert.equal(w.called[0],g);
-    assert.deepEqual(w.called.slice(1),[true,undefined,"original",undefined,true,"B"]);
+    assert.deepEqual(w.called.slice(1),[true,undefined,"original",undefined,true,"B",undefined]);
     g.events[1].event="Another extraction";
     assert.equal(open(),false);
     w.benchmarkMode=()=>true;
@@ -397,5 +397,29 @@ for (const game of ["40k","aos"]) {
     assert.doesNotMatch(el.textContent,/missing/);
     assert.match(el.textContent,/Session reviews/);
     assert.equal(ref.revisionId,w.WHGameRecord.identity(g).revisionId);
+  });
+}
+
+// An army exercise asks for one skill. The handoff opens a pause in that
+// skill or none at all, never one for a different skill.
+for (const game of ["40k","aos"]) {
+  test(game+" course handoff keeps the exercise's skill or offers nothing",t => {
+    const g=fixture(game), army=g.armies.A.faction;
+    const {w}=menu(t,[g]);
+    w.openReplay=(...args) => { w.called=args; return true; };
+    const steps=Step.steps(g), read=n => Step.view(g,n,steps);
+    const any=Guide.next(0,steps.length-1,[],read,undefined,"A");
+    assert.ok(any);
+    const same=Guide.next(0,steps.length-1,[],read,undefined,"A",any.skill);
+    assert.equal(same.skill,any.skill);
+    for (const skill of ["Scoring","Counterplay","Roles","Timing","Priority"]) {
+      const p=Guide.next(0,steps.length-1,[],read,undefined,"A",skill);
+      if (p) assert.equal(p.skill,skill);
+      const open=w.courseReplay(game,army,skill);
+      assert.equal(typeof open === "function",!!p,skill);
+      if (open) { assert.ok(open()); assert.equal(w.called[7],skill); }
+    }
+    // The guided replay has no Priority pause yet, so nothing opens.
+    assert.equal(w.courseReplay(game,army,"Priority"),null);
   });
 }

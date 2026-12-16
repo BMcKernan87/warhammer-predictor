@@ -612,3 +612,25 @@ test("a challenged replay remains in history but stops recommending, pinning and
   assert.equal(other.recommend("40k",items)[0].kind,"table");
   assert.ok(other.pinLesson("40k",id));
 });
+
+test("a follow-up closes only on a correct answer to a position not seen before", () => {
+  const {s, tick} = store();
+  const g = s.saveGame({game: "40k", date: "2026-12-10", opponent: "Orks"});
+  const f = s.bookmark(g.id, {round: 2, did: "Left home empty", skill: "Scoring"});
+  const a = q("Scoring", "Hold home", 0), b = q("Scoring", "Two markers", 0);
+  answer(s, a, false);
+  let row = s.assignments("40k").find(x => x.id === f.id);
+  assert.equal(row.done, null, "a wrong answer leaves the follow-up open");
+  assert.deepEqual([row.tries.count, row.tries.last.ok], [1, false]);
+  assert.equal(s.recommend("40k", [a, b])[0].kind, "game", "it stays first in the queue");
+  tick(60e3);
+  answer(s, a, true, {attemptId: "again"});
+  row = s.assignments("40k").find(x => x.id === f.id);
+  assert.equal(row.done, null, "a correct retry of the same position is practice, not completion");
+  assert.equal(row.tries.last.seen, "retry");
+  tick(60e3);
+  answer(s, b, true);
+  row = s.assignments("40k").find(x => x.id === f.id);
+  assert.equal(row.done.ok, true, "a correct first answer on a new position closes it");
+  assert.equal(s.progress("40k").followUpsDone, 1);
+});

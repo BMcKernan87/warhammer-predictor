@@ -58,7 +58,7 @@ for (const army of ["necrons","orks","orruks","soulblight"]) {
       assert.equal(seen.length,i);
       results[q.id.slice(("field-"+army+"-").length)] = commit(q);
       assert.ok(get("replay"));
-      assert.deepEqual(seen[i],[game,faction]);
+      assert.deepEqual(seen[i],[game,faction,q.skill]);
     }
     assert.equal(S.attempts(game).length,4);
     assert.equal(S.attempts(game).at(-1).seen,"familiar");
@@ -126,7 +126,7 @@ test("Replay handoff is optional and never sends a note, a challenge or a record
   get("army=necrons").click();
   assert.equal(args,undefined);
   commit(first);
-  assert.deepEqual(args,["40k","Necrons"]);
+  assert.deepEqual(args,["40k","Necrons",first.skill]);
   assert.doesNotMatch(get("replay-link").innerHTML,/Private|img/);
   get("dispute").click();
   assert.equal(get("replay-link").hidden,true);
@@ -145,4 +145,5 @@ test("Replay handoff is optional and never sends a note, a challenge or a record
   w.courseReplay = () => null;
   commit(third);
   assert.equal(get("replay"),null);
+  assert.match(get("replay-link").textContent,new RegExp("No replay position for "+third.skill+" with Necrons yet"));
 });

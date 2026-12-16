@@ -531,7 +531,7 @@ window.canPractiseReplay = function(game,ref) {
 };
 // Only an exact, unambiguous army match can open a board from an exercise.
 // Keep the archive and any result text out of the exercise's DOM.
-window.courseReplay = function(game,faction) {
+window.courseReplay = function(game,faction,skill) {
   if (activeReplay || !mapReviews || benchmarkMode() || !window.WHGameGuide) return null;
   const army = window.WHGameCourse?.identify(game,faction);
   if (!army) return null;
@@ -545,7 +545,7 @@ window.courseReplay = function(game,faction) {
     // searching before offering a handoff instead of failing on the first one.
     const current = review.reviewed(), steps = WHGameStepper.steps(current);
     const pause = WHGameGuide.next(0,steps.length-1,[],n => WHGameStepper.view(current,n,steps),
-      (n,id) => window.WHGameModels?.inspect(g,n,id),side);
+      (n,id) => window.WHGameModels?.inspect(g,n,id),side,skill);
     if (!pause) continue;
     const pin = review.current.id, ref = WHGameRecord.identity(g);
     return () => {
@@ -555,7 +555,7 @@ window.courseReplay = function(game,faction) {
       if (!source) return false;
       const state = mapReviews.session(source);
       if (state.versions().length > 1 || state.current.id !== pin || !state.pinned(pin)) return false;
-      return !!openReplay(source,true,undefined,pin,undefined,true,side);
+      return !!openReplay(source,true,undefined,pin,undefined,true,side,skill);
     };
   }
   return null;
@@ -697,7 +697,7 @@ function closeReplay() {
   $("#replay-home").hidden = benchmarkMode();
   replayKey = ""; renderGames();
 }
-function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide) {
+function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide,guideSkill) {
   if (!g || !mapReviews || benchmarkMode()) return;
   const host = $("#replay-open"), review = mapReviews.session(g);
   if (mapRevision && !review.pinned(mapRevision)) {
@@ -733,7 +733,7 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     runExtract({record:g,file,button:enrich,out});
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
-    practice,target,review,branch,guide,guideSide,
+    practice,target,review,branch,guide,guideSide,guideSkill,
     study:(step,pin) => { if (openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });

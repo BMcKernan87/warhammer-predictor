@@ -797,10 +797,16 @@
         if (!sawId) rec.exposure["id:" + entry.id] = {first: a.at, attemptId};
         if (fam && !sawFam) rec.exposure["f:" + fam] = {first: exposure?.first ?? a.at, attemptId};
         dirty.add("att:" + attemptId);
-        // A matching attempt closes the oldest open follow-up for that skill.
+        // Only a correct answer on a position you had not seen closes the
+        // oldest open follow-up for that skill. A wrong answer, a retry or a
+        // familiar position counts as practice and leaves it open.
         if (entry.source === "drill" && !entry.focus) {
           const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill)).sort((x, y) => x.created - y.created)[0];
-          if (open) { open.done = {attemptId, at: a.at, ok: entry.ok ?? null}; open.updated = now(); dirty.add("profile"); }
+          if (open) {
+            if (entry.ok === true && (seen === "new" || seen === "unknown")) open.done = {attemptId, at: a.at, ok: true};
+            else open.tries = {count: (open.tries?.count || 0) + 1, last: {attemptId, at: a.at, ok: entry.ok ?? null, seen}};
+            open.updated = now(); dirty.add("profile");
+          }
         }
         dirty.add("profile");
         save();
