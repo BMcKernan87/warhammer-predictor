@@ -503,7 +503,7 @@ async function simulateGame(gid) {
   LASTLIST.a = LASTLIST.b = "__keep"; ATTACH.a = {}; ATTACH.b = {};
   await refreshMatches(); render(); location.hash = "#predict";
   SIMLINK = gid; $("#sim-status").textContent = `Simulating the matchup from "${g.title || gid}" (lists as recorded) so it can be checked against what really happened.`;
-  document.querySelector(".simsec").scrollIntoView({behavior: "smooth"});
+  document.querySelector(".simsec").scrollIntoView({behavior: typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
   runSim();
 }
 function alertish(t) { const el = $("#gx-status"); if (el) el.textContent = t; }

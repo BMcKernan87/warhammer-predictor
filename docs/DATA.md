@@ -1413,3 +1413,12 @@ Phase 2 follows an outside review of Pip ("top 15 improvements"). Plan and bug r
   - a link to your reminders.
 - **One backup file** (`web/full_backup.js`, WHFullBackup; Today › Backup). It holds the coaching record plus this device's replays and map revisions (`pip-replay-v1:*`), saved attackers and targets (`wh-saved-v1`), and reminder settings (`rem40k-v1`, `rem40k-used-v1`). API keys and other local settings are left out. Import merges the record as before, adds local entries this device lacks, and never replaces one that differs: those are counted as conflicts and kept as they are here. Older coaching-record backups still import.
 - **Deploys** (`tools/deploy_plan.py`, `tools/smoke.js`, `docs/DEPLOY.md`). A scripted plan carries the private `meta_*` entries, lists changed and removed files, and records the previous commit and version for rollback. A Playwright smoke check runs at 400px and 1280px before each publish.
+
+## Accessibility and phone pass · December 16, 2026
+
+An audit of the activity views (Today, Prepare, Practice, My armies, Review), Games, a started practice decision, the preparation flow and tabletop mode, at 400px and 1280px in light and dark mode, found 115 problems on the deployed page. All are fixed:
+- **Contrast.** Light-mode `--brass` (link-style buttons, accents) darkened from #9a6a12 to #86590d (4.17 to 5.37:1 on the page background), `--warn` to #8f5c00 and the mission tag to #1a6d6d. Evidence tags and answer levels now use theme colours, with dark-mode values for the Data and Mission tags; in dark mode they were 2.4 to 3.0:1.
+- **Targets.** Link-style buttons, summaries and checkboxes are at least 24px (a checkbox counts its label); on touch screens stand-alone link buttons are 44px and summaries get extra padding.
+- **Focus.** Links, summaries, text areas and anything with a tab index get the brass focus outline.
+- **Motion.** With reduced motion set, CSS transitions and animations are off and the two smooth scrolls jump instead.
+- **Checks.** `tools/a11y.js` repeats the audit on a staged release (step 3 of `docs/DEPLOY.md`); `tests/js/a11y_theme.test.js` checks the theme colours against 4.5:1 on background and panel in both modes and keeps the shared rules in place. No session with a real screen reader was run.
