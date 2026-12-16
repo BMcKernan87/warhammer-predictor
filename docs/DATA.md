@@ -677,6 +677,14 @@ The full 40K export (Wahapedia, updated 2026-12-11 22:06) was then read the same
 - The reported-change notes (`web/balance_notes.js`) step aside for factions whose data already has the update (`inData`): the prompt says to use the datasheets, and only the mission note stays. Factions not yet updated keep their [Unverified] notes.
 - Tested in `tests/js/balance_update.test.js`.
 
+## December 2026 rules for the last four factions (2026-12-16)
+
+Wahapedia's 40K export updated 2026-12-15 11:53 was read the same way as on 2026-12-12 (built-in browser on Bryan's computer, gzip and base64 in the page, decoded in the container) and compiled with `rules_build.build_40k`. AoS files are unchanged.
+- Orks, T'au Empire, Space Marines and Adeptus Custodes now carry the December update: compared with the 2026-12-11 export, 22 Ork, 33 Custodes, 6 T'au and 109 Space Marine points lines changed (for example Stormsurge 400 to 385, Nazdreg 165 to 175, Trukk 60 to 70), plus new datasheets (Da Red Gobbo's Squigmobile; two Space Marine units) and stratagem, enhancement and detachment-rule edits. Other factions also had smaller corrections (Imperial Knights, Chaos Space Marines, Chaos Daemons, Aeldari and others).
+- `rules/index.json` no longer lists `40k.not_yet_on_wahapedia`, so the FACTION DATA line and the reported-change notes treat every faction as updated (no code change needed; `dataNote` and `inData` already handle an empty list).
+- The Ork example builds' line prices (Nazdreg 175, Trukk 70, Battlewagon 170, Tankbustas 170, Nobz 110, Stormboyz 65) now match the compiled data.
+- Mission changes from the update are still not in the data.
+
 ## Attached units in What If and conditional 40K effects (2026-12-12)
 
 Merged from PR #40; ROADMAP "40K attached units and list comparisons" has the summary.
