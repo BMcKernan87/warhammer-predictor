@@ -12,7 +12,8 @@ assert(!/Ignores Cover cancels it\./.test(core), "old Ignores Cover wording is g
 const old = {period: "Since Dataslate (Sep 30)", collected: "2026-11-29"};
 assert.strictEqual(worldPeriod("40k", old), "Since Dataslate (Sep 30); collected 2026-11-29, before the December 2026 balance update, so it does not reflect those changes");
 assert.strictEqual(worldPeriod("40k", {period: "Since Dataslate (Dec 9)", collected: "2026-12-20"}), "Since Dataslate (Dec 9)");
-assert.strictEqual(worldPeriod("aos", old), "Since Dataslate (Sep 30)", "the 40K update does not mark Age of Sigmar data");
+assert.strictEqual(worldPeriod("aos", {period: "Since GHB", collected: "2026-12-10"}), "Since GHB; collected 2026-12-10, before the December 2026 Battlescroll, so it does not reflect those changes");
+assert.strictEqual(worldPeriod("aos", {period: "Since GHB", collected: "2026-12-17"}), "Since GHB", "the 40K update (12-09) does not mark AoS data collected after the Battlescroll");
 assert.strictEqual(worldPeriod("40k", null), "since the last balance update");
 // What Pip is told about the faction data depends on the export date and the factions Wahapedia had not updated
 vm.runInContext("this.__d = dataNote;", ctx);
@@ -24,6 +25,13 @@ assert(oldPts.includes("older Wahapedia export (2026-11-23)") && oldPts.includes
 const oldOnly = dn({"40k": {last_update: "2026-11-23 01:43:36"}});
 assert(oldOnly.includes("not yet in the page's faction data") && !oldOnly.includes("POINTS"), oldOnly);
 assert.strictEqual(dn(null), "");
+// Age of Sigmar: Pip is told the AoS export predates the 16 December 2026 Battlescroll until a newer one is compiled
+vm.runInContext("this.__a = aosDataNote;", ctx);
+const an = ctx.__a;
+const aosOld = an({aos: {last_update: "2026-11-22 21:15:57"}});
+assert(aosOld.includes("export of 2026-11-22, before the December 2026 Battlescroll (2026-12-16)") && aosOld.includes("do not guess the new points"), aosOld);
+assert.strictEqual(an({aos: {last_update: "2026-12-16 09:00"}}), "");
+assert.strictEqual(an(null), "");
 // Reported-change notes step aside for factions whose compiled data already has the update
 const B = require("../../web/balance_notes.js");
 const idx = {"40k": {last_update: "2026-12-11 22:06:35", not_yet_on_wahapedia: ["Orks", "Space Marines (all chapters)"]}};
