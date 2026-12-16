@@ -365,7 +365,12 @@
 .pip-frame canvas:focus-visible{outline:3px solid var(--a);outline-offset:3px}
 .pip-frame [data-frame-area]{position:absolute;pointer-events:none}
 .pip-frame .frame-inset{outline:2px solid #ffda53;box-shadow:0 0 0 3px #21252a}
-.pip-frame :is([data-frame-bounds],[data-frame-full]){min-height:44px}
+.pip-frame :is([data-frame-bounds],[data-frame-full],[data-frame-reuse],[data-frame-track]){min-height:44px}
+.pip-frame [data-frame-strip]{display:flex;flex-wrap:wrap;gap:.35rem}
+.pip-frame [data-frame-strip] button{flex:1;min-width:0;padding:.2rem;background:var(--panel);color:var(--ink);font-size:.85rem;cursor:zoom-in}
+.pip-frame [data-frame-strip] button[aria-pressed=true]{flex-basis:100%;cursor:zoom-out}
+.pip-frame [data-frame-strip] canvas{cursor:inherit;margin:auto}
+.pip-frame [data-frame-progress]:empty{display:none}
 .pip-frame .frame-thirds::before,.pip-frame .frame-thirds::after{content:"";pointer-events:none;position:absolute;top:0;bottom:0;border-left:2px dashed white;filter:drop-shadow(0 0 1px #000);left:33.333%}
 .pip-frame .frame-thirds::after{left:66.667%}
 .pip-frame .frame-prior-photo canvas{cursor:default}

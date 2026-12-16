@@ -965,6 +965,25 @@ and six visible targets needed manual entry. No representative footage or
 paired human timings were supplied. This experiment establishes neither
 real-world accuracy nor a reduction in review effort.
 
+### Optional interval review · December 15, 2026
+
+After a direct miss in Study, `game_frame_motion.js` can examine 2–29
+additional reduced images in chronological order from the same local clip.
+The reviewer requests this explicitly. All requested offsets lie strictly
+between the prior hand mark and the current approved time limit. The
+algorithm looks for a change at the mark, temporary covering near pickup
+and placement and a single new area with similar colours that settles
+later. It uses the selected board rectangle. It withholds a point for a
+widespread view change, unclear pickup or competing placements.
+
+Colour and timing cannot prove identity. A hand, similar miniatures,
+temporary placement or an unobserved cut between samples can mislead it.
+It supplies a reviewable endpoint only. An approved estimate adds the
+interval and sample count to the existing position evidence. Intermediate
+pixels stay out of the record and cannot become automatic references.
+The separate [evaluation tool](FRAME_EVALUATION.md) can include intermediate
+pixels in a private label export. Never commit that file.
+
 ## Replay lessons in a later tabletop game · December 14, 2026
 
 The [tabletop follow-up](GAME_MAP.md#take-a-lesson-to-the-table) extends

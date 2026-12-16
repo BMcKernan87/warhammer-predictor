@@ -8,6 +8,7 @@ const select = (...challenges) => ({...pairs,cases:pairs.cases.filter(p => p.gam
 test("Paired synthetic scenes exercise both systems without scoring abstentions as successes", () => {
   const report = main(["--synthetic"]);
   assert.equal(report.sample,"synthetic");
+  assert.ok(!("motion" in report));
   assert.deepEqual(report.measuredBurden,{pairedCases:0,manual:null,assisted:null});
   for (const game of ["40k","aos"]) {
     const r = report.byGame[game];
@@ -34,6 +35,33 @@ test("Paired synthetic scenes exercise both systems without scoring abstentions 
   assert.equal(groups.substitute.unsafe,2);
   assert.equal(groups.substitute.labelledCoverage,null);
   assert.equal(groups.substitute.accuracy,0);
+});
+
+test("Only failed direct matches try motion and their additional hints keep the same scoring rules", t => {
+  const input = structuredClone(select("move","contrast","occlusion"));
+  const middle = [input.cases[0].previous,input.cases[0].current];
+  for (const row of input.cases) {
+    row.between = middle;
+    row.board = [.06,.08,.95,.92];
+  }
+  const recovery = t.mock.method(require("../../web/game_frame_motion.js"),"recover",(...args) => {
+    assert.equal(args.length,3);
+    const [frames,point,board] = args;
+    assert.equal(frames.length,4);
+    assert.deepEqual(point,input.cases[1].point);
+    assert.deepEqual(board,input.cases[1].board);
+    for (const [i,frame] of frames.entries()) {
+      assert.deepEqual(Object.keys(frame).sort(),["data","height","width"]);
+      if (i===1 || i===2) assert.equal(Buffer.from(frame.data).toString("base64"),middle[i-1].rgba);
+    }
+    return {point:[115/240,79/136]};
+  });
+  const report = run(input);
+  assert.equal(recovery.mock.callCount(),2);
+  assert.deepEqual(report.motion,{attempts:2,additionalHints:2,correct:1,wrongTarget:0,wrongRegion:0,unsafe:1});
+  assert.deepEqual(report.caseNumbers,{correct:[1,2],unsafe:[3]});
+  assert.equal(report.overall.corrections.editOrReject,1);
+  assert.doesNotMatch(JSON.stringify(report),/rgba|between|40k-contrast/);
 });
 
 test("An inset changes only region assignment, respecting orientation and withholding outside matches", () => {
@@ -105,6 +133,11 @@ test("Malformed inputs are rejected instead of deflating the denominator", () =>
     a=>delete a.cases[0].expected, a=>a.cases[0].expected.box=[0,0,0,1],
     a=>a.cases[0].expected.region="none", a=>a.cases[0].previous.height=10000,
     a=>a.cases[0].current.rgba="bad", a=>a.cases[0].current.url="external",
+    a=>a.cases[0].between=null, a=>a.cases[0].between=[a.cases[0].previous],
+    a=>a.cases[0].between=Array(30).fill(a.cases[0].previous),
+    a=>a.cases[0].between=[a.cases[0].previous,{...a.cases[0].current,rgba:"bad"}],
+    a=>a.cases[0].between=[a.cases[0].previous,{width:240,height:60,rgba:"A".repeat(240*60*4/3*4)}],
+    a=>{a.cases[0].between=Array(2).fill(a.cases[0].previous);a.cases[0].orientation=null;},
     a=>a.cases[0].review={manual:{seconds:3,edits:1}},
     a=>a.cases[0].review={manual:{seconds:3,edits:1},assisted:{seconds:-1,edits:2}}
   ]) {

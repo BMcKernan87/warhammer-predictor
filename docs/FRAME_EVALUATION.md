@@ -13,7 +13,8 @@ The evaluator passes two small images and a previously marked point to
 `WHGameFrameMatch.match`. It uses `WHGameFrameReview.region` with the supplied
 view orientation. The matcher never receives target labels, scenario tags,
 army names, future actions or outcomes. This measures the visual hint before
-the player's decision. The Study interface has additional checks for the
+the player's decision. An optional second pass checks intervening frames
+only when the first comparison found no point. The Study interface has additional checks for the
 replay step, timestamp, unit status, duplicate names and changed viewpoint.
 
 ## Synthetic results
@@ -71,11 +72,19 @@ It displays no matcher suggestions during labelling.
    both previews. The tool clears those edges after adding a pair or replacing
    a preview. Leave the fields blank for a board filling the image. A cropped
    or angled board still requires an unknown viewpoint.
-4. Optionally enter matched measurements under **Paired review**. Choose
+4. To test recovery across a brief obstruction, select **Include frames
+   between these times** before adding the pair. Use two times 1.5–15
+   seconds apart in the same clip with a confirmed, fixed overhead view.
+   Include cases where the unit stays hidden or a similar unit appears.
+   Decide which pairs will use this option before seeing any suggestions.
+   The browser checks both previews against the earlier file and reads
+   up to 29 more frames strictly between them. **Cancel reading** discards
+   the pending pair. Leave this option off for ordinary two-frame tests.
+5. Optionally enter matched measurements under **Paired review**. Choose
    **Add pair**, check the queue and use **Export labels** before closing.
    The queue exists in memory only. The exported JSON contains private
    image pixels. Store it securely.
-5. Choose **Finish labelling and evaluate** to lock edits for this session
+6. Choose **Finish labelling and evaluate** to lock edits for this session
    and run the same evaluator locally. **Download results without images**
    exports aggregate metrics and case numbers. This report omits file
    names, image data and private case IDs. The original label export remains
@@ -93,6 +102,7 @@ following fields.
 | `game` | `40k` or `aos`. |
 | `challenge` | `move`, `hold`, `contrast`, `camera`, `occlusion`, `duplicate`, `cut`, `return`, `incomplete`, `unoriented` or `substitute`. |
 | `previous`, `current` | Each is an object with `width` 240, `height` 60–480, and `rgba`, base64 of the row-major 8-bit RGBA bytes. |
+| `between` | Optional array of 2–29 reduced images in time order, excluding both endpoints. All images must have the same dimensions. Use a confirmed orientation. These private pixels count toward the 32 MiB limit. |
 | `point` | Prior mark as `[x,y]` fractions of image width and height from the upper left. |
 | `board` | Optional `[left,top,right,bottom]` rectangle in full-image fractions. Width and height must each span at least 10% of the image. The earlier mark must be inside and any later target box must overlap the rectangle. Omit to use the full image. |
 | `orientation` | `normal` if screen left is map left, `reversed` if screen left is map right. Use `null` for unclear or partial views. |
@@ -101,7 +111,7 @@ following fields.
 
 ## Reading the report
 
-The matcher uses the same full images and mark with or without a board
+The direct matcher uses the same full images and mark with or without a board
 rectangle. The rectangle changes where the three map regions begin and end.
 A visual match outside it yields no region. Mark and target coordinates
 remain relative to the full image. For a comparison, keep all labels fixed
@@ -115,6 +125,12 @@ and vary only the board rectangle.
 - `corrections` counts suggestions needing an edit or rejection and missed
   locations needing manual entry. Every hint still needs human review.
   `caseNumbers` identifies outcomes by one-based input order.
+- For batches with intermediate images, `motion.attempts` counts cases where
+  the direct matcher found no point and recovery ran. `motion.additionalHints`
+  includes correct, wrong-target, wrong-region and unsafe proposals, each
+  counted separately. These hints are already included in the overall
+  figures. To compare with direct matching, remove only `between` and rerun
+  the same cases. A successful recovery still needs visual verification.
 - `measuredBurden` totals paired observations only. Use the same transcript,
   cutoff and acceptance criteria with and without assistance. Include frame
   selection and verification time. Count actual manual entries, corrections
