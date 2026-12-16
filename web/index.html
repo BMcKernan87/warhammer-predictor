@@ -13,7 +13,7 @@
 /* Layout: a command-console tool — sticky tab bar, two opposed army panels, verdict strip, evidence below. */
 :root{
   --bg:#eef1f4; --panel:#ffffff; --ink:#18202a; --muted:#5b6672; --line:#d5dbe2;
-  --brass:#86590d; --brass-soft:#f3e6cc; --tag-data:#7a4fa0; --tag-mission:#1f7a7a; --a:#1f5f8b; --b:#9b3a2a; --good:#2f7a4a; --warn:#a46a00;
+  --brass:#86590d; --brass-soft:#f3e6cc; --tag-data:#7a4fa0; --tag-mission:#1a6d6d; --a:#1f5f8b; --b:#9b3a2a; --good:#2f7a4a; --warn:#8f5c00;
   --f-display:"Barlow Condensed","Arial Narrow",sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -52,7 +52,7 @@ nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visibl
 a:focus-visible,summary:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 button.lnk,.pip-tabletop a.lnk{display:inline-block;min-height:24px;padding:2px 0}
 summary{min-height:24px}
-.mdet>summary{padding-block:3px}
+.mdet>summary{padding-block:4px}
 input[type=checkbox],input[type=radio]{min-width:18px;min-height:18px}
 @media (pointer:coarse){button.lnk:not(:is(p,li,td) .lnk),.pip-tabletop a.lnk{min-height:44px;display:inline-flex;align-items:center}summary{padding-block:10px}}
 .duel{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch}
