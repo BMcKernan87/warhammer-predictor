@@ -342,7 +342,7 @@
     const st = R().status();
     return `<div class="pip-card"><h3>Backup</h3>
       <p><span data-today-sync>${esc(R().savedLabel())}</span>${st.migrated?.count ? ` · ${st.migrated.count} older practice attempts brought in` : ""}</p>
-      <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy.</p>
+      <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy. It also carries this device's replays, map revisions, saved attackers and reminder settings; an entry that differs from this device is reported and kept as it is here.</p>
       <div class="tools"><button type="button" class="go sm" data-today-export>Export backup</button>
         <label class="lnk" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-today-import hidden></label>
         <button type="button" class="lnk" data-today-erase>Erase all coaching records</button></div>
@@ -350,7 +350,11 @@
   }
 
   async function exportBackup(el) {
-    const text = R().exportText(), name = "pip-coaching-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+    // One file (phase 2 R5): the record plus this device's replays, maps and tool settings.
+    const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
+    const release = typeof RELEASE !== "undefined" ? RELEASE : root.RELEASE;
+    const text = FB ? FB.build(R().exportText(), store, release) : R().exportText();
+    const name = (FB ? "pip-backup-" : "pip-coaching-backup-") + new Date().toISOString().slice(0, 10) + ".json";
     const msg = el.querySelector("[data-today-msg]");
     let downloads = null;
     try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
@@ -413,9 +417,12 @@
         const f = t.files[0];
         if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }
         f.text().then(text => {
-          const r = R().importText(text);
+          const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
+          let r;
+          if (FB) { const p = FB.plan(text, store); r = p.ok ? FB.apply(p, store, t => R().importText(t)) : p; }
+          else r = R().importText(text);
           redraw();
-          el.querySelector("[data-today-msg]").textContent = r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.` : r.error;
+          el.querySelector("[data-today-msg]").textContent = FB ? FB.message(r) : r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.` : r.error;
         });
       }
     };
