@@ -4,14 +4,14 @@ const {JSDOM} = require("jsdom");
 const {run} = require("../../tools/frame_benchmark.js");
 const fixtures = require("./fixtures/frame_pairs.js")().cases;
 
-test("Private labels round-trip through the evaluator without passing source names or seeing matcher output", async t => {
+function setup(t) {
   const html = fs.readFileSync(require.resolve("../../tools/frame_labels.html"),"utf8");
   const {window:w} = new JSDOM(html,{runScripts:"outside-only"});
   t.after(() => w.close());
   const q = sel => w.document.querySelector(sel);
   for (const s of w.document.querySelectorAll("script[src]")) {
     const file = s.getAttribute("src");
-    assert.match(file,/^(\.\.\/web\/game_(frame_(match|media|review)|import)|frame_benchmark)\.js$/);
+    assert.match(file,/^(\.\.\/web\/game_(frame_(match|media|review|motion)|import)|frame_benchmark)\.js$/);
     w.eval(fs.readFileSync(require.resolve("../../tools/"+file),"utf8"));
   }
   w.eval(q("script:not([src])").textContent);
@@ -19,6 +19,11 @@ test("Private labels round-trip through the evaluator without passing source nam
   w.Blob = Blob;
   w.URL.createObjectURL = blob => { exported = blob; return "blob:labels"; };
   w.HTMLAnchorElement.prototype.click = () => {};
+  return {w,q,download:()=>exported.text()};
+}
+
+test("Private labels round-trip through the evaluator without passing source names or seeing matcher output", async t => {
+  const {w,q,download} = setup(t);
   w.WHGameFrameMedia = {open:async ({image:{width,height,rgba}}) => ({kind:"image",
     read:async () => ({canvas:w.document.createElement("canvas"),width,height,data:Buffer.from(rgba,"base64")})})};
 
@@ -65,7 +70,7 @@ test("Private labels round-trip through the evaluator without passing source nam
   assert.equal(w.document.querySelectorAll("li").length,3);
   q("li:last-child button").click();
   q("#export").click();
-  const raw = await exported.text(), report = run(JSON.parse(raw));
+  const raw = await download(), report = run(JSON.parse(raw));
   assert.doesNotMatch(raw,/private-name/);
   const [inset,plain] = JSON.parse(raw).cases;
   assert.deepEqual(inset.board,[.06,.08,.62,.86]);
@@ -81,11 +86,79 @@ test("Private labels round-trip through the evaluator without passing source nam
   assert.match(q("#results").textContent,/1 of 2 pairs/);
   assert.equal(q("li button").disabled,true);
   q("#summary").click();
-  const summary = await exported.text();
+  const summary = await download();
   assert.doesNotMatch(summary,/private-name|rgba|pixels|pair-1|board/);
   assert.deepEqual(JSON.parse(summary),report);
   q("li button").click(); q("li button").click();
   assert.equal(q("#export").disabled,false);
   q("#export").click();
-  assert.equal(await exported.text(),raw);
+  assert.equal(await download(),raw);
+});
+
+test("Video intervals require the same clip, support cancellation and stay blind until evaluation", async t => {
+  const {w,q,download} = setup(t);
+  const row = fixtures.find(r => r.challenge==="occlusion");
+  let pending, mismatch = true, delay, tried = 0, closed = 0;
+  const reads = [];
+  w.WHGameFrameMotion.recover = () => { tried++; return {point:null}; };
+  w.WHGameFrameMedia = {open:async file => ({
+    kind:"video",duration:35,destroy:()=>closed++,
+    async read(seconds) {
+      if (delay) await new Promise(done => { pending = done; delay(); });
+      reads.push(seconds);
+      const {width,height,rgba} = seconds === 3 ? row.current : row.previous;
+      const hash = seconds === 3 && file.slot==="previous" && mismatch ? "other" : "preview-"+seconds;
+      return {canvas:w.document.createElement("canvas"),width,height,data:Buffer.from(rgba,"base64"),seconds,hash};
+    }
+  })};
+  for (const slot of ["previous","current"]) {
+    const file = q("#"+slot+" [type=file]");
+    Object.defineProperty(file,"files",{value:[{name:"private.mp4",slot}]});
+    await file.onchange();
+    q("#"+slot+" [type=number]").value = slot==="previous" ? "1" : "3";
+    await q("#"+slot+" button").onclick();
+  }
+  w.document.querySelectorAll("#previous .coords input").forEach((input,i) => input.value = row.point[i]*100);
+  q("#game").value = row.game;
+  q("#challenge").value = row.challenge;
+  q("#orientation").value = "unknown";
+  q("#region").value = "none";
+  q("#between").checked = true;
+  await q("#add").onclick();
+  assert.match(q("#message").textContent,/confirmed orientation/);
+  q("#orientation").value = row.orientation;
+  await q("#add").onclick();
+  assert.match(q("#message").textContent,/same video/);
+  mismatch = false;
+  for (const stop of [()=>q("#cancel").click(),()=>q("#region").dispatchEvent(new w.Event("change"))]) {
+    const started = new Promise(resolve => { delay = resolve; });
+    const done = q("#add").onclick();
+    await started;
+    assert.equal(q("#add").disabled,true);
+    stop();
+    pending();
+    await done;
+    assert.match(q("#message").textContent,/cancelled/);
+    assert.equal(q("#export").disabled,true);
+    assert.equal(q("#add").disabled,false);
+  }
+  reads.length = 0;
+  delay = false;
+  await q("#add").onclick();
+  assert.deepEqual(reads,[1,3,1.5,2,2.5]);
+  assert.equal(closed,4);
+  assert.equal(q("#between").checked,false);
+  assert.match(q("li").textContent,/3 intermediate frames/);
+  q("#export").click();
+  const text = await download();
+  assert.doesNotMatch(text,/private.mp4|preview-/);
+  assert.deepEqual(JSON.parse(text).cases[0].between,Array(3).fill(row.previous));
+  assert.equal(tried,0);
+  q("#finish").click();
+  assert.equal(tried,1);
+  assert.match(q("#results").textContent,/0 additional hints/);
+  q("#summary").click();
+  const summary = await download();
+  assert.equal(JSON.parse(summary).motion.attempts,1);
+  assert.doesNotMatch(summary,/rgba|between|private.mp4/);
 });

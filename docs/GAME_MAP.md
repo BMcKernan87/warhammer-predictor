@@ -516,7 +516,23 @@ Only use permitted material. Leave blind evaluation games out.
    **Reuse previous edges** and mark the unit by hand. **Leave unchanged**
    discards the proposal.
 
-The comparison uses only a hand-marked sample and one subsequent frame.
+### When a hand obscures a move
+
+In Study, keep the original video selected. If the next step shows the
+same overhead board 1.5–15 seconds later and the two views yield no
+match, select the same active squad, confirm orientation and reuse the
+edges for an inset. Choose **Check between frames**. This optional
+experiment samples only the gap ending at the frame you already selected.
+For longer gaps use a closer pair of observations or mark the unit by hand.
+
+Tap an intermediate view to enlarge it. Check the actual squad and final
+placement before accepting. Players can put models aside during a move.
+A cluster of similar bases can belong to another unit. If uncertain, mark
+the unit yourself or leave the map unchanged. A manual mark, time change,
+rewind or replacement clip discards a pending result. The next reference
+always needs a hand mark.
+
+The ordinary comparison uses a hand-marked sample and one subsequent frame.
 Accepted machine hints never become automatic references. Undo, changing
 the source, rewinding, leaving Study or **Forget local frames** can clear
 the comparison. Returning to the saved map needs no media. To compare again,

@@ -24,6 +24,7 @@ details,[role=status],.view,.row{margin:.65rem 0}summary{font-weight:600}
 mark{position:absolute;pointer-events:none;background:transparent;border:2px solid #fadd25;box-shadow:0 0 0 2px #17262b, inset 0 0 0 1px #17262b}
 .dot{width:15px;height:15px;border-radius:50%;transform:translate(-50%,-50%)}
 .coords label{flex-basis:5rem}li{padding:.25rem 0;overflow-wrap:anywhere}
+#between{display:inline-block;width:1.2rem;min-height:1.2rem;vertical-align:middle;margin:0 .35rem 0 0}
 li button{margin-left:.6rem}
 </style>
 </head>
@@ -64,7 +65,10 @@ li button{margin-left:.6rem}
 <label>Assisted edits<input type="number" id="assistedEdits" min="0" max="10000"></label>
 </div>
 </details>
+<label><input type="checkbox" id="between">Include frames between these times</label>
+<p>Optional for the same fixed overhead video, 1.5–15 seconds apart. Adding a pair reads and exports up to 29 extra images. Use the same board edges and orientation throughout.</p>
 <button type="button" id="add">Add pair</button>
+<button type="button" id="cancel" hidden>Cancel reading</button>
 <p role="status" id="message"></p>
 </section>
 <section>
@@ -80,6 +84,7 @@ li button{margin-left:.6rem}
 <script src="../web/game_import.js"></script>
 <script src="../web/game_frame_media.js"></script>
 <script src="../web/game_frame_match.js"></script>
+<script src="../web/game_frame_motion.js"></script>
 <script src="../web/game_frame_review.js"></script>
 <script src="frame_benchmark.js"></script>
 <script>
@@ -132,7 +137,9 @@ function view(id,labels) {
   }
   for (const input of inputs) input.oninput = paint;
   function reset() {
+    cancel();
     if (frame) {
+      byId("between").checked = false;
       for (const input of edges) input.value = "";
       outline();
     }
@@ -158,6 +165,7 @@ function view(id,labels) {
       frame = result; area.prepend(frame.canvas);
       note.textContent = result.seconds === null ? "Check the still." : "Check this preview at " + t + "s, especially near cuts.";
       frame.canvas.onclick = e => {
+        if (sampling) return;
         const r = frame.canvas.getBoundingClientRect();
         const x = Math.round(10000*(e.clientX-r.left)/r.width)/100, y = Math.round(10000*(e.clientY-r.top)/r.height)/100;
         const [l,top] = inputs.map(i => i.valueAsNumber);
@@ -194,7 +202,51 @@ function pixels({width,height,data}) {
   return {width,height,rgba:btoa(bytes)};
 }
 const batch = {format:"pip-frame-pairs",version:1,cases:[]}, pairs = batch.cases;
-const say = text => byId("message").textContent = text;
+const say = text => { byId("message").textContent = text; };
+let sampling;
+function cancel() { sampling?.abort(); }
+byId("cancel").onclick = cancel;
+window.addEventListener("pagehide",cancel);
+document.addEventListener("input",cancel,true);
+document.addEventListener("change",cancel,true);
+
+// Reproduce both previews from one file so matching names alone cannot
+// splice another clip into the interval. Keep only reduced pixels.
+async function sample(times,first,last) {
+  sampling = new AbortController();
+  const {signal} = sampling;
+  const controls = [...document.querySelectorAll("#add:enabled,#finish:enabled,#pairs button:enabled")];
+  for (const el of controls) el.disabled = true;
+  byId("cancel").hidden = false;
+  let reader;
+  try {
+    say("Checking both previews against the selected clip…");
+    reader = await WHGameFrameMedia.open(before.file(),{signal});
+    const frames = [];
+    for (const preview of [first,last]) {
+      if (signal.aborted) break;
+      if (!preview.hash || (await reader.read(preview.seconds)).hash !== preview.hash)
+        return say("Both previews must come from the same video.");
+    }
+    for (const t of times) {
+      if (signal.aborted) break;
+      say("Reading intermediate frame " + (frames.length+1) + " of " + times.length + "…");
+      const frame = await reader.read(t);
+      if (frame.width !== first.width || frame.height !== first.height)
+        return say("The frame dimensions changed. Check the camera view.");
+      frames.push(pixels(frame));
+    }
+    if (!signal.aborted) return frames;
+  } catch {
+    if (!signal.aborted) say("Could not read this interval. Check the clip and times.");
+  } finally {
+    if (signal.aborted) say("Reading cancelled. Pair not added.");
+    reader?.destroy();
+    sampling = null;
+    byId("cancel").hidden = true;
+    for (const el of controls) el.disabled = false;
+  }
+}
 // All exported fields are fixed ASCII labels, numbers and base64 strings.
 // Keep the byte cost incremental, especially for large batches on phones.
 let serial = 0, bytes = JSON.stringify(batch).length;
@@ -204,7 +256,8 @@ function update() {
   byId("pairs").replaceChildren();
   pairs.forEach((row,i) => {
     const item = document.createElement("li"), button = document.createElement("button");
-    item.textContent = [row.id,row.game,challenges[row.challenge],row.expected?.region || "No reliable target"].join(" · ");
+    item.textContent = [row.id,row.game,challenges[row.challenge],row.expected?.region || "No reliable target"].join(" · ") +
+      (row.between ? " · " + row.between.length + " intermediate frames" : "");
     button.textContent = "Remove";
     button.onclick = () => {
       bytes -= JSON.stringify(row).length + (pairs.length > 1 ? 1 : 0);
@@ -213,15 +266,17 @@ function update() {
     item.append(" ",button); byId("pairs").append(item);
   });
 }
-byId("add").onclick = () => {
+byId("add").onclick = async () => {
+  if (sampling) return;
   const game = byId("game").value, challenge = byId("challenge").value;
   const orientation = byId("orientation").value, region = byId("region").value;
   const point = before.coords(), box = after.coords();
   if (pairs.length >= 100) return say("Export this batch before starting another.");
-  if (!before.frame() || !after.frame()) return say("Load both frames.");
-  if (before.frame().seconds != null && after.frame().seconds != null &&
-      ["name","size","lastModified"].every(key => before.file()[key] === after.file()[key]) &&
-      before.frame().seconds >= after.frame().seconds)
+  const first = before.frame(), last = after.frame();
+  if (!first || !last) return say("Load both frames.");
+  const sameClip = first.seconds != null && last.seconds != null &&
+    ["name","size","lastModified"].every(key => before.file()[key] === after.file()[key]);
+  if (sameClip && first.seconds >= last.seconds)
     return say("Use a later time for the second frame from the same clip.");
   if (!point) return say("Mark the earlier target.");
   if (!game || !challenge || !orientation || !region) return say("Complete the four label choices.");
@@ -241,7 +296,16 @@ byId("add").onclick = () => {
     const [m,n,a,b] = measurements.map(e => e.valueAsNumber);
     pair.review = {manual:{seconds:m,edits:n},assisted:{seconds:a,edits:b}};
   }
-  pair.previous = pixels(before.frame()); pair.current = pixels(after.frame());
+  pair.previous = pixels(first); pair.current = pixels(last);
+  if (byId("between").checked) {
+    const times = sameClip ? WHGameFrameMotion.times(first.seconds,last.seconds) : [];
+    if (!times.length || !pair.orientation || first.height !== last.height)
+      return say("Use the same overhead clip with a confirmed orientation and a gap of 1.5–15 seconds.");
+    if (bytes + (times.length+2)*pair.previous.rgba.length > 32*1048576)
+      return say("This interval would exceed 32 MiB. Export the existing batch first.");
+    pair.between = await sample(times,first,last);
+    if (!pair.between) return;
+  }
   const extra = JSON.stringify(pair).length + (pairs.length ? 1 : 0);
   if (bytes + extra > 32*1048576) return say("This pair would exceed 32 MiB. Export the existing batch first.");
   pairs.push(pair); bytes += extra;
@@ -258,7 +322,7 @@ function download(data,name) {
 }
 byId("export").onclick = () => download(batch,"private-frame-labels.json");
 byId("finish").onclick = () => {
-  if (!pairs.length) return;
+  if (!pairs.length || sampling) return;
   let report;
   try { report = WHFrameBenchmark.run(batch); }
   catch (err) { say(err.message); return; }
@@ -275,6 +339,11 @@ byId("finish").onclick = () => {
       "s with " + m.manual.edits + " edits. Assisted review took " + m.assisted.seconds + "s with " + m.assisted.edits + " edits." :
       "No paired timings. Time savings are unknown."
   ];
+  if (report.motion) {
+    const {attempts,additionalHints,correct} = report.motion;
+    summary.push("Checked intervening frames on " + attempts + " direct misses. " + additionalHints +
+      " additional hints are included above. " + correct + " matched both target and region.");
+  }
   for (const text of summary) {
     const p = document.createElement("p");
     p.textContent = text;

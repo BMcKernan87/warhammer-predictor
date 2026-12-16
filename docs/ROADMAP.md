@@ -304,7 +304,9 @@ deployment card.
   The compiled release catalog, permitted aggregates and a signed-in publisher
   are needed to verify and publish that separate build.
 - A local, single-step frame reviewer can suggest a broad region after a
-  hand-marked reference. Require human confirmation for every change.
+  hand-marked reference. For a missed comparison, an optional short interval
+  check can suggest a placement after temporary obstruction in the same video.
+  Require human confirmation for every change. Keep the experiment opt-in.
   [Independent labels and paired workloads](FRAME_EVALUATION.md) on authorized
   footage remain prerequisites for expanding the experiment.
 
