@@ -97,3 +97,5 @@ Changes to the review's proposals: skill states are evidence patterns with their
 R1 status: built 16 December 2026. Army focus, emphasis, the skill profile and Today's session (PR 83), and replays chosen by skill with Priority and Timing pauses (DATA.md, "Personalized coaching, phase 2 R1"). How often a replay is available depends on which VTT replays are imported; transcript-only games have no positions and supply no pauses.
 
 R2 status: built 16 December 2026 (Bryan: "Complete r2-5"). Counterplay check, side-by-side comparison and board overlays (DATA.md, "Tactical decisions, phase 2 R2"). WC-033 to WC-037 and WC-039 gain the overlay board and the comparison table; shooting lines of sight and retreat routes stay flagged as not modelled.
+
+R3 status: built 16 December 2026. Prepare for a game, the list lab, kill-or-score exercises and eight opponent plans per system (DATA.md, "Competitive preparation, phase 2 R3"). WC-041 grows to eight plans. WC-043 (the Nazdreg experiment) now has a template and reference fight; Bryan still writes and saves it from his own lists. WC-044 and WC-045 gain the guided session.

@@ -1,4 +1,4 @@
-/* Opponent portfolio (R5, WC-041). Four distinct opposing plans per system,
+/* Opponent portfolio (R5, WC-041). Eight distinct opposing plans per system (four from R5, four more in phase 2 R3),
  * each with a representative practice list built from datasheet names in the
  * rules bundle. These are practice opponents, not tournament lists: points are
  * not checked and the lists are not claimed to be strong. The goals and replies
@@ -27,7 +27,27 @@
         list: "Angron\nLord on Juggernaut\nMaster of Executions\n8 Khorne Berzerkers\n8 Khorne Berzerkers\nChaos Rhino\nChaos Rhino\n3 Eightbound\n10 Jakhals\n10 Jakhals\nForgefiend",
         goals: ["Reach your lines early and force fights on its terms", "Pin your scorers in combat", "Win before your firepower thins it out"],
         replies: ["Charges out of transports in round one or two", "Screens its own approach with cheap Jakhals", "Throws a big threat early to pull your army apart"],
-        punishes: "Deploying in reach of a turn-one charge and lacking a screen.", practise: ["Counterplay", "Timing", "Measuring"]}
+        punishes: "Deploying in reach of a turn-one charge and lacking a screen.", practise: ["Counterplay", "Timing", "Measuring"]},
+      {id: "p40-monsters", plan: "Big monsters and synapse", faction: "Tyranids", detachment: "Invasion Fleet",
+        list: "Hive Tyrant\nNeurotyrant\n2 Carnifexes\n2 Carnifexes\nExocrine\nTyrannofex\nScreamer-killer\n10 Termagants\n10 Termagants\n3 Zoanthropes",
+        goals: ["Walk a few huge threats at you and force answers you cannot all give", "Keep cheap gaunts on markers behind the monsters", "Win the damage race in the middle of the board"],
+        replies: ["Pushes several monsters at once so one always gets through", "Blocks your anti-tank with gaunts in front", "Trades a monster for your best unit and keeps scoring"],
+        punishes: "Spreading anti-tank across many targets and finishing none.", practise: ["Precision", "Roles", "Scoring"]},
+      {id: "p40-reserves", plan: "Reserves and deep strike", faction: "Grey Knights", detachment: "Warpbane Task Force",
+        list: "Grand Master\nBrother-captain\nBrotherhood Librarian\n5 Strike Squad\n5 Strike Squad\n5 Interceptor Squad\n5 Brotherhood Terminator Squad\n5 Brotherhood Terminator Squad\n5 Paladin Squad\nNemesis Dreadknight",
+        goals: ["Keep most of the army off the table until it can strike where you are thin", "Teleport onto open markers and score actions late", "Make every gap in your screen count"],
+        replies: ["Arrives 9″ from your screen and charges what it exposed", "Drops onto a back marker you left empty", "Holds units back until you commit"],
+        punishes: "Leaving gaps in your screen and empty markers in your half.", practise: ["Reserves", "Measuring", "Denial"]},
+      {id: "p40-skirmish", plan: "Hit-and-run skirmish", faction: "Aeldari", detachment: "Windrider Host",
+        list: "Autarch Skyrunner\nFarseer Skyrunner\nWarlock Skyrunners\n3 Windriders\n3 Windriders\n3 Windriders\n5 Shining Spears\n5 Shining Spears\n10 Rangers\nWave Serpent\nFire Prism",
+        goals: ["Strike from range, then move out of reach", "Take markers you cannot reach in time", "Pick off isolated units one at a time"],
+        replies: ["Shoots and moves behind cover before you can answer", "Steals a far marker late in the round", "Charges a weak unit and retreats next turn"],
+        punishes: "Chasing fast units into the open and leaving markers to do it.", practise: ["Endgame", "Timing", "Scoring"]},
+      {id: "p40-knights", plan: "A few huge models", faction: "Imperial Knights", detachment: "Questoris Companions",
+        list: "Canis Rex\nKnight Paladin\nKnight Errant\nKnight Gallant\nArmiger Warglaive\nArmiger Warglaive\nArmiger Helverin",
+        goals: ["Out-trade you with huge, durable models", "Hold markers with high Objective Control on a few bodies", "Make your anti-infantry weapons useless"],
+        replies: ["Walks through your screens to the marker", "Kills a unit each turn and dares you to answer", "Uses Armigers to take secondaries while the big Knights fight"],
+        punishes: "Bringing too little anti-tank and failing to focus it on one Knight.", practise: ["Precision", "Battle-shock", "Resources"]}
     ],
     aos: [
       {id: "pA-elite", plan: "Durable elite holders", faction: "Stormcast Eternals", detachment: "",
@@ -49,7 +69,27 @@
         list: "Spirit of Durthu\nBranchwych\nWarsong Revenant\n10 Dryads\n10 Dryads\n5 Tree-Revenants\n5 Spite-Revenants\n3 Kurnoth Hunters with Greatswords\n3 Kurnoth Hunters with Greatbows\nSpiterider Lancers",
         goals: ["Appear where you are weak and take undefended objectives", "Avoid your strongest units", "Score battle tactics with small, fast units"],
         replies: ["Moves around your army to steal a marker", "Strikes the rear after you commit forward", "Uses magic to protect its key pieces"],
-        punishes: "Leaving back objectives unguarded and moving everything forward.", practise: ["Deployment", "Banish", "Priority"]}
+        punishes: "Leaving back objectives unguarded and moving everything forward.", practise: ["Deployment", "Banish", "Priority"]},
+      {id: "pA-monsters", plan: "Monster mash", faction: "Sons of Behemat", detachment: "",
+        list: "King Brodd\nGatebreaker Mega-Gargant\nWarstomper Mega-Gargant\nKraken-eater Mega-Gargant\nMancrusher Gargant\nMancrusher Gargant",
+        goals: ["Win objectives with a few huge models", "Trample screens and stomp chaff off markers", "Win every fight it chooses"],
+        replies: ["Walks over your screen and takes the marker", "Kills a whole unit per turn", "Dares you to commit everything into one Gargant"],
+        punishes: "Spreading damage over several Gargants and killing none.", practise: ["Damage", "Scoring", "Trading"]},
+      {id: "pA-magic", plan: "Magic and manifestations", faction: "Disciples of Tzeentch", detachment: "",
+        list: "Lord of Change\nMagister on Disc of Tzeentch\nGaunt Summoner\nTzaangor Shaman\n10 Pink Horrors\n10 Pink Horrors\n10 Kairic Acolytes\n3 Flamers of Tzeentch\n3 Screamers of Tzeentch",
+        goals: ["Win through spells, summons and manifestations", "Keep cheap daemons on markers", "Strip your buffs and wound you from range"],
+        replies: ["Casts a key spell before your hero can act", "Summons onto a marker you left open", "Hits your heroes with mortal damage"],
+        punishes: "Ignoring Banish and unbinding, and leaving heroes exposed.", practise: ["Magic", "Banish", "Priority"]},
+      {id: "pA-rush", plan: "Fast melee pressure", faction: "Blades of Khorne", detachment: "",
+        list: "Bloodthirster of Insensate Rage\nMighty Lord of Khorne\nBloodsecrator\nSlaughterpriest\n10 Blood Warriors\n20 Bloodreavers\n5 Wrathmongers\n5 Flesh Hounds\n3 Mighty Skullcrushers",
+        goals: ["Charge early and keep charging", "Fight in your half before you are set up", "Turn every kill into more damage"],
+        replies: ["Charges your screen and piles into the unit behind it", "Uses a double turn to hit twice before you answer", "Puts fast Flesh Hounds onto a back marker"],
+        punishes: "Deploying in reach and having no screen for a double turn.", practise: ["Deployment", "Priority", "Movement"]},
+      {id: "pA-ethereal", plan: "Ethereal and reserves", faction: "Nighthaunt", detachment: "",
+        list: "Knight of Shrouds on Ethereal Steed\nGuardian of Souls\nSpirit Torment\n20 Chainrasps\n10 Grimghast Reapers\n5 Bladegheist Revenants\n6 Hexwraiths\n3 Spirit Hosts\nBlack Coach",
+        goals: ["Move through terrain and units to strike from odd angles", "Bring units back and keep markers crowded", "Wear you down where your damage is weakest"],
+        replies: ["Flies over your screen to hit a hero", "Returns slain models to keep a marker", "Appears in your rear after you commit forward"],
+        punishes: "Relying on high Rend against ward saves and leaving back markers empty.", practise: ["Roles", "Commands", "Damage"]}
     ]
   };
   const list = game => (PLANS[game] || []).map(p => ({...p, note: NOTE}));

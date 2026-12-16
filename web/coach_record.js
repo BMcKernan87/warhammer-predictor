@@ -1002,7 +1002,8 @@
         const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,
           plan: f("plan"), firstOpen: f("firstOpen"), firstReply: f("firstReply"), firstRevise: f("firstRevise"),
           secondOpen: f("secondOpen"), secondReply: f("secondReply"), secondRevise: f("secondRevise"),
-          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
+          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40),
+          mission: str(x.mission, 120), keyUnits: str(x.keyUnits, 300), threats: f("threats"), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
         rec.playbooks[b.id] = b; dirty.add("profile"); save();
         return clone(b);
       },

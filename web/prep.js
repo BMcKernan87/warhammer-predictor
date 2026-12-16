@@ -43,6 +43,7 @@
     const v = army?.pinV ? " v" + army.pinV : army?.versions?.length ? " v" + army.versions[army.versions.length - 1].v : "";
     const rules = b.bundle?.date ? "rules data " + b.bundle.date : "rules data date unknown";
     return [`PIP BATTLE CARD · ${sys(b.game)} · vs ${b.opponent}`, `${ver}${v} · ${rules}`, "",
+      ...(b.mission ? ["MISSION: " + b.mission] : []), ...(b.keyUnits ? ["KEY UNITS: " + b.keyUnits] : []), ...(b.threats ? ["THEY THREATEN: " + b.threats] : []),
       "PLAN: " + b.plan, "",
       f.toUpperCase() + ": " + (b.firstOpen || "—"), "  Their reply: " + (b.firstReply || "—"), "  Then: " + (b.firstRevise || "—"), "",
       s.toUpperCase() + ": " + (b.secondOpen || "—"), "  Their reply: " + (b.secondReply || "—"), "  Then: " + (b.secondRevise || "—"), "",
@@ -70,7 +71,8 @@
 
   function portfolioHTML(c) {
     return `<div class="pip-card"><h3>Opponents to prepare for · ${sys(c.game)}</h3>
-      <p class="src">Four different ways an opponent tries to win. Practise against all of them, not only mirror matches. ${esc(PF().NOTE)}</p>
+      <div class="tools"><button type="button" class="go sm" data-prep-session>Prepare for a game</button></div>
+      <p class="src">Eight different ways an opponent tries to win. Practise against all of them, not only mirror matches. ${esc(PF().NOTE)}</p>
       ${PF().list(c.game).map(p => `<details class="pip-plan-opp"><summary><b>${esc(p.plan)}</b> · ${esc(p.faction)}${p.detachment ? " · " + esc(p.detachment) : ""}</summary>
         <p><b>How it tries to win</b></p><ul>${p.goals.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
         <p><b>Replies to expect</b></p><ul>${p.replies.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
@@ -111,6 +113,30 @@
       <div class="tools"><button type="button" class="go sm" data-prep-brief>Rehearse a 60-second brief</button><button type="button" class="lnk" data-prep-savecard="${esc(b.id)}">Save as text</button><button type="button" class="lnk" data-prep-print>Print</button><button type="button" class="lnk" data-prep-cancel>Close</button></div>
       <p class="src" role="status" data-prep-msg></p></div>`;
   }
+  // List lab (phase 2 R3): a labelled reference fight for Meganobz experiments,
+  // from the tested delivery profiles (WHDelivery.nazFight), never from your pasted loadout.
+  const NAZ = {title: "Nazdreg with three or five Meganobz", target: "Meganobz",
+    hypothesis: "Five Meganobz with Nazdreg clear a durable target more often than three, enough to pay for the extra points and staging space.",
+    context: "Same mission and opponent plan; count only games where the unit reached combat.",
+    reversal: "If five fail to reach combat or the extra points cost a scoring unit in two of three games, go back to three."};
+  function refFight() {
+    const D = root.WHDelivery || (typeof module !== "undefined" && (() => { try { return require("./delivery.js"); } catch (_) { return null; } })());
+    if (!D?.nazFight) return "";
+    const pc = x => Math.round(x * 100) + "%";
+    try {
+      const rows = [["term", "Five Terminators"], ["wraith", "Six Wraiths with a Technomancer"]].map(([t, label]) => {
+        const a = D.nazFight({fighters: 3, target: t}), b = D.nazFight({fighters: 5, target: t});
+        return `<tr><th scope="row">${label}</th><td>${pc(a.wipe)} · ${a.damage.toFixed(1)} dmg</td><td>${pc(b.wipe)} · ${b.damage.toFixed(1)} dmg</td></tr>`;
+      }).join("");
+      return `<div class="pip-compare"><p><b>Reference fight on contact</b> · destroy chance and expected damage</p><div class="pip-compare-scroll"><table><thead><tr><th scope="col">Target</th><th scope="col">Nazdreg + 3</th><th scope="col">Nazdreg + 5</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="src">Reference profiles from the delivery tool (twin killsaws, Riled up, fights after charging). Contact chance is separate: check the charge you need in the delivery tool. Points come from the loaded rules export only.</p></div>`;
+    } catch (_) { return ""; }
+  }
+  function tracking(c, x) {
+    const games = R().games?.(c.game).filter(g => (g.created || 0) >= x.created).length || 0;
+    const answers = R().attempts?.(c.game).filter(a => a.at >= x.created).length || 0;
+    return `<p class="src">Since this experiment started · ${games} game${games === 1 ? "" : "s"} logged · ${answers} practice answer${answers === 1 ? "" : "s"}. Add an observation after each game.</p>`;
+  }
   function experimentsHTML(c) {
     const list = R().experiments(c.game), active = R().active(c.game);
     const before = active?.versions?.[active.versions.length - 1]?.text || "", after = c.setup?.["l" + c.k] || "";
@@ -123,6 +149,8 @@
           <p><b>Hypothesis</b> · ${esc(x.hypothesis)}</p>${x.context ? `<p><b>Context</b> · ${esc(x.context)}</p>` : ""}<p><b>Change back if</b> · ${esc(x.reversal || "not set")}</p>
           <p><b>Changes</b></p><ul>${d.map(z => `<li>${z.change === "added" ? "+" : "−"} ${esc(z.line)}${z.target ? "" : " <b>(outside the target)</b>"}</li>`).join("") || "<li>No differences</li>"}</ul>
           ${outside.length && x.target ? `<p class="src">${outside.length} change${outside.length === 1 ? " is" : "s are"} outside the target package.</p>` : ""}
+          ${/meganobz/i.test(x.target + " " + x.title + " " + x.hypothesis) && c.game === "40k" ? refFight() : ""}
+          ${tracking(c, x)}
           <p>Supports ${tally("supports")} · against ${tally("against")} · unclear ${tally("unclear")}</p>
           ${x.observations.length ? `<ul>${x.observations.map(o => `<li>${esc(o.result)} · ${esc(o.text)}</li>`).join("")}</ul>` : ""}
           <div class="pip-fields"><label>Observation<input data-exp-note="${esc(x.id)}" maxlength="400" placeholder="What happened in a game or a test"></label>
@@ -132,6 +160,7 @@
           <button type="button" class="lnk" data-exp-del="${esc(x.id)}">Delete</button></div></details>`;
       }).join("")}
       <details class="pip-exp-new"><summary>New experiment</summary>
+        ${c.game === "40k" ? '<div class="tools"><button type="button" class="lnk" data-exp-template="nazdreg">Start from the Nazdreg question (three or five Meganobz)</button></div>' : ""}
         <div class="pip-fields"><label>Title<input data-exp="title" maxlength="120"></label><label>Target package<input data-exp="target" maxlength="400" placeholder="Units you mean to change, comma separated"></label></div>
         <label>Hypothesis<input data-exp="hypothesis" maxlength="400" placeholder="This change should …"></label>
         <label>Fixed context<input data-exp="context" maxlength="300" placeholder="Opponent plan, mission, first or second"></label>
@@ -147,19 +176,39 @@
     if (ui.game !== c.game) { ui.open = null; ui.expOpen = null; clearInterval(ui.timer); ui.timer = null; ui.game = c.game; }
     const draw = () => {
       let top = "";
-      if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
+      if (ui.open?.kind === "session") top = '<div data-prep-sessionhost></div>';
+      else if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
       else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
       el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
+      const sh = el.querySelector("[data-prep-sessionhost]");
+      if (sh && root.WHPrepSession) mountSession(sh);
       const pb = ui.open?.kind === "form" && ui.open.b?.id ? ui.open.b : null, host = el.querySelector("[data-pb-counterplay]");
       if (pb && host && root.WHCounterplay) root.WHCounterplay.mount(host, {key: "playbook:" + pb.id, game: c.game, label: "Playbook vs " + pb.opponent, skill: pb.focus,
         hints: {goal: pb.plan, reply: pb.firstReply || pb.secondReply, failure: pb.failure, assumption: pb.unverified}});
     };
+    // Prep session (phase 2 R3): a guided flow that ends in a playbook and its battle card.
+    function mountSession(host) {
+      const P = root.WHPractice, items = P?.cases ? P.cases(c) : [];
+      const seen = new Set((P?.history ? P.history(c.game) : []).map(r => r.id));
+      ui.session = root.WHPrepSession.mount(host, {game: c.game, branches: BRANCH[c.game], items, seen, canLoad: !!h.loadArmy}, {
+        save(d) {
+          const saved = R().savePlaybook(root.WHPrepSession.toPlaybook(d, c.game, c.army));
+          if (!saved) return null;
+          ui.session = null; ui.open = {kind: "card", id: saved.id}; draw();
+          return saved.id;
+        },
+        async load(id) { const p = PF().byId(id); if (p) await h.loadArmy?.(c.opp, PF().asArmy(p, c.game)); },
+        practise(id) { h.start?.(id); },
+        close() { ui.session = null; ui.open = null; draw(); }
+      }, ui.session || undefined);
+    }
     const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.value]));
     const stopTimer = () => { clearInterval(ui.timer); ui.timer = null; };
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b || !el.contains(b)) return;
       const d = b.dataset;
+      if (d.prepSession !== undefined) { ui.open = {kind: "session"}; ui.session = null; draw(); return; }
       if (d.prepPlay) { const p = PF().byId(d.prepPlay); ui.open = {kind: "form", b: {opponentId: p.id}, opp: p.plan + " · " + p.faction}; draw(); }
       else if (d.prepCustomgo !== undefined) { const v = el.querySelector("[data-prep-custom]").value.trim(); if (v) { ui.open = {kind: "form", b: null, opp: v}; draw(); } }
       else if (d.prepLoad) { const p = PF().byId(d.prepLoad); await h.loadArmy?.(c.opp, PF().asArmy(p, c.game)); }
@@ -186,6 +235,10 @@
           stopTimer(); msg.textContent = "Time. Did you cover the plan, both branches, the failure plan and what you have not checked?";
         }, 1000);
       }
+      else if (d.expTemplate) {
+        for (const [k, v] of Object.entries(NAZ)) { const f = el.querySelector('[data-exp="' + k + '"]'); if (f) f.value = v; }
+        el.querySelector("[data-exp-msg]").textContent = "Filled in. Put your three-Meganobz list in Before and your five-Meganobz list in After, then save.";
+      }
       else if (d.expSave !== undefined) {
         const v = k => el.querySelector('[data-exp="' + k + '"]').value;
         const x = R().saveExperiment({game: c.game, faction: c.ownName, title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
@@ -201,7 +254,7 @@
     };
     draw();
   }
-  const api = {render, missing, diff, cardText, planArmy, BRANCH};
+  const api = {render, missing, diff, cardText, planArmy, refFight, BRANCH, NAZ};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPrep = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

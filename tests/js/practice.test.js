@@ -17,7 +17,7 @@ assert.match(stay.scene,/Wraiths in the centre.+Immortals/);
 assert.match(stay.why,/8 VP or move for 6/);
 assert.match(leave.why,/8 VP or move for 13/);
 assert.match(leave.question,/Hexmark/);
-assert.deepEqual(key(cards,"Scoring"),[0,1]);
+assert.deepEqual(key(cards.filter(q=>!q.mission),"Scoring"),[0,1]);
 assert.deepEqual(key(cards,"Counterplay"),[0,1]);
 assert.deepEqual(key(cards,"Timing"),[0,1,0,1]);
 const fights=cards.filter(q=>q.title==="Which fight comes first?");
@@ -49,7 +49,7 @@ for(const ma of base.deck.force_dispositions)for(const mb of base.deck.force_dis
 }
 const aos={game:"aos",deck:require("../../web/missions_aos.json"),own:[{name:"Gore-gruntas"},{name:"Ardboyz"}],enemy:[{name:"Blood Knights"}]};
 const sigmar=P.cases(aos);
-assert.deepEqual(key(sigmar,"Scoring"),[3,1]);
+assert.deepEqual(key(sigmar.filter(q=>!q.mission),"Scoring"),[3,1]);
 assert.match(sigmar[0].why,/10 and 6/);
 assert.match(sigmar[1].why,/10 and 11/);
 assert.deepEqual(key(sigmar,"Priority"),[1,0,1]);
@@ -57,7 +57,7 @@ assert.deepEqual(by(sigmar,"Timing").filter(q=>q.title==="How many turns in a ro
 assert.match(by(sigmar,"Priority")[0].scene,/Gore-gruntas.+Ardboyz.+Blood Knights/);
 assert.equal(by(sigmar,"Counterplay").length,0);
 assert.doesNotMatch(JSON.stringify(sigmar),/Command phase|Meganobz|Heroic Intervention/);
-assert.deepEqual(key(P.cases({...aos,battleplan:"Caverns of Slaughter"}),"Scoring"),[3,3]);
+assert.deepEqual(key(P.cases({...aos,battleplan:"Caverns of Slaughter"}).filter(q=>!q.mission),"Scoring"),[3,3]);
 
 function browser(storage=true) {
   const {window:w}=new JSDOM('<div id="host"></div>',{url:storage?"https://example.invalid/":"about:blank",runScripts:"outside-only"});

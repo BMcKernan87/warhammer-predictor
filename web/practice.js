@@ -110,6 +110,8 @@
       out.push({id,skill,title,scene,question,choices,answer,why,cue,variant,source:source||SOURCES[skill]||"",...(extra||{})});
     }
     (aos?sigmar:battle)({...c,own,enemy},add);
+    // Phase 2 R3: kill-or-score exercises with stated numbers.
+    (root.WHMissionCases || (node ? require("./mission_cases.js") : null))?.add({...c,own,enemy},add);
     const [hammer]=names(own,[/Meganobz|Skorpekh|Gore.gruntas|Blood Knights/i]);
     const [target]=names(enemy,[/Wraiths|Boyz|Gore.gruntas|Blood Knights/i]);
     const odds = aos ? A()?.chargeChance : T()?.chargeChance;
