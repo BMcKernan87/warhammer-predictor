@@ -73,6 +73,11 @@
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
     const allyIdx = (opts.allies || []).filter(Boolean).map(r => ({faction: r.faction, idx: buildIndex(r)}));
     const fac = norm(rules.faction);
+    // AoS enhancements (heroic traits, artefacts of power, monstrous traits), also an Army of Renown's own, by name
+    const AOS_ENH = /^(Heroic Traits|Artefacts of Power|Monstrous Traits)$/;
+    const aosEnh = game === "aos" ? new Map((rules.faction_rules || []).filter(x => AOS_ENH.test(x.kind) || AOS_ENH.test(x.group || "")).map(x => [norm(x.name), x.name])) : new Map();
+    const addEnh = (u, name) => { const k = norm(String(name).replace(PTS, "").replace(/\s*\(\+?\d+\s*pts?\)\s*$/i, "")), n = aosEnh.get(k) || String(name).trim(); (u.enhs ||= []); if (!u.enhs.includes(n)) u.enhs.push(n); if (!u.enh) u.enh = n; };
+    const ENH_LINE = /^(?:enhancements?|heroic traits?|artefacts?(?: of power)?|monstrous traits?)\s*[:–-]\s*(.+)$/i;
     let cur = null, group = 0, inGroup = false, seen = new Set(), prevBullet = false;
     const skip = new Set((opts.skipNames || []).map(norm));
     const lines = String(text).replace(/\r/g, "").split("\n");
@@ -116,6 +121,7 @@
         if ((m = b.match(/^attached as:\s*(leader|bodyguard|support)/i))) { cur.role = m[1].toLowerCase(); continue; }
         if (/^warlord$|^general$/i.test(b)) { cur.warlord = true; continue; }
         if (/^reinforced$/i.test(b)) { cur.reinforced = true; continue; }
+        if (game === "aos" && ((m = b.match(ENH_LINE)) || aosEnh.has(norm(b.replace(PTS, ""))))) { addEnh(cur, m ? m[1] : b); continue; }
         if ((m = b.match(/^enhancements?:\s*(.+)$/i))) { cur.enh = m[1].trim(); continue; }
         if ((m = b.match(/^(\d+)\s*x\s+(.+)$/i)) && !/^◦/.test(line) && isModelOf(cur.unit, m[2].split(":")[0])) { if (cur.lineCount) { cur.count = 0; cur.lineCount = false; } cur.count = (cur.count || 0) + +m[1]; if (/:\s*(.+)$/.test(m[2])) cur.wargear.push(m[2].split(":").slice(1).join(":").trim()); continue; }
         cur.wargear.push(b.replace(/^(\d+)\s*x\s+/i, "$1x "));
@@ -124,6 +130,7 @@
       // non-bullet wargear / enhancement lines under a unit ("1 Shuriken pistol", "4 with Agent firearm", "Enhancement: X")
       if (cur && !isBullet) {
         let m2;
+        if (game === "aos" && ((m2 = body.match(ENH_LINE)) || aosEnh.has(norm(body.replace(PTS, ""))))) { addEnh(cur, m2 ? m2[1] : body); continue; }
         if ((m2 = body.match(/^enhancements?:\s*(.+?)(\s*\(\+?\d+\s*pts?\))?$/i))) { cur.enh = m2[1].trim(); continue; }
         if (/^\d+\s+with\s+/i.test(body)) { cur.wargear.push(body); continue; }
         if ((m2 = body.match(/^(\d+)\s+(.+)$/)) && !matchName(idx, m2[2]) && (cur.unit.weapons || []).some(w => norm(m2[2]).includes(norm(w.name).split(" ")[0]))) { cur.wargear.push(m2[1] + "x " + m2[2]); continue; }

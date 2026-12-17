@@ -88,6 +88,8 @@
         else def.wound=(def.wound||0)-1;
         read.push(a.name);continue;
       }
+      const rm=passive(a)&&(txt.match(/^Effect: Subtract (\d) from the Rend characteristic of (melee |ranged )?weapons used for (?:shooting |combat )?attacks that target this unit\.$/i)||txt.match(/^Effect: Subtract (\d) from the Rend characteristic of (melee )weapons used by enemy units while they are in combat with this unit\.$/i));
+      if(rm){const v=+rm[1],sc=(rm[2]||"").trim().toLowerCase();if(sc!=="ranged")def.rendMinusMelee=(def.rendMinusMelee||0)+v;if(sc!=="melee")def.rendMinusRanged=(def.rendMinusRanged||0)+v;read.push(a.name);continue;}
       if(/defensive/i.test(a.type||"")||/ward|subtract 1 from (hit|wound)|add 1 to save|heal \(|damage points? (allocated|inflicted) .* is reduced/i.test(txt))notModelled.push(a.name);
     }
     const target={...t,def};
@@ -258,6 +260,7 @@
         } else {
           if(k==="ward")ward=ward?Math.min(ward,v):v;
           else if(k==="hit"){const f=melee?"hitMelee":"hitRanged";def[f]=(def[f]||0)+v;}
+          else if(k==="rendMinus"){const f=melee?"rendMinusMelee":"rendMinusRanged";def[f]=(def[f]||0)+v;}
           else def[k]=(def[k]||0)+v;
           hit=true;
         }
@@ -366,7 +369,7 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
     const rows=opts.map(x=>{const k=key(x),on=ticked.includes(x);
       const cvIn=(x.kind==="spell"||x.kind==="prayer")&&x.source==="warscroll"?` <input type="number" min="2" max="12" data-cv="${esc(x.src)}" value="${st.cv[x.src]??""}" placeholder="value" aria-label="${esc(x.name)} ${x.kind==="spell"?"casting":"chanting"} value">`:"";
       return `<label class="chk"><input type="checkbox" data-m="${esc(k)}"${on?" checked":""}><span class="mg-t"><b>${esc(x.name)}</b>: ${esc(x.label)}<span class="src">${esc(army(x)+" "+(KIND[x.kind]||x.kind).toLowerCase()+"; "+odds(x))}</span>${cvIn}</span></label>`;});
-    return `<fieldset class="whatif mg"><legend>Spells, prayers, auras and battle traits</legend>${rows.length?rows.join(""):'<p class="src">None of the two armies\' spells, prayers, auras or battle traits that the page can read changes this attack.</p>'}
+    return `<fieldset class="whatif mg"><legend>Spells, prayers, auras, battle traits and enhancements</legend>${rows.length?rows.join(""):'<p class="src">None of the two armies\' spells, prayers, auras or battle traits that the page can read changes this attack.</p>'}
 <p class="src">Read from the warscrolls, the lores named in each list and the battle traits. Tick one only when it applies on the table (range, target, condition). The attacking army's ticks go under "With buffs", the defender's under "debuffs". A spell's chance includes the 1-in-36 miscast and, when the other army has a WIZARD, one unbind attempt. Spells and prayers the page can't read are listed under Rules in play.</p></fieldset>`;
   }
   // Panel controller (browser). ctx(): {match:{A,B}, names:{A,B}, formation:{A,B} (formationEffects results), deps}

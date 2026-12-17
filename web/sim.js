@@ -180,11 +180,11 @@ function rulesText() {
   const uniq = m => [...new Map(m.found.map(x => [x.unit.name, x.unit])).values()];
   return `OFFICIAL RULES (Wahapedia). Use these exact profiles.
 == Army A rules ==
-${armyRulesBrief(RS.a, detName(SIM.setup.da))}
+${armyRulesBrief(RS.a, detName(SIM.setup.da), typeof MATCH !== "undefined" ? MATCH.a : null)}
 == Army A datasheets ==
 ${uniq(MATCH.a).map(unitBrief).join("\n\n")}
 == Army B rules ==
-${armyRulesBrief(RS.b, detName(SIM.setup.db))}
+${armyRulesBrief(RS.b, detName(SIM.setup.db), typeof MATCH !== "undefined" ? MATCH.b : null)}
 == Army B datasheets ==
 ${uniq(MATCH.b).map(unitBrief).join("\n\n")}
 

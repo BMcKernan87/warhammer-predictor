@@ -1179,15 +1179,22 @@ function unitBrief(u) {
   }
   return `### ${u.name} (${u.role})\nProfile: ${statLine(u)}\nKeywords: ${u.keywords.join(", ")}\n${u.composition.length ? "Composition: " + clip(u.composition.join("; "), 200) + "\n" : ""}Weapons:\n${u.weapons.map(w => `- ${w.name} [${w.type}${w.range && w.range !== "Melee" ? " " + w.range + '"' : ""}] A${w.A} ${w.skill === "-" ? "N/A (auto-hit)" : (w.type === "Melee" ? "WS" : "BS") + w.skill + "+"} S${w.S} AP${w.AP} D${w.D}${w.abilities ? " — " + w.abilities : ""}`).join("\n")}\nAbilities: ${u.abilities.map(a => a.text ? `\n- ${a.name}: ${clip(a.text, 1500)}` : a.name).join(", ")}${u.leads.length ? `\n${u.abilities.some(a => a.name === "Support") ? "SUPPORT unit; can attach to" : "Can lead"}: ${u.leads.join(", ")}` : ""}${u.damaged ? "\nDamaged profile: " + clip(u.damaged, 400) : ""}${u.transport ? "\nTransport: " + clip(u.transport, 600) : ""}${u.loadout ? "\nDefault wargear: " + clip(u.loadout, 600) : ""}${(u.options || []).length ? "\nWargear options: " + clip(u.options.join(" | "), 900) : ""}${(u.points || []).length ? "\nPoints: " + u.points.map(p => `${p.models} ${String(p.cost).trim()}`).join("; ") : ""}`;
 }
-function armyRulesBrief(rules, det) {
+function aosEnhBrief(rules, match, det) {
+  // heroic traits, artefacts and monstrous traits named on units in the list, with their full text
+  if (typeof WHMagic === "undefined" || !match) return "";
+  const ren = det && rules.faction_rules.some(x => x.kind === det) ? det : null, E = WHMagic.enhancementsOf(rules, match, ren);
+  return E.length ? `\nEnhancements in this list:\n${E.map(e => e.found ? `- ${e.name} (${e.kind} on ${e.unit}): ${clip(e.text, 1200)}` : `- ${e.name} on ${e.unit}: not found in the faction rules (do not guess its effect)`).join("\n")}` : "";
+}
+function armyRulesBrief(rules, det, match = null) {
   if (!rules) return "(no official rules found for this army)";
   if (GAME === "aos") {
     const traits = rules.faction_rules.filter(x => x.kind === "Battle Traits");
     // an Army of Renown (Big Waaagh!): its own battle traits, heroic traits, artefacts and lores from the rules data
     const renown = det && rules.faction_rules.filter(x => x.kind === det);
-    if (renown && renown.length) return `Army of Renown ${det}. Its battle traits:\n${renown.filter(x => x.group === "Battle Traits").map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\nIts other rules: ${renown.filter(x => x.group !== "Battle Traits").map(x => `${x.name} (${x.group})`).join(", ")}.\nFaction battle traits in the data (Ironjawz and Kruleboyz; check which an Army of Renown keeps before relying on them):\n${traits.map(t => `- ${t.name}: ${clip(t.text, 600)}`).join("\n")}\nBattle formation: none (Army of Renown).`;
+    const enh = aosEnhBrief(rules, match, det);
+    if (renown && renown.length) return enh.trimStart() + (enh ? "\n" : "") + `Army of Renown ${det}. Its battle traits:\n${renown.filter(x => x.group === "Battle Traits").map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\nIts other rules: ${renown.filter(x => x.group !== "Battle Traits").map(x => `${x.name} (${x.group})`).join(", ")}.\nFaction battle traits in the data (Ironjawz and Kruleboyz; check which an Army of Renown keeps before relying on them):\n${traits.map(t => `- ${t.name}: ${clip(t.text, 600)}`).join("\n")}\nBattle formation: none (Army of Renown).`;
     const form = rules.faction_rules.filter(x => x.kind === "Battle Formations" && x.group === det);
-    return `Battle traits:\n${traits.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\n${det ? `Battle formation ${det}:\n${form.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}` : "Battle formation: not specified"}`;
+    return enh.trimStart() + (enh ? "\n" : "") + `Battle traits:\n${traits.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}\n${det ? `Battle formation ${det}:\n${form.map(t => `- ${t.name}: ${clip(t.text, 1500)}`).join("\n")}` : "Battle formation: not specified"}`;
   }
   const ds = String(det || "").split(" + ").map(n => rules.detachments.find(x => x.name === n)).filter(Boolean);
   if (!ds.length) return "Detachment: not specified (do not assume a detachment's rules).";
@@ -1690,10 +1697,10 @@ ${promptScouting(s,[s.fa,s.fb]) || "none yet"}
 
 OFFICIAL RULES
 == Army A ==
-${armyRulesBrief(RS.a, detName(s.da))}
+${armyRulesBrief(RS.a, detName(s.da), MATCH.a)}
 ${[...new Map(MATCH.a.found.map(x => [x.unit.name, x.unit])).values()].map(unitBrief).join("\n\n")}
 == Army B ==
-${armyRulesBrief(RS.b, detName(s.db))}
+${armyRulesBrief(RS.b, detName(s.db), MATCH.b)}
 ${[...new Map(MATCH.b.found.map(x => [x.unit.name, x.unit])).values()].map(unitBrief).join("\n\n")}
 
 Reply with only JSON: ${GP_SCHEMA}
@@ -1856,12 +1863,12 @@ ${promptMeta(s,s.fb,{lists:2})}
 
 SUPPLIED RULES FROM WAHAPEDIA (edition-matched secondary source; official verification not implied). Use these profiles and rules within the stated limitations.
 == Army A army rules ==
-${armyRulesBrief(ra, detName(s.da))}
+${armyRulesBrief(ra, detName(s.da), MATCH.a)}
 == Army A unit datasheets ==
 ${ua.map(unitBrief).join("\n\n") || "(no units matched)"}
 ${MATCH.a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.a.missed.join("; ") : ""}
 == Army B army rules ==
-${armyRulesBrief(rb, detName(s.db))}
+${armyRulesBrief(rb, detName(s.db), MATCH.b)}
 == Army B unit datasheets ==
 ${ub.map(unitBrief).join("\n\n") || "(no units matched)"}
 ${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.b.missed.join("; ") : ""}
