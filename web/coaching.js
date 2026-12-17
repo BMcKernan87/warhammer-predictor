@@ -68,6 +68,32 @@
         (heavy&&units<=SMALL_ARMY?` With ${SMALL_ARMY} units or fewer, doing actions costs units the plan needs elsewhere; plan which units do them and when.`:"")};
   }
 
+  /* AoS mission fit (page facts, stated heuristic): what the army's two battle tactic cards (our missions_aos.json
+   * summary) ask for, against the list's unit count and its fast, flying and reserve units. A tactic that needs
+   * "N or more friendly units" somewhere, or units that did or didn't move or charge, is a positioning demand;
+   * one that needs units destroyed or damaged is a kill demand; one that needs control is a control demand. */
+  const AOS_SMALL_ARMY=8; // heuristic: 8 units or fewer is a small AoS army for multi-unit battle tactics
+  function aosTacticDemand(deck,cards){
+    if(!deck||!deck.battle_tactics||!Array.isArray(cards)||!cards.length)return null;
+    const rows=[];
+    for(const c of cards){const C=deck.battle_tactics[c];if(!C)continue;
+      for(const [tier,name,cond] of C.tactics||[]){
+        const n=Math.max(0,...[...String(cond).matchAll(/(\d+) or more friendly units/gi)].map(m=>+m[1]));
+        rows.push({card:c,tier,name,units:n||(/another|and a friendly unit|friendly units? .* and (?:a|another) friendly unit/i.test(cond)?2:/friendly unit/i.test(cond)?1:0),
+          kill:/destroyed|damage allocated|slain/i.test(cond),control:/control|contest/i.test(cond),move:/charged|did not move|wholly outside|within \d+" of the centre|territory/i.test(cond)});
+      }}
+    return rows.length?{cards:cards.filter(c=>deck.battle_tactics[c]),tactics:rows}:null;
+  }
+  function aosIntentCheck(P,deck,cards){
+    const d=aosTacticDemand(deck,cards);if(!P||!d)return null;
+    const units=(P.units||[]).filter(u=>!u.static).length,fast=(P.reach&&P.reach.fast||[]).length,fly=(P.reach&&P.reach.fly||[]).length,res=(P.reach&&P.reach.reserves||[]).length;
+    const multi=d.tactics.filter(t=>t.units>=2),maxN=Math.max(0,...d.tactics.map(t=>t.units)),kill=d.tactics.filter(t=>t.kill),pos=d.tactics.filter(t=>t.move);
+    const flag=multi.length>=2&&units<=AOS_SMALL_ARMY;
+    return {cards:d.cards,tactics:d.tactics.length,multi:multi.length,maxUnits:maxN,kill:kill.length,positioning:pos.length,units,fast,fly,reserves:res,flag,
+      text:`Battle tactic cards ${d.cards.join(" + ")}: ${d.tactics.length} tactics; ${multi.length} need 2 or more friendly units in place (up to ${maxN}), ${pos.length} need units to move, charge or stand somewhere, ${kill.length} need enemy units damaged or destroyed. This list has ${units} units, ${fast} with Move 10"+, ${fly} with FLY and ${res} that can set up from reserve.`+
+        (flag?` With ${AOS_SMALL_ARMY} units or fewer, the multi-unit tactics pull units away from the fight; pick which turns you aim for them and which units do them.`:"")};
+  }
+
   // ---------------------------------------------------------------- page
   const ESC=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   function archetypeHtml(id,esc=ESC){
@@ -83,6 +109,6 @@
     return parts.join("");
   }
 
-  const api={VERSION,SOURCE,PRINCIPLES,ARCHETYPES,SMALL_ARMY,frameworkLines,PACE_SPEC,PREP_SPEC,CHECKLIST_SPEC,SCHEMA_IDENTITY,SCHEMA_MATCHUP,checkPlan,actionDemand,intentCheck,archetypeHtml,checksHtml};
+  const api={VERSION,SOURCE,PRINCIPLES,ARCHETYPES,SMALL_ARMY,frameworkLines,PACE_SPEC,PREP_SPEC,CHECKLIST_SPEC,SCHEMA_IDENTITY,SCHEMA_MATCHUP,checkPlan,actionDemand,intentCheck,AOS_SMALL_ARMY,aosTacticDemand,aosIntentCheck,archetypeHtml,checksHtml};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHCoaching=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -859,6 +859,7 @@ fieldset.ot-pick{display:block}
 <script src="drill.js"></script>
 <script src="aos_magic.js"></script>
 <script src="aos_commands.js"></script>
+<script src="aos_listcheck.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script src="reminders.js"></script>
@@ -1093,12 +1094,17 @@ function listCheck(m, side, s = state()) {
   const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
   const issues = [], notes = [];
   if (GAME === "aos") {
-    const limit = 2000, tot = m.found.reduce((t, e) => t + pts(e), 0);
+    // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
+    const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
+    const limit = 2000, tot = m.found.reduce((t, e) => t + pts(e), 0) + (L ? L.surcharge : 0);
     const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
     if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
-    if (heroes > 5) issues.push(`${heroes} Heroes: at most 5 regiments`);
-    if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
-    const gen = m.found.filter(e => e.warlord).length; if (!gen) notes.push("no General marked");
+    if (L) { issues.push(...L.issues); notes.push(...L.notes); }
+    if (!L || !L.marked) {
+      if (heroes > 5) issues.push(`${heroes} Heroes: at most 5 regiments`);
+      if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
+    }
+    const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
     return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
   const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = BATTLE_SIZES[size];
@@ -1340,7 +1346,8 @@ function profileDetails(side, open = false) {
 function coachChecks(g, side, s) {
   const C = COACH(); if (!C) return "";
   let P = null; try { P = apFacts(side.toLowerCase()); } catch (e) {}
-  let intent = null; try { intent = GAME === "40k" ? C.intentCheck(P, typeof deck === "function" ? deck() : null, side === "A" ? s.ma : s.mb) : null; } catch (e) {}
+  let intent = null; try { intent = GAME === "40k" ? C.intentCheck(P, typeof deck === "function" ? deck() : null, side === "A" ? s.ma : s.mb)
+    : C.aosIntentCheck ? C.aosIntentCheck(P, typeof deck === "function" ? deck() : null, typeof aosCards === "function" ? aosCards(side === "A" ? s.ma : s.mb) : []) : null; } catch (e) {}
   return `<h4 class="gp-h">Coaching check <span class="src">intent, tempo, mission fit</span></h4>` + C.checksHtml(C.checkPlan(g, P), intent, esc);
 }
 function identityHtml(id, side, s) {
@@ -1363,6 +1370,11 @@ function frameworkText() {
   if (GAME === "40k") existing.push(
     "- [Attached units] Price each leader, support and bodyguard together once. Compare their job, delivery, survival and the independent unit lost to pay for a change. Treat total OC and effectiveness as context only.",
     "- [Conditions] Check detachment, target, keywords, range, phase, resources and attached state per effect. Separate an unassisted activation, an eligible CP spend and the chance to reach combat. Label missing scenario maths unverified. Include the opposing response and one measurable reason to change the plan."
+  );
+  if (GAME === "aos") existing.push(
+    "- [Priority] From round 2 the priority roll decides who goes first, so a double turn is possible. For each round, say what each side does if it wins and if it loses the roll, what is exposed to a double turn, and whether to take or give the first turn when choosing.",
+    "- [Underdog and CP] Each side has 4 CP a round (+1 underdog, +1 fewer auxiliary units) and loses unspent CP. Plan the round's commands (Redeploy, Counter-charge, All-out Defence, Forward to Victory, Power Through, Rally) and keep CP for the opponent's turn when it matters. Say when falling behind on VP buys the underdog's extra CP and twist.",
+    "- [Battle tactics] Name the battle tactic each side aims for each turn, which units do it, and what the attempt costs the main plan; a missed tactic is 5 VP."
   );
   return existing.concat([
     "- [Access] Before calling a threat answered, identify distinct available activations that can actually reach it through terrain, screens, reserve restrictions and reactive movement. Do not count one unit twice or assume all attackers can converge.",
