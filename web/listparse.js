@@ -73,6 +73,7 @@
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
     const allyIdx = (opts.allies || []).filter(Boolean).map(r => ({faction: r.faction, idx: buildIndex(r)}));
     const fac = norm(rules.faction);
+    let regiment = null, regCount = 0;
     // AoS enhancements (heroic traits, artefacts of power, monstrous traits), also an Army of Renown's own, by name
     const AOS_ENH = /^(Heroic Traits|Artefacts of Power|Monstrous Traits)$/;
     const aosEnh = game === "aos" ? new Map((rules.faction_rules || []).filter(x => AOS_ENH.test(x.kind) || AOS_ENH.test(x.group || "")).map(x => [norm(x.name), x.name])) : new Map();
@@ -108,6 +109,8 @@
       if (!isBullet && dispo.some(m => norm(m) === norm(body))) { res.disposition = dispo.find(m => norm(m) === norm(body)); continue; }
       if (!isBullet && (norm(body) === fac || norm(body).startsWith(fac + " ") && !/\d/.test(body))) { res.faction = rules.faction; continue; }
       if (/^attached unit\b/i.test(body)) { finish(); group++; inGroup = true; continue; }
+      // AoS regiments: "General's Regiment" / "Regiment 2", "Auxiliary Units", "Regiments of Renown"; anything else ends them
+      if (!isBullet && game === "aos" && HEADER.test(body)) { regiment = /^(general's regiment|regiment \d+)/i.test(body) ? (regCount += 1) : /^auxiliary units?/i.test(body) ? "aux" : /^regiments? of renown/i.test(body) ? "ror" : null; }
       if (!isBullet && HEADER.test(body)) { finish(); if (!/^attached/i.test(body)) inGroup = false; continue; }
       // ----- bullets belong to the current unit -----
       const unitBullet = isBullet && !/^◦/.test(line) && !/^\d+\s*x\s+/i.test(body) && !/^(attached as|enhancements?|warlord|general|reinforced)\b/i.test(body) && (() => {
@@ -136,7 +139,7 @@
         if ((m2 = body.match(/^(\d+)\s+(.+)$/)) && !matchName(idx, m2[2]) && (cur.unit.weapons || []).some(w => norm(m2[2]).includes(norm(w.name).split(" ")[0]))) { cur.wargear.push(m2[1] + "x " + m2[2]); continue; }
       }
       // ----- a unit line -----
-      let name = body.replace(/^[A-Z]{1,4}\d*\s*:\s*/, ""), count = null, enh = null, leads = null, extraGear = null;
+      let joinAs = null, name = body.replace(/^[A-Z]{1,4}\d*\s*:\s*/, ""), count = null, enh = null, leads = null, extraGear = null;
       const wm = name.match(/^(.+?\d+\s*(?:points|pts))\s*[-–:]\s*(.+)$/i); if (wm) { name = wm[1]; extraGear = wm[2]; }
       let pm = name.match(PTS); const pts = pm ? +pm[1].replace(/[ ,]/g, "") : null; if (pm) name = name.slice(0, pm.index).trim();
       if (pts && pts >= 500) { finish(); continue; } // army title / total line
@@ -162,7 +165,10 @@
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
       let isGeneral = false;
       for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
-        if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true; else if (!enh) enh = pm2[2].trim(); else break;
+        if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true;
+        // AoS: "(Headstompa)" names the role a HERO joins a regiment as; only a known enhancement name is an enhancement
+        else if (game === "aos" && !aosEnh.has(norm(pm2[2])) && !joinAs) joinAs = pm2[2].trim();
+        else if (!enh) enh = pm2[2].trim(); else break;
         name = pm2[1].trim();
       }
       let u = matchName(idx, name), ally = null;
@@ -170,7 +176,7 @@
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;

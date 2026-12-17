@@ -580,6 +580,23 @@ Read from Wahapedia's AoS 4th edition core rules page in a browser with Bryan's 
 - **Coverage on the 2026-11-22 export** (heroic traits, artefacts and battle formations with at least one sentence the page reads, before → after): battle formations 22 → 28 of 151, artefacts 27 → 32 of 138, heroic traits 14 → 20 of 138, monstrous traits 5 → 8 of 24, Army of Renown traits 46 → 58 of 403. Most of the rest are movement, set-up and faction resource rules, which the page lists by kind instead of applying.
 - **Tests.** `tests/js/aos_enhancements.test.js` (list parsing, per-unit application, the Rules in play line, the D3 mortal-damage average, the unread kinds and the kernel's Rend reduction against a hand-worked save) on synthetic warscrolls.
 
+## AoS list check (2026-12-17)
+
+`web/aos_listcheck.js` (`WHAoSList`), from the Army Composition 2026-27 section of the core rules page (read 2026-12-17). Before, the AoS list check only compared points, the number of HEROES and a rough unit count.
+
+- **Regiments** are read from the list's "General's Regiment" / "Regiment N" / "Auxiliary Units" / "Regiments of Renown" headers (`listparse.js` sets `regiment`). In each regiment the first HERO leads; up to 3 non-HERO units (4 in the general's regiment); 1 to 5 regiments. Each unit must fit one of the leader's battle-profile options (`regiment_options` in the rules data, such as "0-1 Cavalry, Any Infantry"), matched by unit name, the faction, a unit keyword or battle-profile keyword (singular or plural), or for a HERO the role its notes say it can join as ("(Headstompa)" in the list is read as that role, not as an enhancement). Option limits are honoured with an exact assignment. In a combined army (Orruk Warclans) a HERO that exists once per sub-faction may lead with any of its versions.
+- **General, reinforced, UNIQUE, enhancements.** One general, a HERO that leads its regiment, and the WARMASTER if there is one. Reinforced units: not size 1, not UNIQUE, not when the battle profile says so, at most twice the size. UNIQUE once, never with an enhancement. Enhancements: found in the faction rules, one per table, never the same one twice, never two of a type on a unit; on a non-HERO the page asks you to check the table's eligibility.
+- **Auxiliary units** add +20 points for each after the first, cumulative; the total includes it and the CP rule is noted.
+- **Not checked.** Regiment of Renown points and eligibility, and the eligibility rules inside each enhancement table. Lists without regiment headers skip the regiment checks and say so. The check's problems and notes reach Pip through the evidence contract as before.
+- **Tests.** `tests/js/aos_listcheck.test.js` (a legal list, option limits, a HERO without a role, too many units, WARMASTER, UNIQUE, reinforced, enhancement tables and the auxiliary surcharge). The two AoS example lists on the page pass with the real rules bundle (2026-11-22 export).
+
+## AoS coaching parity: Mission fit and framework lines (2026-12-17)
+
+- **Mission fit for AoS** (`WHCoaching.aosIntentCheck`). The plan cards' Coaching check had a 40K-only Mission fit line. AoS now gets one from the army's two battle tactic cards (our `missions_aos.json` summary): how many tactics need 2 or more friendly units in place (and the most any needs), how many need units to move, charge or stand somewhere, how many need enemy units damaged or destroyed, against the list's unit count, Move 10"+ units, FLY and reserve units. A list of 8 units or fewer whose cards have 2+ multi-unit tactics is flagged; the threshold is a stated heuristic, not fitted.
+- **AoS framework lines for Pip.** Three lines join the shared analysis framework for AoS prompts: the priority roll and double turn (plan both outcomes each round), CP and the underdog (4 CP a round, what to keep for the opponent's turn, which commands), and battle tactics (which one each turn, which units, what it costs). Prompt version pip-tactical-12.
+- **List-lab charge examples.** The 40K fixed examples (Nazdreg, Immortals) use declared unit numbers; the "Your matchup · charge and fight" mode already works for AoS lists (2D6 or 3D6, re-roll), so no fixed AoS example was added rather than commit warscroll numbers.
+- **Tests.** `tests/js/aos_coaching.test.js`.
+
 ## Damage odds table (2026-12-08)
 
 `web/odds_table.js` is a learning reference in the Tactical decision planner, for 40K (11th edition) and Age of Sigmar (4th). It needs no lists.

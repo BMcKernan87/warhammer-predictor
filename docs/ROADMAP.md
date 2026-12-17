@@ -106,6 +106,9 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] AoS: attack calculator, Army breakdown, Rules in play, tactical planner checks and list profile (`web/aos_play.js`, DATA.md "Age of Sigmar tools").
 - [x] AoS spells, prayers, auras and battle traits (`web/aos_magic.js`, DATA.md "Age of Sigmar magic"): casting, unbinding and chanting odds, read effects in the attack calculator with a cast-chance weighted figure, Rules in play lines for Pip, casting table in the odds table and Rule checks.
 - [x] AoS heroic traits, artefacts and monstrous traits read from the list and applied to their unit; Rend reduction in the kernel; more effect shapes and unread sentences counted by kind for Pip (DATA.md "AoS enhancements and the wider effect reader"). Movement, set-up and faction resource rules are listed, not modelled.
+- [x] AoS list check: regiments and the leader's options, general and WARMASTER, reinforced and UNIQUE units, enhancement tables, auxiliary surcharge (DATA.md "AoS list check"). Regiment of Renown points not checked.
+- [x] AoS Mission fit from battle tactic cards in the Coaching check, and AoS framework lines (priority roll, CP and underdog, battle tactics) for Pip (DATA.md "AoS coaching parity").
+- [ ] AoS: commands in the five-round replay; a winning-list comparison (needs an AoS winning-lists summary built from private data on Bryan's device); a preregistered AoS check of Pip on fresh battle reports.
 - [ ] Not yet covered: detachment rules and stratagems in the profile, casting values of warscroll spells and WIZARD/PRIEST power levels (not in the compiled data), manifestation warscrolls, spell and aura effects other than the read shapes, whether the identity text helps a player (no holdout claim).
 
 ## Local copy with Claude and ChatGPT keys (2026-12-07)
