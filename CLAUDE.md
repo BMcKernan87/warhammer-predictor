@@ -20,7 +20,7 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 pip install -e ".[dev]"
 python -m pytest                                    # 53 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 147 scripts
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 148 scripts
 ```
 
 - jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (62 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
@@ -33,10 +33,10 @@ The page cannot boot without the compiled rules bundle (`rules/index.json` and o
 
 ```bash
 python -m whpredict.rules_build <wahapedia-export> <rules-dir>       # compile a permitted export
-python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / meta_world_*.json / meta_winmix_40k.json aggregates
+python tools/stage_web.py --rules <rules-dir> --out <new-dir>       # stage; add --extras <dir> for meta_*.json / meta_world_*.json / meta_winmix_<game>.json aggregates
 python -m http.server --directory <new-dir>
 ```
 
 Check pages at phone width (400px) and desktop width (`node tools/smoke.js <staged-dir>` does both; `node tools/a11y.js <staged-dir>` checks labels, contrast, focus and target size in light and dark mode). Deploy steps and rollback: `docs/DEPLOY.md`. Staging writes `release.json` with the source commit and file hashes. The data forecast's `meta_*` aggregates are built from private data and only appear when passed with `--extras`.
 
-Tools that read `data/private/` or the rules bundle (run only with Bryan's inputs): `tools/build_web_data.py`, `aos_split.py`, `det_check.py`, `games_with_lists.py`, `herald_from_browser.py`, `save_event.py`, `skill_check.py`, `unit_impact.py`, `world_check.py`, `unitfreq.js`, `unitfreq_aos.py`, `featrun.js` (also Playwright), `winmix.js` (needs `meta_40k.json`), and the `whpredict factions` / `report` / `import-herald` commands.
+Tools that read `data/private/` or the rules bundle (run only with Bryan's inputs): `tools/build_web_data.py`, `aos_split.py`, `det_check.py`, `games_with_lists.py`, `herald_from_browser.py`, `save_event.py`, `skill_check.py`, `unit_impact.py`, `world_check.py`, `unitfreq.js`, `unitfreq_aos.py`, `featrun.js` (also Playwright), `winmix.js` (needs `meta_40k.json` or `meta_aos.json`), and the `whpredict factions` / `report` / `import-herald` commands.

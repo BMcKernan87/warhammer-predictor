@@ -78,7 +78,7 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 ## Matchup scenarios and AoS Tactics parity (2026-12-10)
 - [x] Scenario sub-tab (`web/scenario.js`, DATA.md "Matchup scenarios"): any unit of any army at a chosen model count attacks any other unit (charge and fight, fight, or shoot), and the target replies with whatever survives. 40K and AoS, exact over the first strike's casualties. Who strikes first is the user's choice when both fight; STRIKE-FIRST / Fights First abilities are pointed out, not applied.
 - [x] AoS Scoring sub-tab: "Copy decision prompt for Pip", as on the 40K side.
-- [x] AoS command checks in Rule checks (`web/aos_commands.js`, DATA.md "AoS core rules and commands"): all ten General's Handbook 2026-27 commands, read from the core rules page in a browser on 2026-12-17, with exact odds for Rally, Redeploy, At the Double, Counter-charge, Forward to Victory, Power Through and Magical Intervention, and the CP budget. Pip now gets an AoS core rules block, as 40K prompts do. Not yet in the five-round replay.
+- [x] AoS command checks in Rule checks (`web/aos_commands.js`, DATA.md "AoS core rules and commands"): all ten General's Handbook 2026-27 commands, read from the core rules page in a browser on 2026-12-17, with exact odds for Rally, Redeploy, At the Double, Counter-charge, Forward to Victory, Power Through and Magical Intervention, and the CP budget. Pip now gets an AoS core rules block, as 40K prompts do. Two of them are in the five-round replay (see below).
 - [ ] Scenario: optional buffs (as in the attack calculator), damaged 40K profiles, a chosen casualty order.
 
 ## Coaching principles and reported December changes (2026-12-10)
@@ -108,7 +108,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] AoS heroic traits, artefacts and monstrous traits read from the list and applied to their unit; Rend reduction in the kernel; more effect shapes and unread sentences counted by kind for Pip (DATA.md "AoS enhancements and the wider effect reader"). Movement, set-up and faction resource rules are listed, not modelled.
 - [x] AoS list check: regiments and the leader's options, general and WARMASTER, reinforced and UNIQUE units, enhancement tables, auxiliary surcharge (DATA.md "AoS list check"). Regiment of Renown points not checked.
 - [x] AoS Mission fit from battle tactic cards in the Coaching check, and AoS framework lines (priority roll, CP and underdog, battle tactics) for Pip (DATA.md "AoS coaching parity").
-- [ ] AoS: commands in the five-round replay; a winning-list comparison (needs an AoS winning-lists summary built from private data on Bryan's device); a preregistered AoS check of Pip on fresh battle reports.
+- [x] AoS: commands in the five-round replay (Forward to Victory and Power Through, CP each round; DATA.md "AoS commands in the five-round replay") and the winning-list comparison (`meta_winmix_aos.json`, 64 winning lists).
+- [ ] AoS: the other eight commands in the replay; a preregistered AoS check of Pip on fresh battle reports; refresh AoS data when Wahapedia posts the December Battlescroll export.
 - [ ] Not yet covered: detachment rules and stratagems in the profile, casting values of warscroll spells and WIZARD/PRIEST power levels (not in the compiled data), manifestation warscrolls, spell and aura effects other than the read shapes, whether the identity text helps a player (no holdout claim).
 
 ## Local copy with Claude and ChatGPT keys (2026-12-07)

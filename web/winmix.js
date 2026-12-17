@@ -1,9 +1,10 @@
-/* "Compare to winning lists": a list's role mix against real winning tournament lists (40K).
+/* "Compare to winning lists": a list's role mix against real winning tournament lists (40K and AoS).
  * Each unit's role is the best role from the page's Unit review scorer (unitreview.js, urReview with the
  * stated reference targets), the same tags Unit review shows. Role groups (share of the list's points):
- * damage = hammer + ranged, mobile = harasser + skirmisher, hold = holder + anvil, screen, support, transport.
- * The winning-list figures come from meta_winmix_40k.json, built offline by tools/winmix.js from the
- * winning lists in meta_40k.json (shipped with stage_web --extras, never in git; no player or event names).
+ * damage = hammer + ranged, mobile = harasser + skirmisher, hold = holder + anvil, screen, support, transport
+ * (40K only: Unit review has no AoS transport role, so AoS summaries leave that row out).
+ * The winning-list figures come from meta_winmix_<game>.json, built offline by tools/winmix.js from the
+ * winning lists in meta_<game>.json (shipped with stage_web --extras, never in git; no player or event names).
  * Winning lists only: this shows what winners look like, not what makes a list win.
  */
 (function(root){
@@ -83,7 +84,7 @@
     for(const k of COUNTS)values[k]=used.map(u=>u.profile[k]).sort((a,b)=>a-b);
     for(const g of SHARES)values[g]=used.map(u=>u.profile.share[g]).sort((a,b)=>a-b);
     const none={};for(const g of SHARES)none[g]=used.filter(u=>u.profile.share[g]<0.01).length;
-    return {version:VERSION,source:meta.source||"",collected:meta.collected||"",n:used.length,total:lists.length,skipped:skipped.length,
+    return {version:VERSION,game:meta.game||"40k",source:meta.source||"",collected:meta.collected||"",n:used.length,total:lists.length,skipped:skipped.length,
       dist,values,none,lists:used};
   }
   // share of the winning lists with a strictly lower value
@@ -93,9 +94,9 @@
     const scale=P.pts>0?TARGET_PTS/P.pts:1, scaled=Math.abs(P.pts-TARGET_PTS)>50;
     const rows=[];
     for(const k of COUNTS){const v=k==="cheap"?P[k]:r3(P[k]*(scaled?scale:1));rows.push(row(k,COUNT_LABEL[k],v,S.dist[k],S.values[k],false));}
-    for(const g of SHARES)rows.push(row(g,GROUP_LABEL[g],P.share[g],S.dist[g],S.values[g],true,S.none[g]));
+    for(const g of SHARES)if(!(S.game==="aos"&&g==="transport"))rows.push(row(g,GROUP_LABEL[g],P.share[g],S.dist[g],S.values[g],true,S.none[g]));
     const same=(S.lists||[]).filter(u=>u.faction===faction);
-    return {version:VERSION,pts:P.pts,scaled,rows,n:S.n,skipped:S.skipped,total:S.total,collected:S.collected,source:S.source,faction,same,independentCheap:P.independentCheap,peer:cohort(P,same,options)};
+    return {version:VERSION,game:S.game||"40k",pts:P.pts,scaled,rows,n:S.n,skipped:S.skipped,total:S.total,collected:S.collected,source:S.source,faction,same,independentCheap:P.independentCheap,peer:cohort(P,same,options)};
   }
   function row(key,label,value,d,xs,share,none){
     const p=percentile(value,xs), above=xs&&xs.length?Math.round(100*xs.filter(x=>x>value+1e-9).length/xs.length):null;

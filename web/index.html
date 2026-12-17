@@ -1471,14 +1471,16 @@ function abFacts(s){
 }
 function abPrompt(s){const F=abFacts(s);return F?AB_API().factsBlock(F,{A:s.fa||"Army A",B:s.fb||"Army B"}):"";}
 // Compare to winning lists (winmix.js): each list's role mix (Unit review's best role per unit, scored against the
-// reference units) against the winning tournament lists summarised in meta_winmix_40k.json (tools/winmix.js; --extras).
-// 40K only; excluded in rules-only benchmark mode (tournament-derived).
-const WM={key:{a:null,b:null},facts:{a:null,b:null},sum:undefined,loading:null};
+// reference units) against the winning tournament lists summarised in meta_winmix_<game>.json (tools/winmix.js; --extras).
+// 40K and AoS, one summary per game; excluded in rules-only benchmark mode (tournament-derived).
+const WM={key:{a:null,b:null},facts:{a:null,b:null},sum:{},loading:{}};
+function wmFile(){return "meta_winmix_"+(GAME==="aos"?"aos":"40k")+".json";}
 function loadWinmix(){
-  if(!WM.loading)WM.loading=fetch("meta_winmix_40k.json").then(r=>r.ok?r.json():null).then(j=>(WM.sum=j&&j.n?j:null)).catch(()=>(WM.sum=null));
-  return WM.loading;
+  const g=GAME==="aos"?"aos":"40k";
+  if(!WM.loading[g])WM.loading[g]=fetch(wmFile()).then(r=>r.ok?r.json():null).then(j=>(WM.sum[g]=j&&j.n?{...j,game:j.game||g}:null)).catch(()=>(WM.sum[g]=null));
+  return WM.loading[g];
 }
-function wmOn(){return GAME==="40k"&&typeof WHWinMix!=="undefined"&&!benchmarkMode();}
+function wmOn(){return (GAME==="40k"||GAME==="aos")&&typeof WHWinMix!=="undefined"&&!benchmarkMode();}
 function wmKey(side){const m=MATCH[side]||{},s=state();return JSON.stringify([GAME,s["f"+side],s["d"+side],(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear])]);}
 function wmFaction(f,S){
   const k=x=>String(x||"").toLowerCase().replace(/[^a-z]/g,""),fs=[...new Set((S.lists||[]).map(u=>u.faction))];
@@ -1510,10 +1512,10 @@ function wmCheckHtml(id,side){
 let WM_RUN=0;
 async function wmRender(){
   const w=$("#wm-wrap"),p=$("#wm-panel");if(!w||!p)return;
-  w.hidden=GAME!=="40k";if(GAME!=="40k"||!w.open)return;
+  const on=GAME==="40k"||GAME==="aos";w.hidden=!on;if(!on||!w.open)return;
   if(benchmarkMode()){p.innerHTML='<p class="src">Excluded in rules-only benchmark mode (it uses tournament lists).</p>';return;}
   const S=await loadWinmix();
-  if(!S){p.innerHTML='<p class="src">The winning-list summary (meta_winmix_40k.json) is not part of this build.</p>';return;}
+  if(!S){p.innerHTML='<p class="src">The winning-list summary ('+wmFile()+') is not part of this build.</p>';return;}
   const s=state(),run=++WM_RUN,sides=[["a",s.fa,"Army A"],["b",s.fb,"Army B"]].filter(([k])=>MATCH[k]&&MATCH[k].found.length);
   if(!sides.length){p.innerHTML='<p class="src">Paste and match a list first.</p>';return;}
   if(sides.some(([k])=>!wmCached(k)))p.innerHTML='<p class="src">Computing…</p>';
