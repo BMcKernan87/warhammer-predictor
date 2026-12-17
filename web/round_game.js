@@ -84,6 +84,19 @@
     const transport=lib("WHRoundTransport","./round_transport.js");
     const response=lib("WHRoundResponse","./round_response.js");
     const cp={own:0,enemy:0},braveryUsed={own:false,enemy:false};
+    // AoS core commands in the replay (General's Handbook 2026-27, our summary in aos_commands.js):
+    // 4 CP each round plus 1 for the underdog (fewer VP), unspent CP lost; each command once per army per phase.
+    // Spent greedily: Forward to Victory on a failed charge, then Power Through at the end of the turn.
+    const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
+    // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
+    const aux={own:0,enemy:0};
+    if(aosCommands)checks.add("AoS commands: Forward to Victory (failed charges) and Power Through (end of turn) spend CP automatically; Rally, Redeploy, Counter-charge, Covering Fire, All-out Attack/Defence, At the Double and Magical Intervention are not played.");
+    if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
+    const spend=(k,name,phase)=>{
+      const key=k+"|"+name+"|"+turn+"|"+phase;
+      if(!aosCommands||cp[k]<1||usedCommand.has(key))return false;
+      usedCommand.add(key);cp[k]--;return true;
+    };
     const ingress=!aos&&cfg.ingress===true;
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
     const goals=new Map(markers.map(m=>[m.id,m]));
@@ -150,7 +163,7 @@
     function record(){
       const lead=round?leadOf(round):null,double=aos&&round>1&&turn%2===1&&lead!==leadOf(round-1);
       const frame={round,turn,active,priority:aos&&round?{lead,double,chosen:!!priority[round]}:null,events,awards,moves,vp:{...vp},open:{...open},
-        ...position(),command,cp:aos?null:{...cp},checks:[...checks]};
+        ...position(),command,cp:aos&&!aosCommands?null:{...cp},checks:[...checks]};
       frames.push(frame);
       return frame;
     }
@@ -482,11 +495,18 @@
         // 40K also checks the nominated target against the full roll.
         // Reaching engagement range alone cannot satisfy that check.
         const gap=rangedTo(u,v);
-        const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8)),success=dice[0]+dice[1]>=required;
+        const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8));
+        let success=dice[0]+dice[1]>=required,reroll=null;
+        // Forward to Victory (1 CP): re-roll a failed charge roll.
+        if(!success&&aos&&spend(active,"Forward to Victory","charge")){
+          reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,"charge-ftv",i)*6));
+          success=reroll[0]+reroll[1]>=required;
+        }
         if(success){shift(u,t,"charge");u.charged=true;}
         describe("charge",u,"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+
+          (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
           (success?". Reached the target.":". Stay at the end of the normal move."),
-          {target:v.id,dice,required,success,distance:length,gap});
+          {target:v.id,dice,required,success,distance:length,gap,...(reroll?{reroll,command:"Forward to Victory",cost:1}:{})});
       }
     }
     function fight(){
@@ -503,6 +523,39 @@
         fought.add(u.id);attack(u,v,"melee");k=other(u.side);
       }
     }
+    // Power Through (1 CP, end of any turn): a unit that charged this turn inflicts D3 mortal damage on an
+    // enemy unit in combat with it that has a lower Health characteristic. Ward rolls apply; the follow-up
+    // move is not modelled (the group stays where it is).
+    function healthOf(u){const a=pieces.get(u.id)?.allocation;return Array.isArray(a)&&a.length&&a.every(x=>x?.wounds===a[0].wounds)?a[0].wounds:null;}
+    function powerThrough(){
+      if(!aosCommands||cp[active]<1)return;
+      const options=[];
+      for(const u of live(active)){
+        if(!u.charged)continue;
+        const h=healthOf(u);if(h==null)continue;
+        for(const v of engaged(u)){const hv=healthOf(v);if(hv!=null&&hv<h)options.push({u,v});}
+      }
+      if(!options.length)return;
+      options.sort((a,b)=>a.v.wounds-b.v.wounds||leader(a.u,b.u)||leader(a.v,b.v));
+      const {u,v}=options[0];
+      if(!spend(active,"Power Through","end"))return;
+      const roll=1+Math.floor(draw(seed,turn,u.key,"power-through")*3);
+      const ward=pieces.get(v.id)?.defence?.target?.fnp||null;
+      const saved=ward?Array.from({length:roll},(_,i)=>1+Math.floor(draw(seed,turn,u.key,"power-ward",i)*6)).filter(d=>d>=ward).length:0;
+      const damage=Math.min(v.wounds,roll-saved),before=remainingEntries(v),previous=v.models;
+      v.wounds-=damage;sync(v);
+      const destroyed=before.size-remainingEntries(v).size;
+      if(destroyed){
+        const e=witnessed[active];e.kills+=destroyed;
+        if(v.startedOn)e.startedObjectiveKill=1;
+        if(v.startedCentre)e.startedCentralKill=1;
+        if(v.startedOn||markers.some(m=>cost(u,m)<=3))e.objectiveKill=1;
+      }
+      describe("command",u,"Power Through (1 CP) → "+v.id+" "+v.name+" · D3 rolled "+roll+
+        (ward?", ward "+ward+"+ saved "+saved:"")+": "+damage+" mortal damage, "+(previous-v.models)+" models lost"+
+        (v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+" Follow-up move not modelled.",
+        {target:v.id,command:"Power Through",cost:1,roll,saved,damage,lost:previous-v.models,destroyed:!v.models});
+    }
     function score(k,window){
       const mission=aos?board.name:o[k+"Mission"];
       const input={mission,side:k,round,window,priorRound:roundVP[k],priorTotal:vp[k],events:{...witnessed[k]},tactics:null};
@@ -514,7 +567,8 @@
     function next(){
       if(turn>=10)return null;
       const starting=turn%2===0;
-      if(starting){roundVP.own=roundVP.enemy=0;round++;}
+      if(starting){roundVP.own=roundVP.enemy=0;round++;
+        if(aosCommands)for(const k of sides)cp[k]=4+(vp[k]<vp[other(k)]?1:0)+(aux[k]<aux[other(k)]?1:0);}
       active=starting?leadOf(round):other(leadOf(round));
       turn++;events=[];awards=[];moves=[];
       for(const m of markers)m.previous=m.owner;
@@ -536,6 +590,7 @@
       disembark("tactical");move();disembark("rapid");arrivals();shoot();charges();
       if(!aos)react();
       fight();
+      if(aos)powerThrough();
       capture(markers,available,aos);
       score(active,"own-end");score(other(active),"opponent-end");
       if(turn===10)for(const k of sides)score(k,"battle-end");

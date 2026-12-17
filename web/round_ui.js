@@ -178,7 +178,7 @@
     const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
     const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
     const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
-    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery"].includes(e.kind));
+    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command"].includes(e.kind)||e.command);
     const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>
       ${changes.length?`<details><summary>Command, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
     return `<p class="pip-note">${esc(lesson(f))}</p>${summary}

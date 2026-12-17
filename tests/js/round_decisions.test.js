@@ -274,9 +274,10 @@ test("40K command and reaction choices have no effect on an AoS replay",()=>{
   const layout="Into the Fire";
   const frames=exercise(o,{layout,shock:true,reanimation:true,bravery:true,intervention:"fray"});
   assert.deepEqual(frames,exercise(o,{layout,shock:false,reanimation:false}));
+  // With the AoS commands switched off no CP is tracked (round_aos_commands.test.js covers them on).
+  for(const f of exercise(o,{layout,commands:false}))assert.equal(f.cp,null);
   for(const f of frames){
     assert.equal(f.command,null);
-    assert.equal(f.cp,null);
     assert.ok(!f.events.some(e=>["shock","recovery","reaction"].includes(e.kind)));
   }
 });

@@ -1,5 +1,5 @@
 // Compare to winning lists in the real page: the panel compares each pasted list with a synthetic winning-list
-// summary (no tournament data), hides in Age of Sigmar and benchmark mode, scores against the reference units
+// summary (no tournament data), switches to the AoS summary in Age of Sigmar (no transport row), hides in benchmark mode, scores against the reference units
 // (urReview {ref:true}), feeds Pip's prompts and checks Pip's identity. 400px and desktop (jsdom@26.1.0).
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {JSDOM}=require("jsdom");
@@ -14,6 +14,9 @@ const ur=read("unitreview.js");assert.match(ur,/async function urReview\(side, o
 const u=(pts,role,oc=5)=>({name:role,n:5,pts,role,oc,ldr:null});
 const SUM=WM.summarize([["Space Marines",1000,600,400],["Space Marines",800,800,400],["Orks",1200,400,400],["Orks",600,1000,400]]
   .map(([f,d,h,m])=>({faction:f,record:"5-0",detachments:["Det"],disposition:"Take and Hold",rows:[u(d,"hammer"),u(h,"holder",20),u(m,"harasser")]})),{source:"synthetic",collected:"2026-12-12"});
+const SUM_AOS=WM.summarize([["Stormcast Eternals",600,1000,400],["Stormcast Eternals",700,900,400],["Orruk Warclans",900,700,400],["Orruk Warclans",500,1100,400]]
+  .map(([f,d,h,m])=>({faction:f,record:"5-0",detachments:["Formation"],rows:[u(d,"hammer"),u(h,"holder",20),u(m,"harasser")]})),{source:"synthetic AoS",collected:"2026-11-29",game:"aos"});
+assert.equal(SUM_AOS.game,"aos");assert.equal(SUM.game,"40k");
 const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(b=>b.includes("function renderPlan"));
 const bootAt=inline.lastIndexOf('window.addEventListener("hashchange", route);');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -23,7 +26,7 @@ for(const width of [400,1280]){
   const w=dom.window;Object.defineProperty(w,"innerWidth",{value:width});
   for(const f of ["calc.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js","winmix.js"])w.eval(read(f));
   const asked=[];
-  w.fetch=async u=>{asked.push(String(u));return String(u)==="meta_winmix_40k.json"?{ok:true,json:async()=>JSON.parse(JSON.stringify(SUM))}:{ok:false,json:async()=>null};};
+  w.fetch=async u=>{asked.push(String(u));const S={"meta_winmix_40k.json":SUM,"meta_winmix_aos.json":SUM_AOS}[String(u)];return S?{ok:true,json:async()=>JSON.parse(JSON.stringify(S))}:{ok:false,json:async()=>null};};
   w.eval(inline.slice(0,bootAt)+"\n;window.__run=code=>eval(code);");
   w.FIX=X;const run=c=>w.__run(c);
   // urReview stub: records the options and returns role rows (a damage-heavy, hold-light 2,000-pt list)
@@ -62,8 +65,14 @@ for(const width of [400,1280]){
   doc.getElementById("benchmark-mode").checked=true;await run("wmRender()");
   assert.match(panel.textContent,/Excluded in rules-only benchmark mode/);assert.equal(run("wmPrompt(state())"),"");
   doc.getElementById("benchmark-mode").checked=false;
-  // Age of Sigmar: hidden
-  run(`GAME="aos"`);await run("wmRender()");assert.equal(wrap.hidden,true);assert.equal(run("wmPrompt(state())"),"");
+  // Age of Sigmar: its own summary file, no transport row, the 40K figures never reused
+  run(`GAME="aos";state=()=>({fa:"Stormcast Eternals",fb:"Orruk Warclans",la:"list a",lb:"list b",da:"",db:"",ma:"",mb:"",ft:"",lay:"",benchmark:benchmarkMode()});`);
+  await run("wmRender()");assert.equal(wrap.hidden,false);assert.ok(asked.includes("meta_winmix_aos.json"));
+  const ta=panel.textContent;
+  assert.match(ta,/Army A: Stormcast Eternals/);assert.match(ta,/synthetic AoS/);assert.match(ta,/Stormcast Eternals winning lists in the data/);
+  assert.ok(!/Transport/.test(ta),"no transport row for AoS");
+  assert.match(run("wmPrompt(state())"),/WINNING-LIST MIX: Stormcast Eternals \(Army A\)/);
+  assert.ok(!/Transport/.test(run("wmPrompt(state())")));
   run(`GAME="40k"`);
 }
 // no summary file: the panel says so
@@ -76,5 +85,5 @@ for(const width of [400,1280]){
   w.document.getElementById("wm-wrap").open=true;await w.__run("wmRender()");
   assert.match(w.document.getElementById("wm-panel").textContent,/not part of this build/);
 }
-console.log("Compare to winning lists: panel, prompts, identity check, benchmark and AoS hiding, at 400px and desktop widths");
+console.log("Compare to winning lists: panel, prompts, identity check, benchmark mode and the AoS summary, at 400px and desktop widths");
 })().catch(e=>{console.error(e);process.exit(1);});

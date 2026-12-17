@@ -1,15 +1,15 @@
-// Build meta_winmix_40k.json for "Compare to winning lists": runs the page's own Unit review role scorer
-// (urReview against the reference units) over every winning list in meta_40k.json, then summarises the role
+// Build meta_winmix_<game>.json for "Compare to winning lists": runs the page's own Unit review role scorer
+// (urReview against the reference units) over every winning list in meta_<game>.json (40k or aos), then summarises the role
 // mixes with web/winmix.js. Headless (jsdom; same pin as CI). Reads private-derived data: run only with Bryan's
 // inputs; the output goes next to the other meta_*.json files (stage_web --extras), never into git.
-// usage: NODE_PATH=/tmp/wh-ui/node_modules node tools/winmix.js <staged-web-dir with rules/ and meta_40k.json> <out.json>
+// usage: NODE_PATH=/tmp/wh-ui/node_modules node tools/winmix.js <staged-web-dir with rules/ and meta_<game>.json> <out.json> [40k|aos]
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const { JSDOM, VirtualConsole } = require("jsdom");
-const [, , stage, outPath] = process.argv;
-if (!stage || !outPath) { console.error("usage: node tools/winmix.js <staged-web-dir> <out.json>"); process.exit(2); }
+const [, , stage, outPath, game = "40k"] = process.argv;
+if (!stage || !outPath || !["40k", "aos"].includes(game)) { console.error("usage: node tools/winmix.js <staged-web-dir> <out.json> [40k|aos]"); process.exit(2); }
 const WM = require("../web/winmix.js");
-const META = JSON.parse(fs.readFileSync(path.join(stage, "meta_40k.json"), "utf8"));
+const META = JSON.parse(fs.readFileSync(path.join(stage, "meta_" + game + ".json"), "utf8"));
 const html = fs.readFileSync(path.join(stage, "index.html"), "utf8")
   .replace(/<script src="https:[^"]*"><\/script>/g, "")            // no CDN scripts
   .replace(/<script src="([^"]+)"><\/script>/g, (m, f) => "<script>" + fs.readFileSync(path.join(stage, f), "utf8").replace(/<\/script/gi, "<\\/script") + "</script>");
@@ -42,6 +42,7 @@ const fire = (el, t = "change") => el.dispatchEvent(new w.Event(t, { bubbles: tr
 (async () => {
   for (let i = 0; i < 100 && !($("#fa") && $("#fa").options.length > 2); i++) await sleep(100);
   if (!$("#fa").options.length) throw Error("page did not boot: " + errors.join(" | "));
+  if (game === "aos") { w.eval('setGame("aos")'); for (let i = 0; i < 100 && !(w.eval("GAME") === "aos" && $("#fa").options.length > 2); i++) await sleep(100); await sleep(500); }
   const lists = [];
   for (const [faction, v] of Object.entries(META.factions || {})) {
     for (const L of v.lists || []) {
@@ -60,7 +61,7 @@ const fire = (el, t = "change") => el.dispatchEvent(new w.Event(t, { bubbles: tr
       lists.push(rec); process.stderr.write(".");
     }
   }
-  const S = WM.summarize(lists, {source: META.source || "winning lists in meta_40k.json", collected: META.collected || ""});
+  const S = WM.summarize(lists, {source: META.source || "winning lists in meta_" + game + ".json", collected: META.collected || "", game});
   fs.writeFileSync(outPath, JSON.stringify(S));
   console.log(`\nwrote ${outPath}: ${S.n} of ${S.total} lists used, ${S.skipped} left out; page errors ${errors.length}`);
   process.exit(0);
