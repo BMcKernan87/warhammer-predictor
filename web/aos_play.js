@@ -605,14 +605,19 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
 
   // ---------------------------------------------------------------- Rules in play
   // Core commands every army can use, in our own words from the core rules glossary (checked 2026-12-07).
+  // [name, "CP, timing", effect]: the ten General's Handbook 2026-27 core commands (full list and odds in aos_commands.js)
+  const CMDS=()=>near("./aos_commands.js","WHAoSCommands");
   const CORE_COMMANDS=[
+    ["Rally","1 CP, any hero phase","a unit not in combat rolls 6 dice; each 4+ heals 1, or Health-many points return a slain model"],
+    ["Magical Intervention","1 CP, enemy hero phase","a WIZARD or PRIEST casts, chants or banishes at −1"],
+    ["Redeploy","1 CP, enemy movement phase","a unit moves up to D6\""],
+    ["At the Double","1 CP, when a unit runs","+6\" instead of the run roll"],
+    ["Covering Fire","1 CP, enemy shooting phase","a unit shoots the nearest eligible enemy unit at −1 to hit"],
+    ["Counter-charge","2 CP, enemy charge phase","a unit charges"],
+    ["Forward to Victory","1 CP, after a charge roll","re-roll the charge roll"],
     ["All-out Attack","1 CP, when a unit attacks","+1 to its hit rolls, −1 to its save rolls"],
     ["All-out Defence","1 CP, when a unit is targeted","+1 to its save rolls"],
-    ["Redeploy","1 CP, enemy movement phase","a unit moves up to D6\""],
-    ["Counter-charge","2 CP, enemy charge phase","a unit charges"],
-    ["Covering Fire","1 CP, enemy shooting phase","a unit shoots the nearest eligible enemy unit at −1 to hit"],
-    ["At the Double","1 CP, when a unit runs","+6\" instead of the run roll"],
-    ["Forward to Victory","1 CP, after a charge roll","re-roll the charge roll"]];
+    ["Power Through","1 CP, end of any turn","a unit that charged inflicts D3 mortal damage on a lower-Health enemy it is fighting, then moves"]];
   function ripCompute(setup,A,B,deps={}){
     const UA=unitFacts(A,"A",deps),UB=unitFacts(B,"B",deps);
     if(!UA.length&&!UB.length)return null;
@@ -637,15 +642,20 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     return {version:VERSION,game:"aos",battleplan:bpName,gap,
       scoring:bp?bp.scoring:null,twists:bp?bp.twist:null,structure:(deck&&deck.structure)||[],season:(deck&&deck.season)||[],
       A:per(UA,UB,"A"),B:per(UB,UA,"B"),reach:{A:reach(UA),B:reach(UB)},
-      firstTurn:["A","B"].includes(setup&&setup.ft)?setup.ft:null,magic:deps.magic||null};
+      firstTurn:["A","B"].includes(setup&&setup.ft)?setup.ft:null,magic:deps.magic||null,
+      units:{A:UA.map(slimUnit),B:UB.map(slimUnit)}};
   }
+  // what the command lines need from a unit (kept small: the facts object is stored with the plan)
+  const slimUnit=u=>({name:u.name,models:u.models,health:u.health,move:u.move,static:u.static,caster:u.caster,weapons:u.weapons.some(w=>w.melee)?[{melee:true}]:[]});
   function ripLines(F,names){
     const L=[],li=(a,max=6)=>a.length?a.slice(0,max).join("; ")+(a.length>max?" and "+(a.length-max)+" more":""):"none";
     if(F.battleplan){
       L.push(`Battleplan ${F.battleplan}: ${(F.scoring||[]).map(x=>x.what+" "+x.vp+" VP ("+lc(x.when)+")").join("; ")}.`);
       if(F.twists&&F.twists.length)L.push("Twists: "+F.twists.join(" "));
     } else L.push("Battleplan not given: scoring and deployment distances are not applied.");
-    L.push("Core commands for both armies: "+CORE_COMMANDS.map(([n,w,e])=>n+" ("+w+"): "+e).join("; ")+".");
+    const CM=CMDS();
+    if(CM&&F.units)L.push(...CM.armyLines(F.units.A,F.units.B,names));
+    else L.push("Core commands for both armies: "+CORE_COMMANDS.map(([n,w,e])=>n+" ("+w+"): "+e).join("; ")+".");
     const pri=(F.structure||[]).filter(x=>/initiative|underdog|battle tactics/i.test(x));
     if(pri.length)L.push("Priority and scoring rules: "+pri.join(" "));
     for(const s of ["A","B"]){

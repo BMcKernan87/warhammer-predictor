@@ -78,7 +78,7 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 ## Matchup scenarios and AoS Tactics parity (2026-12-10)
 - [x] Scenario sub-tab (`web/scenario.js`, DATA.md "Matchup scenarios"): any unit of any army at a chosen model count attacks any other unit (charge and fight, fight, or shoot), and the target replies with whatever survives. 40K and AoS, exact over the first strike's casualties. Who strikes first is the user's choice when both fight; STRIKE-FIRST / Fights First abilities are pointed out, not applied.
 - [x] AoS Scoring sub-tab: "Copy decision prompt for Pip", as on the 40K side.
-- [ ] AoS command checks (Redeploy, Counter-charge, Covering Fire and the rest) in Rule checks: the 2026-27 command text could not be read from the source the page uses, so they are not built rather than approximated.
+- [x] AoS command checks in Rule checks (`web/aos_commands.js`, DATA.md "AoS core rules and commands"): all ten General's Handbook 2026-27 commands, read from the core rules page in a browser on 2026-12-17, with exact odds for Rally, Redeploy, At the Double, Counter-charge, Forward to Victory, Power Through and Magical Intervention, and the CP budget. Pip now gets an AoS core rules block, as 40K prompts do. Not yet in the five-round replay.
 - [ ] Scenario: optional buffs (as in the attack calculator), damaged 40K profiles, a chosen casualty order.
 
 ## Coaching principles and reported December changes (2026-12-10)
