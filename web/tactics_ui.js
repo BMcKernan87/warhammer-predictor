@@ -166,7 +166,8 @@
         select("tpm-mod",[["0","No modifier"],["1","+1"],["2","+2"],["-1","−1 (e.g. Magical Intervention)"]],"Modifier to the roll")+
         select("tpm-unbind",[["","No enemy WIZARD within 30\""],["0","One unbind attempt"],["1","Unbind attempt at +1"],["-1","Unbind attempt at −1"]],"Unbinding (spells)")+
         num("tpm-rp","Ritual points banked (prayers)",30)+num("tpm-turns","Turns to try (prayers)",5)+'</div><p id="tpm-out" aria-live="polite" class="src">Enter the casting or chanting value.</p>'+
-        '<details><summary>Table: casting values 5–10 and chanting values 3–8</summary>'+WHMagic.oddsHtml(H)+'</details>':"");
+        '<details><summary>Table: casting values 5–10 and chanting values 3–8</summary>'+WHMagic.oddsHtml(H)+'</details>':"")+
+      (typeof WHAoSCommands!=="undefined"?'<div id="tpc-wrap">'+WHAoSCommands.panelHtml(H)+'</div>':"");
     el.innerHTML='<p class="note">Age of Sigmar 4th edition · General\'s Handbook 2026–27. Compare alternatives using observed or hypothetical state. No AI required. Battleplan objective scoring and battle tactics only; movement, terrain and faction exceptions are not adjudicated.</p>'+
       '<details><summary>Deployment and reserve alternatives</summary><p><b>First turn:</b> '+H(p.firstTurns.join(" or "))+'. From round 2 the priority roll decides, so a double turn is possible.</p>'+Object.entries(p.armies).map(([side,a])=>'<h4>Army '+side+'</h4><ul class="plan">'+(a.units.filter(u=>u.branches.length>2).map(u=>'<li>'+H(u.name+": "+u.branches.slice(2).join("; "))+'</li>').join("")||'<li>No reserve, redeployment or FLY units.</li>')+'</ul>').join("")+'<p class="src">'+H(p.scope)+'.</p></details>'+
       '<h3>Compare two scoring decisions</h3><p class="src">'+(sc?H("Battleplan "+bp+": "+sc.map(x=>x.what+" "+x.vp+" VP").join("; ")+". Battle tactics 5 VP each, at most 1 per card per turn."):"Enter a battleplan in the Battleplan box to score options.")+'</p>'+
@@ -178,6 +179,7 @@
     ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));
     if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns")});};
       ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
+    if(typeof WHAoSCommands!=="undefined"&&q("tpc-wrap"))WHAoSCommands.panelMount(q("tpc-wrap"));
     q("tpa-calc").addEventListener("click",aosCompare);q("tpa-copy").addEventListener("click",aosCopy);
     // any change to the inputs makes the copied comparison stale
     el.oninput=e=>{

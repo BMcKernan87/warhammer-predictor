@@ -13,7 +13,7 @@ for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true}),w=dom.window;
   Object.defineProperty(w,"innerWidth",{value:width});
   w.eval("var GAME='aos';");w.esc=esc;
-  for(const f of ["calc.js","mission_planner.js","tactics.js","aos_magic.js","aos_play.js","tactics_ui.js"])w.eval(read(f));
+  for(const f of ["calc.js","mission_planner.js","tactics.js","aos_magic.js","aos_commands.js","aos_play.js","tactics_ui.js"])w.eval(read(f));
   const doc=w.document,q=id=>{const e=doc.getElementById(id);assert.ok(e,id);return e;};
   const fire=(el,ev="change")=>el.dispatchEvent(new w.Event(ev,{bubbles:true}));
   // attack calculator
@@ -60,6 +60,11 @@ for(const width of [400,1280]){
   q("tpm-unbind").value="0";fire(q("tpm-unbind"));assert.match(q("tpm-out").textContent,/goes off after the unbind attempt: 45%/);
   q("tpm-kind").value="prayer";q("tpm-cv").value="4";fire(q("tpm-kind"));assert.match(q("tpm-out").textContent,/Answered this turn: 50%/);
   assert.match(q("tp-aos-checks").textContent,/Chanting value/);
+  // command checks under Rule checks (aos_commands.js): Forward to Victory, Power Through, CP budget
+  q("tpc-kind").value="ftv";q("tpc-dist").value="9";fire(q("tpc-dist"),"input");assert.match(q("tpc-out").textContent,/27\.8%.*47\.8%/);
+  assert.match(q("tpc-out").textContent,/1 of your 4 CP/);q("tpc-cp").value="ua";fire(q("tpc-cp"));assert.match(q("tpc-out").textContent,/of your 6 CP/);
+  q("tpc-kind").value="power";q("tpc-health").value="3";q("tpc-thealth").value="5";fire(q("tpc-kind"));assert.match(q("tpc-out").textContent,/can't be used: the target's Health \(5\) is not lower/);
+  assert.match(q("tp-aos-checks").textContent,/All ten core commands/);assert.equal(q("tp-aos-checks").querySelectorAll("details li").length,10);
   for(const [id,v] of [["tpa-mine-1",1],["tpa-theirs-1",2],["tpa-bt-1",1],["tpa-mine-2",3],["tpa-theirs-2",2],["tpa-bt-2",0]])q(id).value=String(v);
   q("tpa-calc").click();assert.match(q("tpa-out").textContent,/Option 1: 8 VP/);assert.match(q("tpa-out").textContent,/Option 2: 10 VP/);
   // the comparison goes to Pip as a decision prompt, as on the 40K side; changing an input makes it stale
