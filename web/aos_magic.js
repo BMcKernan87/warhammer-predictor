@@ -165,6 +165,18 @@
     if((m=R(`^you can pick (?:another|an additional|a second) eligible unit to be (?:a |the )?(?:second|another) target$`)))return {kind:"extra",what:"a second target"};
     if((m=R(`^roll a number of dice equal to the unmodified (casting|chanting) roll$`)))return {kind:"dice",count:"roll"};
     if((m=R(`^on a (\\d)\\+, inflict an amount of mortal damage on the target equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
+    // Rend reduction on the attacks that target a unit, or on a unit's own weapons
+    if((m=RS(`^subtract (\\d) from the Rend characteristic of (melee |ranged )?weapons used for (?:combat |shooting )?attacks that target ${SUBJ}$`))){
+      const W=who(m[3]);return W?{kind:"defence",who:W,scope:SCOPE(m[2]),mods:{rendMinus:+m[1]}}:null;}
+    if((m=RS(`^subtract (\\d) from the Rend characteristic of (?:the target|that unit|each target)’?'?s? (melee |ranged )?weapons$`)))return {kind:"attack",who:{ref:"target"},scope:SCOPE(m[2]),mods:{ap:-(+m[1])}};
+    // a single dice roll whose result the next sentence uses
+    if((m=R(`^roll a (D3|D6)$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
+    if((m=R(`^on a (\\d)\\+, inflict an amount of mortal damage on (?:that enemy unit|each target|that unit|it) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
+    // control scores and charge rolls: listed for Pip, not in the attack calculator
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:${KW} )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:${KW} )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (?:the target|this unit|that unit|it)$`)))return {kind:"charge",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
+    if((m=R(`^heal \\((\\d+|D3|D6)\\) each target$`)))return {kind:"heal",who:{ref:"target"},amount:m[1].toUpperCase()};
     // healing
     if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
     return null;
@@ -188,9 +200,9 @@
       if(!c){unread.push(raw);pend=null;continue;}
       if(c.kind==="dice"){pend=c;continue;}
       if(c.kind==="each"){
-        if(c.single&&pend&&pend.count===1){clauses.push({kind:"mortalDice",who:{ref:"target"},count:1,need:c.need,orMore:true,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;}
+        if(c.single&&pend&&pend.count===1){clauses.push({kind:"mortalDice",who:{ref:"target"},count:1,sides:pend.sides||6,need:c.need,orMore:true,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;}
         if(!pend){unread.push(raw);continue;}
-        clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;
+        clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,sides:pend.sides||6,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;
       }
       if(pend){unread.push("(dice roll with no stated result)");pend=null;}
       if(c.kind==="upgrade"){const last=[...clauses].reverse().find(x=>x.kind==="mortal");if(last&&S.rollAt){last.upgrade={roll:S.rollAt.roll,at:S.rollAt.at,amount:c.amount};continue;}unread.push(raw);continue;}
@@ -200,7 +212,7 @@
     return {declare:D,clauses,unread,sentences:sentences.length};
   }
   // plain words for one clause
-  const MODW={hit:"hit rolls",wound:"wound rolls",save:"save rolls",ap:"Rend",attacks:"Attacks",extraDamage:"Damage"};
+  const MODW={hit:"hit rolls",wound:"wound rolls",save:"save rolls",ap:"Rend",attacks:"Attacks",extraDamage:"Damage",rendMinus:"Rend"};
   function clauseText(c){
     const sg=v=>(v>0?"+":"−")+Math.abs(v);
     const tgt=c.who?c.who.ref==="target"?"the target":c.who.ref==="self"?"this unit":c.who.ref==="friendly"?"friendly "+(c.who.kw?c.who.kw.join(" ")+" ":"")+"units":"enemy "+(c.who.kw?c.who.kw.join(" ")+" ":"")+"units":"the target";
@@ -209,11 +221,13 @@
     if(c.kind==="attack")s=Object.entries(c.mods).map(([k,v])=>k==="critEffect"?`Crit (${{"2hits":"2 Hits",auto:"Auto-wound",mortal:"Mortal"}[v]}) on ${ws}weapons of ${tgt}`:
       k==="rerollHits"||k==="rerollWounds"?`re-roll ${k==="rerollHits"?"hit":"wound"} rolls${v==="ones"?" of 1":""} for ${sc}attacks by ${tgt}`:
       k==="hit"||k==="wound"?`${sg(v)} to ${k} rolls for ${sc}attacks by ${tgt}`:`${sg(v)} ${MODW[k]} on ${ws}weapons of ${tgt}`).join(", ");
-    else if(c.kind==="defence")s=Object.entries(c.mods).map(([k,v])=>k==="ward"?`${tgt} has Ward ${v}+`:k==="save"?`${sg(v)} to save rolls for ${tgt}`:`${sg(v)} to ${k} rolls for ${sc}attacks that target ${tgt}`).join(", ");
+    else if(c.kind==="defence")s=Object.entries(c.mods).map(([k,v])=>k==="ward"?`${tgt} has Ward ${v}+`:k==="rendMinus"?`−${v} Rend for ${sc}attacks that target ${tgt}`:k==="save"?`${sg(v)} to save rolls for ${tgt}`:`${sg(v)} to ${k} rolls for ${sc}attacks that target ${tgt}`).join(", ");
     else if(c.kind==="mortal")s=c.amount+" mortal damage"+(c.upgrade?" ("+c.upgrade.amount+" on a "+c.upgrade.roll+" roll of "+c.upgrade.at+"+)":"");
-    else if(c.kind==="mortalDice")s=(c.count==="models"?"a dice per model in the target":c.count==="health"?"dice equal to the target's Health"+(c.max?" (max "+c.max+")":""):c.count==="roll"?"dice equal to the unmodified roll":c.count+" dice")+", "+(c.amount==="ROLL"?"mortal damage equal to the roll":c.amount+" mortal damage")+" on each "+c.need+(c.orMore?"+":"");
+    else if(c.kind==="mortalDice")s=(c.count==="models"?"a dice per model in the target":c.count==="health"?"dice equal to the target's Health"+(c.max?" (max "+c.max+")":""):c.count==="roll"?"dice equal to the unmodified roll":c.count===1&&c.sides===3?"a D3":c.count+" dice")+", "+(c.amount==="ROLL"?"mortal damage equal to the roll":c.amount+" mortal damage")+" on each "+c.need+(c.orMore?"+":"");
     else if(c.kind==="order")s=tgt+" has "+c.order;
     else if(c.kind==="heal")s="Heal ("+c.amount+") "+tgt;
+    else if(c.kind==="control")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the control scores of "+(c.who.ref==="target"?"the target":c.who.ref+" units");
+    else if(c.kind==="charge")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to charge rolls for "+(c.who.ref==="target"?"the target":c.who.ref+" units");
     else if(c.kind==="extra")s=c.what;
     else s=c.kind;
     return s+(c.range?" (within "+c.range+"\")":"")+(c.rollAt?" (on a "+c.rollAt.roll+" roll of "+c.rollAt.at+"+)":"")+(c.cond&&c.cond.length?" ["+c.cond.join("; ")+"]":"");
@@ -305,6 +319,31 @@
     return out;
   }
 
+  /* Heroic traits, artefacts of power and monstrous traits named on units in the list (listparse e.enhs), read
+   * with the same sentence reader. Effects on "this unit" apply only to the unit that carries the enhancement. */
+  const ENH_KINDS=/^(Heroic Traits|Artefacts of Power|Monstrous Traits)$/;
+  function enhancementsOf(rules,match,renown=null){
+    const out=[],rs=((rules&&rules.faction_rules)||[]).filter(r=>ENH_KINDS.test(r.kind)||(renown&&r.kind===renown&&ENH_KINDS.test(r.group||"")));
+    const key=x=>String(x||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+    for(const e of (match&&match.found)||[]){
+      for(const n of (e.enhs&&e.enhs.length?e.enhs:e.enh?[e.enh]:[])){
+        const r=rs.find(x=>key(x.name)===key(n));
+        if(!r){out.push({unit:e.unit.name,name:n,kind:null,found:false});continue;}
+        const E=readEffect(r.text),kind=ENH_KINDS.test(r.kind)?r.kind:r.group;
+        out.push({id:"e:"+e.unit.name+"|"+r.name,unit:e.unit.name,name:r.name,kind:kind.replace(/s$/,"").replace(/Artefacts of Power/,"Artefact of Power"),found:true,
+          declared:!!E.declare.declare,target:E.declare.target,clauses:E.clauses,unread:E.unread,unreadKinds:unreadKinds(E.unread),text:clean(r.text)});
+      }
+    }
+    return out;
+  }
+  // what kind of rule a sentence the reader could not apply is, for Pip ("2 movement, 1 set-up")
+  const UNREAD=[["set-up",/set (?:it|this unit|that unit|them|the target|a replacement unit|up)\b.*(?:battlefield|more than \d+"|wholly within)|in reserve|replacement unit/i],
+    ["movement",/\bmove\b|\bmoves\b|\brun\b|retreat|pile-in|charge/i],["resources",/\bpoints?\b|fury|rage dice|discipline|tokens?\b/i],
+    ["objectives",/control|objective/i],["healing",/heal|slain models?|return/i],["commands",/command points?|\bCP\b|command/i],
+    ["attacks",/hit rolls?|wound rolls?|save rolls?|rend|damage|attacks?\b|crit/i]];
+  function unreadKinds(list){const o={};for(const x of list||[]){const k=(UNREAD.find(([,re])=>re.test(x))||["other"])[0];o[k]=(o[k]||0)+1;}return o;}
+  const kindsText=o=>Object.entries(o||{}).map(([k,v])=>v+" "+k).join(", ");
+
   // ---------------------------------------------------------------- one attack
   // tgt: the declared target of the ability that carries the clause (traits), if any
   const affects=(c,unit,isOwnSide,tgt=null)=>{
@@ -352,6 +391,8 @@
         if(c.kind==="defence"&&affects(c,T,!own))add(a,c,false,side,{kind:"aura",p:1,from:a.unit,name:a.name});
       }
       for(const t of X.traits||[])for(const c of t.clauses){
+        // an enhancement's effect on "this unit" belongs to the unit that carries it
+        if(t.unit&&(!c.who||c.who.ref==="self"||c.who.ref==="target"&&!t.target)&&(c.kind==="attack"?U:T).name!==t.unit)continue;
         const always=!t.declared&&!(c.cond||[]).length&&!c.range&&c.who&&c.who.ref==="friendly";
         if(c.kind==="attack"&&affects(c,U,own,t.target))add(t,c,true,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
         if(c.kind==="defence"&&affects(c,T,own?false:true,t.target))add(t,c,false,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
@@ -399,9 +440,10 @@
     if(c.kind==="mortal")return diceMean(c.amount);
     if(c.kind!=="mortalDice"||c.count==="roll")return null;
     const n=c.count==="models"?T.models:c.count==="health"?Math.min(c.max||Infinity,T.health||0):+c.count;
-    if(c.amount==="ROLL"){let e=0;for(let r=c.need;r<=6;r++)e+=r/6;return n*e;}
+    const S=c.sides||6;
+    if(c.amount==="ROLL"){let e=0;for(let r=c.need;r<=S;r++)e+=r/S;return n*e;}
     const A=diceMean(c.amount);if(A==null)return null;
-    const p=c.orMore?(7-c.need)/6:1/6;
+    const p=c.orMore?Math.max(0,S+1-c.need)/S:1/S;
     return n*p*A;
   }
   function mortalFor(sp,T){
@@ -417,7 +459,11 @@
   function compute(sides,unitFacts={}){
     const res={version:VERSION};
     const K={},AU={},TR={};
-    for(const s of ["A","B"]){const X=sides[s]||{};K[s]=known(X.rules,X.match,X.lores||{},X.formation&&X.formation.renown?X.formation.name:null);AU[s]=auras(X.match);TR[s]=traitEffects(X.rules,X.formation);}
+    const EN={};
+    for(const s of ["A","B"]){const X=sides[s]||{},ren=X.formation&&X.formation.renown?X.formation.name:null;K[s]=known(X.rules,X.match,X.lores||{},ren);AU[s]=auras(X.match);
+      EN[s]=enhancementsOf(X.rules,X.match,ren);
+      TR[s]=[...traitEffects(X.rules,X.formation),...EN[s].filter(x=>x.found).map(x=>({id:x.id,name:x.name,source:x.kind.toLowerCase()+" on "+x.unit,declared:x.declared,target:x.target,unit:x.unit,
+        clauses:x.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),unread:x.unread,text:x.text})).filter(t=>t.clauses.length)];}
     for(const s of ["A","B"]){
       const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[];
       const spells=K[s].spells.map(sp=>{
@@ -429,7 +475,8 @@
           inCalc:calc.map(clauseText),mortal:best,order:sp.clauses.filter(c=>c.kind==="order").map(clauseText),heal:sp.clauses.filter(c=>c.kind==="heal").map(clauseText)};
       });
       res[s]={lores:K[s].lores,casters:K[s].casters,spells,unbinders:unb.length,auras:AU[s].map(a=>({unit:a.unit,name:a.name,range:a.range,inCalc:a.clauses.filter(c=>c.kind==="attack"||c.kind==="defence").map(clauseText),unread:a.unread.length})),
-        traits:TR[s].map(t=>({name:t.name,source:t.source,inCalc:t.clauses.map(clauseText),declared:t.declared}))};
+        traits:TR[s].filter(t=>!t.unit).map(t=>({name:t.name,source:t.source,inCalc:t.clauses.map(clauseText),declared:t.declared})),
+        enhancements:EN[s].map(x=>x.found?{unit:x.unit,name:x.name,kind:x.kind,read:x.clauses.map(clauseText),mortal:x.clauses.some(c=>c.kind==="mortal"||c.kind==="mortalDice"),unread:x.unread.length,unreadKinds:kindsText(x.unreadKinds),declared:x.declared}:{unit:x.unit,name:x.name,found:false})};
     }
     res.sides={A:{known:K.A,auras:AU.A,traits:TR.A},B:{known:K.B,auras:AU.B,traits:TR.B}};
     return res;
@@ -450,6 +497,7 @@
       const sm=X.spells.filter(x=>x.summon);
       if(sm.length)L.push(`${n} manifestations it can summon: ${li(sm.map(x=>x.name+(x.cv!=null?" (casting value "+x.cv+", cast "+pct(x.odds&&x.odds.cast)+")":"")))} (manifestation warscrolls are not modelled).`);
       if(X.auras.length)L.push(`${n} auras: ${li(X.auras.map(a=>a.unit+": "+a.name+(a.range?" ("+a.range+"\")":"")+(a.inCalc.length?" [attack calculator: "+a.inCalc.join(", ")+"]":" [listed, not modelled]")),10)}.`);
+      if((X.enhancements||[]).length)L.push(`${n} enhancements in the list: ${X.enhancements.map(e=>e.found===false?`${e.name} on ${e.unit} (not found in the faction rules; check the name)`:`${e.name} (${e.kind} on ${e.unit}${e.read.length?"; "+(e.declared?"used during the battle: ":"")+e.read.join(", "):""}${e.unread?"; not modelled: "+e.unreadKinds:""})`).join("; ")}.`);
       if(X.traits.length)L.push(`${n} battle traits and formation clauses offered in the attack calculator: ${li(X.traits.map(t=>t.name+" ("+t.source+"): "+t.inCalc.join(", ")))}.`);
     }
     return L;
@@ -480,6 +528,6 @@ ${R.chant.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.turn1)}${td(r.plus1)}${
     return `Cast: ${pct(r.cast)} (miscast 1 in 36)${r.unbind?"; goes off after the unbind attempt: "+pct(r.goesOff)+" (unbound "+pct(r.unbound)+")":""}.`;
   }
 
-  const api={VERSION,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
+  const api={VERSION,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHMagic=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

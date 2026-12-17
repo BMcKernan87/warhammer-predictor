@@ -316,6 +316,9 @@
     // weapon buffs passed as modifiers (stratagems, leader and detachment abilities)
     if (mods.ap && game !== "aos") { w.ap = (w.ap || 0) + mods.ap; applied.push(`AP improved by ${mods.ap}`); }
     if (mods.ap && game === "aos") { const r0 = w.rend || 0; w.rend = Math.max(0, r0 + mods.ap); applied.push(mods.ap > 0 ? `Rend +${mods.ap}` : `Rend ${mods.ap}${r0 + mods.ap < 0 ? " (Rend cannot go below 0)" : ""}`); }
+    // AoS: "subtract N from the Rend characteristic of [melee|ranged] weapons used for attacks that target this unit" (Rend can't go below 0)
+    const rendMinus = game === "aos" ? ((t.def || {})[w.melee ? "rendMinusMelee" : "rendMinusRanged"] || 0) : 0;
+    if (rendMinus && (w.rend || 0) > 0) { const r0 = w.rend; w.rend = Math.max(0, r0 - rendMinus); applied.push(`target: Rend −${rendMinus}${r0 - rendMinus < 0 ? " (Rend cannot go below 0)" : ""}`); }
     if (mods.strength && game !== "aos") { w.strength = (w.strength || 0) + mods.strength; applied.push(`+${mods.strength} Strength`); }
     if (mods.ignoresCover) w.ignoresCover = true;
     if (mods.lethal && !w.lethal) { w.lethal = true; w.lethalCond = null; applied.push("Lethal Hits"); }
