@@ -457,6 +457,9 @@
       confidence:Number.isFinite(x.confidence)&&x.confidence>=0&&x.confidence<=100?x.confidence:null,
       ok:typeof x.ok==="boolean"?x.ok:null};
     if(pin)entry.replay=x.replay;
+    // M7: a decision opened from "Practice this matchup" is kept with that game
+    const matchup=source==="drill"&&root.WHMatchupPractice?.tagFor?.(game,id);
+    if(matchup)entry.matchup=matchup;
     if(["exact","conditional","judgment"].includes(x.grade))entry.grade=x.grade;
     if(x.timed&&[60,90].includes(x.timed.limit)&&Number.isFinite(x.timed.used)&&x.timed.used>=0)entry.timed={limit:x.timed.limit,used:Math.min(3600,Math.round(x.timed.used))};
     const R=reasoning();
