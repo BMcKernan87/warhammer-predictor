@@ -118,6 +118,17 @@
   const outcomes = [["", "Unrated"], ["used", "Used"], ["missed", "Missed"], ["no-chance", "No chance"]];
   const status = '<div data-today-status role="status" tabindex="-1"></div>';
 
+  // M5: what a game is played with, read from the game's own record (WHRecord.matchup).
+  function matchupLine(S, g, withPicker) {
+    const mu = S.matchup?.(g.id);
+    if (!mu) return "";
+    const pbs = S.playbooks(g.game), pb = mu.playbook;
+    const army = mu.army ? esc(mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : "";
+    const notes = mu.notes.filter(n => !(withPicker && /^No playbook/.test(n)));
+    return `<div class="pip-matchup" data-today-matchup="${esc(g.id)}"><p>${army ? "<b>Army</b> · " + army + " · " : ""}<b>Plan</b> · ${pb ? esc(pb.plan) : "none linked"}</p>
+      ${withPicker && pbs.length ? `<label>Playbook for this game<select data-today-pb="${esc(g.id)}">${opt("", "No playbook")}${pbs.map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), g.playbookId || "")).join("")}</select></label>` : ""}
+      ${notes.map(n => `<p class="src">${esc(n)}</p>`).join("")}</div>`;
+  }
   function nextCard(c) {
     const S = R(), game = c.game, next = S.record().profile.nextGame?.[game];
     const today = S.today();
@@ -126,7 +137,7 @@
     const g = next?.gameId && S.games(game).find(x => x.id === next.gameId && x.date >= today &&
       !x.result && !x.goalMet && !x.bookmarks?.length && !x.tableLesson?.outcome && !x.tableLesson?.note);
     return `<div class="pip-card"><h3>Next game</h3>
-      ${g ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>
+      ${g ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>${matchupLine(S, g, true)}
         ${g.tableLesson ? `<p class="pip-table-lesson"><b>At the table</b> · ${esc(g.tableLesson.text)}</p>` : ""}` : ""}
       <form data-today-game="${esc(g?.id)}">
         <div class="pip-table-lesson" data-today-cues></div>
@@ -135,6 +146,7 @@
           <label>Date<input type="date" name="date" value="${esc(g?.date || today)}"></label>
           <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g?.opponent || suggested)}"></label>
           <label>Mission<input name="mission" maxlength="80" value="${esc(g?.mission || "")}"></label>
+          ${S.playbooks(game).length ? `<label>Playbook<select name="playbookId">${opt("", "No playbook")}${S.playbooks(game).map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), "")).join("")}</select></label>` : ""}
           <label>One goal for the table<select name="goal">${opt("", "Choose a goal…", g?.goal || "")}${GOALS.map(x => opt(x, x, g?.goal || "")).join("")}</select></label>
           <label>Or write your own<input name="custom" maxlength="200" placeholder="One habit to practise"></label>
           <div class="tools"><button type="submit" class="go sm">${g ? "Save another game" : "Save next game"}</button></div>
@@ -228,6 +240,7 @@
     const open = skills.length ? S.assignments(game).filter(a => !a.done) : [];
     const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
     const review = g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
+        ${matchupLine(S, g, false)}
         <form data-today-result="${esc(g.id)}" class="pip-fields">
           <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
@@ -414,6 +427,7 @@
     el.onchange = e => {
       const t = e.target;
       if (t.dataset.todaySwitch !== undefined && t.value) { R().setActive(c.game, t.value); redraw(); }
+
       if (t.dataset.todayImport !== undefined && t.files?.[0]) {
         const f = t.files[0];
         if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }
@@ -450,6 +464,11 @@
       message.textContent = text + " " + S.savedLabel();
       message.focus({preventScroll: true});
     }
+    for (const sel of el.querySelectorAll("[data-today-pb]")) sel.onchange = () => {
+      const g = S.linkPlaybook?.(sel.dataset.todayPb, sel.value);
+      if (g) done(sel.value ? "Playbook linked to your game on " + g.date + "." : "Playbook unlinked.");
+      else sel.closest("[data-today-matchup]").insertAdjacentHTML("beforeend", '<p class="miss">That playbook is for a different army than the one this game started with. Nothing was changed.</p>');
+    };
     const next = el.querySelector("[data-today-game]");
     const refreshProgress = () => root.WHGameCourse?.refreshProgress?.(el.querySelector(".pip-today"),S,game);
     next.refreshCourseCue = system => {
@@ -475,7 +494,7 @@
       const message = f.querySelector("[data-today-status]");
       if (f.dataset.todayGame !== undefined) {
         const g = S.saveGame({game, date: v("date"), opponent: v("opponent"), mission: v("mission"),
-          goal: v("custom").trim() || v("goal"), next: true, lessonId: v("lessonId")});
+          goal: v("custom").trim() || v("goal"), next: true, lessonId: v("lessonId"), ...(v("playbookId") ? {playbookId: v("playbookId")} : {})});
         if (g) done(g.tableLesson?.ref?.course ? "Game and army practice cue recorded." :
           g.tableLesson ? "Game and replay cue recorded." : "Game recorded.");
         else message.textContent = "Choose today or a later date and a cue for your active army. The game was not saved.";

@@ -108,8 +108,16 @@
     }).join("")}</ul>` : `<p class="note">No playbooks yet. Choose an opponent above, or write one for your next opponent:</p>`}
       <div class="tools"><label>Opponent<input data-prep-custom maxlength="120" placeholder="Faction or player-free description"></label><button type="button" class="lnk" data-prep-customgo>New playbook</button></div></div>`;
   }
+  // M5: link this playbook to the planned next game, or say which game it is linked to.
+  function gameLink(b) {
+    const S = R(), linked = S.gamesFor?.(b.id) || [], next = S.openGame?.(b.game);
+    if (next?.playbookId === b.id) return `<p class="src" data-prep-gamelink>Linked to your next game on ${esc(next.date)}${next.opponent ? " into " + esc(next.opponent) : ""}. The table view shows this card.</p>`;
+    const used = linked.length ? `Used in ${linked.length} game${linked.length === 1 ? "" : "s"}, latest ${esc(linked[0].date)}. ` : "";
+    return next ? `<p class="src" data-prep-gamelink>${used}Your next game is on ${esc(next.date)}${next.opponent ? " into " + esc(next.opponent) : ""}${next.playbookId ? ", with another playbook" : ""}. <button type="button" class="lnk" data-prep-usegame="${esc(b.id)}">Use this playbook for it</button></p>`
+      : `<p class="src" data-prep-gamelink>${used}Plan your next game in Today to take this card to the table.</p>`;
+  }
   function cardHTML(b, army) {
-    return `<div class="pip-card pip-battlecard" data-prep-cardview><h3>Battle card</h3><pre>${esc(cardText(b, army))}</pre>
+    return `<div class="pip-card pip-battlecard" data-prep-cardview><h3>Battle card</h3><pre>${esc(cardText(b, army))}</pre>${gameLink(b)}
       <div class="tools"><button type="button" class="go sm" data-prep-brief>Rehearse a 60-second brief</button><button type="button" class="lnk" data-prep-savecard="${esc(b.id)}">Save as text</button><button type="button" class="lnk" data-prep-print>Print</button><button type="button" class="lnk" data-prep-cancel>Close</button></div>
       <p class="src" role="status" data-prep-msg></p></div>`;
   }
@@ -222,6 +230,12 @@
       } else if (d.prepEdit) { ui.open = {kind: "form", b: R().playbooks(c.game).find(x => x.id === d.prepEdit)}; draw(); }
       else if (d.prepDelpb) { R().removePlaybook(d.prepDelpb); if (ui.open?.b?.id === d.prepDelpb || ui.open?.id === d.prepDelpb) ui.open = null; draw(); }
       else if (d.prepCard) { if (ui.open?.kind === "form" && ui.open.b?.id === d.prepCard) R().savePlaybook({...ui.open.b, ...read(), game: c.game}); ui.open = {kind: "card", id: d.prepCard}; stopTimer(); draw(); }
+      else if (d.prepUsegame) {
+        const next = R().openGame?.(c.game), g = next && R().linkPlaybook(next.id, d.prepUsegame);
+        draw();
+        const msg = el.querySelector("[data-prep-msg]");
+        if (msg) msg.textContent = g ? "Linked to your game on " + g.date + "." : "This playbook is for a different army than the one that game started with. Nothing was changed.";
+      }
       else if (d.prepCancel !== undefined) { ui.open = null; stopTimer(); draw(); }
       else if (d.prepSavecard) { const pb = R().playbooks(c.game).find(x => x.id === d.prepSavecard); await save(cardText(pb, planArmy(pb)), "pip-battle-card-" + new Date().toISOString().slice(0, 10) + ".txt", el.querySelector("[data-prep-msg]")); }
       else if (d.prepPrint !== undefined) { try { root.print?.(); } catch (_) { el.querySelector("[data-prep-msg]").textContent = "Printing is blocked here. Save as text instead."; } }

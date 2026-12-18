@@ -23,10 +23,15 @@
     const all = R.playbooks(game), armyId = g?.army?.id || R.active(game)?.id || null;
     const forArmy = all.filter(b => !armyId || !b.army?.id || b.army.id === armyId);
     if (!g) return {pb: forArmy[0] || null, note: forArmy[0] || !all.length ? "" : "None of your playbooks is for the army you train."};
+    // M5: the playbook linked to the game wins; a deleted one is reported, not replaced by a guess
+    if (g.playbookId) {
+      const linked = all.find(b => b.id === g.playbookId);
+      return linked ? {pb: linked, note: ""} : {pb: null, note: "The playbook linked to today's game was deleted. Link another in Today."};
+    }
     const opp = key(g.opponent);
     const pb = opp ? forArmy.find(b => key(b.opponent) === opp) || forArmy.find(b => key(b.opponent).includes(opp) || opp.includes(key(b.opponent))) : forArmy[0];
     if (pb) return {pb, note: ""};
-    return {pb: null, note: all.length ? "No playbook matches today's game" + (g.opponent ? " against " + g.opponent : "") + ". Write one in Prepare, or set the opponent on today's game." : ""};
+    return {pb: null, note: all.length ? "No playbook matches today's game" + (g.opponent ? " against " + g.opponent : "") + ". Link one in Today, or write one in Prepare." : ""};
   }
   function focusSkill(R, game, g) {
     // the army played in today's game when it is still saved, else the army you train
@@ -38,6 +43,7 @@
   function html(R, game) {
     const g = todaysGame(R, game), {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
     const card = pb && P ? P.cardText(pb, P.planArmy(pb)) : "";
+    const mu = g && R.matchup ? R.matchup(g.id) : null;
     const f = focusSkill(R, game, g);
     const phases = PHASES[game] || PHASES["40k"];
     if (!phases.includes(state.phase)) state.phase = phases[0];
@@ -49,6 +55,8 @@
         '<button type="button" class="go" data-tt-mark' + (f.skill ? '' : ' disabled') + '>Bookmark this moment</button>' +
         '<p class="src" role="status" data-tt-msg>' + (g.bookmarks?.length ? g.bookmarks.length + " bookmark" + (g.bookmarks.length === 1 ? "" : "s") + " in this game." : "Write what you did after the game, in Today.") + '</p>'
         : '<p>No game saved for today.</p><button type="button" class="go" data-tt-start>Start today\'s game</button>') + '</section>' +
+      (g ? '<section><h3>This game</h3><p>' + esc([g.opponent ? "Into " + g.opponent : "", g.mission, mu?.army ? (mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : ""].filter(Boolean).join(" · ") || "Opponent and mission not set.") + '</p>' +
+        (mu?.notes || []).filter(n => !/^No playbook/.test(n)).map(n => '<p class="src">' + esc(n) + '</p>').join("") + '</section>' : '') +
       '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
       '<section><h3>Reminders</h3><p><a href="#reminders">Open your reminders by phase</a></p></section></div>';
   }
