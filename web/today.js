@@ -453,7 +453,7 @@
       }
       else if (d.todayExport !== undefined) exportBackup(el);
       else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); }
-      else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
+      else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? (r.attempts || r.armies || r.games ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." : "Copy merged back in · nothing in it was missing here.") + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
       else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
       else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }
       else if (d.todayErase !== undefined) {
