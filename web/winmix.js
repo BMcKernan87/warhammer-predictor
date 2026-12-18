@@ -95,8 +95,12 @@
     const rows=[];
     for(const k of COUNTS){const v=k==="cheap"?P[k]:r3(P[k]*(scaled?scale:1));rows.push(row(k,COUNT_LABEL[k],v,S.dist[k],S.values[k],false));}
     for(const g of SHARES)if(!(S.game==="aos"&&g==="transport"))rows.push(row(g,GROUP_LABEL[g],P.share[g],S.dist[g],S.values[g],true,S.none[g]));
-    const same=(S.lists||[]).filter(u=>u.faction===faction);
-    return {version:VERSION,game:S.game||"40k",pts:P.pts,scaled,rows,n:S.n,skipped:S.skipped,total:S.total,collected:S.collected,source:S.source,faction,same,independentCheap:P.independentCheap,peer:cohort(P,same,options)};
+    // faction may be a list of factions: a combined army (AoS Orruk Warclans = Ironjawz + Kruleboyz) shows the
+    // winners of each part, labelled by faction, under options.combined (the army's name).
+    const parts=Array.isArray(faction)?faction:[faction];
+    const same=(S.lists||[]).filter(u=>parts.includes(u.faction));
+    const label=parts.length>1?parts.join(" + "):parts[0];
+    return {version:VERSION,game:S.game||"40k",pts:P.pts,scaled,rows,n:S.n,skipped:S.skipped,total:S.total,collected:S.collected,source:S.source,faction:label,parts,combined:parts.length>1?(options.combined||null):null,same,independentCheap:P.independentCheap,peer:cohort(P,same,options)};
   }
   function row(key,label,value,d,xs,share,none){
     const p=percentile(value,xs), above=xs&&xs.length?Math.round(100*xs.filter(x=>x>value+1e-9).length/xs.length):null;
@@ -116,7 +120,9 @@
     const peer=C.peer.medians, matched=r=>peer && r.share?fmt(r,peer[r.key]):"—";
     const scope=peerText(C);
     const tr=C.rows.map(r=>`<tr><td>${esc(r.label)}</td><td><b>${fmt(r,r.value)}</b></td><td>${fmt(r,r.q1)}</td><td>${fmt(r,r.median)}</td><td>${fmt(r,r.q3)}</td><td>${r.pct==null?"?":r.pct+"%"}</td>${peer?`<td>${matched(r)}</td>`:""}</tr>`).join("");
-    const same=C.same.length?`<b>${esc(C.faction)} winning lists in the data</b> <span class="gtag t-list">List</span><ul class="plan">${C.same.map(u=>`<li>${esc(u.record)} · ${esc([...u.detachments,u.disposition].filter(Boolean).join(", "))}: ${u.profile.units} units, OC ${u.profile.oc}; damage ${Math.round(u.profile.share.damage*100)}%, mobile ${Math.round(u.profile.share.mobile*100)}%, hold ${Math.round(u.profile.share.hold*100)}%, screen ${Math.round(u.profile.share.screen*100)}%</li>`).join("")}</ul><p class="src">Examples only: ${C.same.length} list${C.same.length>1?"s":""} cannot show a faction trend.</p>`:"";
+    const multi=(C.parts||[]).length>1;
+    const combinedNote=multi?`<p class="src">${esc(C.combined||"This army")} combines ${esc(C.parts.join(" and "))} units; the data files winning lists under each part, so these are single-part lists, shown as examples of each half.</p>`:"";
+    const same=C.same.length?`<b>${esc(C.faction)} winning lists in the data</b> <span class="gtag t-list">List</span>${combinedNote}<ul class="plan">${C.same.map(u=>`<li>${multi?esc(u.faction)+" · ":""}${esc(u.record)} · ${esc([...u.detachments,u.disposition].filter(Boolean).join(", "))}: ${u.profile.units} units, OC ${u.profile.oc}; damage ${Math.round(u.profile.share.damage*100)}%, mobile ${Math.round(u.profile.share.mobile*100)}%, hold ${Math.round(u.profile.share.hold*100)}%, screen ${Math.round(u.profile.share.screen*100)}%</li>`).join("")}</ul><p class="src">Examples only: ${C.same.length} list${C.same.length>1?"s":""} cannot show a faction trend.</p>`:"";
     return `<p>${esc(scope)}</p>
       <p class="src">Largest points share is only a rough guide to style. Missing patch data stays unverified. ${C.independentCheap!=null?`Grouping attached units leaves ${C.independentCheap} at 100 pts or less at measured prices. Check equipment and upgrades before counting them as spare scorers.`:"Combined low-cost unit count unavailable."}</p>
       ${flags.length?`<b>Outside the middle half of winners</b><ul class="plan">${flags.map(f=>`<li>${esc(f)}</li>`).join("")}</ul>`:`<p>Every measure is inside the middle half of winning lists.</p>`}

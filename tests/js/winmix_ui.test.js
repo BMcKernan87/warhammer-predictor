@@ -73,6 +73,10 @@ for(const width of [400,1280]){
   assert.ok(!/Transport/.test(ta),"no transport row for AoS");
   assert.match(run("wmPrompt(state())"),/WINNING-LIST MIX: Stormcast Eternals \(Army A\)/);
   assert.ok(!/Transport/.test(run("wmPrompt(state())")));
+  // Orruk Warclans (Big Waaagh!) is compared with the Ironjawz and Kruleboyz winners
+  run(`IDX={aos:{factions:[{id:"IJ",faction:"Ironjawz"},{id:"KB",faction:"Kruleboyz"}]}}`);
+  assert.deepEqual([...run("wmFaction('Orruk Warclans',{lists:[]})")],["Ironjawz","Kruleboyz"]);
+  assert.equal(run("wmFaction('Stormcast Eternals',{lists:[{faction:'Stormcast Eternals'}]})"),"Stormcast Eternals");
   run(`GAME="40k"`);
 }
 // no summary file: the panel says so
