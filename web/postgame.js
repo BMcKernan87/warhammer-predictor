@@ -37,6 +37,15 @@
     for (const q of pool) if (out.length < 2 && !out.includes(q)) out.push(q);
     return out;
   }
+  // M5: the plan this game was played with, from the game's linked playbook, so the review starts from it.
+  function planHTML(g) {
+    const mu = root.WHRecord?.matchup?.(g.id), pb = mu?.playbook;
+    if (!pb) return "";
+    const row = (label, v) => v ? '<li><b>' + esc(label) + '</b> · ' + esc(v) + '</li>' : "";
+    return '<div class="pip-postgame-plan" data-pg-plan><p><b>Your plan going in</b> (playbook vs ' + esc(pb.opponent) + ')</p><ul class="plan">' +
+      row("Plan", pb.plan) + row("If it failed", pb.failure) + row("Endgame task", pb.endgame) + row("Facts you had not checked", pb.unverified) + '</ul>' +
+      '<p class="src">Compare each decision with this plan: did you follow it, change it on its trigger, or drop it?</p></div>';
+  }
   function html(g, items, seen) {
     const marks = g.bookmarks || [], r = g.review || {};
     if (!marks.length) return "";
@@ -45,6 +54,7 @@
     const ex = exercises(items, marks.filter(b => chosen.has(b.at)).map(b => b.skill), seen);
     const area = (k, label, ph) => '<label>' + esc(label) + '<input data-pg="' + k + '" maxlength="400" placeholder="' + esc(ph) + '" value="' + esc(r[k] || "") + '"></label>';
     return '<details class="pip-postgame" data-postgame-form' + (r.updated ? "" : " open") + '><summary>Postgame review' + (r.updated ? ' <span class="src">· saved</span>' : '') + '</summary>' +
+      planHTML(g) +
       '<p class="src">Pick up to three decisions. Write what you assumed then. Record dice only if you know what you needed and rolled.</p>' +
       marks.map(b => {
         const d = diceFor(b.at);
@@ -83,7 +93,7 @@
       host.querySelector("[data-pg-msg]").textContent = "Review saved.";
     };
   }
-  const api = {chance, diceNote, exercises, html, mount};
+  const api = {chance, diceNote, exercises, html, mount, planHTML};
   if (node) module.exports = api;
   else root.WHPostgame = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

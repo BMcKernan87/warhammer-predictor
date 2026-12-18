@@ -1487,3 +1487,15 @@ An outside review (2026-12-17) reported bugs from synthetic tests. Each was repr
 - **Follow-ups closed by another army** (`web/coach_record.js`, `web/practice.js`). A follow-up from a game is closed, or counted as a try, only by practice with the army played in that game, compared by saved army or, for a list that is not saved, by faction.
 - **Overdue revisits hidden** (`web/today.js`). Today took the first six due revisits and then kept those in today's exercises, so revisits for other lists could crowd out one that was available. It now filters first, then shows two.
 
+## Matchup context (M5) · December 18, 2026
+
+One game record now carries the matchup, so preparation, the table and the review read the same thing.
+
+- **The link** (`web/coach_record.js`). A game can hold `playbookId`. `saveGame({..., playbookId})` and `linkPlaybook(gameId, playbookId)` set it (`""` clears it). Linking fills an empty opponent and mission from the playbook and, while nothing is recorded on the game yet (no result, goal rating, bookmark or review), takes the playbook's army and version. A playbook for the other game system is refused, and so is one written for a different saved army once the game has started. The link travels with backups and sync like any game field.
+- **`matchup(gameId)`** returns the game, its playbook, the army with the pinned version's list, the opponent, the mission and plain notes: no playbook linked, the playbook was deleted, the army is no longer saved, the game used an older version than your latest, or the playbook was written for a different army or version. `openGame(game)` is the planned next game while nothing is recorded on it; `gamesFor(playbookId)` lists the games that used a playbook.
+- **Today.** The next-game card shows the army, version and plan, with a "Playbook for this game" picker; the new-game form has a Playbook field. Each game under After a game shows what it was played with.
+- **Table view** (`#table`). Shows "This game" (opponent, mission, army and version, and any note) and the linked playbook's battle card. A game without a link falls back to the matching rule from 2026-12-18 (same army, same opponent); a deleted link is reported, not replaced by a guess.
+- **Prepare.** A battle card says which game it is linked to, or offers "Use this playbook for it" for the planned next game.
+- **Postgame review.** Opens with "Your plan going in": plan, failure plan, endgame task and unchecked facts from the linked playbook, so each decision is compared with the plan.
+- Tests: `tests/js/matchup_context.test.js`.
+

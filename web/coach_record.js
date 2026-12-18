@@ -705,6 +705,39 @@
       if (rec.profile.lessonPins?.[g.game]?.lesson?.attemptId === lesson.attemptId) setPin(g.game, null, t);
       dirty.add("profile");
     }
+    // Link a game to a playbook ("" clears it). Fills an empty opponent and mission from the playbook, and
+    // takes the playbook's army and version while the game has nothing recorded yet. A playbook for another
+    // system, or written for a different saved army once the game has started, is refused.
+    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review); }
+    function applyPlaybook(g, playbookId) {
+      if (!playbookId) { delete g.playbookId; return true; }
+      const pb = rec.playbooks?.[playbookId];
+      if (!pb || pb.game !== g.game) return false;
+      if (pb.army?.id && g.army?.id && pb.army.id !== g.army.id && started(g)) return false;
+      g.playbookId = pb.id;
+      if (!g.opponent) g.opponent = str(pb.opponent, 80);
+      if (!g.mission && pb.mission) g.mission = str(pb.mission, 80);
+      if (pb.army?.id && rec.armies[pb.army.id] && !started(g)) g.army = {id: pb.army.id, v: pb.army.v ?? rec.armies[pb.army.id].versions.at(-1)?.v};
+      return true;
+    }
+    // One game's matchup as every view should read it.
+    function matchup(gameId) {
+      const g = rec.games[gameId];
+      if (!g) return null;
+      const pb = g.playbookId ? rec.playbooks?.[g.playbookId] || null : null;
+      const army = g.army?.id ? rec.armies[g.army.id] || null : null;
+      const version = army ? army.versions.find(v => v.v === g.army.v) || null : null;
+      const notes = [];
+      if (g.playbookId && !pb) notes.push("The playbook for this game was deleted.");
+      if (!g.playbookId) notes.push("No playbook is linked to this game.");
+      if (g.army?.id && !army) notes.push("The army for this game is no longer saved.");
+      if (!g.army) notes.push("No saved army was recorded for this game.");
+      if (army && version && army.versions.at(-1).v > version.v) notes.push(`Played with ${army.name || army.faction} v${version.v}; your latest is v${army.versions.at(-1).v}.`);
+      if (pb?.army?.id && g.army?.id && (pb.army.id !== g.army.id || (pb.army.v != null && pb.army.v !== g.army.v)))
+        notes.push(pb.army.id !== g.army.id ? "The playbook was written for a different army." : `The playbook was written for v${pb.army.v}; this game uses v${g.army.v}.`);
+      return clone({game: g, playbook: pb, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
+        opponent: g.opponent || pb?.opponent || "", mission: g.mission || pb?.mission || "", notes});
+    }
     function plannedGame(id) {
       const g = rec.games[id];
       return g && rec.profile.nextGame?.[g.game]?.gameId === id ? g : null;
@@ -998,12 +1031,34 @@
           if (!lesson) return null;
           attachLesson(g, lesson, t);
         }
+        // M5: the playbook this game is played with (one matchup across Prepare, the table and review)
+        if (x.playbookId !== undefined && x.playbookId !== (old.playbookId || "")) {
+          if (!applyPlaybook(g, x.playbookId)) return null;
+        }
         rec.games[id] = g;
         if (x.next) rec.profile.nextGame = {...rec.profile.nextGame, [x.game]: {date: g.date, opponent: g.opponent, gameId: id}};
         rec.profile.updated = t;
         dirty.add("profile"); save();
         return clone(rec.games[id]);
       },
+      matchup,
+      // The planned next game for a system, while nothing has been recorded on it yet.
+      openGame(game) {
+        const id = rec.profile.nextGame?.[game]?.gameId, g = id && rec.games[id];
+        return g && g.game === game && g.date >= day(now()) && !started(g) ? clone(g) : null;
+      },
+      linkPlaybook(gameId, playbookId) {
+        const g = rec.games[gameId];
+        if (!g || !refreshLocal()) return null;
+        const next = clone(g);
+        if (!applyPlaybook(next, str(playbookId, 80))) return null;
+        next.updated = Math.max(now(), (g.updated ?? -1) + 1);
+        rec.games[gameId] = next;
+        if (rec.profile.nextGame?.[g.game]?.gameId === gameId) rec.profile.nextGame = {...rec.profile.nextGame, [g.game]: {...rec.profile.nextGame[g.game], opponent: next.opponent}};
+        rec.profile.updated = now(); dirty.add("profile"); save();
+        return clone(next);
+      },
+      gamesFor(playbookId) { return Object.values(rec.games).filter(g => g.playbookId === playbookId).sort((a, b) => b.date.localeCompare(a.date)).map(clone); },
       games(game) { return Object.values(rec.games).filter(g => !game || g.game === game).sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).map(clone); },
       bookmark(gameId, b) {
         const g = rec.games[gameId];
