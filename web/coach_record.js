@@ -233,9 +233,46 @@
       }
     }
   }
-  function merge(a, b) {
+  // Two records can hold different lists under the same army id and version number (two devices,
+  // or an old backup). Neither is dropped: the incoming one becomes a new version, matched by content
+  // so a repeated import or sync does not add it twice, and the incoming record's references to it
+  // (attempts, games, playbooks) move with it. report.armyVersions lists each one kept this way.
+  const sameVersion = (x, y) => x.text === y.text && (x.detachments || "") === (y.detachments || "");
+  function remapArmies(out, b, report) {
+    const moved = {};
+    for (const [id, x] of Object.entries(b.armies || {})) {
+      const y = out.armies[id];
+      if (!y || !Array.isArray(x.versions)) continue;
+      let top = Math.max(0, ...y.versions.map(v => v.v), ...x.versions.map(v => v.v));
+      for (const v of x.versions) {
+        const here = y.versions.find(w => w.v === v.v);
+        if (!here || sameVersion(here, v)) continue;
+        const match = y.versions.find(w => sameVersion(w, v));
+        const to = match ? match.v : ++top;
+        (moved[id] ||= {})[v.v] = to;
+        if (!match) report?.armyVersions?.push({army: id, name: y.name || x.name || y.faction, from: v.v, to});
+      }
+    }
+    if (!Object.keys(moved).length) return b;
+    const nb = clone(b), fix = ref => { const to = ref && moved[ref.id]?.[ref.v]; if (to !== undefined) ref.v = to; };
+    for (const kind of ["attempts", "games", "playbooks"]) for (const row of Object.values(nb[kind] || {})) fix(row?.army);
+    for (const [id, map] of Object.entries(moved)) {
+      const x = nb.armies[id], y = out.armies[id], taken = new Set();
+      x.versions = x.versions.map(v => {
+        if (map[v.v] === undefined) return v;
+        const to = map[v.v];
+        // a version that already exists here by content needs no copy
+        if (y.versions.some(w => w.v === to) || taken.has(to)) return null;
+        taken.add(to);
+        return {...v, v: to, mergedFrom: {v: v.v, saved: v.saved ?? null}};
+      }).filter(Boolean);
+    }
+    return nb;
+  }
+  function merge(a, b, report) {
     const out = clone(a || empty());
     if (!b) return out;
+    b = remapArmies(out, b, report);
     out.branches ||= {};
     mergeBranches(out.branches, b.branches);
     out.detours ||= {};
@@ -807,7 +844,16 @@
         // oldest open follow-up for that skill. A wrong answer, a retry or a
         // familiar position counts as practice and leaves it open.
         if (entry.source === "drill" && !entry.focus) {
-          const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill)).sort((x, y) => x.created - y.created)[0];
+          // A follow-up from a game belongs to the army played in that game: practice with another army
+          // (Orks drills against a Necrons game's follow-up) does not close it or count as a try.
+          const sameArmy = x => {
+            const g = rec.games[x.gameId]?.army?.id;
+            if (!g) return true;
+            if (army) return g === army.id;
+            // the drill's list is not a saved army: compare factions instead
+            return !meta.faction || !rec.armies[g] || norm(rec.armies[g].faction) === norm(meta.faction);
+          };
+          const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
           if (open) {
             if (entry.ok === true && (seen === "new" || seen === "unknown")) open.done = {attemptId, at: a.at, ok: true};
             else open.tries = {count: (open.tries?.count || 0) + 1, last: {attemptId, at: a.at, ok: entry.ok ?? null, seen}};
@@ -1066,7 +1112,8 @@
         if (!v.ok) return {ok: false, error: v.error + " Nothing was changed."};
         const before = Object.keys(rec.attempts).length, beforeArmies = Object.keys(rec.armies).length, beforeGames = Object.keys(rec.games).length;
         const priorBranches = rec.branches;
-        try { rec = merge(rec, data.record); }
+        const report = {armyVersions: []};
+        try { rec = merge(rec, data.record, report); }
         catch (_) { return {ok: false, error: "A saved game or replay lesson conflicts with this record. Nothing was changed."}; }
         for (const branch of Object.values(rec.branches)) {
           if (!priorBranches[branch.id] || branch.created < priorBranches[branch.id].created) {
@@ -1075,9 +1122,12 @@
           }
         }
         for (const id of Object.keys(rec.attempts)) dirty.add("att:" + id);
-        dirty.add("profile"); save();
+        dirty.add("profile");
+        // The merge is in this page now; say whether it was stored anywhere that outlasts the page.
+        const kept = save();
         return {ok: true, attempts: Object.keys(rec.attempts).length - before, armies: Object.keys(rec.armies).length - beforeArmies,
-          games: Object.keys(rec.games).length - beforeGames};
+          games: Object.keys(rec.games).length - beforeGames, armyVersions: report.armyVersions,
+          saved: kept, remote: remoteState};
       },
       eraseAll() {
         refreshLocal();

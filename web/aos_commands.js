@@ -59,12 +59,12 @@
     return {p,mean:r3(mean),pmf:pts.map(r3),healAll:healAll==null?null:r3(healAll),oneModel:oneModel==null?null:r3(oneModel),twoModels:twoModels==null?null:r3(twoModels),restored:r3(restored),health:H,damage:dmg,slain:dead};
   }
   // Redeploy: each model moves up to D6": chance to cover `distance` inches
-  function redeploy(distance){const d=num(distance);if(!(d>=0))return null;const need=Math.ceil(d-1e-9);return need<=0?1:need>6?0:r3((7-need)/6);}
+  function redeploy(distance){const d=num(distance);if(d==null||!(d>=0))return null;const need=Math.ceil(d-1e-9);return need<=0?1:need>6?0:r3((7-need)/6);}
   // Run (Move + D6) against At the Double (Move + 6")
-  function run(move,distance){const m=num(move),d=num(distance);if(!(m>=0)||!(d>=0))return null;
+  function run(move,distance){const m=num(move),d=num(distance);if(m==null||d==null||!(m>=0)||!(d>=0))return null;
     const need=Math.ceil(d-m-1e-9),plain=need<=1?1:need>6?0:(7-need)/6;return {run:r3(plain),atTheDouble:d<=m+6?1:0};}
   // charge: `dice` D6 + mod, ending within 1/2" of the target (the same rule as WHAoS.tactics.chargeChance)
-  function charge(distance,dice=2,mod=0){const d=num(distance);if(!(d>=0)||!Number.isInteger(dice)||dice<1||dice>4)return null;
+  function charge(distance,dice=2,mod=0){const d=num(distance);if(d==null||!(d>=0)||!Number.isInteger(dice)||dice<1||dice>4)return null;
     const need=Math.ceil(d-0.5-mod-1e-9);if(need<=dice)return 1;const pmf=SUM(dice,6);return pmf.reduce((t,p,s)=>t+(s>=need?p:0),0);}
   function forwardToVictory(distance,dice=2,mod=0){const p=charge(distance,dice,mod);return p==null?null:{once:r3(p),reroll:r3(1-(1-p)*(1-p))};}
   /* Power Through: eligibility and D3 mortal damage after a ward (if any). Returns {eligible, why, mean, kill}
@@ -95,7 +95,7 @@
         return bits.join(" ");}
       case "redeploy":{const p=redeploy(o.distance);return p==null?"Enter the distance to move.":`Redeploy (1 CP): chance a model can move ${o.distance}" (D6"): ${pct(p)}. It cannot pass through or end within 3" of an enemy unit.`;}
       case "run":{const R=run(o.move,o.distance);return R==null?"Enter Move and the distance.":`Run (Move ${o.move}" + D6): ${pct(R.run)} to cover ${o.distance}". At the Double (1 CP, Move + 6"): ${R.atTheDouble?"always":"never"}.`;}
-      case "counter":{const p=charge(o.distance,o.dice||2,o.mod||0);return p==null?"Enter the distance to the target.":`Counter-charge (2 CP) at ${o.distance}": ${pct(p)}; with Forward to Victory as well (1 CP more, re-roll): ${pct(1-(1-p)*(1-p))}.`;}
+      case "counter":{const p=charge(o.distance,o.dice||2,o.mod||0);return p==null?"Enter the distance to the target.":`Counter-charge (2 CP) at ${o.distance}": ${pct(p)}. The same unit cannot also use Forward to Victory to re-roll it: each unit can use 1 command per phase.`;}
       case "ftv":{const R=forwardToVictory(o.distance,o.dice||2,o.mod||0);return R==null?"Enter the distance to the target.":`Charge at ${o.distance}": ${pct(R.once)}; re-rolling a failed roll with Forward to Victory (1 CP): ${pct(R.reroll)}. Decide after seeing the first roll, so the CP is spent only on a failure.`;}
       case "power":{const R=powerThrough(o);if(!R.eligible)return "Power Through can't be used: "+R.why+".";
         return `Power Through (1 CP): ${R.mean} mortal damage on average${R.ward?` after a ${R.ward}+ ward`:""}${R.kill!=null?`; chance to finish ${o.remaining} remaining Health: ${pct(R.kill)}`:""}. Then the unit can move up to its Move, ending in combat only with units it was already fighting.`;}
@@ -142,19 +142,28 @@ ${field("tpc-cv","Casting or chanting value (Magical Intervention)","min=1 max=1
 </div><p id="tpc-out" aria-live="polite" class="src">Pick a command and enter its numbers.</p>
 <details><summary>All ten core commands</summary><ul class="plan">${COMMANDS.map(([n,cp,t,e])=>`<li><b>${esc(n)}</b> · ${cp} CP · ${esc(t)}: ${esc(e)}.</li>`).join("")}</ul><p class="src">Our summary of the General's Handbook 2026-27 commands (Wahapedia AoS core rules page, read 2026-12-17). Covering Fire, All-out Attack and All-out Defence change attack rolls: use the attack calculator's buffs and debuffs.</p></details>`;
   }
+  // The CP line under a check: only when the check produced odds, and never for a plain run (no command).
+  const KIND_NAME={rally:"Rally",redeploy:"Redeploy",run:"At the Double",counter:"Counter-charge",ftv:"Forward to Victory",power:"Power Through",magic:"Magical Intervention"};
+  function costText(kind,o,budget){
+    const c=COMMANDS.find(x=>x[0]===KIND_NAME[kind]);if(!c)return "";
+    const ready={rally:()=>rally(o),redeploy:()=>redeploy(o.distance),run:()=>run(o.move,o.distance),counter:()=>charge(o.distance,o.dice||2,o.mod||0),
+      ftv:()=>charge(o.distance,o.dice||2,o.mod||0),power:()=>powerThrough(o).eligible||null,magic:()=>num(o.cv)}[kind]();
+    if(ready==null)return "";
+    const what=kind==="run"?" At the Double costs":kind==="ftv"?" Forward to Victory costs":" This costs";
+    return `${what} ${c[1]} of your ${budget} CP this round${c[1]>budget?", more than you have":""}.`;
+  }
   function panelMount(el){
     if(!el)return;
     const q=id=>el.querySelector("#"+id),v=id=>q(id)?q(id).value:"";
     const draw=()=>{
       const k=v("tpc-kind"),cp=v("tpc-cp"),budget=cpBudget({underdog:/u/.test(cp),fewerAuxiliary:/a/.test(cp)});
-      const cost=(COMMANDS.find(c=>c[0].toLowerCase().startsWith({rally:"rally",redeploy:"redeploy",run:"at the",counter:"counter",ftv:"forward",power:"power",magic:"magical"}[k]))||[])[1]||1;
       const o={health:v("tpc-health"),damage:v("tpc-damage"),slain:v("tpc-slain"),move:v("tpc-move"),distance:v("tpc-dist"),
         ownHealth:v("tpc-health"),targetHealth:v("tpc-thealth"),remaining:v("tpc-rem"),ward:v("tpc-ward"),cv:v("tpc-cv"),charged:true};
-      q("tpc-out").textContent=checkText(k,o)+` This costs ${cost} of your ${budget} CP this round.`;
+      q("tpc-out").textContent=checkText(k,o)+costText(k,o,budget);
     };
     el.addEventListener("input",draw);el.addEventListener("change",draw);
   }
 
-  const api={VERSION,COMMANDS,CP,RULES_OF_USE,cpBudget,binom,rally,redeploy,run,charge,forwardToVictory,powerThrough,magicalIntervention,checkText,armyLines,panelHtml,panelMount};
+  const api={VERSION,COMMANDS,CP,RULES_OF_USE,cpBudget,costText,binom,rally,redeploy,run,charge,forwardToVictory,powerThrough,magicalIntervention,checkText,armyLines,panelHtml,panelMount};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHAoSCommands=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -52,15 +52,25 @@
     const r = importRecord(p.recordText);
     if (!r.ok) return r;
     let written = 0;
-    for (const [k, v] of p.writes) { try { storage.setItem(k, v); written++; } catch (_) { /* blocked */ } }
-    return {...r, local: written, conflicts: p.conflicts.length, conflictKeys: p.conflicts};
+    const failed = [];
+    for (const [k, v] of p.writes) {
+      try { storage.setItem(k, v); if (storage.getItem(k) === v) written++; else failed.push(k); } catch (_) { failed.push(k); }
+    }
+    return {...r, local: written, failed: failed.length, failedKeys: failed, conflicts: p.conflicts.length, conflictKeys: p.conflicts};
   }
+  // Never report a save that did not happen (outside review 2026-12-17).
   function message(r) {
     if (!r.ok) return r.error;
-    const base = `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.`;
+    const av = r.armyVersions || [];
+    let base = `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.`;
+    if (av.length) base += ` ${av.length} army version${av.length === 1 ? "" : "s"} differed from this record and ${av.length === 1 ? "was" : "were"} kept as new version${av.length === 1 ? "" : "s"} (${av.slice(0, 3).map(x => `${x.name} v${x.from} → v${x.to}`).join(", ")}${av.length > 3 ? ", …" : ""}).`;
+    if (r.saved === false) base += r.remote === "synced" || r.remote === "loading"
+      ? " It could not be saved on this device; it is being saved to your private record."
+      : " Warning: it could not be saved, so it lasts only until this page closes. Keep the backup file.";
     if (r.local === undefined) return base;
     return base + ` ${r.local} replay, map or tool entr${r.local === 1 ? "y" : "ies"} added` +
       (r.conflicts ? `; ${r.conflicts} differ from this device and were kept as they are here` : "") +
+      (r.failed ? `; ${r.failed} could not be written on this device` : "") +
       (r.local ? ". Reload the page to see imported replays." : ".");
   }
   const api = {FORMAT, VERSION, included, localEntries, build, plan, apply, message};

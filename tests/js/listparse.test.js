@@ -27,4 +27,13 @@ assert.deepStrictEqual(f.map(e => [e.unit.name, e.enh || null, e.group]), [["Cap
 // "Ancient (supporting Squad)" joins that squad as its Support character
 f = parse("Captain leading 5 Intercessor Squad\nAbaddon the Despoiler (supporting Intercessor Squad)");
 assert.deepStrictEqual(f.map(e => [e.unit.name, e.role, e.group]), [["Captain", "leader", 1], ["Intercessor Squad", "bodyguard", 1], ["Abaddon The Despoiler", "support", 1]], "support character");
+// expensive single models are units, not army totals (outside review 2026-12-17: 500+ points were dropped silently)
+for (const p of [499, 500, 620, 800, 1200])
+  assert.deepStrictEqual(LP.parse(R, `Test Army\nStrike Force (2000 points)\nCaptain (${p} points)\n1x Kasrkin (${p} pts)`, "40k").found.map(e => [e.unit.name, e.pts]),
+    [["Captain", p], ["Kasrkin", p]], "expensive unit at " + p);
+// army titles and totals at 500+ are still not units
+assert.deepStrictEqual(LP.parse(R, "My Kasrkin list (2000 points)\nTotal (1995 pts)\nCaptain (80 points)", "40k").found.map(e => e.unit.name), ["Captain"], "titles skipped");
+const AR = {faction: "Test Host", units: [{name: "Mega-Gargant", stats: {UnitSize: "1"}, keywords: ["Monster"]}, {name: "Ardboyz", stats: {UnitSize: "10"}, keywords: []}], faction_rules: []};
+assert.deepStrictEqual(LP.parse(AR, "Test Host (2000 points)\nGeneral's Regiment\nMega-Gargant (620 points)\nArdboyz (150 points)", "aos").found.map(e => [e.unit.name, e.pts]),
+  [["Mega-Gargant", 620], ["Ardboyz", 150]], "AoS expensive unit");
 console.log("list reader: all checks passed");

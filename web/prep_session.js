@@ -13,9 +13,10 @@
   const clean = (x, n = 600) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 
   // Up to three practice items in the plan's skills, unseen first, one per skill where possible.
+  // With no skills (an opponent you described yourself, outside review 2026-12-17), any skill qualifies.
   function practiceFor(items, skills, seen = new Set()) {
     const want = (skills || []).map(s => String(s).toLowerCase());
-    const pool = (items || []).filter(q => !q.focus && want.includes(String(q.skill).toLowerCase()));
+    const pool = (items || []).filter(q => !q.focus && (!want.length || want.includes(String(q.skill).toLowerCase())));
     pool.sort((a, b) => (seen.has(a.id) - seen.has(b.id)) || (want.indexOf(a.skill.toLowerCase()) - want.indexOf(b.skill.toLowerCase())) || (a.variant ? 1 : 0) - (b.variant ? 1 : 0));
     const out = [], used = new Set();
     for (const q of pool) if (out.length < 3 && !used.has(q.skill)) { out.push(q); used.add(q.skill); }
@@ -61,7 +62,8 @@
       area("unverified", "Facts you have not checked", "A rule, a distance, their wargear, the mission");
     if (i === 6) {
       const list = practiceFor(ctx.items, p ? p.practise : [], ctx.seen);
-      return list.length ? '<p>Three decisions in the skills this plan punishes. Each opens in Practice; come back here after.</p><ul>' +
+      return list.length ? (p ? '<p>Three decisions in the skills this plan punishes. Each opens in Practice; come back here after.</p><ul>'
+        : '<p>You described this opponent yourself, so Pip has no plan profile to pick skills from. These are three decisions in different skills, ones you have not seen first. Each opens in Practice; come back here after.</p><ul>') +
         list.map(q => '<li><button type="button" class="lnk" data-ps-practise="' + esc(q.id) + '">' + esc(q.skill + " · " + q.title) + '</button>' + (ctx.seen.has(q.id) ? ' <span class="src">seen before</span>' : '') + '</li>').join("") + '</ul>'
         : '<p class="note">No practice decisions match ' + (p ? esc(p.practise.join(", ")) : "a described opponent") + ' with the lists loaded now. Practice offers other skills.</p>';
     }

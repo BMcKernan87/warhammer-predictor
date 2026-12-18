@@ -49,3 +49,17 @@ console.log("aos_commands ok");
   const block=src.slice(src.indexOf("const CORE_RULES_AOS"),src.indexOf("const coreRules"));
   for(const k of ["priority roll","underdog","Combat range is 3\"","within 1/2\"","STRIKE-FIRST","capped at ±1","Guarded Hero","regiments","Reinforced","auxiliary"])assert.ok(block.includes(k),k);
 }
+
+// Outside review 2026-12-17: an empty distance must not read as 0" (it showed 100% for Counter-charge)
+for(const k of ["counter","ftv","redeploy"])assert.match(C.checkText(k,{distance:""}),/^Enter the distance/,k);
+assert.match(C.checkText("run",{move:"",distance:""}),/^Enter Move and the distance/);
+assert.equal(C.charge(""),null);assert.equal(C.charge(null),null);assert.equal(C.redeploy(undefined),null);assert.equal(C.run("5",""),null);
+assert.equal(C.charge("0"),1,"0\" is still a real distance");
+// no CP line until the check has numbers; Counter-charge no longer offers a same-unit Forward to Victory re-roll (1 command per unit per phase)
+assert.equal(C.costText("counter",{distance:""},4),"");
+assert.match(C.costText("counter",{distance:"7"},4),/This costs 2 of your 4 CP/);
+assert.doesNotMatch(C.checkText("counter",{distance:"7"}),/1 CP more/);
+assert.match(C.checkText("counter",{distance:"7"}),/1 command per phase/);
+assert.equal(C.costText("power",{charged:true,ownHealth:"2",targetHealth:"3"},4),"","ineligible Power Through has no cost line");
+assert.match(C.costText("run",{move:"5",distance:"9"},4),/At the Double costs 1/);
+console.log("aos_commands review fixes ok");

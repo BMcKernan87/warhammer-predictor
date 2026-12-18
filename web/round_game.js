@@ -608,8 +608,8 @@
       }
     }
     // Power Through (1 CP, end of any turn): a unit that charged this turn inflicts D3 mortal damage on an
-    // enemy unit in combat with it that has a lower Health characteristic. Ward rolls apply; the follow-up
-    // move is not modelled (the group stays where it is).
+    // enemy unit in combat with it that has a lower Health characteristic. Ward rolls apply; then the
+    // follow-up move below (up to Move, still in combat only with the units it was fighting).
     function healthOf(u){const a=pieces.get(u.id)?.allocation;return Array.isArray(a)&&a.length&&a.every(x=>x?.wounds===a[0].wounds)?a[0].wounds:null;}
     function powerThrough(){
       if(!aosCommands||cp[active]<1)return;
