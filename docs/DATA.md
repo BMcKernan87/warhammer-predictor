@@ -1510,3 +1510,11 @@ A session of up to six decisions for one planned game (`web/matchup_practice.js`
 - **Not included.** The review's list-construction question (whether a different unit would have improved your options) and the opponent's likely reply to each decision are not generated here. The counterplay check (R2) and list experiments (R3) remain the places for those.
 - Tests: `tests/js/matchup_practice.test.js`.
 
+## Army history and recoverable copies (M2) · December 18, 2026
+
+- **Version history** (`WHRecord.history(armyId)`; Today › My army › Version history). Every saved version of the army you train, newest first: date saved, line count, detachment, units added and removed since the version before (counted by line), a version kept from a merge (`mergedFrom`), and what was decided with it: games played with it (date, opponent, result), playbooks written for it, and practice answers given with it (right of answered). "Load vN into Army A" loads that version, not the latest. Versions were already never deleted; this makes them visible with their decisions.
+- **Copies on this device** (`pip-record-snapshots-v1`; Today › Backup). Pip keeps up to five whole copies of the record (1.5 MB in all at most): one a day when the page starts and the record changed, one before every import, one before an erase, and any you keep by hand. "Restore" merges a copy back in through the normal import, so nothing added since is removed; after an erase it brings the record back, and the next sync writes it to your private record again. If storage fills, the copies are dropped before the record would fail to save. Copies live in this browser only and are not a backup file; "Delete the copies" removes them, and erase does not.
+- **Last backup file.** Exporting a backup records the date (`profile.lastExport`, synced with the record). Backup shows it, and suggests exporting one when there is none or it is 14 or more days old.
+- **Not changed.** After 600 practice answers per system, older answers still keep only their counts, ids and right/wrong (existing compaction); their written reasons are not kept. A backup file exported before then keeps them.
+- Tests: `tests/js/army_history.test.js`.
+
