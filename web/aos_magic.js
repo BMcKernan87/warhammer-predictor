@@ -67,7 +67,7 @@
   function atLeast(roll,n){let a=0,t=0;for(const [k,p] of roll||[]){t+=p;if(k>=n)a+=p;}return t?a/t:0;}
 
   // ---------------------------------------------------------------- reading effects
-  const KW="[A-Z][A-Za-z\\-' ]*?";
+  const KW="[A-Z][A-Za-z\\-'’! ]*?";
   // a unit the sentence talks about
   const SUBJ=`(the targets?|each target|that unit|that friendly unit|that enemy unit|the target unit|this unit|it|the caster|the chanter|(?:other )?(?:visible )?friendly (?:non-${KW} )?(?:${KW} )?(?:units|unit|HEROES)|enemy (?:${KW} )?units)`;
   function who(s){
@@ -103,11 +103,12 @@
     s=s.replace(/\.$/,"").trim();
     while(again){again=false;
       if((m=s.match(/^(In addition|Then|Otherwise),\s*/i))){s=s.slice(m[0].length);again=true;}
-      if((m=s.match(/^(For the rest of the (?:turn|phase|battle)|Until the start of your next turn|Until the end of the (?:turn|phase)|This (?:turn|phase))[,:]?\s*/i))){o.dur=m[1].toLowerCase();s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/^(For the rest of the (?:battle round|turn|phase|battle)|Until the start of your next turn|Until the end of the (?:turn|phase)|This (?:turn|phase))[,:]?\s*/i))){o.dur=m[1].toLowerCase();s=s.slice(m[0].length);again=true;}
       if((m=s.match(new RegExp(`^If the target is an? (friendly|enemy) (?:(${KW}) )?(?:or (${KW}) )?unit,\\s*`)))){o.side=m[1];o.kw=m[2]?[up(m[2]).trim(),...(m[3]?[up(m[3]).trim()]:[])]:null;s=s.slice(m[0].length);again=true;}
       if((m=s.match(/^If the (casting|chanting) roll(?: for this (?:spell|prayer))? was (\d+)\+,\s*/i))){o.rollAt={roll:m[1].toLowerCase(),at:+m[2]};s=s.slice(m[0].length);again=true;continue;}
-      if((m=s.match(/^(If|While) ([^,]{3,160}),\s*/i))){o.cond.push(m[0].replace(/,\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
-      if((m=s.match(/,? (for the rest of the (?:turn|phase|battle)|until the start of your next turn|until the end of the (?:turn|phase)|this (?:turn|phase))$/i))){o.dur=m[1].toLowerCase();s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/^(If|While) ([^,:]{3,160}),\s*/i))){o.cond.push(m[0].replace(/,\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/^(If|While) ([^,:]{3,160}):\s*/i))){o.cond.push(m[0].replace(/:\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
+      if((m=s.match(/,? (for the rest of the (?:battle round|turn|phase|battle)|until the start of your next turn|until the end of the (?:turn|phase)|this (?:turn|phase))$/i))){o.dur=m[1].toLowerCase();s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? including (?:those made with |attacks made with )?Companion weapons$/i))){o.companion=true;s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (?:they are|it is|those friendly units are|that unit is) (wholly )?within (\d+)" of (this unit|the caster|the chanter|them)$/i))){o.range=+m[2];o.wholly=!!m[1];s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (?:they are|it is) (.{3,120})$/i))&&!/within \d+" of this unit/.test(m[1])){o.cond.push("while "+m[1]);s=s.slice(0,-m[0].length);again=true;}
@@ -170,8 +171,10 @@
       const W=who(m[3]);return W?{kind:"defence",who:W,scope:SCOPE(m[2]),mods:{rendMinus:+m[1]}}:null;}
     if((m=RS(`^subtract (\\d) from the Rend characteristic of (?:the target|that unit|each target)’?'?s? (melee |ranged )?weapons$`)))return {kind:"attack",who:{ref:"target"},scope:SCOPE(m[2]),mods:{ap:-(+m[1])}};
     // a single dice roll whose result the next sentence uses
-    if((m=R(`^roll a (D3|D6)$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
-    if((m=R(`^on a (\\d)\\+, inflict an amount of mortal damage on (?:that enemy unit|each target|that unit|it) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
+    if((m=R(`^roll a (D3|D6)(?: for each target)?$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
+    // "pick an enemy unit in combat with the target and roll a D3": the roll's damage goes to that enemy unit
+    if((m=R(`^pick an enemy unit in combat with (?:the target|this unit) and roll a (D3|D6)$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
+    if((m=R(`^on a (\\d)\\+[,:] inflict an amount of mortal damage on (?:that enemy unit|each target|that unit|it|the target) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
     // control scores and charge rolls: listed for Pip, not in the attack calculator
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:${KW} )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:${KW} )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};

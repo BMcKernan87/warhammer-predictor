@@ -50,4 +50,18 @@ assert.deepEqual(W.checkClaims("Light on holding, so keep the Boyz safe.",C),[])
 const bad=W.checkClaims("This list is light on damage and heavy on objective holders.",C);
 assert.equal(bad.length,2);assert.match(bad[0].text,/light on damage/);assert.match(bad[1].text,/heavy on hold/);
 assert.match(W.claimsHtml(bad,esc),/2 claims to treat with care/);assert.match(W.claimsHtml([],esc),/no contradiction found/);
-console.log("winmix: profile, summary, comparison, flags, prompt block and claim check");
+// combined armies: a list of part factions, examples labelled by part; AoS summaries drop the transport row
+{
+  const L=(f,d)=>({faction:f,record:"4-1",detachments:[d],rows:[u(1000,"hammer"),u(600,"holder",{oc:20}),u(400,"harasser")]});
+  const SA=W.summarize([L("Ironjawz","Ironjawz Brawl"),L("Kruleboyz","Kruleboyz Klaw"),L("Seraphon","Sunclaw"),L("Seraphon","Sunclaw")],{source:"synthetic",collected:"2026-11-29",game:"aos"});
+  const PA=W.profile([u(1000,"hammer"),u(1000,"holder",{oc:30})]);
+  const CA=W.compare(PA,SA,["Ironjawz","Kruleboyz"],{combined:"Orruk Warclans"});
+  assert.equal(CA.faction,"Ironjawz + Kruleboyz");assert.equal(CA.same.length,2);assert.equal(CA.combined,"Orruk Warclans");
+  assert.ok(!CA.rows.some(r=>r.key==="transport"),"no AoS transport row");
+  const h=W.html(CA,esc);
+  assert.match(h,/Ironjawz \+ Kruleboyz winning lists in the data/);assert.match(h,/Orruk Warclans combines Ironjawz and Kruleboyz units/);
+  assert.match(h,/<li>Ironjawz · 4-1/);assert.match(h,/<li>Kruleboyz · 4-1/);
+  const single=W.compare(PA,SA,"Seraphon");assert.equal(single.combined,null);assert.equal(single.same.length,2);
+  assert.ok(!/combines/.test(W.html(single,esc)));assert.ok(!/<li>Seraphon ·/.test(W.html(single,esc)));
+}
+console.log("winmix: profile, summary, comparison, flags, prompt block, claim check and combined armies");

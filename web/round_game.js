@@ -90,13 +90,19 @@
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
     // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
     const aux={own:0,enemy:0};
-    if(aosCommands)checks.add("AoS commands: Forward to Victory (failed charges) and Power Through (end of turn) spend CP automatically; Rally, Redeploy, Counter-charge, Covering Fire, All-out Attack/Defence, At the Double and Magical Intervention are not played.");
+    if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through. At the Double (the replay has no run moves) and Magical Intervention (no spells in the replay) are not played.");
     if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
-    const spend=(k,name,phase)=>{
-      const key=k+"|"+name+"|"+turn+"|"+phase;
-      if(!aosCommands||cp[k]<1||usedCommand.has(key))return false;
-      usedCommand.add(key);cp[k]--;return true;
+    // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
+    // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
+    // A unit can be picked for only 1 command per phase (unit given as u).
+    const spend=(k,name,phase,price=1,reserve=0,u=null)=>{
+      const key=k+"|"+name+"|"+turn+"|"+phase,unitKey=u&&"unit|"+u.id+"|"+turn+"|"+phase;
+      if(!aosCommands||cp[k]<price+reserve||usedCommand.has(key)||unitKey&&usedCommand.has(unitKey))return false;
+      usedCommand.add(key);if(unitKey)usedCommand.add(unitKey);cp[k]-=price;ledger.push({side:k,command:name,cost:price,phase});return true;
     };
+    const label=k=>k==="own"?"you":"opponent";
+    let ledger=[];
+    const canSpend=(k,name,phase,price=1,reserve=0)=>aosCommands&&cp[k]>=price+reserve&&!usedCommand.has(k+"|"+name+"|"+turn+"|"+phase);
     const ingress=!aos&&cfg.ingress===true;
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
     const goals=new Map(markers.map(m=>[m.id,m]));
@@ -163,7 +169,7 @@
     function record(){
       const lead=round?leadOf(round):null,double=aos&&round>1&&turn%2===1&&lead!==leadOf(round-1);
       const frame={round,turn,active,priority:aos&&round?{lead,double,chosen:!!priority[round]}:null,events,awards,moves,vp:{...vp},open:{...open},
-        ...position(),command,cp:aos&&!aosCommands?null:{...cp},checks:[...checks]};
+        ...position(),command,cp:aos&&!aosCommands?null:{...cp},...(aosCommands?{spent:ledger.slice()}:{}),checks:[...checks]};
       frames.push(frame);
       return frame;
     }
@@ -422,7 +428,7 @@
         " CP. "+reason+" Needed "+required+"+, rolled "+dice.join(" + ")+(mode==="fray"?" (capped at 6)":"")+
         (success?". Reached the target.":". Failed. CP spent."),{target,cost,required,dice,result,success});
     }
-    function attack(u,v,mode){
+    function attack(u,v,mode,extra={}){
       const k=u.side,z=v.side,actor=pieces.get(u.id),target=pieces.get(v.id);
       const distance=rangedTo(u,v),notes=new Set(),before=remainingEntries(v);
       const plan={effects:cfg.effects!==false,distance,[k+"Stationary"]:active===k?!u.moved:null,
@@ -436,10 +442,20 @@
         recipient={...actor,id:"G1",members,weapons:actor.weapons.filter((_,i)=>actorLeft.has(i))};
       }
       const buff=B.profile(data,recipient,{...target,members:targetMembers(v)},mode,!!u.charged,plan,k,notes);
+      // AoS commands on this attack: All-out Attack (+1 hit; the attacker is -1 save for the rest of the turn),
+      // All-out Defence (+1 save against this attack), Covering Fire (-1 hit), and an earlier All-out Attack by the target.
+      const used=[];let hitMod=extra.hit||0,saveMod=0;
+      if(aos){
+        const phase=mode==="ranged"?"shooting":"combat";
+        if(spend(k,"All-out Attack",phase,1,1,u)){hitMod+=1;u.allOut=turn;used.push("All-out Attack (1 CP, "+label(k)+"): +1 to hit, −1 save for the rest of the turn");}
+        if(spend(z,"All-out Defence",phase,1,1,v)){saveMod+=1;used.push("All-out Defence (1 CP, "+label(z)+"): +1 to save");}
+        if(v.allOut===turn){saveMod-=1;notes.add(v.id+" used All-out Attack this turn: −1 to save.");}
+      }
+      const mod=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
       const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
-        distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:buff.buffs},ledBuffs:{[k]:buff.led},
-        soloBuffs:{[k]:buff.solo},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode)});
-      const verb=mode==="ranged"?"Shoot":"Fight";
+        distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:mod(buff.buffs)},ledBuffs:{[k]:buff.led},
+        soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode)});
+      const verb=extra.verb||(mode==="ranged"?"Shoot":"Fight");
       if(hit.status!=="ok"){
         const why=u.id+" vs "+v.id+" · "+hit.reason;
         checks.add(why);
@@ -459,8 +475,10 @@
       }
       for(const n of hit.notes)notes.add(n);
       describe(mode,u,verb+" → "+v.id+" "+v.name+" · "+hit.wounds+" damage, "+
-        (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed."),
-        {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes]});
+        (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+
+        (used.length?" "+used.join("; ")+".":""),
+        {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes],
+          ...(used.length||extra.command?{commands:[...(extra.command?[extra.command]:[]),...used.map(x=>x.split(" (")[0])]}:{})});
       if(!v.models&&v===ride?.vehicle&&ride.group.waiting==="embarked")emergency();
     }
     function shoot(){
@@ -478,38 +496,104 @@
         else if(inRange.some(v=>!graph.visible(u.pos,v.pos)))describe("blocked",u,"No clear shot through the solid terrain.");
       }
     }
+    // The best charge for u: the closest reachable enemy, the path and the lane check.
+    function chargePlan(u,k){
+      const opponents=live(other(k));
+      const options=opponents.filter(v=>rangedTo(u,v)<=12+(aos?contact:0)).map(v=>({v,path:graph.route(u.pos,v.pos)}))
+        .filter(x=>x.path&&x.path.distance<=12+contact+1e-8)
+        .sort((a,b)=>a.path.distance-b.path.distance);
+      if(!options.length)return null;
+      const {v,path}=options[0],length=Math.max(0,path.distance-contact);
+      const t=travel(path,length,opponents.filter(x=>x!==v),contact);
+      return {v,path,length,t,blocked:t.blocker||!graph.visible(t.points.at(-1),v.pos)?(t.blocker||"terrain"):null};
+    }
+    function chargeRoll(u,k,plan,tag="charge",prefix=""){
+      const {v,t,length}=plan;
+      const dice=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag,i)*6));
+      // 40K also checks the nominated target against the full roll.
+      // Reaching engagement range alone cannot satisfy that check.
+      const gap=rangedTo(u,v);
+      const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8));
+      let success=dice[0]+dice[1]>=required,reroll=null;
+      // Forward to Victory (1 CP): re-roll a failed charge roll.
+      if(!success&&aos&&spend(k,"Forward to Victory","charge",1,0,u)){
+        reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
+        success=reroll[0]+reroll[1]>=required;
+      }
+      if(success){shift(u,t,"charge");u.charged=true;}
+      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+
+        (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
+        (success?". Reached the target.":". Stay at the end of the normal move."),
+        {target:v.id,dice,required,success,distance:length,gap,...(reroll?{reroll,command:"Forward to Victory",cost:1}:{}),
+          ...(prefix?{counter:true}:{})});
+    }
     function charges(){
       for(const u of live(active)){
         if(!u.melee||u.noCharge||engaged(u).length||holding(u)||u.hold)continue;
-        const opponents=live(other(active));
-        const options=opponents.filter(v=>rangedTo(u,v)<=12+(aos?contact:0)).map(v=>({v,path:graph.route(u.pos,v.pos)}))
-          .filter(x=>x.path&&x.path.distance<=12+contact+1e-8)
-          .sort((a,b)=>a.path.distance-b.path.distance);
-        if(!options.length)continue;
-        const {v,path}=options[0],length=Math.max(0,path.distance-contact);
-        const t=travel(path,length,opponents.filter(x=>x!==v),contact);
-        if(t.blocker||!graph.visible(t.points.at(-1),v.pos)){
-          describe("blocked",u,"Charge lane to "+v.id+" blocked by "+(t.blocker||"terrain")+".");continue;
-        }
-        const dice=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,"charge",i)*6));
-        // 40K also checks the nominated target against the full roll.
-        // Reaching engagement range alone cannot satisfy that check.
-        const gap=rangedTo(u,v);
-        const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8));
-        let success=dice[0]+dice[1]>=required,reroll=null;
-        // Forward to Victory (1 CP): re-roll a failed charge roll.
-        if(!success&&aos&&spend(active,"Forward to Victory","charge")){
-          reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,"charge-ftv",i)*6));
-          success=reroll[0]+reroll[1]>=required;
-        }
-        if(success){shift(u,t,"charge");u.charged=true;}
-        describe("charge",u,"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+
-          (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
-          (success?". Reached the target.":". Stay at the end of the normal move."),
-          {target:v.id,dice,required,success,distance:length,gap,...(reroll?{reroll,command:"Forward to Victory",cost:1}:{})});
+        const plan=chargePlan(u,active);
+        if(!plan)continue;
+        if(plan.blocked){describe("blocked",u,"Charge lane to "+plan.v.id+" blocked by "+plan.blocked+".");continue;}
+        chargeRoll(u,active,plan);
       }
     }
-    function fight(){
+    // Counter-charge (2 CP, enemy charge phase): one friendly unit not in combat that did not use a RUN ability
+    // charges as if it were its charge phase. Used when the side has 2 CP and its closest charge needs 7 or less.
+    function counterCharge(){
+      const z=other(active);
+      if(!canSpend(z,"Counter-charge","charge",2))return;
+      const ready=live(z).filter(u=>u.melee&&u.ran!==turn&&!engaged(u).length).map(u=>({u,plan:chargePlan(u,z)}))
+        .filter(x=>x.plan&&!x.plan.blocked&&x.plan.length<=7).sort((a,b)=>a.plan.length-b.plan.length||leader(a.u,b.u));
+      if(!ready.length||!spend(z,"Counter-charge","charge",2,0,ready[0].u))return;
+      chargeRoll(ready[0].u,z,ready[0].plan,"counter","Counter-charge (2 CP) · ");
+    }
+    // Covering Fire (1 CP, enemy shooting phase): a friendly unit not in combat that did not use a RUN ability
+    // shoots the closest enemy unit it can see in range, at -1 to hit.
+    function coveringFire(){
+      const z=other(active);
+      if(!canSpend(z,"Covering Fire","shooting",1,1))return;
+      const ready=live(z).filter(u=>u.ranged&&u.ran!==turn&&!engaged(u).length).map(u=>{
+        const seen=live(active).filter(v=>rangedTo(u,v)<=u.range&&graph.visible(u.pos,v.pos));
+        return {u,v:closest(seen,v=>rangedTo(u,v))};
+      }).filter(x=>x.v).sort((a,b)=>b.u.points-a.u.points||leader(a.u,b.u));
+      if(!ready.length||!spend(z,"Covering Fire","shooting",1,1,ready[0].u))return;
+      const {u,v}=ready[0];
+      attack(u,v,"ranged",{hit:-1,verb:"Covering Fire (1 CP, −1 to hit)",command:"Covering Fire"});
+    }
+    // Redeploy (1 CP, enemy movement phase; a RUN ability): one friendly unit not in combat moves up to D6"
+    // toward its marker, never into enemy combat range. Used on the unit closest to a marker it is not yet on.
+    function redeploy(){
+      const z=other(active);
+      if(!canSpend(z,"Redeploy","movement",1,1))return;
+      const opposing=live(active);
+      const ready=live(z).filter(u=>!engaged(u).length).map(u=>{
+        const m=goals.get(u.goal);if(!m||cost(u,m)<=3)return null;
+        const path=graph.route(u.pos,m.pos);return path&&path.distance<=9?{u,m,path}:null;
+      }).filter(Boolean).sort((a,b)=>a.path.distance-b.path.distance||leader(a.u,b.u));
+      if(!ready.length||!spend(z,"Redeploy","movement",1,1,ready[0].u))return;
+      const {u,m,path}=ready[0],roll=1+Math.floor(draw(seed,turn,u.key,"redeploy")*6);
+      const t=travel(path,Math.min(roll,path.distance),opposing,reach);
+      const before=u.moved;shift(u,t,"redeploy");u.moved=before;u.ran=turn;
+      describe("command",u,"Redeploy (1 CP) → "+m.id+" "+m.name+" · rolled "+roll+"″, moved "+places(t.distance)+"″"+
+        (t.blocker?", stopped outside combat range of "+t.blocker:"")+". A RUN ability: no Counter-charge or Covering Fire this turn.",
+        {command:"Redeploy",cost:1,roll,distance:t.distance,goal:m.id});
+    }
+    // Rally (1 CP, any hero phase): a friendly unit not in combat makes 6 rally rolls; each 4+ is a point.
+    // Points heal the damaged model first (1 point = Heal (1)), then return slain models (Health points each).
+    function rally(k){
+      if(!canSpend(k,"Rally","hero",1,1))return;
+      const ready=live(k).filter(u=>!engaged(u).length&&u.wounds<u.max&&healthOf(u)!=null)
+        .sort((a,b)=>(b.max-b.wounds)-(a.max-a.wounds)||leader(a,b));
+      if(!ready.length||!spend(k,"Rally","hero",1,1,ready[0]))return;
+      const u=ready[0],h=healthOf(u),g=pieces.get(u.id);
+      const dice=Array.from({length:6},(_,i)=>1+Math.floor(draw(seed,turn,u.key,"rally",i)*6)),points=dice.filter(d=>d>=4).length;
+      const damaged=u.models*h-u.wounds,slain=g.models-u.models;
+      const heal=Math.min(damaged,points),back=Math.min(slain,Math.floor((points-heal)/h));
+      const prev=u.models;u.wounds=Math.min(u.max,u.wounds+heal+back*h);sync(u);
+      describe("command",u,"Rally (1 CP) · rolled "+dice.join(" ")+": "+points+" rally point"+(points===1?"":"s")+
+        (heal?", healed "+heal:"")+(back?", returned "+back+" model"+(back>1?"s":""):"")+
+        (heal||back?" ("+u.wounds+" of "+u.max+" wounds).":", nothing restored.")+" Returned models stay with the group.",
+        {command:"Rally",cost:1,dice,points,heal,returned:u.models-prev});
+    }    function fight(){
       // Alternate chargers first, then resume with the other side.
       const fought=new Set();
       let k=active;
@@ -538,11 +622,11 @@
       if(!options.length)return;
       options.sort((a,b)=>a.v.wounds-b.v.wounds||leader(a.u,b.u)||leader(a.v,b.v));
       const {u,v}=options[0];
-      if(!spend(active,"Power Through","end"))return;
+      if(!spend(active,"Power Through","end",1,0,u))return;
       const roll=1+Math.floor(draw(seed,turn,u.key,"power-through")*3);
       const ward=pieces.get(v.id)?.defence?.target?.fnp||null;
       const saved=ward?Array.from({length:roll},(_,i)=>1+Math.floor(draw(seed,turn,u.key,"power-ward",i)*6)).filter(d=>d>=ward).length:0;
-      const damage=Math.min(v.wounds,roll-saved),before=remainingEntries(v),previous=v.models;
+      const fighting=engaged(u),damage=Math.min(v.wounds,roll-saved),before=remainingEntries(v),previous=v.models;
       v.wounds-=damage;sync(v);
       const destroyed=before.size-remainingEntries(v).size;
       if(destroyed){
@@ -551,10 +635,25 @@
         if(v.startedCentre)e.startedCentralKill=1;
         if(v.startedOn||markers.some(m=>cost(u,m)<=3))e.objectiveKill=1;
       }
+      // The move: up to Move toward the unit's marker, ending in combat range of a unit it was fighting
+      // and not in combat range of any other enemy. The longest such step on the route is taken.
+      let moved=0,moveText=" Stays in place (no move ends in combat range of the units it was fighting).";
+      const still=fighting.filter(x=>on(x)),m=goals.get(u.goal),others=live(other(active)).filter(x=>!still.includes(x));
+      const path=still.length&&m?graph.route(u.pos,m.pos):null;
+      if(path&&path.distance>1e-8){
+        for(let budget=Math.min(u.move,path.distance);budget>.25;budget-=.5){
+          const t=travel(path,budget,others,reach),end=t.points.at(-1);
+          if(t.distance>1e-8&&still.some(x=>pointDistance(end,x.pos)<=reach+1e-7&&graph.visible(end,x.pos))&&
+            others.every(x=>pointDistance(end,x.pos)>reach+1e-7)){
+            const was=u.moved;shift(u,t,"power-through");u.moved=was;moved=t.distance;
+            moveText=" Moved "+places(moved)+"″ toward "+m.id+", still in combat.";break;
+          }
+        }
+      }else if(!still.length)moveText=" No unit it was fighting is left, so it does not move.";
       describe("command",u,"Power Through (1 CP) → "+v.id+" "+v.name+" · D3 rolled "+roll+
         (ward?", ward "+ward+"+ saved "+saved:"")+": "+damage+" mortal damage, "+(previous-v.models)+" models lost"+
-        (v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+" Follow-up move not modelled.",
-        {target:v.id,command:"Power Through",cost:1,roll,saved,damage,lost:previous-v.models,destroyed:!v.models});
+        (v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+moveText,
+        {target:v.id,command:"Power Through",cost:1,roll,saved,damage,lost:previous-v.models,destroyed:!v.models,moved});
     }
     function score(k,window){
       const mission=aos?board.name:o[k+"Mission"];
@@ -570,7 +669,7 @@
       if(starting){roundVP.own=roundVP.enemy=0;round++;
         if(aosCommands)for(const k of sides)cp[k]=4+(vp[k]<vp[other(k)]?1:0)+(aux[k]<aux[other(k)]?1:0);}
       active=starting?leadOf(round):other(leadOf(round));
-      turn++;events=[];awards=[];moves=[];
+      turn++;events=[];awards=[];moves=[];ledger=[];
       for(const m of markers)m.previous=m.owner;
       for(const k of sides){
         witnessed[k]={kills:0,previousLosses:losses[k],startedObjectiveKill:0,startedCentralKill:0,objectiveKill:0};
@@ -587,7 +686,8 @@
         describe("missed",{id:order.id},"The ordered group was already destroyed.",{order:"blocked"});
       if(!aos){commandPhase();command=position();}
       score(active,"command");
-      disembark("tactical");move();disembark("rapid");arrivals();shoot();charges();
+      if(aos)for(const k of [active,other(active)])rally(k);
+      disembark("tactical");move();if(aos)redeploy();disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
       if(aos)powerThrough();

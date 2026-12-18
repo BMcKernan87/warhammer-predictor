@@ -1484,6 +1484,11 @@ function wmOn(){return (GAME==="40k"||GAME==="aos")&&typeof WHWinMix!=="undefine
 function wmKey(side){const m=MATCH[side]||{},s=state();return JSON.stringify([GAME,s["f"+side],s["d"+side],(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.role,x.pts,x.enh,x.wargear])]);}
 function wmFaction(f,S){
   const k=x=>String(x||"").toLowerCase().replace(/[^a-z]/g,""),fs=[...new Set((S.lists||[]).map(u=>u.faction))];
+  // AoS combined armies (Orruk Warclans): compare with the winners of each part faction
+  if(GAME==="aos"&&typeof AOS_COMBINED!=="undefined"&&AOS_COMBINED[f]){
+    const names=AOS_COMBINED[f].map(id=>(IDX?.aos?.factions||[]).find(x=>x.id===id)?.faction).filter(Boolean);
+    if(names.length>1)return names;
+  }
   return fs.find(x=>k(x)===k(f))||(typeof SM_CHAPTERS!=="undefined"&&SM_CHAPTERS.includes(f)&&f!=="Black Templars"?"Space Marines":f);
 }
 async function wmFacts(side){
@@ -1494,7 +1499,7 @@ async function wmFacts(side){
   let F=null;
   try{
     const R=await urReview(side,{ref:true});
-    if(R&&!R.error){const rows=R.rows.map(x=>({name:x.name,n:x.n,pts:x.pts,role:x.ranked[0],oc:x.me.oc,ldr:x.e.role||null,group:x.e.group}));F=WHWinMix.compare(WHWinMix.profile(rows),S,wmFaction(side==="a"?state().fa:state().fb,S),{dets:state()["d"+side],patch:typeof IDX!=="undefined"?IDX?.[GAME]?.last_update:null});}
+    if(R&&!R.error){const rows=R.rows.map(x=>({name:x.name,n:x.n,pts:x.pts,role:x.ranked[0],oc:x.me.oc,ldr:x.e.role||null,group:x.e.group}));const fac=side==="a"?state().fa:state().fb;F=WHWinMix.compare(WHWinMix.profile(rows),S,wmFaction(fac,S),{combined:fac,dets:state()["d"+side],patch:typeof IDX!=="undefined"?IDX?.[GAME]?.last_update:null});}
   }catch(e){console.warn("winning-list mix",e);}
   if(wmKey(side)===key){WM.key[side]=key;WM.facts[side]=F;}
   return F;

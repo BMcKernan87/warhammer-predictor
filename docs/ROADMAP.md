@@ -109,7 +109,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] AoS list check: regiments and the leader's options, general and WARMASTER, reinforced and UNIQUE units, enhancement tables, auxiliary surcharge (DATA.md "AoS list check"). Regiment of Renown points not checked.
 - [x] AoS Mission fit from battle tactic cards in the Coaching check, and AoS framework lines (priority roll, CP and underdog, battle tactics) for Pip (DATA.md "AoS coaching parity").
 - [x] AoS: commands in the five-round replay (Forward to Victory and Power Through, CP each round; DATA.md "AoS commands in the five-round replay") and the winning-list comparison (`meta_winmix_aos.json`, 64 winning lists).
-- [ ] AoS: the other eight commands in the replay; a preregistered AoS check of Pip on fresh battle reports; refresh AoS data when Wahapedia posts the December Battlescroll export.
+- [x] AoS: six more commands in the replay (Rally, Redeploy, Covering Fire, Counter-charge, All-out Attack, All-out Defence) and Power Through's move; Orruk Warclans examples in the winning-list comparison; more effect sentence shapes (2026-12-18).
+- [ ] AoS: a preregistered AoS check of Pip on fresh battle reports; refresh AoS data when Wahapedia posts the December Battlescroll export; the remaining unread formations, artefacts and traits (mostly movement, set-up and faction resources).
 - [ ] Not yet covered: detachment rules and stratagems in the profile, casting values of warscroll spells and WIZARD/PRIEST power levels (not in the compiled data), manifestation warscrolls, spell and aura effects other than the read shapes, whether the identity text helps a player (no holdout claim).
 
 ## Local copy with Claude and ChatGPT keys (2026-12-07)

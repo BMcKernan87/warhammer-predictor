@@ -51,4 +51,23 @@ const A={found:[{unit:R.knights,models:5},{unit:R.lord,models:1,warlord:true,enh
   assert.equal(lance(a).saveNeed,6);assert.equal(lance(b).saveNeed,5);
   assert.ok(lance(b).applied.some(x=>/target: Rend −1/.test(x)));
 }
+// more sentence shapes (2026-12-18): battle-round durations, keywords with "!", "While X:" conditions,
+// a D3 per target, a D3 against an enemy unit in combat with the target, "On a 2+:" with a colon
+{
+  const M=require("../../web/aos_magic.js");
+  const one=t=>{const e=M.readEffect("Effect: "+t);assert.deepEqual(e.unread,[],t);return e.clauses;};
+  let c=one('For the rest of the battle round, add 1 to wound rolls for combat attacks made by friendly IRONJAWZ WAAAGH! units while they are wholly within 12" of this unit.');
+  assert.equal(c[0].kind,"attack");assert.deepEqual(c[0].mods,{wound:1});assert.equal(c[0].dur,"for the rest of the battle round");assert.equal(c[0].range,12);
+  assert.deepEqual(c[0].who.kw,["IRONJAWZ WAAAGH!"]);
+  c=one("While this unit is within the combat range of a friendly non-HERO unit: This unit has WARD (5+).");
+  assert.equal(c[0].kind,"defence");assert.deepEqual(c[0].mods,{ward:5});assert.equal(c[0].who.ref,"self");
+  assert.match(c[0].cond[0],/^While this unit is within the combat range/);
+  c=one("Then, pick an enemy unit in combat with the target and roll a D3. On a 2+, inflict an amount of mortal damage on that enemy unit equal to the roll.");
+  assert.equal(c[0].kind,"mortalDice");assert.equal(c[0].sides,3);assert.equal(c[0].amount,"ROLL");assert.equal(c[0].need,2);
+  c=one("Roll a D3 for each target. On a 2+: Inflict an amount of mortal damage on the target equal to the roll.");
+  assert.equal(c[0].kind,"mortalDice");assert.equal(c[0].sides,3);
+  // D3, 2+ for the roll: (2+3)/3 = 5/3 expected
+  assert.ok(Math.abs(M.mortalExpected(c[0],{})-5/3)<1e-9||Math.abs(M.mortalExpected(c[0])-5/3)<1e-9);
+  c=one("Add 1 to save rolls for this unit, for the rest of the battle round.");assert.equal(c[0].dur,"for the rest of the battle round");
+}
 console.log("aos_enhancements ok");
