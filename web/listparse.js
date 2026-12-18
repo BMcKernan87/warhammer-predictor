@@ -36,6 +36,11 @@
     if (variants.length) return variants[0];
     return idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
   }
+  // a strict datasheet match, after dropping a model count and trailing brackets ("1x Stompa (Warlord)")
+  function exactUnit(idx, raw) {
+    const nm = String(raw).replace(/^\d{1,2}\s*x?\s+/i, "").replace(/(\s*\([^()]*\))+\s*$/, "").trim(), n = norm(nm), key = nameKey(nm).join(" ");
+    return !!n && idx.units.some(x => norm(x.name) === n || nameKey(x.name).join(" ") === key);
+  }
   function isModelOf(unit, name) {
     const k = nameKey(name).join(" ");
     const comp = (unit.composition || []).map(c => String(c).replace(/^\s*[\d\-–]+\s*/, "").replace(/\*.*$/, "").trim()).filter(Boolean);
@@ -142,7 +147,9 @@
       let joinAs = null, name = body.replace(/^[A-Z]{1,4}\d*\s*:\s*/, ""), count = null, enh = null, leads = null, extraGear = null;
       const wm = name.match(/^(.+?\d+\s*(?:points|pts))\s*[-–:]\s*(.+)$/i); if (wm) { name = wm[1]; extraGear = wm[2]; }
       let pm = name.match(PTS); const pts = pm ? +pm[1].replace(/[ ,]/g, "") : null; if (pm) name = name.slice(0, pm.index).trim();
-      if (pts && pts >= 500) { finish(); continue; } // army title / total line
+      // 500+ points is usually an army title or total ("Strike Force (2000 points)"), but a single expensive
+      // model (Stompa, Gargant, Titan) costs that much too: keep the line when its name is exactly a datasheet.
+      if (pts && pts >= 500 && !exactUnit(idx, name)) { finish(); continue; }
       let ptsAos = null;
       if (!pm && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);

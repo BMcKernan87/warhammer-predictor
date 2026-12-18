@@ -468,7 +468,7 @@
     if(review)entry.review=review;
     const S=store();
     if(S){
-      const a=S.addAttempt(entry,{title:clean(x.title,120),variant:!!x.variant,army:x.army||null});
+      const a=S.addAttempt(entry,{title:clean(x.title,120),variant:!!x.variant,army:x.army||null,faction:clean(x.faction,80)||null});
       return {saved:!!a&&S.status().local,retry,attemptId,label:S.savedLabel(),seen:a?.seen||null};
     }
     return {saved:persist(game,[...rows,entry]),retry,attemptId};
@@ -651,7 +651,7 @@
         const value=input("pip-choice").value;
         if(!value||form.querySelector(".pip-feedback")||blocked(c))return;
         const S=contract(), ok=S?S.isRight(q,value):+value===q.answer, confidence=input("confidence").value;
-        const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),title:q.title,variant:!!q.variant,army:c.army||null,
+        const entry={game,id:q.id,source:"drill",skill:q.skill,focus:q.focus,checks:R?.mark(form,checks),title:q.title,variant:!!q.variant,army:c.army||null,faction:c.ownName||null,
           position:[q.title,q.scene,q.question].join(" "),choice:q.choices[+value],ok,
           reason:input("reason").value,feasibility:input("feasibility").value,reply:input("reply").value,
           fallback:input("fallback").value,confidence:confidence?Number(confidence):null,grade:q.grade||null,

@@ -16,15 +16,29 @@
     const games = R.games(game);
     return games.find(g => g.id === next?.gameId && g.date === today) || games.find(g => g.date === today) || null;
   }
-  function focusSkill(R, game) {
-    const act = R.active(game), F = root.WHArmyFocus || (node && require("./army_focus.js"));
+  // The playbook for today's game (outside review 2026-12-17: the newest playbook was shown even when it
+  // was for another army or opponent). Without a game, the newest playbook for the army you train.
+  const key = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  function playbookFor(R, game, g) {
+    const all = R.playbooks(game), armyId = g?.army?.id || R.active(game)?.id || null;
+    const forArmy = all.filter(b => !armyId || !b.army?.id || b.army.id === armyId);
+    if (!g) return {pb: forArmy[0] || null, note: forArmy[0] || !all.length ? "" : "None of your playbooks is for the army you train."};
+    const opp = key(g.opponent);
+    const pb = opp ? forArmy.find(b => key(b.opponent) === opp) || forArmy.find(b => key(b.opponent).includes(opp) || opp.includes(key(b.opponent))) : forArmy[0];
+    if (pb) return {pb, note: ""};
+    return {pb: null, note: all.length ? "No playbook matches today's game" + (g.opponent ? " against " + g.opponent : "") + ". Write one in Prepare, or set the opponent on today's game." : ""};
+  }
+  function focusSkill(R, game, g) {
+    // the army played in today's game when it is still saved, else the army you train
+    const played = g?.army?.id && R.armies(game).find(a => a.id === g.army.id);
+    const act = played || R.active(game), F = root.WHArmyFocus || (node && require("./army_focus.js"));
     const e = act && F ? F.emphasis(act, R.record().profile) : null;
     return {army: act, skill: e?.skills?.[0] || "", why: e?.why || ""};
   }
   function html(R, game) {
-    const pb = R.playbooks(game)[0], P = root.WHPrep;
+    const g = todaysGame(R, game), {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
     const card = pb && P ? P.cardText(pb, P.planArmy(pb)) : "";
-    const f = focusSkill(R, game), g = todaysGame(R, game);
+    const f = focusSkill(R, game, g);
     const phases = PHASES[game] || PHASES["40k"];
     if (!phases.includes(state.phase)) state.phase = phases[0];
     return '<div class="pip-tabletop" data-tabletop><div class="tt-bar"><b>At the table · ' + (game === "aos" ? "AoS" : "40K") + '</b><a href="#today" class="lnk">Close</a></div>' +
@@ -35,7 +49,7 @@
         '<button type="button" class="go" data-tt-mark' + (f.skill ? '' : ' disabled') + '>Bookmark this moment</button>' +
         '<p class="src" role="status" data-tt-msg>' + (g.bookmarks?.length ? g.bookmarks.length + " bookmark" + (g.bookmarks.length === 1 ? "" : "s") + " in this game." : "Write what you did after the game, in Today.") + '</p>'
         : '<p>No game saved for today.</p><button type="button" class="go" data-tt-start>Start today\'s game</button>') + '</section>' +
-      '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">No playbook yet. Write one in Prepare.</p>') + '</section>' +
+      '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
       '<section><h3>Reminders</h3><p><a href="#reminders">Open your reminders by phase</a></p></section></div>';
   }
   function mount(host, game) {
@@ -49,7 +63,7 @@
       else if (d.ttPhase) state.phase = d.ttPhase;
       else if (d.ttStart !== undefined) R.saveGame({game, date: R.today(), next: true});
       else if (d.ttMark !== undefined) {
-        const g = todaysGame(R, game), f = focusSkill(R, game);
+        const g = todaysGame(R, game), f = focusSkill(R, game, g);
         if (!g || !f.skill) return;
         R.bookmark(g.id, {round: String(state.round), phase: state.phase, did: "Bookmarked at the table · round " + state.round + ", " + state.phase, skill: f.skill});
         mount(host, game);
@@ -70,7 +84,7 @@
     mount(host, typeof GAME !== "undefined" ? GAME : root.GAME || "40k");
     host.querySelector("h3")?.focus?.();
   }
-  const api = {html, mount, route, todaysGame, PHASES, _state: () => state};
+  const api = {html, mount, route, todaysGame, playbookFor, PHASES, _state: () => state};
   if (node) module.exports = api;
   else root.WHTabletop = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

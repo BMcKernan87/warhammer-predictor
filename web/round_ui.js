@@ -102,7 +102,8 @@
       const u=f.units.find(x=>x.id===id);
       for(const e of f.events.filter(e=>e.id===id)){
         if(e.kind==="charge"||e.kind==="reaction"){attempts++;charges+=Number(e.success);}
-        if(e.damage&&["ranged","melee"].includes(e.kind))damage+=e.damage;
+        // attacks, plus mortal damage from a command (AoS Power Through)
+        if(e.damage&&(["ranged","melee"].includes(e.kind)||e.kind==="command"))damage+=e.damage;
       }
       if(!u?.pos||!u.models||!u.oc)continue;
       for(const m of f.markers){

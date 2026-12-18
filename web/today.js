@@ -85,7 +85,8 @@
     const RT = root.WHRetention;
     if (!RT) return "";
     const ids = new Set(items.map(q => q.id));
-    const rows = RT.due(R().attempts(c.game), Date.now(), 6).filter(d => ids.has(d.id)).slice(0, 2);
+    // filter to positions in today's exercises before limiting, so revisits for other lists cannot crowd them out
+    const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id)).slice(0, 2);
     return rows.length ? `<p data-today-revisit><b>Revisit</b> · ${rows.map(d => {
       const q = items.find(x => x.id === d.id);
       return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.days}-day revisit${d.wasOk ? "" : " · last answer missed"}</span>`;
@@ -422,7 +423,7 @@
           if (FB) { const p = FB.plan(text, store); r = p.ok ? FB.apply(p, store, t => R().importText(t)) : p; }
           else r = R().importText(text);
           redraw();
-          el.querySelector("[data-today-msg]").textContent = FB ? FB.message(r) : r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.` : r.error;
+          el.querySelector("[data-today-msg]").textContent = FB ? FB.message(r) : r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.${r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : ""}` : r.error;
         });
       }
     };
