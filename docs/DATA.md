@@ -1499,3 +1499,14 @@ One game record now carries the matchup, so preparation, the table and the revie
 - **Postgame review.** Opens with "Your plan going in": plan, failure plan, endgame task and unchecked facts from the linked playbook, so each decision is compared with the plan.
 - Tests: `tests/js/matchup_context.test.js`.
 
+## Practice this matchup (M7) · December 18, 2026
+
+A session of up to six decisions for one planned game (`web/matchup_practice.js`, WHMatchupPractice). Today's next-game card has a "Practice this matchup" button; the session opens below the Today grid.
+
+- **What it reads.** The game's matchup (`WHRecord.matchup`, M5): army and pinned version, opponent, mission and playbook. The decisions themselves are the page's practice cases for the lists loaded in setup.
+- **Setup check.** The card says when your side in setup is not this game's army version, or the opponent in setup does not match the game's opponent (the practice opponent's faction when the playbook names one). "Load my army vN" loads the pinned version, not the latest; "Load the practice opponent" loads the portfolio list. An opponent you described yourself has to be loaded in setup by hand.
+- **Order, each with its stated reason.** (1) decisions you missed in earlier practice for this game and have not answered right since, on a new position where one exists; (2) open follow-ups from earlier games with the same army; (3) the playbook's practice focus; (4) the opponent plan's practise skills and what it punishes; (5) skill-profile patterns; (6) the army's emphasis; (7) the least practised remaining skills. One skill per decision, unseen positions first. Each decision names an area (deployment, first movement, threat assessment, resource management, scoring, roles, trading, battle-shock); this grouping is Pip's coaching judgment, not a rule.
+- **Memory.** Answers opened from the session carry `attempt.matchup = <gameId>`. The next session for that game leads with what you missed. Today's next-game card and the table view show "Practice for this game · K of N answers right. Still to settle: …" (counts only; the latest answer per skill decides what is still to settle).
+- **Not included.** The review's list-construction question (whether a different unit would have improved your options) and the opponent's likely reply to each decision are not generated here. The counterplay check (R2) and list experiments (R3) remain the places for those.
+- Tests: `tests/js/matchup_practice.test.js`.
+

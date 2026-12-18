@@ -19,7 +19,7 @@
   ];
   const PHASES = {"40k": ["Deployment", "Command", "Movement", "Shooting", "Charge", "Fight", "Reaction"],
     aos: ["Deployment", "Start of turn", "Hero", "Movement", "Shooting", "Charge", "Combat", "End of turn", "Priority roll"]};
-  let length = 15, replayOpen = null;
+  let length = 15, replayOpen = null, mpOpen = null;
 
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
   const pct = (a, b) => b ? a + " / " + b : "–";
@@ -129,7 +129,7 @@
       ${withPicker && pbs.length ? `<label>Playbook for this game<select data-today-pb="${esc(g.id)}">${opt("", "No playbook")}${pbs.map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), g.playbookId || "")).join("")}</select></label>` : ""}
       ${notes.map(n => `<p class="src">${esc(n)}</p>`).join("")}</div>`;
   }
-  function nextCard(c) {
+  function nextCard(c, practice = false) {
     const S = R(), game = c.game, next = S.record().profile.nextGame?.[game];
     const today = S.today();
     const opponent = c.setup?.["f" + c.opp];
@@ -138,6 +138,8 @@
       !x.result && !x.goalMet && !x.bookmarks?.length && !x.tableLesson?.outcome && !x.tableLesson?.note);
     return `<div class="pip-card"><h3>Next game</h3>
       ${g ? `<p><b>${esc(g.date)}</b>${g.opponent ? " · into " + esc(g.opponent) : ""}${g.mission ? " · " + esc(g.mission) : ""}</p><p>Goal · ${esc(g.goal || "none set")}</p>${matchupLine(S, g, true)}
+        ${practice && root.WHMatchupPractice ? `<div class="tools"><button type="button" class="go sm" data-today-mp="${esc(g.id)}">Practice this matchup</button></div>` : ""}
+        ${root.WHMatchupPractice?.summaryText(root.WHMatchupPractice.summary(S, g.id)) ? `<p class="src">${esc(root.WHMatchupPractice.summaryText(root.WHMatchupPractice.summary(S, g.id)))}</p>` : ""}
         ${g.tableLesson ? `<p class="pip-table-lesson"><b>At the table</b> · ${esc(g.tableLesson.text)}</p>` : ""}` : ""}
       <form data-today-game="${esc(g?.id)}">
         <div class="pip-table-lesson" data-today-cues></div>
@@ -388,9 +390,14 @@
     if (!R()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
-    el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c)}</div>
+    el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
       ${reviewCard(c, items)}${courseCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
+    // M7: the open matchup session, for the planned game
+    const mpHost = el.querySelector("[data-today-mp-host]");
+    if (mpOpen && root.WHMatchupPractice && R().matchup(mpOpen)) {
+      root.WHMatchupPractice.mount(mpHost, R(), mpOpen, items, c, h, {focus: evidence(c, items).focus});
+    } else mpOpen = null;
     if (root.WHPostgame) {
       const seen = new Set(R().attempts(c.game).map(a => a.id)), games = R().games(c.game);
       for (const host of el.querySelectorAll("[data-postgame]")) {
@@ -402,6 +409,8 @@
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
+      if (d.todayMp) { mpOpen = d.todayMp; redraw(); const m = el.querySelector("[data-mp] h3"); if (m) { m.tabIndex = -1; m.focus({preventScroll: true}); m.scrollIntoView?.({block: "start"}); } return; }
+      if (b.closest("[data-mp]")) return; // handled by the matchup session
       if (d.todayLength) { length = +d.todayLength; redraw(); }
       else if (d.todayStart) h.start?.(d.todayStart);
       else if (d.todayReplay !== undefined) { if (!replayOpen?.()) el.querySelector("[data-today-msg]").textContent = "Replay unavailable. Check the original replay and map in Games."; }
