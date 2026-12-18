@@ -34,13 +34,26 @@
       ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
         <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>
-        ${focusHTML(S, act)}`
+        ${focusHTML(S, act)}${historyHTML(S, act)}`
         : `<p class="note">No army saved for ${sys(game)} yet. Paste your current list in setup, then save it here.</p>`}
       <div class="tools">${sides.map(([k, f]) => `<button type="button" class="lnk" data-today-save="${k}">Save Army ${k.toUpperCase()} (${esc(f || "no faction")}) as my army</button>`).join("")}</div>
       ${others.length ? `<label>Train with another saved army<select data-today-switch>${opt("", "Choose a saved army…", "")}${others.map(a => opt(a.id, a.name + " · " + a.faction, "")).join("")}</select></label>` : ""}
     </div>`;
   }
 
+  // M2: every version of the army you train, with what was decided with it.
+  const dateOf = t => Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : "date not recorded";
+  function historyHTML(S, act) {
+    const rows = S.history?.(act.id);
+    if (!rows?.length) return "";
+    const list = xs => xs.map(esc).join(", ");
+    return `<details class="pip-history" data-today-history><summary>Version history · ${rows.length} version${rows.length === 1 ? "" : "s"}</summary><ol class="plan">
+      ${rows.slice().reverse().map(r => `<li><b>v${r.v}</b> · saved ${esc(dateOf(r.saved))} · ${r.lines} lines${r.detachments ? " · " + esc(r.detachments) : ""}${r.mergedFrom ? ` <span class="src">· kept from a merge (was v${r.mergedFrom.v} elsewhere)</span>` : ""}
+        ${r.added.length || r.removed.length || r.detachmentChanged ? `<div class="src">${r.added.length ? "Added " + list(r.added) + ". " : ""}${r.removed.length ? "Removed " + list(r.removed) + ". " : ""}${r.detachmentChanged ? "Detachment changed." : ""}</div>` : ""}
+        <div class="src">${r.games.length ? r.games.length + " game" + (r.games.length === 1 ? "" : "s") + " (" + r.games.map(g => esc(g.date + (g.opponent ? " into " + g.opponent : "") + (g.result ? ", " + g.result : ""))).join("; ") + ")" : "No games"} · ${r.playbooks.length} playbook${r.playbooks.length === 1 ? "" : "s"} · ${r.answers ? r.right + " of " + r.answers + " practice answers right" : "no practice answers"}</div>
+        <button type="button" class="lnk" data-today-loadv="${r.v}">Load v${r.v} into Army A</button></li>`).join("")}</ol>
+      <p class="src">Every saved version is kept. Games, playbooks and answers stay attached to the version they were made with.</p></details>`;
+  }
   // Emphasis, roster changes and plans made for an older version of this army.
   // Switching armies changes only what Pip trains next; saved plans keep their own army.
   function focusHTML(S, act) {
@@ -354,11 +367,22 @@
     if (!K) return "";
     return `<details class="pip-card"><summary>Glossary</summary><dl class="pip-gloss">${K.GLOSSARY.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></details>`;
   }
+  // M2: when a backup file was last exported, and the copies kept on this device.
+  function copiesHTML() {
+    const S = R(), last = S.record().profile.lastExport, snaps = S.snapshots?.() || [];
+    const days = Number.isFinite(last) ? Math.floor((Date.now() - last) / 864e5) : null;
+    return `<p data-today-lastexport>${days == null ? "No backup file exported from this record yet." : "Last backup file exported " + esc(dateOf(last)) + (days ? " (" + days + " day" + (days === 1 ? "" : "s") + " ago)" : " (today)") + "."}${days == null || days >= 14 ? " Export one and keep it off this device." : ""}</p>
+      <details data-today-copies><summary>Copies on this device · ${snaps.length}</summary>
+        ${snaps.length ? `<ul class="plan">${snaps.slice().reverse().map(x => `<li>${esc(new Date(x.at).toISOString().slice(0, 16).replace("T", " "))} UTC · ${esc(x.reason)} · ${x.attempts} answers, ${x.armies} armies, ${x.games} games <button type="button" class="lnk" data-today-restore="${x.at}">Restore</button></li>`).join("")}</ul>` : '<p class="src">None yet.</p>'}
+        <p class="src">Pip keeps up to five copies of your record on this device: one a day, and one before every import or erase. Restoring merges a copy back in; nothing you added since is removed. Copies are not a backup file: clearing this browser removes them.</p>
+        <div class="tools"><button type="button" class="lnk" data-today-snap>Keep a copy now</button>${snaps.length ? '<button type="button" class="lnk" data-today-snapclear>Delete the copies</button>' : ""}</div></details>`;
+  }
   function backupCard() {
     const st = R().status();
     return `<div class="pip-card"><h3>Backup</h3>
       <p><span data-today-sync>${esc(R().savedLabel())}</span>${st.migrated?.count ? ` · ${st.migrated.count} older practice attempts brought in` : ""}</p>
       <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy. It also carries this device's replays, map revisions, saved attackers and reminder settings; an entry that differs from this device is reported and kept as it is here.</p>
+      ${copiesHTML()}
       <div class="tools"><button type="button" class="go sm" data-today-export>Export backup</button>
         <label class="lnk" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-today-import hidden></label>
         <button type="button" class="lnk" data-today-erase>Erase all coaching records</button></div>
@@ -375,11 +399,11 @@
     let downloads = null;
     try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
     try {
-      if (downloads) { await downloads.save({filename: name, data: text}); msg.textContent = "Backup offered as " + name + "."; return; }
+      if (downloads) { await downloads.save({filename: name, data: text}); R().markExported?.(); msg.textContent = "Backup offered as " + name + "."; return; }
       const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
       const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      msg.textContent = "Backup saved as " + name + ".";
+      R().markExported?.(); msg.textContent = "Backup saved as " + name + ".";
     } catch (e) {
       msg.textContent = "The download was declined or blocked. Nothing was changed.";
     }
@@ -428,10 +452,14 @@
         if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
+      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); }
+      else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
+      else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
+      else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }
       else if (d.todayErase !== undefined) {
-        b.outerHTML = '<span class="miss">This removes every attempt, army, game and follow-up here and in your private storage. </span><button type="button" class="lnk" data-today-erase-yes>Yes, erase everything</button>';
+        b.outerHTML = '<span class="miss">This removes every attempt, army, game and follow-up here and in your private storage. Pip first keeps a copy on this device when it can (Copies on this device). </span><button type="button" class="lnk" data-today-erase-yes>Yes, erase everything</button>';
       }
-      else if (d.todayEraseYes !== undefined) { R().eraseAll(); redraw(); el.querySelector("[data-today-msg]").textContent = "All coaching records erased."; }
+      else if (d.todayEraseYes !== undefined) { const r = R().eraseAll(); redraw(); el.querySelector("[data-today-msg]").textContent = "All coaching records erased." + (r?.copy ? " A copy from just before is under Copies on this device." : ""); }
     };
     el.onchange = e => {
       const t = e.target;

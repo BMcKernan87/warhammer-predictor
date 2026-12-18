@@ -7,6 +7,8 @@
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
   const SCHEMA = 2, LOCAL_KEY = "pip-record-v2", FORMAT = "pip-coaching-record";
+  // M2: copies of the whole record kept on this device, newest last, so an erase or a bad import can be undone.
+  const SNAP_KEY = "pip-record-snapshots-v1", SNAP_KEEP = 5, SNAP_BYTES = 1.5e6;
   const GAMES = ["40k", "aos"];
   const KEEP_DETAIL = 600;            // per system; older attempts keep only their counts and ids
   const DAY = 864e5, DUE_AFTER = 20 * 36e5;
@@ -540,7 +542,12 @@
       if (!storage || (!reset && !refreshLocal())) return false;
       try {
         const value = JSON.stringify(rec);
-        storage.setItem(LOCAL_KEY, value);
+        try { storage.setItem(LOCAL_KEY, value); }
+        catch (e) {
+          // The record comes first: when storage is full, give up the older copies (M2) and try once more.
+          if (storage.getItem(SNAP_KEY) == null) throw e;
+          storage.removeItem(SNAP_KEY); storage.setItem(LOCAL_KEY, value);
+        }
         lastLocal = value;
         localSaved = true;
       } catch (_) {}
@@ -573,6 +580,28 @@
       rec.migrated = {at: now(), count: n};
       dirty.add("profile");
       return n;
+    }
+    function readSnaps() {
+      try { const x = JSON.parse(storage?.getItem(SNAP_KEY) || "[]"); return Array.isArray(x) ? x.filter(y => y && Number.isFinite(y.at) && typeof y.text === "string") : []; }
+      catch (_) { return []; }
+    }
+    // Keep a copy of the record as it is now. daily: only when the newest copy is a day old.
+    // Oldest copies are dropped to stay within SNAP_KEEP and SNAP_BYTES, or when storage is full.
+    function snapshot(reason = "manual", daily = false) {
+      if (!storage) return false;
+      const n = Object.keys(rec.attempts).length + Object.keys(rec.armies).length + Object.keys(rec.games).length + Object.keys(rec.playbooks || {}).length;
+      if (!n) return false;
+      let list = readSnaps();
+      const t = now();
+      if (daily && list.length && t - list[list.length - 1].at < DAY) return false;
+      const text = JSON.stringify(rec);
+      if (list.length && list[list.length - 1].text === text) return false;
+      list.push({at: t, reason: str(reason, 40) || "manual", counts: {attempts: Object.keys(rec.attempts).length, armies: Object.keys(rec.armies).length, games: Object.keys(rec.games).length}, text});
+      while (list.length > SNAP_KEEP || (list.length > 1 && list.reduce((k, x) => k + x.text.length, 0) > SNAP_BYTES)) list.shift();
+      for (;;) {
+        try { storage.setItem(SNAP_KEY, JSON.stringify(list)); return true; }
+        catch (_) { if (list.length <= 1) return false; list.shift(); }
+      }
     }
     function save() {
       compact(rec);
@@ -744,7 +773,41 @@
     }
     const api = {
       ready: true,
-      init() { loadLocal(); const n = migrateLegacy(); if (n || dirty.size) writeLocal(); return n; },
+      init() { loadLocal(); const n = migrateLegacy(); if (n || dirty.size) writeLocal(); snapshot("daily", true); return n; },
+      // ----- M2: recoverable copies and army history -----
+      snapshot,
+      snapshots() { return readSnaps().map(x => ({at: x.at, reason: x.reason, attempts: x.counts.attempts, armies: x.counts.armies, games: x.counts.games, bytes: x.text.length})); },
+      // Merge a copy back in. Merging never removes anything, so this restores what an erase or a
+      // replaced device lost without undoing what was added since.
+      restoreSnapshot(at) {
+        const x = readSnaps().find(y => y.at === at);
+        if (!x) return {ok: false, error: "That copy is no longer on this device."};
+        return api.importText(JSON.stringify({format: FORMAT, record: JSON.parse(x.text)}), {snapshot: false});
+      },
+      clearSnapshots() { try { storage?.removeItem(SNAP_KEY); return true; } catch (_) { return false; } },
+      markExported() { rec.profile.lastExport = now(); rec.profile.updated = now(); dirty.add("profile"); save(); return rec.profile.lastExport; },
+      // Every version of one saved army with what was decided with it: games, playbooks and practice answers.
+      history(armyId) {
+        const a = rec.armies[armyId];
+        if (!a) return null;
+        const count = v => { const m = new Map(); for (const u of v.units || []) m.set(u.line, (m.get(u.line) || 0) + 1); return m; };
+        return a.versions.map((v, i) => {
+          const prev = a.versions[i - 1], added = [], removed = [];
+          if (prev) {
+            const ca = count(prev), cb = count(v);
+            for (const [line, n] of cb) for (let k = ca.get(line) || 0; k < n; k++) added.push(line);
+            for (const [line, n] of ca) for (let k = cb.get(line) || 0; k < n; k++) removed.push(line);
+          }
+          const on = x => x?.army?.id === armyId && x.army.v === v.v;
+          const answers = Object.values(rec.attempts).filter(on);
+          const games = Object.values(rec.games).filter(on);
+          return {v: v.v, saved: v.saved ?? null, detachments: v.detachments || "", lines: (v.units || []).length, text: v.text, mergedFrom: v.mergedFrom || null,
+            added, removed, detachmentChanged: !!prev && (prev.detachments || "") !== (v.detachments || ""),
+            games: games.map(g => ({id: g.id, date: g.date, opponent: g.opponent, result: g.result || ""})).sort((x, y) => x.date.localeCompare(y.date)),
+            playbooks: Object.values(rec.playbooks || {}).filter(on).map(b => ({id: b.id, opponent: b.opponent})),
+            answers: answers.filter(x => typeof x.ok === "boolean").length, right: answers.filter(x => x.ok === true).length};
+        });
+      },
       connect,
       onChange(f) { listeners.add(f); return () => listeners.delete(f); },
       status() {
@@ -1159,7 +1222,7 @@
       progress(game) { return progress(rec, game); },
       // Backup
       exportText() { return JSON.stringify({format: FORMAT, exportedAt: new Date(now()).toISOString(), record: rec}, null, 1); },
-      importText(text) {
+      importText(text, opts = {}) {
         let data;
         try { data = JSON.parse(text); } catch (_) { return {ok: false, error: "The file is not valid JSON. Nothing was changed."}; }
         if (!isObj(data) || data.format !== FORMAT) return {ok: false, error: "This is not a coaching record backup. Nothing was changed."};
@@ -1168,6 +1231,7 @@
         const before = Object.keys(rec.attempts).length, beforeArmies = Object.keys(rec.armies).length, beforeGames = Object.keys(rec.games).length;
         const priorBranches = rec.branches;
         const report = {armyVersions: []};
+        if (opts.snapshot !== false) snapshot("before import");
         try { rec = merge(rec, data.record, report); }
         catch (_) { return {ok: false, error: "A saved game or replay lesson conflicts with this record. Nothing was changed."}; }
         for (const branch of Object.values(rec.branches)) {
@@ -1186,6 +1250,7 @@
       },
       eraseAll() {
         refreshLocal();
+        const copy = snapshot("before erase");
         for (const id of Object.keys(rec.attempts)) deleted.add("att-" + id);
         for (const id of Object.keys(rec.branches)) deleted.add(id);
         for (const [key] of linkedDocs(rec)) deleted.add(key);
@@ -1194,13 +1259,13 @@
         dirty.clear();
         if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) storage.removeItem("pip-practice-v1-" + g); } catch (_) {} }
         writeLocal(true); flush(); notify();
-        return true;
+        return {ok: true, copy};
       }
     };
     return api;
   }
 
-  const lib = {create, empty, family, disputed, bundle, parseLines, assignIds, merge, validate, compact, recommend, progress, SCHEMA, FORMAT, LOCAL_KEY};
+  const lib = {SNAP_KEY, create, empty, family, disputed, bundle, parseLines, assignIds, merge, validate, compact, recommend, progress, SCHEMA, FORMAT, LOCAL_KEY};
   if (node) module.exports = lib;
   else {
     const store = create();
