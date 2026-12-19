@@ -68,6 +68,10 @@
           section.append(node("p","Battle-shocked. This group contributes no control.","src"));
           continue;
         }
+        if(u.ocCut){
+          section.append(node("p","A manifestation changes this group’s control score by "+u.ocCut+" here (never below 0); the marker totals include it, so the per-model check is not shown.","src"));
+          continue;
+        }
         const rows=run.models?.(id,u.wounds);
         const key=u.side+"OC";
         if(u.shocked===null||u.battleShocked===null||!Array.isArray(rows)||rows.length!==u.models||!rows.every(r=>integer(r?.oc))||

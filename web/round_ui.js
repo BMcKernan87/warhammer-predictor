@@ -42,7 +42,7 @@
         ${button("preset","Restore example walls")}
         <label class="pip-out"><input type="checkbox" checked data-round="effects">Use supported passive effects from the loaded rules</label>
         ${o.game==="40k"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Try ordinary edge arrivals for declared reserves in rounds 2–3</label>':""}
-        ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="spells">Cast spells and chant prayers from the warscrolls and the lores named in each list</label>':""}
+        ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="spells">Cast spells, chant prayers and summon manifestations from the warscrolls and the lores named in each list</label>':""}
         ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Bring declared reserves on with their warscroll’s set-up ability</label>'+combo("reserveRound","Earliest arrival round",[["1","Round 1"],["2","Round 2"],["3","Round 3"]],"2")+'<p class="src">Read from the unit’s warscroll or the army’s battle traits: edge, anywhere or enemy-territory set-ups more than the stated distance from enemy units. Set-ups beside faction terrain or another unit are listed as off the board. Units still in reserve at the start of round 4 are destroyed (core rule 24.1).</p>':""}
       </details>
       ${root.WHRoundOptions.controls(o)}
@@ -188,13 +188,15 @@
       if(x.declined)return `<span>${esc(x.command)} · declined</span>`;
       if(seenCmd.has(x.command))return "";seenCmd.add(x.command);
       return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"";
-    const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${decide}
+    const onField=(f.manifestations||[]).length?`<p class="src"><b>Manifestations on the battlefield:</b> ${f.manifestations.map(m=>esc(m.id+" "+m.name+" ("+label(m.side)+", banishment "+m.banish+"+): "+m.effects)).join("; ")}</p>`:"";
+    const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${onField}${decide}
       ${changes.length?`<details><summary>Commands, spells, arrivals, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
-    return `<p class="pip-note">${esc(lesson(f))}</p>${summary}
+    return `<p class="pip-note">${esc(lesson(f))}</p>${summary}${f.cp?"":onField}
       <div class="pip-replay-grid"><div>${map}</div><div>
         ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
         <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
           <b>${u.excluded?esc(u.excluded):u.waiting==="embarked"?"Aboard "+esc(u.carrier):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"+(u.shocked?" · Battle-shocked":u.shocked===null?" · Check Leadership":"")}</b>
+          ${u.ocCut?`<p class="src"><b>Control score changed by manifestations:</b> ${u.ocCut>0?"+":"−"}${Math.abs(u.ocCut)} on its marker (never below 0).</p>`:""}
           ${u.magic?.length?`<p class="src"><b>Spell and prayer effects in force:</b> ${u.magic.map(m=>esc(m.name+": "+m.label+(m.untilSide?" (until the start of "+(m.untilSide==="own"?"your":"the opponent’s")+" next turn)":" (this turn)"))).join("; ")}</p>`:""}
           ${actions.map(eventText).join("")||"<p class='src'>No activation involving this group in this step.</p>"}
           ${impact(run,index,u)}

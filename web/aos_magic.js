@@ -539,6 +539,6 @@ ${R.chant.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.turn1)}${td(r.plus1)}${
     return `Cast: ${pct(r.cast)} (miscast 1 in 36)${r.unbind?"; goes off after the unbind attempt: "+pct(r.goesOff)+" (unbound "+pct(r.unbound)+")":""}.`;
   }
 
-  const api={VERSION,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
+  const api={VERSION,fitsKw,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHMagic=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

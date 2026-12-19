@@ -130,7 +130,7 @@ function compactUnit(u) {
 }
 function factionRules(r, topDets) {
   if (GAME === "aos") {
-    return `Battle traits:\n${r.faction_rules.filter(x => x.kind === "Battle Traits").map(t => `- ${t.name}: ${clip(t.text, 350)}`).join("\n")}\nBattle formations:\n${[...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => `- ${g}: ${r.faction_rules.filter(x => x.group === g).map(x => x.name + ": " + clip(x.text, 220)).join(" / ")}`).join("\n")}\nOther faction rules (spells, prayers, artefacts, traits): ${r.faction_rules.filter(x => !["Battle Traits", "Battle Formations"].includes(x.kind)).map(x => `${x.name} (${x.kind})`).join(", ").slice(0, 3000)}`;
+    return `Battle traits:\n${r.faction_rules.filter(x => x.kind === "Battle Traits").map(t => `- ${t.name}: ${clip(t.text, 350)}`).join("\n")}\nBattle formations:\n${[...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => `- ${g}: ${r.faction_rules.filter(x => x.group === g).map(x => x.name + ": " + clip(x.text, 220)).join(" / ")}`).join("\n")}\nOther faction rules (spells, prayers, artefacts, traits): ${r.faction_rules.filter(x => !x.universal && !["Battle Traits", "Battle Formations"].includes(x.kind)).map(x => `${x.name} (${x.kind})`).join(", ").slice(0, 3000)}`;
   }
   const fa = new Map(); r.units.forEach(u => u.abilities.forEach(a => { if (a.type === "Faction" && a.text && !fa.has(a.name)) fa.set(a.name, a.text); }));
   return `Army (faction) rules:\n${[...fa].map(([n, t]) => `- ${n}: ${clip(t, 900)}`).join("\n")}\nDetachments:\n${r.detachments.map(d => {
