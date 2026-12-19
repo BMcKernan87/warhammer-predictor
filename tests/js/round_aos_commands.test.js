@@ -125,3 +125,28 @@ test("a unit is picked for at most 1 command per phase",()=>{
     if(e.counter)assert.ok(!e.reroll,"a counter-charging unit cannot also use Forward to Victory");
   }
 });
+
+// M9 (2026-12-19): decline one of your commands in one turn; everything else (dice, other turns before it) is the same
+test("declining a command: logged at 0 CP, CP kept, earlier turns identical",()=>{
+  let checked=0;
+  for(const o of fixtures)for(let seed=1;seed<=30&&checked<6;seed++){
+    const base=play(o,{seed});
+    const f=base.find(x=>x.turn&&(x.spent||[]).some(s=>s.side==="own"&&!s.declined));
+    if(!f)continue;
+    const s=f.spent.find(x=>x.side==="own"),alt=play(o,{seed,decline:[{side:"own",turn:f.turn,command:s.command}]});
+    const g=alt[f.turn];
+    assert.ok(g.spent.some(x=>x.side==="own"&&x.command===s.command&&x.declined&&x.cost===0),"logged as declined");
+    assert.ok(!g.spent.some(x=>x.side==="own"&&x.command===s.command&&!x.declined),"not spent that turn");
+    for(let i=0;i<f.turn;i++)assert.deepEqual(alt[i].vp,base[i].vp,"turn "+i+" unchanged");
+    assert.deepEqual(alt[f.turn-1].units.map(u=>[u.id,u.models,u.wounds]),base[f.turn-1].units.map(u=>[u.id,u.models,u.wounds]));
+    // the CP ledger still adds up: CP before the turn minus what was spent this turn
+    const spentOwn=fr=>fr.spent.filter(x=>x.side==="own").reduce((n,x)=>n+x.cost,0);
+    if(f.turn%2===0)assert.equal(g.cp.own,alt[f.turn-1].cp.own-spentOwn(g),"same round: CP carried minus spent");
+    checked++;
+  }
+  assert.ok(checked>=3,"enough seeds with a command to decline: "+checked);
+  // the opponent's commands are not touched by your decline
+  const base=play(fixtures[0],{seed:1}),f=base.find(x=>x.turn&&(x.spent||[]).some(s=>s.side==="enemy"));
+  if(f){const s=f.spent.find(x=>x.side==="enemy"),alt=play(fixtures[0],{seed:1,decline:[{side:"own",turn:f.turn,command:s.command}]});
+    assert.ok(alt[f.turn].spent.some(x=>x.side==="enemy"&&x.command===s.command&&!x.declined));}
+});

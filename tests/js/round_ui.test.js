@@ -228,6 +228,24 @@ test("M4: two AoS lists with a partial score show no VP difference",async t=>{
   assert.match(text("totals"),/Partial score/);assert.match(text("totals"),/ vs /);
   assert.match(text("totals"),/VP difference not shown/);assert.doesNotMatch(text("totals"),/VP for you/);
 });
+test("M9: replay without one of your AoS commands, same dice, side by side",async t=>{
+  const team=(rules,...found)=>({game:"aos",match:{found},rules,names:""});
+  const o={game:"aos",first:"own",side:"A",deck:require("../../web/missions_aos.json"),ownMission:"Into the Fire",enemyMission:"Into the Fire",
+    before:team(aos.rulesA,{unit:aos.knights,models:5},{unit:aos.lord,models:1}),enemy:team(aos.rulesB,{unit:aos.spearmen,models:5},{unit:aos.beast,models:1})};
+  let found=null;
+  for(let seed=1;seed<=12&&!found;seed++){
+    const m=mount(t,o);m.change("seed",seed);m.click("run");await m.finish();
+    for(let i=1;i<=10;i++){m.all("[data-step]")[i].click();if(m.q('[data-round="decline"]')){found=m;break;}}
+  }
+  assert.ok(found,"a turn with one of your commands");
+  const {q,all,finish,text}=found,btn=q('[data-round="decline"]'),cmd=btn.dataset.cmd,turn=+btn.dataset.turn;
+  btn.click();await finish();
+  assert.match(text("status"),new RegExp("Replayed the same dice without your "+cmd+" in turn "+turn));
+  assert.equal(all("[data-build]").length,2);assert.match(all("[data-build]")[1].textContent,new RegExp("Without "+cmd));
+  assert.equal(q('[data-round="decline"]'),null,"no nested decisions while comparing");
+  all("[data-build]")[1].click();
+  assert.match(q("[data-round-decisions]")?.textContent||text("stage"),new RegExp(cmd+" · declined|Command"));
+});
 test("40K reserves can enter from the edge in round two only when explicitly enabled",t=>{
   const o=setup();
   o.before.match.found.push({models:1,unit:unit("Reserve",{n:1}),deploy:{kind:"reserves"}});
