@@ -114,7 +114,8 @@ test("inactive groups and modes clear the panel, unresolved and shocked groups c
   assert.match(host.textContent,/Check model allocation/);
   control.mount(host,r,0,"A1");assert.equal(host.textContent,"");
   r.benchmark=true;show();assert.equal(host.textContent,"");
-  r.benchmark=false;r.board.game="aos";show();assert.equal(host.textContent,"");
+  // AoS is supported since 2026-12-19; an unknown game still clears the panel.
+  r.benchmark=false;r.board.game="other";show();assert.equal(host.textContent,"");
 });
 
 test("browser export avoids new point claims without a resolved scoring check",t=>{
@@ -128,4 +129,35 @@ test("browser export avoids new point claims without a resolved scoring check",t
   host.querySelector("input").click();
   assert.match(host.textContent,/VP unresolved/);
   assert.doesNotMatch(host.textContent,/→ \d+ VP/);
+});
+
+// AoS (2026-12-19): the same inspector on a real AoS replay. With every model checked it reproduces the replay's
+// holder and VP; a tie keeps the previous holder.
+test("AoS: inspector reproduces the replay and keeps a tied marker with its previous holder",t=>{
+  const H=require("../../web/round_game.js"),aos=require("./fixtures/aos_roster.js");
+  const boardDeps=new Function(fs.readFileSync(require.resolve("../../web/board.js"),"utf8")+";return {DEPLOY40K,DEPLOYAOS,bdGeo,bdIn}")();
+  const army=(rules,...found)=>({game:"aos",rules,match:{found},names:""});
+  let checked=0;
+  for(let seed=1;seed<=8&&checked<3;seed++){
+    const sim=H.create({game:"aos",side:"B",boardDeps,deck:require("../../web/missions_aos.json"),
+      before:army(aos.rulesA,{unit:aos.knights,models:5},{unit:aos.lord,models:1},{unit:aos.archers,models:10}),
+      enemy:army(aos.rulesB,{unit:aos.spearmen,models:20},{unit:aos.beast,models:1})},{first:"own",layout:"Into the Fire",seed});
+    for(let i=0;i<10;i++)sim.next();
+    const r={board:sim.board,deck:sim.deck,frames:sim.frames,models:sim.models};
+    for(const [i,f] of sim.frames.entries()){
+      if(i<1||!f.awards.length)continue;
+      const u=f.units.find(u=>u.side==="own"&&u.models>0&&u.pos&&f.markers.some(m=>Math.hypot(u.pos[0]-m.pos[0],u.pos[1]-m.pos[1])<=3));
+      if(!u)continue;
+      const host=place(t);control.mount(host,r,i,u.id);
+      const m=f.markers.find(m=>Math.hypot(u.pos[0]-m.pos[0],u.pos[1]-m.pos[1])<=3);
+      if(!host.querySelector("input"))continue;
+      const lab={own:"You",enemy:"Opponent",neutral:"Neither"}[m.owner];
+      assert.match(host.textContent,new RegExp("Holder "+lab+" → "+lab),"seed "+seed+" frame "+i);
+      assert.match(host.textContent,/a tie leaves the marker with its previous holder/);
+      for(const a of f.awards.filter(a=>a.side==="own"&&!a.open))assert.match(host.textContent,new RegExp(" · "+a.points+" → "+a.points+" VP"));
+      checked++;
+      if(checked>=3)break;
+    }
+  }
+  assert.ok(checked>0,"found an AoS frame to inspect");
 });
