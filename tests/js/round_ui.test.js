@@ -212,7 +212,9 @@ test("AoS keeps its battleplan, side B perspective and incomplete tactic score",
   const {get,click,text,all,finish}=mount(t,{game:"aos",first:"enemy",side:"B",deck:require("../../web/missions_aos.json"),
     ownMission:"Into the Fire",enemyMission:"Into the Fire",before:team(aos.rulesA,aos.knights,5),enemy:team(aos.rulesB,aos.spearmen,5)});
   assert.equal(get("layout").options.length,12);
-  assert.equal(get("ingress"),null);
+  // AoS reserve arrivals (2026-12-19): opt-in, with the earliest arrival round (default 2).
+  assert.equal(get("ingress").checked,false);
+  assert.equal(get("reserveRound").value,"2");
   assert.equal(get("layout").value,"Into the Fire");
   click("run");await finish();
   assert.match(text("totals"),/Partial score/);

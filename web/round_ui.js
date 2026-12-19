@@ -42,6 +42,7 @@
         ${button("preset","Restore example walls")}
         <label class="pip-out"><input type="checkbox" checked data-round="effects">Use supported passive effects from the loaded rules</label>
         ${o.game==="40k"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Try ordinary edge arrivals for declared reserves in rounds 2–3</label>':""}
+        ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Bring declared reserves on with their warscroll’s set-up ability</label>'+combo("reserveRound","Earliest arrival round",[["1","Round 1"],["2","Round 2"],["3","Round 3"]],"2")+'<p class="src">Read from the unit’s warscroll or the army’s battle traits: edge, anywhere or enemy-territory set-ups more than the stated distance from enemy units. Set-ups beside faction terrain or another unit are listed as off the board. Units still in reserve at the start of round 4 are destroyed (core rule 24.1).</p>':""}
       </details>
       ${root.WHRoundOptions.controls(o)}
       <div class="coach-bar">${button("run",o.after?"Run both builds":"Play five rounds",true)}${button("deploy","Deploy only")}${button("roll","New dice")}
@@ -294,7 +295,7 @@
     function config(){
       const seed=get("seed").valueAsNumber;
       return {layout:get("layout").value,first:get("first").value,terrain:obstacles(get("terrain").value),
-        ...root.WHRoundOptions.config(panel),seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked,
+        ...root.WHRoundOptions.config(panel),seed,effects:get("effects").checked,ingress:!!get("ingress")?.checked,reserveRound:o.game==="aos"?+(get("reserveRound")?.value||2):undefined,
         priority:o.game==="aos"?Object.fromEntries([2,3,4,5].map(r=>[r,get("p"+r)?.value||""])):undefined};
     }
     function failure(e){
@@ -419,7 +420,7 @@
         }
         return;
       }
-      if(["layout","first","seed","terrain","effects","ingress","p2","p3","p4","p5"].includes(k)){
+      if(["layout","first","seed","terrain","effects","ingress","reserveRound","p2","p3","p4","p5"].includes(k)){
         reset();if(k==="layout")preset();
       }
     };
