@@ -398,7 +398,7 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       const sb=SB();if(sb){const v=sb.view("aos");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();
       // spells, prayers, auras and battle traits that can change this attack (aos_magic.js)
-      const MG=MAGIC(c.deps),sides=c.magic&&c.magic.sides,mopts=MG&&sides?MG.options(A.unit,T.unit,st.side,sides,{cv:st.cv}):[];
+      const MG=MAGIC(c.deps),sides=c.magic&&c.magic.sides,mopts=MG&&sides?MG.options(A.unit,T.unit,st.side,sides,{cv:st.cv,att:A.e,tgt:T.e}):[];
       const mkey=x=>x.src+"|"+x.label,ticked=mopts.filter(x=>st.mg[mkey(x)]??!!x.always);
       const R=attackCompute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs,formation:(c.formation||{})[st.side]||null,magic:ticked},c.deps);
       const other=st.side==="A"?"B":"A";

@@ -328,12 +328,16 @@
   function enhancementsOf(rules,match,renown=null){
     const out=[],rs=((rules&&rules.faction_rules)||[]).filter(r=>ENH_KINDS.test(r.kind)||(renown&&r.kind===renown&&ENH_KINDS.test(r.group||"")));
     const key=x=>String(x||"").toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
-    for(const e of (match&&match.found)||[]){
+    const found=((match&&match.found)||[]).filter(e=>e&&e.unit);
+    for(const [i,e] of found.entries()){
+      // M4 (2026-12-19): the bearer is this list entry, not every unit with its name; a second copy is labelled "(2nd)"
+      const same=found.filter(x=>x.unit.name===e.unit.name),k=same.indexOf(e)+1;
+      const label=e.unit.name+(same.length>1?` (${k}${k===1?"st":k===2?"nd":k===3?"rd":"th"})`:"");
       for(const n of (e.enhs&&e.enhs.length?e.enhs:e.enh?[e.enh]:[])){
         const r=rs.find(x=>key(x.name)===key(n));
-        if(!r){out.push({unit:e.unit.name,name:n,kind:null,found:false});continue;}
+        if(!r){out.push({unit:label,entry:e,name:n,kind:null,found:false});continue;}
         const E=readEffect(r.text),kind=ENH_KINDS.test(r.kind)?r.kind:r.group;
-        out.push({id:"e:"+e.unit.name+"|"+r.name,unit:e.unit.name,name:r.name,kind:kind.replace(/s$/,"").replace(/Artefacts of Power/,"Artefact of Power"),found:true,
+        out.push({id:"e:"+i+"|"+r.name,unit:label,entry:e,name:r.name,kind:kind.replace(/s$/,"").replace(/Artefacts of Power/,"Artefact of Power"),found:true,
           declared:!!E.declare.declare,target:E.declare.target,clauses:E.clauses,unread:E.unread,unreadKinds:unreadKinds(E.unread),text:clean(r.text)});
       }
     }
@@ -395,7 +399,11 @@
       }
       for(const t of X.traits||[])for(const c of t.clauses){
         // an enhancement's effect on "this unit" belongs to the unit that carries it
-        if(t.unit&&(!c.who||c.who.ref==="self"||c.who.ref==="target"&&!t.target)&&(c.kind==="attack"?U:T).name!==t.unit)continue;
+        // when the calculator passes the list entries (opts.att, opts.tgt), the bearer is matched exactly
+        if(t.unit&&(!c.who||c.who.ref==="self"||c.who.ref==="target"&&!t.target)){
+          const ent=c.kind==="attack"?opts.att:opts.tgt;
+          if(t.entry&&ent?ent!==t.entry:(c.kind==="attack"?U:T).name!==t.unitName)continue;
+        }
         const always=!t.declared&&!(c.cond||[]).length&&!c.range&&c.who&&c.who.ref==="friendly";
         if(c.kind==="attack"&&affects(c,U,own,t.target))add(t,c,true,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
         if(c.kind==="defence"&&affects(c,T,own?false:true,t.target))add(t,c,false,side,{kind:"trait",p:1,from:t.source+(t.declared?", used during the battle":""),always});
@@ -465,7 +473,7 @@
     const EN={};
     for(const s of ["A","B"]){const X=sides[s]||{},ren=X.formation&&X.formation.renown?X.formation.name:null;K[s]=known(X.rules,X.match,X.lores||{},ren);AU[s]=auras(X.match);
       EN[s]=enhancementsOf(X.rules,X.match,ren);
-      TR[s]=[...traitEffects(X.rules,X.formation),...EN[s].filter(x=>x.found).map(x=>({id:x.id,name:x.name,source:x.kind.toLowerCase()+" on "+x.unit,declared:x.declared,target:x.target,unit:x.unit,
+      TR[s]=[...traitEffects(X.rules,X.formation),...EN[s].filter(x=>x.found).map(x=>({id:x.id,name:x.name,source:x.kind.toLowerCase()+" on "+x.unit,declared:x.declared,target:x.target,unit:x.unit,unitName:x.entry.unit.name,entry:x.entry,
         clauses:x.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),unread:x.unread,text:x.text})).filter(t=>t.clauses.length)];}
     for(const s of ["A","B"]){
       const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[];
