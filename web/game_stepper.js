@@ -129,7 +129,11 @@
     const offered = [];
     const inspect = (at,id) => root.WHGameModels?.inspect(source,at,id);
     const scan = from => guide.next(from,list.length-1,offered,n => view(g,n,list),inspect,opts.guideSide,opts.guideSkill);
-    const opening = guide && opts.guide === true && scan(0);
+    // M6: open at a pause you have not answered in this replay when one exists (WHGameGuide.fresh)
+    const answered = guide && guide.answeredIn ? guide.answeredIn(source.game,identity) : null;
+    const scanFresh = from => guide.fresh ? guide.fresh(from,list.length-1,offered,n => view(g,n,list),inspect,opts.guideSide,opts.guideSkill,
+      answered && (p => answered(list[p.index+1]?.eventId,p.scenarioId))) : scan(from);
+    const opening = guide && opts.guide === true && scanFresh(0);
     const reviewing = guide && typeof opts.guide === "string";
     const sessionId = guide && (reviewing ? opts.guide : guide.newSession());
     let skipped = 0;
@@ -409,7 +413,7 @@
       if (!pause) return debrief();
       if (!resume) offered.push(pause);
       const pin = resume || {sessionId,scenarioId:pause.scenarioId,ordinal:offered.length};
-      const advance = !resume && offered.length < 3 ? () => offer(scan(pause.index+1)) : null;
+      const advance = !resume && offered.length < 3 ? () => offer(scanFresh(pause.index+1)) : null;
       const skip = () => {
         if (!resume) skipped++;
         (advance || debrief)();

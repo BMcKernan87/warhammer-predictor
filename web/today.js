@@ -93,7 +93,7 @@
       <p class="src">These describe your answers, not your ability. Repeating a familiar position counts as practice but never as improvement. Open challenges are left out.</p></details>`;
   }
 
-  // Revisits due at 7 and 30 days (phase 2 R4), for positions still in today's exercises.
+  // Revisits that are due (spaced from the last answer: retention.js), for positions still in today's exercises.
   function revisitHTML(c, items) {
     const RT = root.WHRetention;
     if (!RT) return "";
@@ -102,7 +102,7 @@
     const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id)).slice(0, 2);
     return rows.length ? `<p data-today-revisit><b>Revisit</b> · ${rows.map(d => {
       const q = items.find(x => x.id === d.id);
-      return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.days}-day revisit${d.wasOk ? "" : " · last answer missed"}</span>`;
+      return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.wasOk ? d.days + "-day revisit" : "retry after a miss"}</span>`;
     }).join(" · ")}</p>` : "";
   }
   function recsCard(c, items) {
