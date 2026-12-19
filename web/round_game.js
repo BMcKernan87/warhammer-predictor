@@ -90,7 +90,7 @@
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
     // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
     const aux={own:0,enemy:0};
-    if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through. At the Double (the replay has no run moves) and Magical Intervention (no spells in the replay) are not played.");
+    if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through. At the Double (the replay has no run moves) and Magical Intervention (the replay casts no spells in the enemy hero phase) are not played.");
     if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
     // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
     // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
@@ -120,6 +120,33 @@
       checks.add(reserveRules.CORE+" Arrival rounds are a practice choice (from round "+reserveRound+"); charge bonuses on arrival abilities are not applied.");
     }
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
+    // AoS spells (2026-12-19, opt-in cfg.spells): each WIZARD in the active army attempts one spell in its hero phase,
+    // chosen from the spells the army knows (warscrolls plus the lores named in its list, aos_magic.known) that have a
+    // casting value in the data, target a visible enemy unit within range and inflict mortal damage the effect reader
+    // can roll. Core magic rules as summarised in aos_magic.js: 2D6 >= casting value, two unmodified 1s miscast
+    // (fails, D3 mortal damage to the caster), one enemy WIZARD within 30" may unbind by beating the casting roll.
+    // Replay policies, stated in the checks: one attempt per WIZARD (power levels are not in the data), each spell once
+    // per army per turn, each enemy WIZARD unbinds at most once per hero phase, the spell's other effects not applied.
+    const spellsOn=aos&&cfg.spells===true,magic=spellsOn?lib("WHMagic","./aos_magic.js"):null,spellBook={own:[],enemy:[]};
+    if(spellsOn){
+      for(const k of sides){
+        const r=rules[k],K=magic.known(r.rules,r.match,magic.loresInList(r.rules,r.list||""),null);
+        let skipped=0;
+        for(const sp of K.spells){
+          if(sp.kind!=="spell"||sp.summon)continue;
+          // "pick the closest visible enemy unit to them ... to be the target": any range, the closest one.
+          if(!sp.target&&/pick the closest visible enemy unit to (?:them|this unit)/i.test(sp.text))sp.target={side:"enemy",range:Infinity,closest:true,kw:null,not:null};
+          const rolls=sp.clauses.filter(c=>(c.kind==="mortal"||c.kind==="mortalDice")&&(c.who?.ref??"target")==="target");
+          const ok=sp.cv!=null&&sp.target?.side==="enemy"&&(Number.isFinite(sp.target.range)||sp.target.closest)&&rolls.length&&
+            rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
+              (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
+          if(ok)spellBook[k].push({...sp,rolls,other:sp.clauses.length>rolls.length||sp.unread.length>0});else skipped++;
+        }
+        checks.add((k==="own"?"You":"Opponent")+" · spells in the replay: "+(spellBook[k].map(x=>x.name+" ("+x.cv+")").join(", ")||"none")+
+          (skipped?". "+skipped+" other spell"+(skipped===1?"":"s")+" not cast: no casting value in the data, no enemy target, or no mortal damage the replay can roll.":"."));
+      }
+      checks.add("Spells: one attempt per WIZARD (power levels are not in the rules data), each spell once per army per turn, each enemy WIZARD unbinds at most once per hero phase; a spell's other effects are not applied. Prayers and manifestations are not cast.");
+    }
     const goals=new Map(markers.map(m=>[m.id,m]));
     for(const k of sides){
       const army=k==="own"?o.side:o.side==="A"?"B":"A",byName=new Map();
@@ -647,6 +674,73 @@
     // Power Through (1 CP, end of any turn): a unit that charged this turn inflicts D3 mortal damage on an
     // enemy unit in combat with it that has a lower Health characteristic. Ward rolls apply; then the
     // follow-up move below (up to Move, still in combat only with the units it was fighting).
+    const kws=u=>new Set((pieces.get(u.id)?.members||[]).flatMap(e=>e.unit?.keywords||[]).map(x=>String(x).toUpperCase()));
+    const wizard=u=>[...kws(u)].some(x=>/^WIZARD\b/.test(x));
+    // Mortal damage from a spell: ward rolls per point (as Power Through), kills credited to the casting side.
+    function inflict(k,u,v,amount,tag){
+      const ward=pieces.get(v.id)?.defence?.target?.fnp||null;
+      const saved=ward?Array.from({length:amount},(_,i)=>1+Math.floor(draw(seed,turn,u.key,tag+"-ward",i)*6)).filter(d=>d>=ward).length:0;
+      const had=v.wounds,damage=Math.min(v.wounds,amount-saved),before=remainingEntries(v);
+      v.wounds-=damage;sync(v);
+      const destroyed=before.size-remainingEntries(v).size;
+      if(destroyed&&k){
+        const e=witnessed[k];e.kills+=destroyed;
+        if(v.startedOn)e.startedObjectiveKill=1;
+        if(v.startedCentre)e.startedCentralKill=1;
+        if(v.startedOn||markers.some(m=>cost(u,m)<=3))e.objectiveKill=1;
+      }
+      return {damage,saved,ward,destroyed,had};
+    }
+    function castSpells(){
+      if(!spellsOn)return;
+      const k=active,z=other(k),used=new Set(),unbound=new Set();
+      const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
+      const amountOf=(u,tag,a,i)=>/^\d+$/.test(a)?+a:a==="D3"?die(u,tag,i,3):die(u,tag,i,6);
+      for(const u of live(k).filter(wizard).sort(leader)){
+        const name=pieces.get(u.id).members[0]?.unit?.name,mine=kws(u);
+        const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
+          return rangedTo(u,v)<=t.range+1e-8&&graph.visible(u.pos,v.pos)&&(!t.kw||t.kw.some(x=>vk.has(x)))&&(!t.not||!vk.has(t.not));};
+        const opts=[];
+        for(const sp of spellBook[k]){
+          if(used.has(sp.name)||!sp.casters.includes(name))continue;
+          const target=sp.target.closest?closest(live(z).filter(v=>graph.visible(u.pos,v.pos)),v=>rangedTo(u,v)):closest(live(z).filter(v=>fits(sp,v)),v=>v.wounds);
+          if(!target)continue;
+          const T={models:target.models,health:target.wounds,ward:pieces.get(target.id)?.defence?.target?.fnp||null};
+          const odds=magic.castOdds(sp.cv)?.cast||0,mean=sp.rolls.reduce((t,c)=>t+(magic.mortalExpected(c,T)||0),0);
+          opts.push({sp,target,score:odds*mean});
+        }
+        if(!opts.length)continue;
+        opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
+        const {sp,target:v}=opts[0],tag="spell-"+sp.name;
+        used.add(sp.name);
+        const dice=[die(u,tag,0),die(u,tag,1)],total=dice[0]+dice[1];
+        if(dice[0]===1&&dice[1]===1){
+          const r=die(u,tag+"-miscast",0,3),hit=inflict(null,u,u,r,tag+"-miscast");
+          describe("spell",u,sp.name+" (casting value "+sp.cv+") · rolled 1 + 1: miscast. "+hit.damage+" mortal damage to the caster (D3 rolled "+r+").",
+            {spell:sp.name,cv:sp.cv,dice,miscast:true,target:v.id});
+          continue;
+        }
+        if(total<sp.cv){describe("spell",u,sp.name+" (casting value "+sp.cv+") · rolled "+dice.join(" + ")+": not cast.",{spell:sp.name,cv:sp.cv,dice,cast:false,target:v.id});continue;}
+        const foe=closest(live(z).filter(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
+        if(foe){
+          unbound.add(foe.id);
+          const ub=[die(foe,tag+"-unbind",0),die(foe,tag+"-unbind",1)];
+          if(ub[0]+ub[1]>total){describe("spell",u,sp.name+" (casting value "+sp.cv+") · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
+            {spell:sp.name,cv:sp.cv,dice,cast:true,unbound:foe.id,unbind:ub,target:v.id});continue;}
+        }
+        let amount=0;
+        for(const [i,c] of sp.rolls.entries()){
+          if(c.kind==="mortal"){amount+=amountOf(u,tag+"-dmg",String(c.amount),i);continue;}
+          const n=c.count==="models"?v.models:+c.count,S=c.sides||6;
+          for(let j=0;j<n;j++){const r=die(u,tag+"-each-"+i,j,S);if(c.orMore?r>=c.need:r===c.need)amount+=c.amount==="ROLL"?r:amountOf(u,tag+"-amt-"+i,String(c.amount),j);}
+        }
+        const hit=inflict(k,u,v,amount,tag);
+        describe("spell",u,sp.name+" (casting value "+sp.cv+") · cast on "+dice.join(" + ")+(foe?", "+foe.id+" failed to unbind":"")+" → "+v.id+" "+v.name+": "+
+          amount+" mortal damage"+(hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+(hit.destroyed?", "+hit.destroyed+" model"+(hit.destroyed===1?"":"s")+" slain":"")+"."+
+          (sp.other?" Its other effects are not applied.":""),
+          {spell:sp.name,cv:sp.cv,dice,cast:true,target:v.id,damage:hit.damage,amount,saved:hit.saved,destroyed:hit.destroyed,had:hit.had});
+      }
+    }
     function healthOf(u){const a=pieces.get(u.id)?.allocation;return Array.isArray(a)&&a.length&&a.every(x=>x?.wounds===a[0].wounds)?a[0].wounds:null;}
     function powerThrough(){
       if(!aosCommands||cp[active]<1)return;
@@ -730,6 +824,7 @@
       if(!aos){commandPhase();command=position();}
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
+      if(aos)castSpells();
       disembark("tactical");move();if(aos)redeploy();disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();

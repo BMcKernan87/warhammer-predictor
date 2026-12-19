@@ -7,7 +7,8 @@
   const point=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
   const label={own:"You",enemy:"Opponent",neutral:"Neither"};
   const windowName={"command":"Command","own-end":"Turn end","opponent-end":"Opponent’s turn end","battle-end":"Battle end"};
-  const holder=(a,b)=>a===b?"neutral":a>b?"own":"enemy";
+  // AoS (2026-12-19): a tie keeps the marker with its previous holder, as in round_game's capture.
+  const holder=(a,b,m,game)=>a===b?(game==="aos"?(m?.previous||"neutral"):"neutral"):a>b?"own":"enemy";
 
   function awardsFor(run,awards,markers){
     const delta={own:0,enemy:0};
@@ -23,7 +24,7 @@
       }
       // At the end of round five a turn award can use some of the allowance
       // available to the subsequent battle-end check on this same position.
-      const test=scoring().score({...q,game:"40k",deck:run.deck,markers,
+      const test=scoring().score({...q,game:run.board.game,deck:run.deck,markers,
         priorRound:q.priorRound+delta[side],priorTotal:q.priorTotal+delta[side]});
       if(!test.active||test.open||!integer(test.points)){
         delta[side]=null;
@@ -38,7 +39,8 @@
     if(!host)return;
     host.replaceChildren();
     const f=run?.frames?.[index];
-    if(run?.board?.game!=="40k"||!f||index<1||run.benchmark||typeof benchmarkMode==="function"&&benchmarkMode())return;
+    const game=run?.board?.game;
+    if(!["40k","aos"].includes(game)||!f||index<1||run.benchmark||typeof benchmarkMode==="function"&&benchmarkMode())return;
     const node=(tag,text,cls)=>{
       const el=host.ownerDocument.createElement(tag);
       if(text!=null)el.textContent=text;
@@ -47,7 +49,8 @@
     };
     const details=node("details");
     details.append(node("summary","Which models are in control range?"),
-      node("p","Uncheck models outside 3″. Verify bases and coherency at the table. Each position keeps earlier VP and events fixed. The replay stays unchanged.","src"));
+      node("p","Uncheck models outside 3″. Verify bases and coherency at the table. Each position keeps earlier VP and events fixed. The replay stays unchanged."+
+        (game==="aos"?" Age of Sigmar: a tie leaves the marker with its previous holder.":""),"src"));
     let shown=false;
     function position(snapshot,command){
       const u=snapshot?.units?.find(x=>x.id===id);
@@ -68,7 +71,7 @@
         const rows=run.models?.(id,u.wounds);
         const key=u.side+"OC";
         if(u.shocked===null||u.battleShocked===null||!Array.isArray(rows)||rows.length!==u.models||!rows.every(r=>integer(r?.oc))||
-           !integer(m.ownOC)||!integer(m.enemyOC)||m.owner!==holder(m.ownOC,m.enemyOC)||
+           !integer(m.ownOC)||!integer(m.enemyOC)||m.owner!==holder(m.ownOC,m.enemyOC,m,game)||
            rows.reduce((sum,r)=>sum+r.oc,0)!==u.oc||m[key]<u.oc){
           section.append(node("p","Check model allocation, eligibility and control before comparing.","src"));
           continue;
@@ -87,7 +90,7 @@
           const selected=rows.filter((_,i)=>boxes[i].checked);
           const oc=selected.reduce((sum,r)=>sum+r.oc,0);
           const target={...m,[key]:m[key]-u.oc+oc};
-          target.owner=holder(target.ownOC,target.enemyOC);
+          target.owner=holder(target.ownOC,target.enemyOC,m,game);
           const markers=snapshot.markers.map(x=>x===m?target:x);
           result.replaceChildren(node("p",selected.length+" / "+u.models+" in range · group OC "+oc),
             node("b","You "+target.ownOC+" · Opponent "+target.enemyOC+" · Holder "+label[m.owner]+" → "+label[target.owner]));
