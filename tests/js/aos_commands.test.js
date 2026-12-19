@@ -63,3 +63,24 @@ assert.match(C.checkText("counter",{distance:"7"}),/1 command per phase/);
 assert.equal(C.costText("power",{charged:true,ownHealth:"2",targetHealth:"3"},4),"","ineligible Power Through has no cost line");
 assert.match(C.costText("run",{move:"5",distance:"9"},4),/At the Double costs 1/);
 console.log("aos_commands review fixes ok");
+
+// M3 (2026-12-19): who may use a command, and a round's CP plan
+assert.equal(C.ineligible("counter",{}),"");assert.match(C.ineligible("counter",{ran:true}),/RUN ability/);
+assert.match(C.ineligible("rally",{inCombat:true}),/not in combat/);assert.equal(C.ineligible("rally",{ran:true}),"","Rally after a run is fine");
+assert.match(C.ineligible("power",{charged:false}),/charged this turn/);assert.equal(C.ineligible("ftv",{inCombat:true}),"");
+{
+  const ok=C.planRound([{cmd:"Rally",turn:"yours",unit:"Gors"},{cmd:"Redeploy",turn:"theirs",unit:"Ardboyz"},{cmd:"All-out Defence",turn:"theirs",phase:"combat",unit:"Brutes"}],4);
+  assert.deepEqual(ok,{total:3,left:1,issues:[]});
+  const bad=C.planRound([{cmd:"Redeploy",turn:"theirs",unit:"Ardboyz"},{cmd:"Counter-charge",turn:"theirs",unit:"ardboyz "},{cmd:"Counter-charge",turn:"yours",unit:"Brutes"},{cmd:"Rally",turn:"yours",unit:"Brutes"}],4);
+  assert.equal(bad.total,6);assert.equal(bad.left,-2);
+  assert.ok(bad.issues.some(x=>/Counter-charge after Redeploy/.test(x)));assert.ok(bad.issues.some(x=>/opponent's turn, not yours/.test(x)));assert.ok(bad.issues.some(x=>/costs 6 CP; you have 4/.test(x)));
+  // the same command twice in one phase, and two commands on one unit in one phase
+  const twice=C.planRound([{cmd:"All-out Attack",turn:"yours",phase:"combat",unit:"A"},{cmd:"All-out Attack",turn:"yours",phase:"combat",unit:"B"}],5);
+  assert.ok(twice.issues.some(x=>/once per army per phase/.test(x)));
+  const unit=C.planRound([{cmd:"All-out Attack",turn:"yours",phase:"combat",unit:"A"},{cmd:"All-out Defence",turn:"yours",phase:"combat",unit:"A"}],5);
+  assert.ok(unit.issues.some(x=>/1 command per unit per phase/.test(x)));
+  // different phases are fine; a Redeploy in their turn does not stop a Counter-charge in yours (a different turn)
+  assert.deepEqual(C.planRound([{cmd:"All-out Attack",turn:"yours",phase:"shooting",unit:"A"},{cmd:"All-out Attack",turn:"yours",phase:"combat",unit:"A"}],5).issues,[]);
+  assert.equal(C.planRound([{cmd:"Nonsense"}],4).total,0);
+}
+console.log("aos_commands M3 ok");

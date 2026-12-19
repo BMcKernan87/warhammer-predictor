@@ -122,6 +122,47 @@
     return L;
   }
 
+  /* M3 (2026-12-19). Who may use a command, from the rules summary above: not in combat for Rally, Redeploy,
+   * Counter-charge and Covering Fire; no RUN ability earlier this turn (a run or Redeploy) for Counter-charge and
+   * Covering Fire; Power Through needs a charge this turn. Returns the reason it can't be used, or "". */
+  function ineligible(kind,{inCombat=false,ran=false,charged=true}={}){
+    const name=KIND_NAME[kind]||kind;
+    if(["rally","redeploy","counter","cover"].includes(kind)&&inCombat)return `${name} needs a unit that is not in combat.`;
+    if(["counter","cover"].includes(kind)&&ran)return `${name} can't be used by a unit that used a RUN ability (a run or Redeploy) this turn.`;
+    if(kind==="power"&&!charged)return "Power Through needs a unit that charged this turn.";
+    return "";
+  }
+  // When each command is used: whose turn and which phase. "any" = either turn; phases lists the choices.
+  const WHEN={"Rally":{turn:"any",phases:["hero"]},"Magical Intervention":{turn:"theirs",phases:["hero"]},"Redeploy":{turn:"theirs",phases:["movement"]},
+    "At the Double":{turn:"any",phases:["movement"]},"Covering Fire":{turn:"theirs",phases:["shooting"]},"Counter-charge":{turn:"theirs",phases:["charge"]},
+    "Forward to Victory":{turn:"any",phases:["charge"]},"All-out Attack":{turn:"any",phases:["shooting","combat"]},"All-out Defence":{turn:"any",phases:["shooting","combat"]},
+    "Power Through":{turn:"any",phases:["end of turn"]}};
+  const RUNS=new Set(["Redeploy","At the Double"]),NO_RUN=new Set(["Counter-charge","Covering Fire"]);
+  /* A round's command plan: rows {cmd, turn:"yours"|"theirs", phase, unit}. Checks the CP budget, each command once per
+   * army per phase, 1 command per unit per phase, the right turn and phase, and no Counter-charge or Covering Fire
+   * by a unit that used a RUN ability earlier in the same turn. Returns {total, left, issues}. */
+  function planRound(rows,budget){
+    const issues=[],seen=new Map(),unitSeen=new Map();
+    let total=0;
+    const order=["hero","movement","shooting","charge","combat","end of turn"];
+    const valid=(rows||[]).filter(r=>r&&COMMANDS.some(c=>c[0]===r.cmd));
+    valid.forEach((r,i)=>{
+      const c=COMMANDS.find(x=>x[0]===r.cmd),w=WHEN[r.cmd],turn=r.turn==="theirs"?"theirs":"yours",phase=w.phases.includes(r.phase)?r.phase:w.phases[0];
+      const unit=String(r.unit||"").trim(),label=`${r.cmd} (${turn==="yours"?"your":"their"} ${phase})`;
+      total+=c[1];
+      if(w.turn!=="any"&&w.turn!==turn)issues.push(`${r.cmd} is used in the opponent's turn, not yours.`);
+      const key=turn+"|"+phase+"|"+r.cmd;
+      if(seen.has(key))issues.push(`${label}: each command can be used once per army per phase.`);seen.set(key,i);
+      if(unit){
+        const uk=turn+"|"+phase+"|"+unit.toLowerCase();
+        if(unitSeen.has(uk))issues.push(`${unit}: 1 command per unit per phase (${unitSeen.get(uk)} and ${r.cmd}).`);else unitSeen.set(uk,r.cmd);
+        if(NO_RUN.has(r.cmd)&&valid.some((x,j)=>j!==i&&RUNS.has(x.cmd)&&String(x.unit||"").trim().toLowerCase()===unit.toLowerCase()&&(x.turn==="theirs"?"theirs":"yours")===turn&&order.indexOf(WHEN[x.cmd].phases[0])<order.indexOf(phase)))
+          issues.push(`${unit}: ${r.cmd} after ${valid.find(x=>RUNS.has(x.cmd)&&String(x.unit||"").trim().toLowerCase()===unit.toLowerCase()).cmd} in the same turn is not allowed (a RUN ability).`);
+      }
+    });
+    if(total>budget)issues.push(`The plan costs ${total} CP; you have ${budget} this round.`);
+    return {total,left:budget-total,issues};
+  }
   // Rule checks panel (browser): a command picker and its inputs
   function panelHtml(esc=ESC){
     const opt=(v,t)=>`<option value="${v}">${esc(t)}</option>`;
@@ -139,11 +180,15 @@ ${field("tpc-thealth","Target's Health (Power Through)","min=1 max=30")}
 ${field("tpc-rem","Target's remaining Health (Power Through, optional)","min=0 max=60")}
 ${field("tpc-ward","Target's ward, e.g. 6 for 6+ (optional)","min=2 max=6")}
 ${field("tpc-cv","Casting or chanting value (Magical Intervention)","min=1 max=12")}
-</div><p id="tpc-out" aria-live="polite" class="src">Pick a command and enter its numbers.</p>
-<details><summary>All ten core commands</summary><ul class="plan">${COMMANDS.map(([n,cp,t,e])=>`<li><b>${esc(n)}</b> · ${cp} CP · ${esc(t)}: ${esc(e)}.</li>`).join("")}</ul><p class="src">Our summary of the General's Handbook 2026-27 commands (Wahapedia AoS core rules page, read 2026-12-17). Covering Fire, All-out Attack and All-out Defence change attack rolls: use the attack calculator's buffs and debuffs.</p></details>`;
+</div>
+<fieldset><legend>This unit</legend><label><input type="checkbox" id="tpc-incombat"> is in combat</label> <label><input type="checkbox" id="tpc-ran"> used a RUN ability this turn (ran or Redeployed)</label> <label><input type="checkbox" id="tpc-charged" checked> charged this turn (Power Through)</label></fieldset>
+<p id="tpc-out" aria-live="polite" class="src">Pick a command and enter its numbers.</p>
+<details id="tpc-plan"><summary>Plan this round's CP</summary><p class="src">List the commands you mean to use this battle round. Pip checks the CP, each command once per army per phase, 1 command per unit per phase, whose turn it is, and RUN abilities before Counter-charge or Covering Fire.</p>
+<div id="tpc-rows"></div><div class="tools"><button type="button" class="lnk" id="tpc-addrow">Add a command</button></div><div id="tpc-planout" aria-live="polite"></div></details>
+<details id="tpc-all"><summary>All ten core commands</summary><ul class="plan">${COMMANDS.map(([n,cp,t,e])=>`<li><b>${esc(n)}</b> · ${cp} CP · ${esc(t)}: ${esc(e)}.</li>`).join("")}</ul><p class="src">Our summary of the General's Handbook 2026-27 commands (Wahapedia AoS core rules page, read 2026-12-17). Covering Fire, All-out Attack and All-out Defence change attack rolls: use the attack calculator's buffs and debuffs.</p></details>`;
   }
   // The CP line under a check: only when the check produced odds, and never for a plain run (no command).
-  const KIND_NAME={rally:"Rally",redeploy:"Redeploy",run:"At the Double",counter:"Counter-charge",ftv:"Forward to Victory",power:"Power Through",magic:"Magical Intervention"};
+  const KIND_NAME={rally:"Rally",redeploy:"Redeploy",run:"At the Double",counter:"Counter-charge",ftv:"Forward to Victory",power:"Power Through",magic:"Magical Intervention",cover:"Covering Fire"};
   function costText(kind,o,budget){
     const c=COMMANDS.find(x=>x[0]===KIND_NAME[kind]);if(!c)return "";
     const ready={rally:()=>rally(o),redeploy:()=>redeploy(o.distance),run:()=>run(o.move,o.distance),counter:()=>charge(o.distance,o.dice||2,o.mod||0),
@@ -159,11 +204,27 @@ ${field("tpc-cv","Casting or chanting value (Magical Intervention)","min=1 max=1
       const k=v("tpc-kind"),cp=v("tpc-cp"),budget=cpBudget({underdog:/u/.test(cp),fewerAuxiliary:/a/.test(cp)});
       const o={health:v("tpc-health"),damage:v("tpc-damage"),slain:v("tpc-slain"),move:v("tpc-move"),distance:v("tpc-dist"),
         ownHealth:v("tpc-health"),targetHealth:v("tpc-thealth"),remaining:v("tpc-rem"),ward:v("tpc-ward"),cv:v("tpc-cv"),charged:true};
-      q("tpc-out").textContent=checkText(k,o)+costText(k,o,budget);
+      const no=ineligible(k,{inCombat:q("tpc-incombat")?.checked,ran:q("tpc-ran")?.checked,charged:q("tpc-charged")?q("tpc-charged").checked:true});
+      q("tpc-out").textContent=no?no+" Nothing to calculate.":checkText(k,{...o,charged:q("tpc-charged")?q("tpc-charged").checked:true})+costText(k,{...o,charged:q("tpc-charged")?q("tpc-charged").checked:true},budget);
+      drawPlan(budget);
     };
+    const ESCX=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const rowHtml=(i,r={})=>{const w=WHEN[r.cmd]||WHEN["Rally"];return `<div class="grid2" data-tpc-row="${i}"><label>Command<select data-tpc-cmd>${COMMANDS.map(c=>`<option${c[0]===r.cmd?" selected":""}>${ESCX(c[0])}</option>`).join("")}</select></label>
+      <label>Turn<select data-tpc-turn><option value="yours"${r.turn!=="theirs"?" selected":""}>Your turn</option><option value="theirs"${r.turn==="theirs"?" selected":""}>Their turn</option></select></label>
+      <label>Phase<select data-tpc-phase>${w.phases.map(p=>`<option${p===r.phase?" selected":""}>${ESCX(p)}</option>`).join("")}</select></label>
+      <label>Unit<input data-tpc-unit maxlength="60" value="${ESCX(r.unit||"")}"></label></div>`;};
+    const rows=()=>[...el.querySelectorAll("[data-tpc-row]")].map(d=>({cmd:d.querySelector("[data-tpc-cmd]").value,turn:d.querySelector("[data-tpc-turn]").value,phase:d.querySelector("[data-tpc-phase]").value,unit:d.querySelector("[data-tpc-unit]").value}));
+    function drawPlan(budget){
+      const out=q("tpc-planout");if(!out)return;
+      const rs=rows();if(!rs.length){out.textContent="";return;}
+      const p=planRound(rs,budget);
+      out.innerHTML=`<p>${p.total} of ${budget} CP planned${p.left>=0?", "+p.left+" left":""}.</p>${p.issues.length?`<ul class="plan">${p.issues.map(x=>`<li class="miss">${ESCX(x)}</li>`).join("")}</ul>`:'<p class="src">No conflicts found in this plan.</p>'}`;
+    }
+    el.addEventListener("click",e=>{if(e.target.id!=="tpc-addrow")return;const box=q("tpc-rows"),n=box.children.length;if(n>=10)return;box.insertAdjacentHTML("beforeend",rowHtml(n));draw();});
+    el.addEventListener("change",e=>{const d=e.target.closest("[data-tpc-row]");if(d&&e.target.matches("[data-tpc-cmd]")){const r={...rows()[+d.dataset.tpcRow]};const w=WHEN[r.cmd];if(w.turn!=="any")r.turn=w.turn;r.phase=w.phases[0];d.outerHTML=rowHtml(+d.dataset.tpcRow,r);}});
     el.addEventListener("input",draw);el.addEventListener("change",draw);
   }
 
-  const api={VERSION,COMMANDS,CP,RULES_OF_USE,cpBudget,costText,binom,rally,redeploy,run,charge,forwardToVictory,powerThrough,magicalIntervention,checkText,armyLines,panelHtml,panelMount};
+  const api={VERSION,COMMANDS,CP,RULES_OF_USE,WHEN,cpBudget,costText,ineligible,planRound,binom,rally,redeploy,run,charge,forwardToVictory,powerThrough,magicalIntervention,checkText,armyLines,panelHtml,panelMount};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHAoSCommands=api;
 })(typeof window!=="undefined"?window:globalThis);
