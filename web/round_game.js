@@ -111,6 +111,14 @@
     let ledger=[];
     const canSpend=(k,name,phase,price=1,reserve=0)=>aosCommands&&cp[k]>=price+reserve&&!usedCommand.has(k+"|"+name+"|"+turn+"|"+phase);
     const ingress=!aos&&cfg.ingress===true;
+    // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
+    // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
+    const aosArrive=aos&&cfg.ingress===true,reserveRound=cfg.reserveRound??2;
+    const reserveRules=aos?lib("WHAoSReserves","./aos_reserves.js"):null;
+    if(aosArrive){
+      need([1,2,3].includes(reserveRound),"Choose round 1, 2 or 3 for reserve arrivals.");
+      checks.add(reserveRules.CORE+" Arrival rounds are a practice choice (from round "+reserveRound+"); charge bonuses on arrival abilities are not applied.");
+    }
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
     const goals=new Map(markers.map(m=>[m.id,m]));
     for(const k of sides){
@@ -128,7 +136,12 @@
           token.excluded="Check movement, defensive allocation or group size";
         }else if(waiting){
           token.waiting=waiting;
-          if(waiting!=="reserves"||!ingress)token.excluded=waiting==="reserves"?"In reserve":"Embarked";
+          if(waiting==="reserves"&&aosArrive){
+            const a=reserveRules.arrival(g.members[0]?.unit,rules[k].rules?.faction_rules||[],rules[k].names||null);
+            if(a.status==="read")token.arrival={name:a.name,source:a.source,shape:a.shape,chargeBonus:a.chargeBonus,
+              reserve:a.reserve.name,deploy:a.reserve.deploy,keeps:a.reserve.keepsPastRound3,limit:a.reserve.limit};
+            else token.excluded="In reserve · "+a.reason;
+          }else if(waiting!=="reserves"||!ingress)token.excluded=waiting==="reserves"?"In reserve":"Embarked";
         }
         if(g.oc==null)checks.add(id+" · control unresolved.");
         units.push(token);
@@ -187,7 +200,13 @@
       describe("embark",group,"Aboard "+vehicle.id+" · "+seats.used+"/"+seats.capacity+" spaces. "+
         seats.source+". Plan a "+mode+" exit in round "+when+".",{carrier:vehicle.id,used:seats.used,capacity:seats.capacity});
     }
-    for(const u of available.filter(u=>u.waiting==="reserves"))describe("reserve",u,"Wait off the board for a standard edge arrival in round two or three.");
+    for(const u of available.filter(u=>u.waiting==="reserves")){
+      if(u.arrival){
+        describe("reserve",u,"Wait in reserve ("+u.arrival.reserve+"). Arrives with "+u.arrival.name+" ("+u.arrival.source+"): "+
+          reserveRules.describeShape(u.arrival.shape)+", from round "+reserveRound+"."+(u.arrival.limit?" "+u.arrival.limit:""),{ability:u.arrival.name});
+        if(u.arrival.limit)checks.add(u.id+" · "+u.arrival.limit);
+      }else describe("reserve",u,"Wait off the board for a standard edge arrival in round two or three.");
+    }
     record();
     const rangedTo=(u,v)=>pointDistance(u.pos,v.pos);
     const engaged=u=>live(other(u.side)).filter(v=>rangedTo(u,v)<=reach+1e-7&&graph.visible(u.pos,v.pos));
@@ -252,6 +271,17 @@
       }
     }
     function arrivals(){
+      if(aosArrive){
+        if(round<reserveRound)return;
+        for(const u of available.filter(x=>x.side===active&&x.waiting==="reserves"&&x.arrival)){
+          const entry=reserveRules.place({...board,markers},active,u.arrival.shape,available.filter(on),graph,o.boardDeps);
+          if(!entry){describe("reserve",u,"No clear placement "+reserveRules.describeShape(u.arrival.shape)+". Retry next turn.");continue;}
+          u.pos=copy(entry.pos);u.goal=entry.goal;u.waiting=null;u.moved=true;u.arrived=turn;
+          describe("arrival",u,u.arrival.name+" ("+u.arrival.source+") · "+entry.reason+" Set up this turn: no normal move, but it may charge."+
+            (u.arrival.chargeBonus?" Its +1 to charge rolls is not applied here.":""),{goal:u.goal,ability:u.arrival.name,enemyDistance:entry.enemyDistance});
+        }
+        return;
+      }
       if(!ingress||round<2||round>3)return;
       for(const u of available.filter(x=>x.side===active&&x.waiting==="reserves")){
         const entry=setup.ingress({...board,markers},u,available.filter(on),graph,round,o.boardDeps);
@@ -673,10 +703,16 @@
     function next(){
       if(turn>=10)return null;
       const starting=turn%2===0;
+      const lost=[];
       if(starting){roundVP.own=roundVP.enemy=0;round++;
+        // Core 24.1: units set up in reserve by a DEPLOY ability and still there at the start of round four are destroyed.
+        if(aosArrive&&round===4)for(const u of available.filter(x=>x.waiting==="reserves"&&x.arrival&&x.arrival.deploy&&!x.arrival.keeps)){
+          u.waiting=null;u.excluded="Destroyed: still in reserve at the start of battle round four (core rule 24.1)";lost.push(u);
+        }
         if(aosCommands)for(const k of sides)cp[k]=4+(vp[k]<vp[other(k)]?1:0)+(aux[k]<aux[other(k)]?1:0);}
       active=starting?leadOf(round):other(leadOf(round));
       turn++;events=[];awards=[];moves=[];ledger=[];
+      for(const u of lost){describe("destroyed",u,u.excluded+".",{reserve:true});checks.add(u.id+" "+u.name+" · "+u.excluded+".");}
       for(const m of markers)m.previous=m.owner;
       for(const k of sides){
         witnessed[k]={kills:0,previousLosses:losses[k],startedObjectiveKill:0,startedCentralKill:0,objectiveKill:0};
