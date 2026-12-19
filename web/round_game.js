@@ -120,32 +120,44 @@
       checks.add(reserveRules.CORE+" Arrival rounds are a practice choice (from round "+reserveRound+"); charge bonuses on arrival abilities are not applied.");
     }
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
-    // AoS spells (2026-12-19, opt-in cfg.spells): each WIZARD in the active army attempts one spell in its hero phase,
-    // chosen from the spells the army knows (warscrolls plus the lores named in its list, aos_magic.known) that have a
-    // casting value in the data, target a visible enemy unit within range and inflict mortal damage the effect reader
-    // can roll. Core magic rules as summarised in aos_magic.js: 2D6 >= casting value, two unmodified 1s miscast
-    // (fails, D3 mortal damage to the caster), one enemy WIZARD within 30" may unbind by beating the casting roll.
-    // Replay policies, stated in the checks: one attempt per WIZARD (power levels are not in the data), each spell once
-    // per army per turn, each enemy WIZARD unbinds at most once per hero phase, the spell's other effects not applied.
+    // AoS spells and prayers (2026-12-19, opt-in cfg.spells). In the active army's hero phase each WIZARD attempts one
+    // spell and each PRIEST one prayer the army knows (warscrolls plus the lores named in its list, aos_magic.known)
+    // that has a casting or chanting value in the data and a target the replay can pick. Damage: mortal damage the
+    // effect reader can roll. Modifiers: hit, wound, save, Rend, Attacks, Damage, ward and similar clauses on the
+    // target or the caster "for the rest of the turn" or "until the start of your next turn", applied to the attacks
+    // they change. Core magic rules as summarised in aos_magic.js: a spell needs 2D6 >= its casting value, two
+    // unmodified 1s miscast (fails, D3 mortal damage to the caster), one enemy WIZARD within 30" may unbind by beating
+    // the casting roll; a prayer is chanted on D6, an unmodified 1 fails and loses D3 ritual points, otherwise the roll
+    // plus banked ritual points answers it at the chanting value (points reset) or the roll is banked.
+    // Replay policies, stated in the checks: one attempt per WIZARD or PRIEST (power levels are not in the data), each
+    // spell or prayer once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero
+    // phase, conditional clauses and other effects not applied.
     const spellsOn=aos&&cfg.spells===true,magic=spellsOn?lib("WHMagic","./aos_magic.js"):null,spellBook={own:[],enemy:[]};
+    const DUR=/^(for the rest of the turn|until the start of your next turn)/i;
     if(spellsOn){
       for(const k of sides){
         const r=rules[k],K=magic.known(r.rules,r.match,magic.loresInList(r.rules,r.list||""),null);
         let skipped=0;
-        for(const sp of K.spells){
-          if(sp.kind!=="spell"||sp.summon)continue;
+        for(const sp0 of K.spells){
+          if(!["spell","prayer"].includes(sp0.kind)||sp0.summon)continue;
+          const sp={...sp0};
           // "pick the closest visible enemy unit to them ... to be the target": any range, the closest one.
           if(!sp.target&&/pick the closest visible enemy unit to (?:them|this unit)/i.test(sp.text))sp.target={side:"enemy",range:Infinity,closest:true,kw:null,not:null};
+          const ranged=sp.target&&(Number.isFinite(sp.target.range)||sp.target.closest);
           const rolls=sp.clauses.filter(c=>(c.kind==="mortal"||c.kind==="mortalDice")&&(c.who?.ref??"target")==="target");
-          const ok=sp.cv!=null&&sp.target?.side==="enemy"&&(Number.isFinite(sp.target.range)||sp.target.closest)&&rolls.length&&
-            rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
-              (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
-          if(ok)spellBook[k].push({...sp,rolls,other:sp.clauses.length>rolls.length||sp.unread.length>0});else skipped++;
+          const rollsOk=rolls.length&&sp.target?.side==="enemy"&&rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
+            (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
+          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence")&&["target","self"].includes(c.who?.ref??"target")&&
+            !c.cond?.length&&!c.rollAt&&!c.range&&DUR.test(c.dur||"")&&(c.who?.ref==="self"||ranged&&["enemy","friendly"].includes(sp.target?.side)));
+          const ok=sp.cv!=null&&(rollsOk?ranged:effects.length>0);
+          if(ok)spellBook[k].push({...sp,rolls:rollsOk?rolls:[],effects,damage:!!rollsOk,
+            other:sp.clauses.length>(rollsOk?rolls.length:0)+effects.length||sp.unread.length>0});
+          else skipped++;
         }
-        checks.add((k==="own"?"You":"Opponent")+" · spells in the replay: "+(spellBook[k].map(x=>x.name+" ("+x.cv+")").join(", ")||"none")+
-          (skipped?". "+skipped+" other spell"+(skipped===1?"":"s")+" not cast: no casting value in the data, no enemy target, or no mortal damage the replay can roll.":"."));
+        checks.add((k==="own"?"You":"Opponent")+" · spells and prayers in the replay: "+(spellBook[k].map(x=>x.name+" ("+x.cv+")").join(", ")||"none")+
+          (skipped?". "+skipped+" other"+(skipped===1?" is":"s are")+" not used: no casting or chanting value in the data, no target the replay can pick, or no effect it can apply.":"."));
       }
-      checks.add("Spells: one attempt per WIZARD (power levels are not in the rules data), each spell once per army per turn, each enemy WIZARD unbinds at most once per hero phase; a spell's other effects are not applied. Prayers and manifestations are not cast.");
+      checks.add("Spells and prayers: one attempt per WIZARD or PRIEST (power levels are not in the rules data), each once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero phase; conditional clauses and other effects are not applied. Manifestations are not summoned.");
     }
     const goals=new Map(markers.map(m=>[m.id,m]));
     for(const k of sides){
@@ -518,7 +530,8 @@
       const mod=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
       const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
         distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:mod(buff.buffs)},ledBuffs:{[k]:buff.led},
-        soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode)});
+        soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode),
+        ...(spellsOn?{magic:{[k]:[...(u.magic||[]).filter(e=>e.role==="attack"),...(v.magic||[]).filter(e=>e.role==="defence")]}}:{})});
       const verb=extra.verb||(mode==="ranged"?"Shoot":"Fight");
       if(hit.status!=="ok"){
         const why=u.id+" vs "+v.id+" · "+hit.reason;
@@ -691,54 +704,110 @@
       }
       return {damage,saved,ward,destroyed,had};
     }
+    // Effects in force on a unit: {name, label, role "attack"|"defence", mods, scope, friendly, turn | untilSide+from}.
+    function expire(){
+      for(const u of units)if(u.magic?.length)u.magic=u.magic.filter(e=>e.untilSide?!(active===e.untilSide&&turn>e.from):e.turn===turn);
+    }
     function castSpells(){
       if(!spellsOn)return;
       const k=active,z=other(k),used=new Set(),unbound=new Set();
       const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
       const amountOf=(u,tag,a,i)=>/^\d+$/.test(a)?+a:a==="D3"?die(u,tag,i,3):die(u,tag,i,6);
-      for(const u of live(k).filter(wizard).sort(leader)){
-        const name=pieces.get(u.id).members[0]?.unit?.name,mine=kws(u);
+      const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
+      for(const u of live(k).filter(x=>wizard(x)||priest(x)).sort(leader))for(const kind of ["spell","prayer"]){
+        if(!on(u)||(kind==="spell"?!wizard(u):!priest(u)))continue;
+        const name=pieces.get(u.id).members[0]?.unit?.name;
         const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
           return rangedTo(u,v)<=t.range+1e-8&&graph.visible(u.pos,v.pos)&&(!t.kw||t.kw.some(x=>vk.has(x)))&&(!t.not||!vk.has(t.not));};
+        // Could fight or be fought this turn: an enemy within a move plus a 12" charge (or the target's own shooting range).
+        const threatened=v=>live(other(v.side)).some(w=>rangedTo(v,w)<=Math.max(v.move||0,w.move||0)+12+contact+1e-8||v.ranged&&rangedTo(v,w)<=(v.range||0)+(v.move||0));
         const opts=[];
         for(const sp of spellBook[k]){
-          if(used.has(sp.name)||!sp.casters.includes(name))continue;
-          const target=sp.target.closest?closest(live(z).filter(v=>graph.visible(u.pos,v.pos)),v=>rangedTo(u,v)):closest(live(z).filter(v=>fits(sp,v)),v=>v.wounds);
-          if(!target)continue;
-          const T={models:target.models,health:target.wounds,ward:pieces.get(target.id)?.defence?.target?.fnp||null};
-          const odds=magic.castOdds(sp.cv)?.cast||0,mean=sp.rolls.reduce((t,c)=>t+(magic.mortalExpected(c,T)||0),0);
-          opts.push({sp,target,score:odds*mean});
+          if(sp.kind!==kind||used.has(sp.name)||!sp.casters.includes(name))continue;
+          const odds=kind==="spell"?magic.castOdds(sp.cv)?.cast||0:magic.chantOdds(sp.cv,0,u.ritual||0)?.thisTurn||0;
+          let target=null,score=0;
+          if(sp.damage){
+            target=sp.target.closest?closest(live(z).filter(v=>graph.visible(u.pos,v.pos)),v=>rangedTo(u,v)):closest(live(z).filter(v=>fits(sp,v)),v=>v.wounds);
+            if(!target)continue;
+            const T={models:target.models,health:target.wounds,ward:pieces.get(target.id)?.defence?.target?.fnp||null};
+            score=1000+odds*sp.rolls.reduce((t,c)=>t+(magic.mortalExpected(c,T)||0),0);
+          }else{
+            const onTarget=sp.effects.some(c=>(c.who?.ref??"target")==="target");
+            if(onTarget){
+              const pool=(sp.target.side==="friendly"?live(k):live(z)).filter(v=>(sp.target.side!=="friendly"||v!==u||sp.target.range>=0)&&
+                (sp.target.closest?graph.visible(u.pos,v.pos):fits(sp,v))&&threatened(v));
+              target=pool.slice().sort((a,b)=>b.points-a.points||leader(a,b))[0]||null;
+              if(!target)continue;
+            }else if(!threatened(u))continue;
+            score=odds*((target||u).points||1)/1000;
+          }
+          opts.push({sp,target,score});
         }
         if(!opts.length)continue;
         opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
-        const {sp,target:v}=opts[0],tag="spell-"+sp.name;
+        const {sp,target:v}=opts[0],tag=kind+"-"+sp.name,what=kind==="spell"?"casting value":"chanting value";
         used.add(sp.name);
-        const dice=[die(u,tag,0),die(u,tag,1)],total=dice[0]+dice[1];
-        if(dice[0]===1&&dice[1]===1){
-          const r=die(u,tag+"-miscast",0,3),hit=inflict(null,u,u,r,tag+"-miscast");
-          describe("spell",u,sp.name+" (casting value "+sp.cv+") · rolled 1 + 1: miscast. "+hit.damage+" mortal damage to the caster (D3 rolled "+r+").",
-            {spell:sp.name,cv:sp.cv,dice,miscast:true,target:v.id});
-          continue;
+        const base={spell:sp.name,magic:kind,cv:sp.cv,target:v?.id||u.id};
+        let dice,head;
+        if(kind==="spell"){
+          dice=[die(u,tag,0),die(u,tag,1)];const total=dice[0]+dice[1];
+          if(dice[0]===1&&dice[1]===1){
+            const r=die(u,tag+"-miscast",0,3),hit=inflict(null,u,u,r,tag+"-miscast");
+            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled 1 + 1: miscast. "+hit.damage+" mortal damage to the caster (D3 rolled "+r+").",{...base,dice,miscast:true});
+            continue;
+          }
+          if(total<sp.cv){describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled "+dice.join(" + ")+": not cast.",{...base,dice,cast:false});continue;}
+          const foe=closest(live(z).filter(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
+          if(foe){
+            unbound.add(foe.id);
+            const ub=[die(foe,tag+"-unbind",0),die(foe,tag+"-unbind",1)];
+            if(ub[0]+ub[1]>total){describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
+              {...base,dice,cast:true,unbound:foe.id,unbind:ub});continue;}
+          }
+          head=sp.name+" ("+what+" "+sp.cv+") · cast on "+dice.join(" + ")+(foe?", "+foe.id+" failed to unbind":"");
+        }else{
+          dice=[die(u,tag,0)];const bank=u.ritual||0;
+          if(dice[0]===1){
+            const lost=die(u,tag+"-lose",0,3);u.ritual=Math.max(0,bank-lost);
+            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled 1: not answered, "+Math.min(bank,lost)+" ritual point"+(Math.min(bank,lost)===1?"":"s")+" lost (D3 rolled "+lost+"; "+u.ritual+" banked).",
+              {...base,dice,cast:false,ritual:u.ritual});
+            continue;
+          }
+          if(dice[0]+bank<sp.cv){
+            u.ritual=bank+dice[0];
+            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled "+dice[0]+(bank?" + "+bank+" banked":"")+": not enough, "+dice[0]+" banked ("+u.ritual+" ritual points).",
+              {...base,dice,cast:false,banked:dice[0],ritual:u.ritual});
+            continue;
+          }
+          u.ritual=0;
+          head=sp.name+" ("+what+" "+sp.cv+") · answered on "+dice[0]+(bank?" + "+bank+" ritual points":"");
         }
-        if(total<sp.cv){describe("spell",u,sp.name+" (casting value "+sp.cv+") · rolled "+dice.join(" + ")+": not cast.",{spell:sp.name,cv:sp.cv,dice,cast:false,target:v.id});continue;}
-        const foe=closest(live(z).filter(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
-        if(foe){
-          unbound.add(foe.id);
-          const ub=[die(foe,tag+"-unbind",0),die(foe,tag+"-unbind",1)];
-          if(ub[0]+ub[1]>total){describe("spell",u,sp.name+" (casting value "+sp.cv+") · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
-            {spell:sp.name,cv:sp.cv,dice,cast:true,unbound:foe.id,unbind:ub,target:v.id});continue;}
+        let text=head,extra={};
+        if(sp.damage){
+          let amount=0;
+          for(const [i,c] of sp.rolls.entries()){
+            if(c.kind==="mortal"){amount+=amountOf(u,tag+"-dmg",String(c.amount),i);continue;}
+            const n=c.count==="models"?v.models:+c.count,S=c.sides||6;
+            for(let j=0;j<n;j++){const r=die(u,tag+"-each-"+i,j,S);if(c.orMore?r>=c.need:r===c.need)amount+=c.amount==="ROLL"?r:amountOf(u,tag+"-amt-"+i,String(c.amount),j);}
+          }
+          const hit=inflict(k,u,v,amount,tag);
+          text+=" → "+v.id+" "+v.name+": "+amount+" mortal damage"+(hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+
+            (hit.destroyed?", "+hit.destroyed+" model"+(hit.destroyed===1?"":"s")+" slain":"")+".";
+          extra={damage:hit.damage,amount,saved:hit.saved,destroyed:hit.destroyed,had:hit.had};
         }
-        let amount=0;
-        for(const [i,c] of sp.rolls.entries()){
-          if(c.kind==="mortal"){amount+=amountOf(u,tag+"-dmg",String(c.amount),i);continue;}
-          const n=c.count==="models"?v.models:+c.count,S=c.sides||6;
-          for(let j=0;j<n;j++){const r=die(u,tag+"-each-"+i,j,S);if(c.orMore?r>=c.need:r===c.need)amount+=c.amount==="ROLL"?r:amountOf(u,tag+"-amt-"+i,String(c.amount),j);}
+        const applied=[];
+        for(const c of sp.effects){
+          const w=(c.who?.ref??"target")==="self"?u:v;
+          if(!w||!on(w))continue;
+          const until=/until the start of your next turn/i.test(c.dur||"");
+          const label=magic.clauseText(c);
+          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...c.mods},scope:c.scope||null,friendly:w.side===k,
+            ...(until?{untilSide:k,from:turn}:{turn})}];
+          applied.push(w.id+": "+label+(until?" until the start of "+(k==="own"?"your":"the opponent’s")+" next turn":" for the rest of the turn"));
         }
-        const hit=inflict(k,u,v,amount,tag);
-        describe("spell",u,sp.name+" (casting value "+sp.cv+") · cast on "+dice.join(" + ")+(foe?", "+foe.id+" failed to unbind":"")+" → "+v.id+" "+v.name+": "+
-          amount+" mortal damage"+(hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+(hit.destroyed?", "+hit.destroyed+" model"+(hit.destroyed===1?"":"s")+" slain":"")+"."+
-          (sp.other?" Its other effects are not applied.":""),
-          {spell:sp.name,cv:sp.cv,dice,cast:true,target:v.id,damage:hit.damage,amount,saved:hit.saved,destroyed:hit.destroyed,had:hit.had});
+        if(applied.length)text+=(sp.damage?" ":" → ")+applied.join("; ")+".";
+        if(sp.other)text+=" Its other effects are not applied.";
+        describe("spell",u,text,{...base,dice,cast:true,...extra,effects:applied});
       }
     }
     function healthOf(u){const a=pieces.get(u.id)?.allocation;return Array.isArray(a)&&a.length&&a.every(x=>x?.wounds===a[0].wounds)?a[0].wounds:null;}
@@ -806,6 +875,7 @@
         if(aosCommands)for(const k of sides)cp[k]=4+(vp[k]<vp[other(k)]?1:0)+(aux[k]<aux[other(k)]?1:0);}
       active=starting?leadOf(round):other(leadOf(round));
       turn++;events=[];awards=[];moves=[];ledger=[];
+      if(spellsOn)expire();
       for(const u of lost){describe("destroyed",u,u.excluded+".",{reserve:true});checks.add(u.id+" "+u.name+" · "+u.excluded+".");}
       for(const m of markers)m.previous=m.owner;
       for(const k of sides){

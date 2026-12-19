@@ -42,7 +42,7 @@
         ${button("preset","Restore example walls")}
         <label class="pip-out"><input type="checkbox" checked data-round="effects">Use supported passive effects from the loaded rules</label>
         ${o.game==="40k"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Try ordinary edge arrivals for declared reserves in rounds 2–3</label>':""}
-        ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="spells">Cast mortal-damage spells from the warscrolls and the lores named in each list</label>':""}
+        ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="spells">Cast spells and chant prayers from the warscrolls and the lores named in each list</label>':""}
         ${o.game==="aos"?'<label class="pip-out"><input type="checkbox" data-round="ingress">Bring declared reserves on with their warscroll’s set-up ability</label>'+combo("reserveRound","Earliest arrival round",[["1","Round 1"],["2","Round 2"],["3","Round 3"]],"2")+'<p class="src">Read from the unit’s warscroll or the army’s battle traits: edge, anywhere or enemy-territory set-ups more than the stated distance from enemy units. Set-ups beside faction terrain or another unit are listed as off the board. Units still in reserve at the start of round 4 are destroyed (core rule 24.1).</p>':""}
       </details>
       ${root.WHRoundOptions.controls(o)}
