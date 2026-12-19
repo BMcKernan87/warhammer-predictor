@@ -1177,7 +1177,8 @@ function showMatches(el, m, side) {
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
   el.innerHTML = (m.found.map((x, i) => `<div class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
     (m.found.length ? listCheckHtml(m, side) : "") +
-    (m.missed.length ? `<div class="miss">Not matched (Claude will reason without official stats): ${m.missed.slice(0, 8).map(esc).join("; ")}${m.missed.length > 8 ? "…" : ""}</div>` : "");
+    (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(esc).join("; ")}</div>` : "") +
+    ((m.loose || []).length ? `<div class="miss">Read by one word only, check these: ${m.loose.map(x => esc(x.line) + " → " + esc(x.unit)).join("; ")}</div>` : "");
 }
 function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
 function unitBrief(u) {
@@ -1887,11 +1888,13 @@ ${armyRulesBrief(ra, detName(s.da), MATCH.a)}
 == Army A unit datasheets ==
 ${ua.map(unitBrief).join("\n\n") || "(no units matched)"}
 ${MATCH.a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.a.missed.join("; ") : ""}
+${(MATCH.a.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.a.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 == Army B army rules ==
 ${armyRulesBrief(rb, detName(s.db), MATCH.b)}
 == Army B unit datasheets ==
 ${ub.map(unitBrief).join("\n\n") || "(no units matched)"}
 ${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.b.missed.join("; ") : ""}
+${(MATCH.b.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.b.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 
 ${forecast}
 

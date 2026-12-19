@@ -36,4 +36,17 @@ assert.deepStrictEqual(LP.parse(R, "My Kasrkin list (2000 points)\nTotal (1995 p
 const AR = {faction: "Test Host", units: [{name: "Mega-Gargant", stats: {UnitSize: "1"}, keywords: ["Monster"]}, {name: "Ardboyz", stats: {UnitSize: "10"}, keywords: []}], faction_rules: []};
 assert.deepStrictEqual(LP.parse(AR, "Test Host (2000 points)\nGeneral's Regiment\nMega-Gargant (620 points)\nArdboyz (150 points)", "aos").found.map(e => [e.unit.name, e.pts]),
   [["Mega-Gargant", 620], ["Ardboyz", 150]], "AoS expensive unit");
+// M1 lossless imports (2026-12-19): AoS app exports with curly apostrophes, bracketed points, regiment headers,
+// auxiliary units and Regiments of Renown; a name read by one word is reported, and never accepted for a Regiment of Renown
+{
+  const IJ = {faction: "Ironjawz", units: ["Kragnos, the End of Empires", "Ardboyz", "Megaboss on Maw-Krusha", "Brutes", "Gore-gruntas", "Bossrokk Tower", "Maw-grunta with Hakkin’ Krew"]
+    .map(name => ({name, stats: {UnitSize: name === "Ardboyz" ? "10" : name === "Brutes" ? "5" : name === "Gore-gruntas" ? "3" : "1"}, keywords: []})), faction_rules: []};
+  const r = LP.parse(IJ, "Big Waaagh 1940/2000 pts\nGeneral’s Handbook 2025-26\nGeneral’s Regiment\nKragnos, the End of Empires (580)\n• General\nArdboyz (150)\nREGIMENT 2\nMegaboss on Maw-Krusha (460)\nMaw-grunta with Hakkin' Krew (150)\nRegiment Of Renown\nBossrokk Boyz (280)\nAuxiliary Unit\nGore-gruntas (190)\nFaction Terrain\nBossrokk Tower", "aos");
+  assert.deepStrictEqual(r.found.map(e => [e.unit.name, e.regiment ?? null, e.pts ?? null]),
+    [["Kragnos, the End of Empires", 1, 580], ["Ardboyz", 1, 150], ["Megaboss on Maw-Krusha", 2, 460], ["Maw-grunta with Hakkin’ Krew", 2, 150], ["Gore-gruntas", "aux", 190], ["Bossrokk Tower", null, null]], "AoS app export");
+  assert.deepStrictEqual(r.missed, ["Bossrokk Boyz (280)"], "a Regiment of Renown that is not a warscroll here is reported, not guessed");
+  const loose = LP.parse(IJ, "Bossrokk Boyz (280)", "aos");
+  assert.deepStrictEqual(loose.loose, [{line: "Bossrokk Boyz (280)", unit: "Bossrokk Tower"}], "a one-word read is reported");
+  assert.deepStrictEqual(LP.parse(IJ, "Ardboyz (150)", "aos").loose, [], "an exact name is not");
+}
 console.log("list reader: all checks passed");

@@ -102,6 +102,7 @@
     const checks=listCheck(m,side,s);
     const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat()])];
     if(m.missed.length)warnings.push("Unmatched entries · "+m.missed.join(", "));
+    if(m.loose?.length)warnings.push("Read by one word only · "+m.loose.map(x=>x.line+" as "+x.unit).join(", "));
     if(build&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
     const wanted=build?.dets||m.dets||[];
     const actual=s["d"+side].split(" + ").map(norm);
