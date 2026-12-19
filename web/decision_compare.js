@@ -9,7 +9,10 @@
   const node = typeof module !== "undefined" && module.exports;
   const branch = () => node ? require("./game_branch.js") : root.WHGameBranch;
   const inch = n => Number(n.toFixed(1)) + "″";
-  const ROWS = ["Scoring now", "Exposure", "Charge on you", "Flexibility", "Screening", "Recovery"];
+  const ROWS = ["Scoring now", "Exposure", "Charge on you", "Charge threats", "Objective contest", "Flexibility", "Screening", "Recovery", "Change from option 1"];
+  // M8 (2026-12-19): rows 3, 4 and 8 measure what the alternative changes: every located enemy's 2D6 charge
+  // from where it stands, who else is near the named objective, and the difference from the first option.
+  const RANGE = 3;
 
   // Ways for 2D6 to reach `need` or more, out of 36.
   function twoD6(need) {
@@ -29,6 +32,23 @@
     return best;
   }
   function cell(text, isMeasured) { return {text, measured: !!isMeasured}; }
+  // Chance that a charge from `d` inches at the markers succeeds (AoS ends within ½″, so ½″ less is needed).
+  function chargeChance(game, d) {
+    const need = Math.ceil((game === "aos" ? d - 0.5 : d) - 1e-6);
+    return need <= 2 ? 1 : need > 12 ? 0 : twoD6(need) / 36;
+  }
+  // Every located enemy that could charge `pos` from where it stands: [{unit, d, p}], likeliest first.
+  function threats(frame, unit, pos, game) {
+    const out = [];
+    for (const u of frame.units) {
+      if (u.side === unit.side || (u.status && u.status !== "active") || !measured(frame, u)) continue;
+      const d = Math.hypot(u.pos[0] - pos[0], u.pos[1] - pos[1]), p = chargeChance(game, d);
+      if (p > 0) out.push({unit: u, d, p});
+    }
+    return out.sort((a, b) => b.p - a.p || a.d - b.d);
+  }
+  const pct = p => Math.round(p * 100) + "%";
+  const signed = (n, unit = "″") => (n > 0 ? "+" : n < 0 ? "−" : "±") + Number(Math.abs(n).toFixed(1)) + unit;
 
   // One column per saved alternative. rows: [{label, cells:[{text, measured}]}].
   // judgment(id) may return the counterplay answers for that branch.
@@ -65,10 +85,42 @@
         out[2].cells.push(cell(need > 12 ? "Out of 2D6 range at the markers" :
           "From where they stand · needs at most " + need + " on 2D6 · at least " + Math.round(ways / 36 * 100) + "% (" + ways + "/36)", true));
       }
-      out[3].cells.push(cell(answers.flexible ? "Your note · " + answers.flexible : "Your judgment", false));
-      out[4].cells.push(cell("Your judgment · Inspect models › Enemy screen measures bases", false));
-      out[5].cells.push(cell(answers.failure ? "Your note · " + answers.failure : "Your judgment", false));
+      // Charge threats: every located enemy, not only the nearest; the expected number of charges that arrive
+      const th = pos && unit && frame.mode === "measured" ? threats(frame, unit, pos, view.game) : null;
+      const expected = th ? th.reduce((n, x) => n + x.p, 0) : null;
+      if (!th) out[3].cells.push(cell("Not measured", false));
+      else if (!th.length) out[3].cells.push(cell("No located enemy within 2D6 charge range", true));
+      else out[3].cells.push(cell(th.length + " enem" + (th.length === 1 ? "y" : "ies") + " can roll for it · " +
+        th.slice(0, 3).map(x => x.unit.name + " " + pct(x.p)).join(", ") + (th.length > 3 ? " and " + (th.length - 3) + " more" : "") +
+        " · about " + Number(expected.toFixed(2)) + " charges arrive on average", true));
+      // Objective contest: is this unit within 3″ of the named marker, and which located enemies are too
+      let contest = null;
+      if (!obj) out[4].cells.push(cell("No objective named", false));
+      else if (!pos || !measured(frame, obj)) out[4].cells.push(cell("Not measured", false));
+      else {
+        const mine = Math.hypot(obj.pos[0] - pos[0], obj.pos[1] - pos[1]) <= RANGE + 1e-6;
+        const foes = frame.units.filter(u => unit && u.side !== unit.side && (!u.status || u.status === "active") && measured(frame, u) &&
+          Math.hypot(u.pos[0] - obj.pos[0], u.pos[1] - obj.pos[1]) <= RANGE + 1e-6);
+        contest = {mine, foes: foes.length};
+        out[4].cells.push(cell((mine ? "In range" : "Out of range") + " (3″ at the markers) · " +
+          (foes.length ? foes.length + " enemy unit" + (foes.length > 1 ? "s" : "") + " also in range: " + foes.map(u => u.name).join(", ") : "no located enemy in range"), true));
+      }
+      col.m = {gap: obj && pos && measured(frame, obj) ? Math.hypot(obj.pos[0] - pos[0], obj.pos[1] - pos[1]) : null, near: near ? near.d : null, expected, contest};
+      out[5].cells.push(cell(answers.flexible ? "Your note · " + answers.flexible : "Your judgment", false));
+      out[6].cells.push(cell("Your judgment · Inspect models › Enemy screen measures bases", false));
+      out[7].cells.push(cell(answers.failure ? "Your note · " + answers.failure : "Your judgment", false));
     }
+    // Change from option 1: the measured differences only
+    const base = cols[0].m;
+    cols.forEach((col, i) => {
+      if (!i) { out[8].cells.push(cell("Reference", false)); return; }
+      const m = col.m, bits = [];
+      if (m.gap != null && base.gap != null && cols[i].plan.objectiveId === cols[0].plan.objectiveId) bits.push("objective " + signed(m.gap - base.gap));
+      if (m.near != null && base.near != null) bits.push("nearest enemy " + signed(m.near - base.near));
+      if (m.expected != null && base.expected != null) bits.push("charges arriving " + signed(m.expected - base.expected, ""));
+      if (m.contest && base.contest && m.contest.mine !== base.contest.mine) bits.push(m.contest.mine ? "now in range of the objective" : "no longer in range of the objective");
+      out[8].cells.push(bits.length ? cell(bits.join(" · "), true) : cell("Nothing measured to compare", false));
+    });
     return {columns: cols.map((c, i) => ({id: c.id, label: "Option " + (i + 1)})), rows: out};
   }
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -81,9 +133,9 @@
         '<td data-measured="' + (c.measured ? "yes" : "no") + '">' + esc(c.text) +
         (c.measured ? ' <span class="src">measured</span>' : '') + '</td>').join("") + '</tr>').join("") +
       '</tbody></table></div><p class="src">Measured rows use map markers at this step. Base edges are closer than markers, so a charge is never harder than shown. ' +
-      'Rows marked your judgment come from your counterplay answers.</p></div>';
+      'Charges are rolled from where each enemy stands now, before it moves. Rows marked your judgment come from your counterplay answers.</p></div>';
   }
-  const api = {table, html, twoD6, ROWS};
+  const api = {table, html, twoD6, chargeChance, threats, ROWS};
   if (node) module.exports = api;
   else root.WHDecisionCompare = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

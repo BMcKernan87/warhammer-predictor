@@ -1549,3 +1549,12 @@ Tactics → Rule checks → Command checks (`web/aos_commands.js`; tests in `tes
 - **Fresh replay positions.** A guided replay session (Games, and the Train with Pip handoff `courseReplay`) now opens at a pause you have not answered in that replay, scanning past answered ones (`WHGameGuide.fresh`, `WHGameGuide.answeredIn`); later pauses in the session do the same. Only when every pause for the skill has been answered does it offer one again, marked as seen. The old check compared your saved answers with the pause's own step, but answers are saved against the action after the pause, so it never found them: that is why a familiar starting point kept coming back (the review counted 28 of 28). Tests in `tests/js/game_guide.test.js`.
 - **Spaced revisits.** Today's revisits are counted from your last answer to a position: 1 day after a miss, then 7 days after a right answer, 30 after two right in a row, 90 after three or more (`WHRetention.nextRevisit`). A miss resets the ladder. Misses come first, then the most overdue. The Retention table's 7- and 30-day counts are unchanged. Tests in `tests/js/retention.test.js`.
 - Follow-ups close only on a right answer to a new position for the same army (2026-12-16 and 2026-12-18 fixes), so completion counts stay as they were.
+
+## Consequence-based comparison (M8) · December 19, 2026
+
+Compare side by side (Games → alternative orders, `web/decision_compare.js`) gains three measured rows, from map markers at the step, for each saved alternative:
+
+- **Charge threats.** Every located enemy unit that could charge the unit's new position from where it stands now, with its 2D6 chance (AoS subtracts the ½″ combat range), the likeliest three named, and the expected number of charges that arrive (the sum of the chances). The existing Charge on you row still shows the nearest one.
+- **Objective contest.** Whether the unit ends within 3″ of the named objective at the markers, and which located enemy units are also within 3″ of it.
+- **Change from option 1.** The measured differences from the first alternative: objective distance (same objective only), nearest enemy, expected charges, and moving into or out of objective range.
+- Not measured: enemy moves before the charge, shooting ranges and line of sight, terrain, bases (marker gaps overstate distance, so a charge is never harder than shown). Those rows stay labelled as your judgment. Tests in `tests/js/decision_compare.test.js`.
