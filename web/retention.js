@@ -2,7 +2,8 @@
  * record: how first answers hold up when the same position comes back after 7
  * and after 30 days, how often each confidence level was right, and how first
  * answers on positions new to you change week by week. Counts only, no ratings;
- * open challenges are excluded. Revisits that are due come back in Today.
+ * open challenges are excluded. Revisits that are due come back in Today, spaced
+ * from your last answer (1 day after a miss; 7, 30, 90 days after right answers).
  * Exposes WHRetention. */
 (function (root) {
   "use strict";
@@ -32,18 +33,25 @@
       return {days, n, firstOk, laterOk};
     });
   }
-  // Positions whose next revisit is due: first answered 7+ (or 30+) days ago
-  // and not answered since that mark.
+  /* Spaced revisits (M6, 2026-12-19). The next revisit is counted from your last answer: a miss comes back
+   * after 1 day; a right answer after 7 days, two right in a row after 30, three or more after 90. A miss
+   * resets the ladder. Returns {days, at} for a position's answers (oldest first). */
+  const LADDER = [7, 30, 90];
+  function nextRevisit(rows) {
+    const last = rows.at(-1);
+    let streak = 0;
+    for (let i = rows.length - 1; i >= 0 && rows[i].ok; i--) streak++;
+    const days = last.ok ? LADDER[Math.min(streak, LADDER.length) - 1] : 1;
+    return {days, at: last.at + days * DAY, streak};
+  }
+  // Positions whose next revisit is due. Misses first, then the most overdue.
   function due(attempts, now = Date.now(), limit = 3) {
     const out = [];
     for (const [id, rows] of byPosition(attempts)) {
-      const first = rows[0].at, last = rows.at(-1).at;
-      for (const days of [30, 7]) {
-        if (now - first >= days * DAY && last - first < days * DAY) { out.push({id, days, skill: rows[0].skill, first, wasOk: rows.at(-1).ok}); break; }
-      }
+      const n = nextRevisit(rows);
+      if (now >= n.at) out.push({id, days: n.days, skill: rows[0].skill, first: rows[0].at, last: rows.at(-1).at, wasOk: rows.at(-1).ok, overdue: now - n.at});
     }
-    // Misses and longer gaps first, then the oldest.
-    return out.sort((a, b) => (a.wasOk - b.wasOk) || (b.days - a.days) || (a.first - b.first)).slice(0, limit);
+    return out.sort((a, b) => (a.wasOk - b.wasOk) || (b.overdue - a.overdue) || (a.first - b.first)).slice(0, limit);
   }
   function calibration(attempts) {
     return [50, 75, 90].map(level => {
@@ -71,7 +79,7 @@
       '<p><b>First answers on positions new to you, by week</b> · ' + wk.map(w => pct(w.ok, w.n) + ' of ' + w.n).join(' → ') + '</p>' +
       '<p class="src">Counts from your own record. Small numbers move a lot; these describe your answers, not your play.</p></details>';
   }
-  const api = {revisits, due, calibration, weekly, html, DAY};
+  const api = {revisits, due, nextRevisit, LADDER, calibration, weekly, html, DAY};
   if (node) module.exports = api;
   else root.WHRetention = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

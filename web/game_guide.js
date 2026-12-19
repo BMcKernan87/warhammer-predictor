@@ -288,7 +288,26 @@
       }
     };
   }
-  const api = {suggest,next,sessions,newSession,review};
+  // M6 (2026-12-19): the first pause not yet answered (seen(pause) false), scanning past answered ones;
+  // when every pause has been answered, the first one marked seen:true. Same spacing rules as next().
+  function fresh(from,limit,previous,read,inspect,preferredSide,wantSkill,seen) {
+    let fallback = null;
+    for (let at = from, guard = 0; at < limit && guard < 500; guard++) {
+      const p = next(at,limit,previous,read,inspect,preferredSide,wantSkill);
+      if (!p) break;
+      if (!seen || !seen(p)) return p;
+      if (!fallback) fallback = {...p,seen:true};
+      at = p.index + 1;
+    }
+    return fallback;
+  }
+  // Answered guided pauses for a replay: a predicate over (eventId, scenarioId) from the coaching record.
+  function answeredIn(game,ref) {
+    const done = (root.WHRecord?.attempts?.(game) || []).filter(a => a.replay?.guide &&
+      a.replay.gameId === ref?.gameId && a.replay.sourceHash === ref?.sourceHash);
+    return (eventId,scenarioId) => done.some(a => a.replay.eventId === eventId && a.replay.guide.scenarioId === scenarioId);
+  }
+  const api = {suggest,next,fresh,answeredIn,sessions,newSession,review};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameGuide = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

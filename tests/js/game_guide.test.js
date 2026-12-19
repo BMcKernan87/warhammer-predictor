@@ -481,3 +481,53 @@ test("aos priority pause reads only turns already revealed in this round",() => 
   const k = rich("40k"), ks = Step.steps(k);
   assert.equal(Guide.next(0,ks.length-1,[],n => Step.view(k,n,ks),undefined,"A","Priority"),null,"40K has no priority roll");
 });
+
+// M6 (2026-12-19): a new guided session opens at a pause not yet answered in this replay,
+// and only falls back to an answered one (marked seen) when none is left.
+for (const game of ["40k","aos"]) {
+  test(game+" fresh pauses: scan past answered ones, then fall back marked seen",() => {
+    const g = rich(game), steps = Step.steps(g), read = n => Step.view(g,n,steps);
+    const all = [];
+    for (let at = 0;;) { const p = Guide.next(at,steps.length-1,[],read,undefined,"A"); if (!p) break; all.push(p); at = p.index+1; }
+    assert.ok(all.length >= 2,"the rich replay has at least two pauses for A");
+    assert.deepEqual(Guide.fresh(0,steps.length-1,[],read,undefined,"A",undefined,() => false),all[0]);
+    const first = Guide.fresh(0,steps.length-1,[],read,undefined,"A",undefined,p => p.index === all[0].index);
+    assert.equal(first.index,all[1].index,"the second pause, not the answered first");
+    const none = Guide.fresh(0,steps.length-1,[],read,undefined,"A",undefined,() => true);
+    assert.equal(none.index,all[0].index);assert.equal(none.seen,true);
+    assert.equal(Guide.fresh(0,0,[],read,undefined,"A",undefined,() => false),null);
+  });
+  test(game+" a second guided session opens where the first one did not",t => {
+    const g = rich(game);
+    const {open,q,answer,S} = session(t);
+    open(g,{guideSide:"A"});
+    const firstPrompt = q("[data-guide-prompt] p").textContent;
+    answer();q("[data-decision-reveal]").click();
+    const done = S.attempts(game);assert.equal(done.length,1);
+    open(g,{guideSide:"A"});
+    assert.ok(q("[data-guide-prompt]"),"a pause is offered");
+    assert.notEqual(q("[data-guide-prompt] p").textContent,firstPrompt,"a different position");
+  });
+}
+// M6: the Train with Pip handoff knows which pauses you answered (saved against the action after the pause)
+for (const game of ["40k","aos"]) {
+  test(game+" course handoff marks a replay seen only when every pause for the skill is answered",t => {
+    const g = rich(game), army = g.armies.A.faction;
+    const h = menu(t,[g]), {w} = h;
+    const real = w.openReplay;w.openReplay = (...args) => { w.called = args; return true; };
+    const steps = Step.steps(g), read = n => Step.view(g,n,steps), pauses = [];
+    for (let at = 0;;) { const p = Guide.next(at,steps.length-1,[],read,undefined,"A","Roles"); if (!p) break; pauses.push(p); at = p.index+1; }
+    assert.ok(pauses.length >= 2);
+    for (let k = 0; k < pauses.length; k++) {
+      const open = w.courseReplay(game,army,"Roles");assert.equal(typeof open,"function");assert.equal(open.seen,undefined,"fresh pause left after "+k);
+      h.open(g,{guideSide:"A",guideSkill:"Roles"});
+      assert.ok(h.q("[data-guide-prompt]"),"Roles pause "+(k+1));
+      h.answer();h.q("[data-decision-reveal]").click();
+    }
+    const eventIds = [...h.S.attempts(game).map(a => a.replay.eventId)].sort();
+    assert.deepEqual(eventIds,pauses.map(p => steps[p.index+1].eventId),"each session opened the next unanswered pause");
+    assert.equal(w.courseReplay(game,army,"Roles").seen,true,"every Roles pause answered");
+    h.open(g,{guideSide:"A",guideSkill:"Roles"});assert.ok(h.q("[data-guide-prompt]"),"still offers one when all are answered");
+    w.openReplay = real;
+  });
+}

@@ -548,12 +548,16 @@ window.courseReplay = function(game,faction,skill) {
     // A matching roster may never have appeared on a usable board. Keep
     // searching before offering a handoff instead of failing on the first one.
     const current = review.reviewed(), steps = WHGameStepper.steps(current);
-    const pause = WHGameGuide.next(0,steps.length-1,[],n => WHGameStepper.view(current,n,steps),
-      (n,id) => window.WHGameModels?.inspect(g,n,id),side,skill);
+    // M6: look past answered pauses in the same replay before falling back to another replay or a seen one.
+    // An answer is saved against the action after the pause (index+1); matching index itself never found it.
+    const ref = WHGameRecord.identity(g);
+    const isSeen = p => answered.some(a => a.replay.gameId === ref.gameId && a.replay.sourceHash === ref.sourceHash &&
+      a.replay.eventId === steps[p.index+1]?.eventId && a.replay.guide.scenarioId === p.scenarioId);
+    const pause = (WHGameGuide.fresh || WHGameGuide.next)(0,steps.length-1,[],n => WHGameStepper.view(current,n,steps),
+      (n,id) => window.WHGameModels?.inspect(g,n,id),side,skill,isSeen);
     if (!pause) continue;
-    const pin = review.current.id, ref = WHGameRecord.identity(g);
-    const seen = answered.some(a => a.replay.gameId === ref.gameId && a.replay.sourceHash === ref.sourceHash &&
-      a.replay.eventId === steps[pause.index]?.eventId && a.replay.guide.scenarioId === pause.scenarioId);
+    const pin = review.current.id;
+    const seen = !!pause.seen || isSeen(pause);
     const open = () => {
       if (activeReplay || benchmarkMode()) return false;
       const source = replayRecords().find(x => x.game === game &&
