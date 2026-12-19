@@ -116,3 +116,18 @@ test("replay: a DEPLOY reserve that never finds room is destroyed at the start o
   assert.match(e.text,/core rule 24\.1/);
   assert.ok(sim.frames.at(-1).units.find(u=>u.name==="Stuck Ones").excluded.startsWith("Destroyed"));
 });
+
+test("Pip's deployment block lists AoS reserve branches from warscrolls and battle traits",()=>{
+  const vm=require("node:vm"),path=require("node:path");
+  const found=[{unit:stalkers,models:5},{unit:raiders,models:5},{unit:lurker,models:5},{unit:aos.knights,models:5}];
+  const ctx={C:require("../../web/calc.js"),WHAoSReserves:R,GAME:"aos",MATCH:{a:{found},b:{found:[{unit:aos.spearmen,models:10}]}},
+    RS:{a:{faction_rules:traits},b:{faction_rules:[]}},state:()=>({fa:"Testers",fb:"Others",da:"",db:"",ra:"Sky Raiders in reserve",rb:""}),
+    norm:x=>String(x).toLowerCase(),leadersOf:()=>[]};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../../web/unitreview.js"),"utf8"),ctx);
+  const t=ctx.urDeployText();
+  assert.match(t,/Tunnel Stalkers: not stated; could start on the table, in reserve \(Dig In; arrives with Burst Forth, wholly within 6″ of a battlefield edge/);
+  assert.match(t,/Shade Lurker: not stated; could start on the table, in reserve \(Hide; arrival needs a table check\)/);
+  assert.ok(!/Night Knights: not stated/.test(t));
+  assert.match(t,/core rules 24\.0–24\.1/);
+  assert.ok(!/Wargear not in the list/.test(t));
+});

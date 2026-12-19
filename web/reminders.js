@@ -272,15 +272,27 @@
     ["Combat phase", /combat phase/i], ["End of turn", /end of/i],
     ["Reactions and other triggers", /.*/]
   ];
+  // Whose turn an AoS reminder belongs to: "your", "opp", "either", or null when the rules data does not say
+  // (the compiled export keeps the phase but not "Your"/"Enemy"/"Any"; those show under both, marked Check timing).
+  function aosTurn(phase, source, text) {
+    const p = String(phase || ""), t = String(text || "");
+    if (source === "Core command" || source === "Planning") return /enemy/i.test(p) ? "opp" : "either";
+    if (/\byour turn\b/i.test(p)) return "your";
+    if (/Tactic setup|Battleplan twist/.test(source) || /^Review before deployment|^Deployment$|^Priority$/i.test(p)) return "either";
+    const mine = /\byour (?:turn|hero phase|movement phase|shooting phase|charge phase|combat phase)\b/i.test(t);
+    const theirs = /\b(?:enemy|opponent[’']s) (?:turn|hero phase|movement phase|shooting phase|charge phase|combat phase)\b|opponent[’']s turn/i.test(t);
+    return mine && !theirs ? "your" : theirs && !mine ? "opp" : null;
+  }
+  const aosOnce = (name, text) => /once per battle\b/i.test(String(name || "") + " " + String(text || ""));
   function aosItems(s, side, rules, match, d) {
     const formation = s["d" + side], bp = aosPlan(s.lay), plan = d?.battleplans?.[bp];
     const items = AOS_PHASES.map(() => []), seen = new Set();
-    function add(name, phase, source, text) {
+    function add(name, phase, source, text, turn, more) {
       const key = JSON.stringify([name, phase, source, text]);
       if (seen.has(key)) return;
       seen.add(key);
       const i = AOS_PHASES.findIndex(([, re]) => re.test(phase || "Unknown"));
-      items[i].push({name, phase, source, text});
+      items[i].push({name, phase, source, text, turn: turn || aosTurn(phase, source, text), once: aosOnce(name, text), more: more && typeof more === "object" ? more : null});
     }
     add("Who could act twice?", "Priority", "Planning", "Consider each possible next player. Which unit becomes exposed if the opponent acts next? Check initiative and battle tactic eligibility before committing.");
     for (const line of d?.structure || []) if (/initiative|underdog|battle tactics/i.test(line)) add(line.split(":")[0], "Priority", d.name, line);
@@ -291,27 +303,40 @@
     for (const name of aosCards(s["m" + side])) {
       const card = d?.battle_tactics?.[name];
       if (card?.setup) add(name, "Deployment", "Tactic setup", card.setup);
-      for (const [stage, title, text] of card?.tactics || []) add(title, "End of turn", name + " · " + stage, text);
+      for (const [stage, title, text] of card?.tactics || []) add(title, "End of turn", name + " · " + stage, text, "your");
     }
     for (const [name, phase, text] of WHAoS.CORE_COMMANDS) add(name, phase, "Core command", text);
-    for (const e of match?.found || []) for (const a of e.unit.abilities || []) add(a.name, a.phase, e.unit.name, a.text);
+    for (const e of match?.found || []) for (const a of e.unit.abilities || []) add(a.name, a.phase, e.unit.name, a.text, null, a.more);
     const lores = typeof WHMagic === "undefined" ? {} : WHMagic.loresInList(rules, s["l" + side]);
     const renown = formation && WHAoS.formationEffects(rules, formation).renown;
     for (const a of rules?.faction_rules || []) {
       const selected = renown
         ? a.kind === formation && /^(Battle Traits|Spell Lore|Prayer Lore|Manifestation Lore)$/.test(a.group)
         : a.kind === "Battle Traits" || (formation && a.kind === "Battle Formations" && a.group === formation) || (lores[a.kind] && lores[a.kind] === a.group);
-      if (selected) add(a.name, a.phase, [a.kind, a.group].filter(Boolean).join(" · "), a.text);
+      if (selected) add(a.name, a.phase, [a.kind, a.group].filter(Boolean).join(" · "), a.text, null, a.more);
     }
     return {bp, items};
   }
   function renderAos(out) {
-    const s = state(), side = S.aosSide === "b" ? "b" : "a";
+    const s = state(), side = S.aosSide === "b" ? "b" : "a", turn = ["your", "opp", "both"].includes(S.aosTurn) ? S.aosTurn : "both";
     const {bp, items} = aosItems(s, side, RS[side], MATCH[side], deck());
-    const groups = items.map((list, i) => [i, AOS_PHASES[i][0], list]).filter(x => x[2].length);
-    const card = x => `<details class="rm-i"><summary><b>${esc(x.name)}</b><span class="rm-src">${esc(x.source)} · ${esc(x.phase || "Check timing")}</span></summary><p>${para(x.text || "Check the full rule on the warscroll.")}</p></details>`;
-    out.innerHTML = `<div class="rm-bar"><div class="seg" role="group" aria-label="Age of Sigmar army">${["a","b"].map(k => `<button type="button" data-rm-side="${k}" aria-pressed="${side === k}">${k.toUpperCase()} · ${esc(s["f" + k])}</button>`).join("")}</div></div>
-      <p class="src">Age of Sigmar · ${bp ? esc(bp) : "Choose a battleplan in Matchup"} · ${esc(s["d" + side] || "No formation selected")}. Check each trigger, target and cost before acting. Includes matched abilities and command summaries. Check exact timing and restrictions in the current rules.</p>
+    const shown = x => turn === "both" || x.turn == null || x.turn === "either" || x.turn === turn;
+    const groups = items.map((list, i) => [i, AOS_PHASES[i][0], list.filter(shown)]).filter(x => x[2].length);
+    const label = {your: "Your turn", opp: "Opponent's turn", either: "Either turn"};
+    const army = s["f" + side];
+    const card = x => {
+      const id = "aos|" + army + "|" + x.name, done = x.once && used[id];
+      const chip = x.turn ? `<span class="chip j rm-step">${label[x.turn]}</span>` : `<span class="chip j rm-step">Check timing</span>`;
+      const cue = S.aosRecall ? "Name the trigger, eligible unit, limits and reason to pass." : "";
+      return `<details class="rm-i${done ? " used" : ""}"${S.aosOpen && !S.aosRecall ? " open" : ""}><summary><b>${esc(x.name)}</b> ${chip}${x.once ? ' <span class="chip j rm-step">Once per battle</span>' : ""}<span class="rm-src">${esc(x.source)} · ${esc(x.phase || "Check timing")}</span>${cue ? `<span class="rm-src">${cue}</span>` : ""}</summary><p>${para(x.text || "Check the full rule on the warscroll.")}</p>${x.more ? `<p class="src">Also in the rules export: ${Object.entries(x.more).map(([k, v]) => esc(k.replace(/_/g, " ")) + ": " + esc(v)).join("; ")}</p>` : ""}`
+        + (x.once ? `<label class="rm-used"><input type="checkbox" data-used="${esc(id)}"${done ? " checked" : ""}> Used this game</label>` : "") + `</details>`;
+    };
+    const unknown = items.flat().filter(x => x.turn == null).length;
+    out.innerHTML = `<div class="rm-bar"><div class="seg" role="group" aria-label="Age of Sigmar army">${["a","b"].map(k => `<button type="button" data-rm-side="${k}" aria-pressed="${side === k}">${k.toUpperCase()} · ${esc(s["f" + k])}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Whose turn">${[["your","Your turn"],["opp","Opponent's turn"],["both","Both"]].map(([k, l]) => `<button type="button" data-rm-aosturn="${k}" aria-pressed="${turn === k}">${l}</button>`).join("")}</div>
+      <label class="chk"><input type="checkbox" data-rm-aos="aosRecall"${S.aosRecall ? " checked" : ""}> Recall before reveal</label>
+      <label class="chk"><input type="checkbox" data-rm-aos="aosOpen"${S.aosOpen ? " checked" : ""}> Show full text</label></div>
+      <p class="src">Age of Sigmar · ${bp ? esc(bp) : "Choose a battleplan in Matchup"} · ${esc(s["d" + side] || "No formation selected")}. Check each trigger, target and cost before acting. Includes matched abilities and command summaries. Check exact timing and restrictions in the current rules.${unknown ? ` ${unknown} reminder${unknown === 1 ? "" : "s"} marked Check timing: the rules data gives the phase but not whose turn, so they show under both.` : ""}</p>
       ${!MATCH[side]?.found?.length ? '<p class="warn">Add units in Matchup for warscroll reminders.</p>' : ""}
       <nav class="rm-jump" aria-label="Jump to phase">${groups.map(([i, name]) => `<a href="#reminders" data-jump="rm-aos-${i}">${name}</a>`).join("")}</nav>
       ${groups.map(([i, name, list]) => `<section class="rm-ph" id="rm-aos-${i}"><h3>${name}</h3>${list.map(card).join("")}</section>`).join("")}`;
@@ -382,6 +407,8 @@
     q("rm-out").addEventListener("click", e => {
       const side = e.target.closest("[data-rm-side]");
       if (side) set({aosSide: side.dataset.rmSide});
+      const who = e.target.closest("[data-rm-aosturn]");
+      if (who) set({aosTurn: who.dataset.rmAosturn});
     });
     q("rm-turn").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; set({turn: b.dataset.turn}); fillArmies(); });
     q("rm-strats").addEventListener("change", e => set({strats: e.target.checked}));
@@ -394,6 +421,10 @@
     });
     q("rm-a").addEventListener("click", () => fromMatchup("a")); q("rm-b").addEventListener("click", () => fromMatchup("b"));
     q("rm-reset").addEventListener("click", () => { used = {}; save(USED, used); render(); });
+    q("rm-out").addEventListener("change", e => {
+      const k = e.target.dataset && e.target.dataset.rmAos;
+      if (k === "aosRecall" || k === "aosOpen") set({[k]: e.target.checked, [k === "aosRecall" ? "aosOpen" : "aosRecall"]: false});
+    });
     q("rm-out").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.used; if (!k) return; if (e.target.checked) used[k] = 1; else delete used[k]; save(USED, used); e.target.closest(".rm-i").classList.toggle("used", e.target.checked); });
     q("rm-out").addEventListener("click", e => { const a = e.target.closest("[data-jump]"); if (!a) return; e.preventDefault(); const el = q(a.dataset.jump); if (el) el.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); });
     const show = () => { if (location.hash === "#reminders") { fillArmies(); render(); } };
@@ -402,5 +433,5 @@
     show();
   }
   window.initReminders = init;
-  window.WHReminders = {render, aosItems, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
+  window.WHReminders = {render, aosItems, aosTurn, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
 })();
