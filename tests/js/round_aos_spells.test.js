@@ -139,3 +139,8 @@ test("battle exchange applies a defence effect: +1 save lowers the damage the sa
   }
   assert.ok(shielded<plain);
 });
+test("the replay viewer lists spells in the step summary and the followed group's effects",()=>{
+  const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
+  assert.match(src,/"command","spell","arrival","destroyed"\]/);
+  assert.match(src,/Spell and prayer effects in force/);
+});

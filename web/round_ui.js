@@ -181,7 +181,7 @@
     const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
     const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
     const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
-    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command"].includes(e.kind)||e.command);
+    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command","spell","arrival","destroyed"].includes(e.kind)||e.command);
     // M9: your commands this turn, each with a replay without it (same dice, same everything else)
     const mine=(f.spent||[]).filter(x=>x.side==="own"),seenCmd=new Set();
     const decide=mine.length&&decisions?`<div class="pip-decide" data-round-decisions><b>Your command decisions this turn</b> · ${mine.map(x=>{
@@ -189,12 +189,13 @@
       if(seenCmd.has(x.command))return "";seenCmd.add(x.command);
       return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"";
     const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${decide}
-      ${changes.length?`<details><summary>Command, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
+      ${changes.length?`<details><summary>Commands, spells, arrivals, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
     return `<p class="pip-note">${esc(lesson(f))}</p>${summary}
       <div class="pip-replay-grid"><div>${map}</div><div>
         ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
         <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
           <b>${u.excluded?esc(u.excluded):u.waiting==="embarked"?"Aboard "+esc(u.carrier):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"+(u.shocked?" · Battle-shocked":u.shocked===null?" · Check Leadership":"")}</b>
+          ${u.magic?.length?`<p class="src"><b>Spell and prayer effects in force:</b> ${u.magic.map(m=>esc(m.name+": "+m.label+(m.untilSide?" (until the start of "+(m.untilSide==="own"?"your":"the opponent’s")+" next turn)":" (this turn)"))).join("; ")}</p>`:""}
           ${actions.map(eventText).join("")||"<p class='src'>No activation involving this group in this step.</p>"}
           ${impact(run,index,u)}
         </div>
