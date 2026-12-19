@@ -1275,6 +1275,11 @@ function urDeployPlan(side) {
     const members = urGroupMembers(m, e).map(x => ({unit: {abilities: urAbilitiesOn(x.unit, x)}}));
     const deep = GAME === "40k" && typeof WHRulesInPlay !== "undefined" ? WHRulesInPlay.hasDeepStrike({members}) : /deep strike/i.test(ab);
     if (deep) opts.push("Deep Strike");
+    // AoS (2026-12-19): reserve set-ups from the warscroll or the army's battle traits and formation (aos_reserves.js).
+    if (GAME === "aos" && typeof WHAoSReserves !== "undefined") {
+      const fr = (RS[side] && RS[side].faction_rules) || [], a = WHAoSReserves.arrival(e.unit, fr, s["d" + side] || null);
+      if (a.reserve) opts.push("in reserve (" + a.reserve.name + (a.status === "read" ? "; arrives with " + a.name + ", " + WHAoSReserves.describeShape(a.shape) : "; arrival needs a table check") + ")");
+    }
     if (/infiltrators/i.test(ab)) opts.push("Infiltrators");
     const kw = (e.unit.keywords || []).map(k => k.toLowerCase());
     if (kw.includes("infantry") && transports.length) opts.push("embarked in " + [...new Set(transports.map(t => t.unit.name))].join(" or "));
@@ -1289,14 +1294,13 @@ function urDeployPlan(side) {
   return out;
 }
 function urDeployText() {
-  if (GAME === "aos") return "";
   const P = {a: urDeployPlan("a"), b: urDeployPlan("b")}, s = state();
   const side = (k, f) => { const p = P[k]; if (!p) return `${f}: no list.`;
     return `${f}:
   Stated by the user: ${p.stated.length ? p.stated.join("; ") : "nothing"}
-  Not stated (evaluate alternative branches, do not guess): ${p.assumed.length ? p.assumed.slice(0, 10).join("; ") : "none"}
-  Wargear not in the list: ${p.gear.length ? p.gear.slice(0, 8).join("; ") : "none"}`; };
+  Not stated (evaluate alternative branches, do not guess): ${p.assumed.length ? p.assumed.slice(0, 10).join("; ") : "none"}${GAME === "aos" ? "" : `
+  Wargear not in the list: ${p.gear.length ? p.gear.slice(0, 8).join("; ") : "none"}`}`; };
   return `DEPLOYMENT, RESERVES AND WARGEAR ASSUMPTIONS (free-text placements are parsed hints, not independently validated; resolve ambiguous names or duplicate units before relying on them. Everything unstated is an alternative branch):
 ${side("a", s.fa)}
-${side("b", s.fb)}`;
+${side("b", s.fb)}${GAME === "aos" && typeof WHAoSReserves !== "undefined" ? "\n" + WHAoSReserves.CORE : ""}`;
 }

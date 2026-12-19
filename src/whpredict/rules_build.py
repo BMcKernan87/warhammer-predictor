@@ -112,6 +112,18 @@ def build_40k(src: Path) -> dict[str, dict]:
     return {fid: {"game": "40k", "faction": factions.get(fid, fid), "id": fid, **data} for fid, data in out.items() if fid in factions}
 
 
+# AoS ability columns the compiler already maps. Any other non-empty column (the export carries, for example,
+# casting or chanting values and timing details we have not mapped yet) is kept under "more", cleaned, so the
+# page can read it once its meaning is checked against the export's own documentation.
+AOS_ABILITY_KNOWN = {"warscroll_id", "faction_id", "id", "line", "name", "ability_phase", "ability_type", "description",
+                     "type_name", "subtype_name", "points"}
+
+
+def more(row: dict) -> dict:
+    out = {k: clean(v) for k, v in row.items() if k not in AOS_ABILITY_KNOWN and v not in (None, "")}
+    return {k: v for k, v in out.items() if v}
+
+
 def build_aos(src: Path) -> dict[str, dict]:
     R = lambda n: read(src / f"{n}.csv")
     factions = {f["id"]: f["name"] for f in R("Factions")}
@@ -130,13 +142,14 @@ def build_aos(src: Path) -> dict[str, dict]:
                          "wound": x.get("Wnd", ""), "rend": x.get("Rnd", ""), "D": x.get("Dmg", ""), "abilities": clean(x.get("abilities"))}
                         for x in weapons.get(w["id"], [])],
             "abilities": [{"name": a["name"], "phase": a.get("ability_phase", ""), "type": a.get("ability_type", ""),
-                           "text": clean(a.get("description"))} for a in abil.get(w["id"], [])],
+                           "text": clean(a.get("description")), **({"more": m} if (m := more(a)) else {})} for a in abil.get(w["id"], [])],
         })
     for a in R("Faction_abilities"):
         if a.get("faction_id"):
             out[a["faction_id"]]["faction_rules"].append({
                 "name": a.get("name", "").title(), "kind": clean(a.get("type_name", "")), "group": clean(a.get("subtype_name", "")),
-                "phase": a.get("ability_phase", ""), "points": a.get("points", ""), "text": clean(a.get("description"))})
+                "phase": a.get("ability_phase", ""), "points": a.get("points", ""), "text": clean(a.get("description")),
+                **({"more": m} if (m := more(a)) else {})})
     return {fid: {"game": "aos", "faction": factions.get(fid, fid), "id": fid, **data} for fid, data in out.items() if fid in factions}
 
 

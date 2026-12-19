@@ -88,6 +88,23 @@ async function run(width) {
   q("rm-out").querySelector('[data-rm-side="b"]').click();
   assert.ok(text().includes("Regrow"));assert.ok(!text().includes("Quickblood"));
   assert.equal(text().split("Rally Cry").length-1,1);
+  // AoS whose-turn filter, recall and full text (2026-12-19). Redeploy is an enemy-movement-phase command;
+  // battle tactics are your turn; Regrow's text names no turn, so it stays under both with Check timing.
+  const turnBtn=k=>q("rm-out").querySelector(`[data-rm-aosturn="${k}"]`);
+  turnBtn("your").click();
+  assert.ok(!text().includes("Redeploy"),"enemy-phase command hidden on your turn");
+  assert.ok(text().includes("Regrow")&&text().includes("Check timing"));
+  turnBtn("opp").click();
+  assert.ok(text().includes("Redeploy"));
+  assert.ok(!text().includes(deck.battle_tactics[firstCard]?.tactics?.[0]?.[1]||"\u0000"),"own-turn tactic hidden on the opponent's turn");
+  turnBtn("both").click();
+  const rc=q("rm-out").querySelector('[data-rm-aos="aosRecall"]');rc.checked=true;rc.dispatchEvent(new w.Event("change",{bubbles:true}));
+  assert.ok(text().includes("Name the trigger"));assert.equal(state().aosRecall,true);assert.equal(state().aosOpen,false);
+  const op=q("rm-out").querySelector('[data-rm-aos="aosOpen"]');op.checked=true;op.dispatchEvent(new w.Event("change",{bubbles:true}));
+  assert.ok(q("rm-out").querySelector("details.rm-i[open]"));assert.equal(state().aosRecall,false);
+  assert.equal(w.WHReminders.aosTurn("1 CP, enemy hero phase","Core command",""),"opp");
+  assert.equal(w.WHReminders.aosTurn("Hero Phase","X","Effect: In your hero phase, heal 1."),"your");
+  assert.equal(w.WHReminders.aosTurn("Combat Phase","X","Effect: Pick an enemy unit."),null);
   w.GAME="40k";w.rulesFor=async f=>rules[f];w.WHReminders.render();await tick();check(necrons);
   assert.equal(state().aosSide,"b");
   w.close();

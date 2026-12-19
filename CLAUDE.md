@@ -18,7 +18,7 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest                                    # 53 tests
+python -m pytest                                    # 54 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
 for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 154 scripts
 ```
