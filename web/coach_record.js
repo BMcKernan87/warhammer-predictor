@@ -805,7 +805,12 @@
             added, removed, detachmentChanged: !!prev && (prev.detachments || "") !== (v.detachments || ""),
             games: games.map(g => ({id: g.id, date: g.date, opponent: g.opponent, result: g.result || ""})).sort((x, y) => x.date.localeCompare(y.date)),
             playbooks: Object.values(rec.playbooks || {}).filter(on).map(b => ({id: b.id, opponent: b.opponent})),
-            answers: answers.filter(x => typeof x.ok === "boolean").length, right: answers.filter(x => x.ok === true).length};
+            answers: answers.filter(x => typeof x.ok === "boolean").length, right: answers.filter(x => x.ok === true).length,
+            // M10: first answers on positions new to you (unfamiliar decisions), results and postgame lessons per version
+            newAnswers: answers.filter(x => typeof x.ok === "boolean" && x.seen === "new" && !x.retry).length,
+            newRight: answers.filter(x => x.ok === true && x.seen === "new" && !x.retry).length,
+            results: {win: games.filter(g => g.result === "win").length, loss: games.filter(g => g.result === "loss").length, draw: games.filter(g => g.result === "draw").length},
+            lessons: games.filter(g => g.review?.lesson).sort((x, y) => x.date.localeCompare(y.date)).map(g => ({date: g.date, opponent: g.opponent || "", lesson: g.review.lesson}))};
         });
       },
       connect,
@@ -1163,6 +1168,22 @@
       },
       // List experiments (R5): a hypothesis, both list versions, the fixed context,
       // observations and a reversal rule. Kept in the profile document.
+      /* M10 (2026-12-19): what an experiment's list has done at the table. Games with the same army (by faction)
+       * since the experiment started, their results and lessons, and the saved army version whose text matches the
+       * experiment's new list, if any. Counts only: too few games to tell anything are said to be too few. */
+      experimentRecord(id) {
+        const x = rec.experiments?.[id];
+        if (!x) return null;
+        const flat = t => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const army = Object.values(rec.armies).find(a => a.game === x.game && (!x.faction || norm(a.faction) === norm(x.faction)));
+        const version = army?.versions.find(v => flat(v.text) === flat(x.after)) || null;
+        const games = Object.values(rec.games).filter(g => g.game === x.game && (g.created || 0) >= x.created &&
+          (!army || g.army?.id === army.id || !g.army)).sort((a, b) => a.date.localeCompare(b.date));
+        const withList = version ? games.filter(g => g.army?.id === army.id && g.army.v === version.v) : [];
+        const tally = gs => ({n: gs.length, win: gs.filter(g => g.result === "win").length, loss: gs.filter(g => g.result === "loss").length, draw: gs.filter(g => g.result === "draw").length});
+        return {army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: version ? tally(withList) : null,
+          lessons: games.filter(g => g.review?.lesson).map(g => ({date: g.date, lesson: g.review.lesson})).slice(-3), enough: (version ? withList.length : games.length) >= 5};
+      },
       experiments(game) { return Object.values(rec.experiments || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
       saveExperiment(x) {
         if (!isObj(x) || !GAMES.includes(x.game) || !str(x.hypothesis, 400) || !str(x.before, 20000) || !str(x.after, 20000)) return null;

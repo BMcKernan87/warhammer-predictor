@@ -1562,3 +1562,9 @@ Compare side by side (Games → alternative orders, `web/decision_compare.js`) g
 ## Interactive command decisions (M9) · December 19, 2026
 
 In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent a command now lists **Your command decisions this turn**, each with **Replay without it**. That replays the same seed, map and lists with that command turned down for that turn (`cfg.decline` in `web/round_game.js`; every attempt at it that turn is declined and logged at 0 CP), shows both runs side by side with the two maps, opens at that turn, and states the final VP of each when neither score is partial. The rest of the replay keeps its fixed rules, so the side without the command may spend the CP on another one. The opponent's commands are untouched. Declining is offered only on a single replay, not inside list or order comparisons. Tests in `tests/js/round_aos_commands.test.js` and `tests/js/round_ui.test.js`.
+
+## Real-game learning and list experiments (M10) · December 19, 2026
+
+- **Version history** (Today → your army) now shows, per saved version: first answers on positions new to you (unfamiliar decisions; repeats and retries left out), game results as win-loss-draw, and the lessons from postgame reviews of those games (`WHRecord.history`: `newAnswers`, `newRight`, `results`, `lessons`).
+- **List experiments** (Prepare → Opponents and plans) count only games with the same army since the experiment started, with their results and lessons, and, once the experiment's new list is saved as an army version (text compared ignoring spacing), the games played with that version (`WHRecord.experimentRecord`). Fewer than five games: "Too few games to tell whether the change helps." Results are stated as what happened; no claim that a version plays better.
+- Tests in `tests/js/real_game_learning.test.js`.
