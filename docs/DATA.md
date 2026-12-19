@@ -1518,3 +1518,14 @@ A session of up to six decisions for one planned game (`web/matchup_practice.js`
 - **Not changed.** After 600 practice answers per system, older answers still keep only their counts, ids and right/wrong (existing compaction); their written reasons are not kept. A backup file exported before then keeps them.
 - Tests: `tests/js/army_history.test.js`.
 
+## Lossless imports (M1) · December 19, 2026
+
+Follows the expensive-unit fix of 2026-12-18 (`web/listparse.js`; tests in `tests/js/listparse.test.js`).
+
+- **Curly apostrophes.** App exports write "General’s Regiment" and "General’s Handbook". Those were not recognised as headers, so the General's Regiment's units lost their regiment and the header lines showed as unmatched. Curly apostrophes and backticks now read as straight ones for headers and names; the original line is kept for display.
+- **Bracketed AoS points.** "Kragnos, the End of Empires (580)" now keeps 580 as the listed points (it was read as the name only).
+- **Regiment headers.** "Regiment of Renown" (singular) is a header like "Regiments of Renown". General's Regiment, Regiment N, Auxiliary Units and Regiments of Renown set each unit's `regiment` (1, 2, …, "aux", "ror").
+- **Loose reads are reported.** A name that matches a datasheet only by one distinctive word (the last fallback) is listed in `match.loose` and shown under the list ("Read by one word only, check these: Bossrokk Boyz (280) → Bossrokk Tower"), in Train with Pip's list warnings, and in Pip's prompt. Under a Regiment of Renown header such a read is refused, so the line is listed as not matched instead of becoming the wrong unit.
+- **All unmatched lines are shown** with their count (the list used to stop at eight).
+- The page's four example matchups read exactly as before with the compiled rules bundle (checked by hand, not a committed test, because the bundle is not in git). Prompt version pip-tactical-15.
+

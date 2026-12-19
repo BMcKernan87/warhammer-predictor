@@ -10,7 +10,7 @@
   const sg = w => w.length > 3 ? w.replace(/ies$/, "y").replace(/(?<!s)s$/, "") : w;
   const STOP = new Set(["the", "of", "with", "on", "in", "and"]);
   const BULLET = /^\s*[•◦\-–*·▪]\s*/;
-  const HEADER = /^(characters?|battleline|other datasheets|dedicated transports?|allied units?|attached units?|attached unit \d+|fortifications?|epic heroes|infantry|vehicles?|monsters?|units?|general's regiment|regiment \d+|auxiliary units?|faction terrain|manifestations?|spell lore|prayer lore|manifestation lore|battle tactic cards?|drops|wounds|strike force|incursion|onslaught|combat patrol|exported with|created with|app version|server version|data version|unit names link|points|total|army|detachments?|detachment points|force disposition|battle formation|general's handbook|app|data|grand alliance|roster|regiments of renown|orruk warclans|warscroll)\b/i;
+  const HEADER = /^(characters?|battleline|other datasheets|dedicated transports?|allied units?|attached units?|attached unit \d+|fortifications?|epic heroes|infantry|vehicles?|monsters?|units?|general's regiment|regiment \d+|auxiliary units?|regiments? of renown|faction terrain|manifestations?|spell lore|prayer lore|manifestation lore|battle tactic cards?|drops|wounds|strike force|incursion|onslaught|combat patrol|exported with|created with|app version|server version|data version|unit names link|points|total|army|detachments?|detachment points|force disposition|battle formation|general's handbook|app|data|grand alliance|roster|regiments of renown|orruk warclans|warscroll)\b/i;
   const PTS = /\s*[\(\[]?\s*\+?\s*(\d{1,2}[ ,]?\d{3}|\d{1,4})\s*(points|pts|pt|puntos|punkte)\s*\*?\s*[\)\]]?\s*\*?\s*$/i;
 
   function nameKey(n) { return norm(n).split(" ").filter(w => !STOP.has(w)).map(sg); }
@@ -21,7 +21,8 @@
     const models = units.map(u => ({u, names: [...new Set([u.name, ...(u.models || []).map(m => m.name)])].map(n => nameKey(n).join(" "))}));
     return {units, words, models};
   }
-  function matchName(idx, raw) {
+  // info.loose is set when the name was read only by one distinctive word (M1, 2026-12-19): the caller reports it.
+  function matchName(idx, raw, info) {
     const n = norm(raw); if (!n) return null;
     const key = nameKey(raw).join(" ");
     let u = idx.units.find(x => norm(x.name) === n) || idx.units.find(x => nameKey(x.name).join(" ") === key);
@@ -34,7 +35,9 @@
     // a datasheet split by weapon ("Aquilon Terminators with Solarite Power Gauntlets / ... Talons"): take the first variant
     const variants = idx.units.filter(x => norm(x.name).startsWith(n + " with ")).sort((a, b) => a.name.localeCompare(b.name));
     if (variants.length) return variants[0];
-    return idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
+    u = idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
+    if (u && info) info.loose = true;
+    return u;
   }
   // a strict datasheet match, after dropping a model count and trailing brackets ("1x Stompa (Warlord)")
   function exactUnit(idx, raw) {
@@ -73,7 +76,7 @@
   }
   function parse(rules, text, game = "40k", opts = {}) {
     text = deGerman(text);
-    const res = {found: [], missed: [], dets: [], disposition: null, faction: null};
+    const res = {found: [], missed: [], loose: [], dets: [], disposition: null, faction: null};
     if (!rules || !String(text || "").trim()) return res;
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
     const allyIdx = (opts.allies || []).filter(Boolean).map(r => ({faction: r.faction, idx: buildIndex(r)}));
@@ -100,7 +103,8 @@
       const cont = !BULLET.test(raw) && prevBullet && cur && /^\d+\s*x\s+/i.test(line);
       const isBullet = BULLET.test(raw) || cont;
       prevBullet = isBullet;
-      let body = line.replace(BULLET, "").trim();
+      // curly apostrophes ("General’s Regiment") read as straight ones; the original line is kept for display
+      let body = line.replace(BULLET, "").trim().replace(/[’‘`]/g, "'");
       // "Battle Formation: X" / "Detachment: X" / "Faction Terrain: X" (AoS and app exports)
       const pre = body.match(/^(battle formation|detachments?|faction terrain)\s*:\s*(.+)$/i);
       if (pre && !isBullet) { if (/terrain/i.test(pre[1])) body = pre[2].trim(); else { const d = dn.find(x => norm(x) === norm(pre[2].replace(PTS, ""))); if (d) { if (!res.dets.includes(d)) res.dets.push(d); continue; } } }
@@ -151,7 +155,9 @@
       // model (Stompa, Gargant, Titan) costs that much too: keep the line when its name is exactly a datasheet.
       if (pts && pts >= 500 && !exactUnit(idx, name)) { finish(); continue; }
       let ptsAos = null;
-      if (!pm && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
+      // AoS app lines give points in brackets with no unit: "Kragnos, the End of Empires (580)"
+      if (!pm && game === "aos") { const bm = name.match(/^(.+?)\s*\((\d{2,4})\)\s*$/); if (bm && matchName(idx, bm[1])) { name = bm[1]; ptsAos = +bm[2]; } }
+      if (!pm && !ptsAos && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
@@ -178,9 +184,13 @@
         else if (!enh) enh = pm2[2].trim(); else break;
         name = pm2[1].trim();
       }
-      let u = matchName(idx, name), ally = null;
-      if (!u) for (const a of allyIdx) { u = matchName(a.idx, name); if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
+      const how = {};
+      let u = matchName(idx, name, how), ally = null;
+      if (!u) for (const a of allyIdx) { u = matchName(a.idx, name, how); if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
+      // a Regiment of Renown is not one of the faction's own warscrolls: only an exact name counts there
+      if (u && how.loose && regiment === "ror") u = null;
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
+      if (how.loose) res.loose.push({line, unit: u.name});
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
       cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
