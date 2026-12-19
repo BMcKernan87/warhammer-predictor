@@ -24,8 +24,8 @@ test("spells are cast only when switched on, by a WIZARD of the active army, wit
   let cast=0,unbound=0,fail=0;
   for(let seed=1;seed<=40;seed++){
     const frames=play(setup(),{seed,spells:true});
-    assert.ok(frames[0].checks.some(c=>/You · spells in the replay: Grave Bolt \(6\)\. 2 other spells not cast/.test(c)),"Quickblood (no casting value) and Soul Sap (friendly target) are not cast");
-    assert.ok(frames[0].checks.some(c=>/one attempt per WIZARD/.test(c)));
+    assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Grave Bolt \(6\)\. 2 others are not used/.test(c)),"Quickblood (no casting value) and Soul Sap (friendly target) are not cast");
+    assert.ok(frames[0].checks.some(c=>/one attempt per WIZARD or PRIEST/.test(c)));
     for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.kind==="spell")){
       const caster=f.units.find(u=>u.id===e.id);
       assert.equal(caster.side,f.active);assert.equal(caster.name,"Blood Lord","only the list's WIZARD knows the lore");
@@ -44,11 +44,11 @@ test("spells are cast only when switched on, by a WIZARD of the active army, wit
   assert.ok(cast>0&&fail>0&&unbound>0,"cast, failed and unbound all occur: "+[cast,fail,unbound]);
   const off=play(setup(),{});
   assert.ok(!off.some(f=>f.events.some(e=>e.kind==="spell")));
-  assert.ok(!off[0].checks.some(c=>/spells in the replay/.test(c)));
+  assert.ok(!off[0].checks.some(c=>/spells and prayers in the replay/.test(c)));
 });
 test("no lore named in the list: no lore spells; no enemy WIZARD: never unbound",()=>{
   const none=play(setup(""),{spells:true});
-  assert.ok(none[0].checks.some(c=>/You · spells in the replay: none/.test(c)));
+  assert.ok(none[0].checks.some(c=>/You · spells and prayers in the replay: none/.test(c)));
   for(let seed=1;seed<=15;seed++){
     const frames=play(setup(undefined,false),{seed,spells:true});
     assert.ok(!frames.some(f=>f.events.some(e=>e.unbound)));
@@ -61,7 +61,7 @@ test("a 'closest visible enemy unit' spell takes the closest visible target at a
   let seen=0;
   for(let seed=1;seed<=20;seed++){
     const frames=play(o,{seed,spells:true,terrain:[]}); // open board: every unit is visible
-    assert.ok(frames[0].checks.some(c=>/You · spells in the replay: Sky Blast \(5\)/.test(c)));
+    assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Sky Blast \(5\)/.test(c)));
     for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.kind==="spell")){
       const prev=frames[i-1],u=prev.units.find(x=>x.id===e.id);
       const d=v=>Math.hypot(v.pos[0]-u.pos[0],v.pos[1]-u.pos[1]);
@@ -73,4 +73,74 @@ test("a 'closest visible enemy unit' spell takes the closest visible target at a
     }
   }
   assert.ok(seen>0);
+});
+
+const lore2=[
+  {name:"Iron Skin",kind:"Spell Lore",group:"Lore of Testing",phase:"Hero Phase",points:"6",
+    text:"Declare: Pick a friendly WIZARD to cast this spell, pick a visible friendly unit within 12\" of them to be the target, then make a casting roll of 2D6.\nEffect: Until the start of your next turn, add 1 to save rolls for the target."},
+  {name:"Dim Eyes",kind:"Spell Lore",group:"Lore of Testing",phase:"Hero Phase",points:"5",
+    text:"Declare: Pick a friendly WIZARD to cast this spell, pick a visible enemy unit within 18\" of them to be the target, then make a casting roll of 2D6.\nEffect: Subtract 1 from hit rolls for the target’s attacks until the start of your next turn."},
+  {name:"Blood Rite",kind:"Prayer Lore",group:"Prayers of Testing",phase:"Hero Phase",points:"4",
+    text:"Declare: Pick a friendly PRIEST to chant this prayer, pick a visible friendly unit wholly within 12\" of them to be the target, then make a chanting roll of D6.\nEffect: For the rest of the turn, add 1 to wound rolls for the target’s combat attacks."}];
+const priestLord={...aos.lord,name:"Blood Priest",keywords:["HERO","INFANTRY","PRIEST","WIZARD"],abilities:[]};
+function setup2(){
+  const o=setup("Spell Lore - Lore of Testing\nPrayer Lore - Prayers of Testing",true);
+  o.before.rules={...rulesA,units:[...rulesA.units,priestLord],faction_rules:[...aos.rulesA.faction_rules,...lore2]};
+  o.before.match.found=[{unit:aos.knights,models:5},{unit:priestLord,models:1}];
+  return o;
+}
+test("modifier spells and prayers: attached to their target, expire on time, and chanting follows ritual points",()=>{
+  let applied=0,prayers=0,answered=0;
+  for(let seed=1;seed<=30;seed++){
+    const frames=play(setup2(),{seed,spells:true});
+    assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Iron Skin \(6\), Dim Eyes \(5\), Blood Rite \(4\)\./.test(c)),frames[0].checks.join("|"));
+    let bank=0;
+    for(const [i,f] of frames.entries()){
+      for(const e of f.events.filter(e=>e.kind==="spell")){
+        if(e.kind==="spell"&&e.spell==="Blood Rite"){
+          prayers++;
+          assert.equal(e.dice.length,1);
+          if(e.dice[0]===1)assert.ok(e.ritual<=bank&&e.ritual>=Math.max(0,bank-3));
+          else if(e.cast){assert.ok(e.dice[0]+bank>=4);answered++;bank=0;continue;}
+          else{assert.ok(e.dice[0]+bank<4);assert.equal(e.ritual,bank+e.dice[0]);}
+          bank=e.ritual;
+        }
+        if(e.cast&&e.effects?.length){
+          applied++;
+          const t=f.units.find(u=>u.id===e.target);
+          const tagged=(t.magic||[]).filter(m=>m.name===e.spell);
+          if(t.models>0)assert.ok(tagged.length,"effect stored on "+e.target);
+          for(const m of tagged){
+            if(e.spell==="Dim Eyes"){assert.equal(m.role,"attack");assert.deepEqual(m.mods,{hit:-1});assert.equal(m.friendly,false);assert.equal(m.untilSide,"own");}
+            if(e.spell==="Iron Skin"){assert.equal(m.role,"defence");assert.deepEqual(m.mods,{save:1});assert.equal(m.friendly,true);}
+            if(e.spell==="Blood Rite"){assert.equal(m.turn,f.turn);assert.deepEqual(m.mods,{wound:1});assert.equal(m.scope,"melee");}
+          }
+        }
+      }
+      // Expiry: nothing "until the start of your next turn" survives into the caster's next turn; turn-only effects end with the turn.
+      for(const u of f.units)for(const m of u.magic||[]){
+        if(m.untilSide)assert.ok(!(f.active===m.untilSide&&f.turn>m.from),"expired "+m.name);
+        else assert.equal(m.turn,f.turn);
+      }
+    }
+  }
+  assert.ok(applied>0&&prayers>0&&answered>0,[applied,prayers,answered].join());
+});
+test("battle exchange applies a defence effect: +1 save lowers the damage the same roll deals",()=>{
+  const E=require("../../web/battle_exchange.js");
+  const own=E.units({game:"aos",match:{found:[{unit:aos.knights,models:5}]},side:"A"})[0];
+  const foe=E.units({game:"aos",match:{found:[{unit:aos.spearmen,models:20}]},side:"B"})[0];
+  let plain=0,shielded=0;
+  for(let i=0;i<200;i++){
+    const roll=(i+.5)/200,ctx={game:"aos",mode:"melee",first:"own",own,enemy:foe,ownWounds:15,enemyWounds:20,distance:1,roll};
+    const a=E.activate(ctx),b=E.activate({...ctx,magic:{own:[{name:"Iron Skin",label:"+1 save",role:"defence",mods:{save:1},scope:null,friendly:false}]}});
+    assert.equal(a.status,"ok");assert.equal(b.status,"ok");
+    assert.ok(b.wounds<=a.wounds);plain+=a.wounds;shielded+=b.wounds;
+  }
+  assert.ok(shielded<plain);
+});
+test("the replay viewer lists spells in the step summary and the followed group's effects",()=>{
+  const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
+  assert.match(src,/"command","spell","arrival","destroyed"\]/);
+  assert.match(src,/Spell and prayer effects in force/);
 });

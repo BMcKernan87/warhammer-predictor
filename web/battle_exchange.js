@@ -233,7 +233,12 @@
       buffs.targetCharged=melee&&ctx.charged===other;
       delete buffs.halfRange;
       const actor=aos?source:{...source,leader};
-      const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null},local);
+      // AoS spell and prayer effects in force (round_game, 2026-12-19): ctx.magic[side] lists {role, mods, scope,
+      // friendly} entries for this attack: the attacker's "attack" effects and the target's "defence" effects.
+      // A friendly entry is tagged with the attacker's side so Companion weapons ignore its hit modifier.
+      const attSide=actor.side||"A";
+      const magic=aos&&Array.isArray(ctx.magic?.[side])?ctx.magic[side].map(x=>({...x,kind:"effect",side:x.friendly?attSide:"other"})):null;
+      const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null,...(magic?.length?{magic}:{})},local);
       if(result.status!=="ok")throw Error(result.reason||"Attack unresolved.");
       if(result.overMelee?.length)throw Error(U.name+" · too many fighting models.");
       if(result.precision)notes.add("Precision allocation excluded.");
