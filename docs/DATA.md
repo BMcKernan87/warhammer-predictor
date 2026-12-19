@@ -1529,3 +1529,11 @@ Follows the expensive-unit fix of 2026-12-18 (`web/listparse.js`; tests in `test
 - **All unmatched lines are shown** with their count (the list used to stop at eight).
 - The page's four example matchups read exactly as before with the compiled rules bundle (checked by hand, not a committed test, because the bundle is not in git). Prompt version pip-tactical-15.
 
+
+## Command calculations (M3) · December 19, 2026
+
+Tactics → Rule checks → Command checks (`web/aos_commands.js`; tests in `tests/js/aos_commands.test.js` and `tests/js/aos_ui.test.js`). Builds on the 2026-12-17 command checks and the 2026-12-18 empty-distance fix.
+
+- **Who may use it.** Three ticks for the unit: in combat, used a RUN ability this turn (ran or Redeployed), charged this turn. Rally, Redeploy and Counter-charge need a unit not in combat; Counter-charge (and Covering Fire, in `ineligible()`) can't follow a RUN ability; Power Through needs a charge. When a tick rules the command out, the check says why and gives no odds or CP line.
+- **Plan this round's CP.** List up to ten commands for one battle round (command, your or their turn, phase, unit). The plan checks: the total against the round's CP (4, +1 underdog, +1 fewer auxiliary units); each command once per army per phase; 1 command per unit per phase; commands used only in the opponent's turn (Magical Intervention, Redeploy, Covering Fire, Counter-charge); and Counter-charge or Covering Fire by a unit that used Redeploy or At the Double earlier in the same turn. Unit names are matched by text (case and spaces ignored); nothing is read from the board, so range, combat and visibility are still the player's call.
+- Phases per command are our reading of the summary in this file's "AoS core rules and commands" section (All-out Attack/Defence: shooting or combat; Power Through: end of turn). Not modelled: abilities that give free commands or change CP costs.

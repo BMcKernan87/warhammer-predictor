@@ -64,7 +64,18 @@ for(const width of [400,1280]){
   q("tpc-kind").value="ftv";q("tpc-dist").value="9";fire(q("tpc-dist"),"input");assert.match(q("tpc-out").textContent,/27\.8%.*47\.8%/);
   assert.match(q("tpc-out").textContent,/1 of your 4 CP/);q("tpc-cp").value="ua";fire(q("tpc-cp"));assert.match(q("tpc-out").textContent,/of your 6 CP/);
   q("tpc-kind").value="power";q("tpc-health").value="3";q("tpc-thealth").value="5";fire(q("tpc-kind"));assert.match(q("tpc-out").textContent,/can't be used: the target's Health \(5\) is not lower/);
-  assert.match(q("tp-aos-checks").textContent,/All ten core commands/);assert.equal(q("tp-aos-checks").querySelectorAll("details li").length,10);
+  // M3: eligibility ticks stop a calculation the rules don't allow; the round planner flags conflicts
+  q("tpc-kind").value="counter";q("tpc-dist").value="7";q("tpc-ran").checked=true;fire(q("tpc-ran"));
+  assert.match(q("tpc-out").textContent,/can't be used by a unit that used a RUN ability/);q("tpc-ran").checked=false;fire(q("tpc-ran"));assert.match(q("tpc-out").textContent,/Counter-charge \(2 CP\)/);
+  q("tpc-incombat").checked=true;fire(q("tpc-incombat"));assert.match(q("tpc-out").textContent,/needs a unit that is not in combat/);q("tpc-incombat").checked=false;fire(q("tpc-incombat"));
+  q("tpc-addrow").click();q("tpc-addrow").click();
+  let rws=q("tpc-rows").querySelectorAll("[data-tpc-row]");assert.equal(rws.length,2);
+  rws[0].querySelector("[data-tpc-cmd]").value="Redeploy";fire(rws[0].querySelector("[data-tpc-cmd]"));
+  rws=q("tpc-rows").querySelectorAll("[data-tpc-row]");assert.equal(rws[0].querySelector("[data-tpc-turn]").value,"theirs","Redeploy is set to their turn");
+  rws[1].querySelector("[data-tpc-cmd]").value="Counter-charge";fire(rws[1].querySelector("[data-tpc-cmd]"));
+  rws=q("tpc-rows").querySelectorAll("[data-tpc-row]");for(const r of rws){r.querySelector("[data-tpc-unit]").value="Ardboyz";fire(r.querySelector("[data-tpc-unit]"),"input");}
+  assert.match(q("tpc-planout").textContent,/3 of 6 CP planned, 3 left/);assert.match(q("tpc-planout").textContent,/Counter-charge after Redeploy/);
+  assert.match(q("tp-aos-checks").textContent,/All ten core commands/);assert.equal(q("tpc-all").querySelectorAll("li").length,10);
   for(const [id,v] of [["tpa-mine-1",1],["tpa-theirs-1",2],["tpa-bt-1",1],["tpa-mine-2",3],["tpa-theirs-2",2],["tpa-bt-2",0]])q(id).value=String(v);
   q("tpa-calc").click();assert.match(q("tpa-out").textContent,/Option 1: 8 VP/);assert.match(q("tpa-out").textContent,/Option 2: 10 VP/);
   // the comparison goes to Pip as a decision prompt, as on the 40K side; changing an input makes it stale
