@@ -1558,3 +1558,7 @@ Compare side by side (Games → alternative orders, `web/decision_compare.js`) g
 - **Objective contest.** Whether the unit ends within 3″ of the named objective at the markers, and which located enemy units are also within 3″ of it.
 - **Change from option 1.** The measured differences from the first alternative: objective distance (same objective only), nearest enemy, expected charges, and moving into or out of objective range.
 - Not measured: enemy moves before the charge, shooting ranges and line of sight, terrain, bases (marker gaps overstate distance, so a charge is never harder than shown). Those rows stay labelled as your judgment. Tests in `tests/js/decision_compare.test.js`.
+
+## Interactive command decisions (M9) · December 19, 2026
+
+In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent a command now lists **Your command decisions this turn**, each with **Replay without it**. That replays the same seed, map and lists with that command turned down for that turn (`cfg.decline` in `web/round_game.js`; every attempt at it that turn is declined and logged at 0 CP), shows both runs side by side with the two maps, opens at that turn, and states the final VP of each when neither score is partial. The rest of the replay keeps its fixed rules, so the side without the command may spend the CP on another one. The opponent's commands are untouched. Declining is offered only on a single replay, not inside list or order comparisons. Tests in `tests/js/round_aos_commands.test.js` and `tests/js/round_ui.test.js`.

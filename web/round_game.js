@@ -95,9 +95,16 @@
     // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
     // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
     // A unit can be picked for only 1 command per phase (unit given as u).
+    // M9 (2026-12-19): cfg.decline [{side, turn, command}] turns down a command the fixed rules would spend in that
+    // turn (every attempt that turn); the frame's spent list shows it as declined at 0 CP. Same dice otherwise.
+    const decline=Array.isArray(cfg.decline)?cfg.decline:[],declinedLog=new Set();
     const spend=(k,name,phase,price=1,reserve=0,u=null)=>{
       const key=k+"|"+name+"|"+turn+"|"+phase,unitKey=u&&"unit|"+u.id+"|"+turn+"|"+phase;
       if(!aosCommands||cp[k]<price+reserve||usedCommand.has(key)||unitKey&&usedCommand.has(unitKey))return false;
+      if(decline.some(d=>d&&d.side===k&&d.command===name&&+d.turn===turn)){
+        if(!declinedLog.has(key)){declinedLog.add(key);ledger.push({side:k,command:name,cost:0,phase,declined:true});}
+        return false;
+      }
       usedCommand.add(key);if(unitKey)usedCommand.add(unitKey);cp[k]-=price;ledger.push({side:k,command:name,cost:price,phase});return true;
     };
     const label=k=>k==="own"?"you":"opponent";

@@ -173,14 +173,20 @@
       "Compare the objectives held with the points awarded. Which marker matters at the next scoring check?";
     return [change,advice].filter(Boolean).join(". ");
   }
-  function stage(run,index,focus){
+  function stage(run,index,focus,decisions=false){
     const f=run.frames[index],u=f.units.find(x=>x.id===focus)||f.units[0],b=run.board;
     const actions=f.events.filter(e=>e.id===u.id||e.target===u.id);
     const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
     const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
     const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
     const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command"].includes(e.kind)||e.command);
-    const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>
+    // M9: your commands this turn, each with a replay without it (same dice, same everything else)
+    const mine=(f.spent||[]).filter(x=>x.side==="own"),seenCmd=new Set();
+    const decide=mine.length&&decisions?`<div class="pip-decide" data-round-decisions><b>Your command decisions this turn</b> · ${mine.map(x=>{
+      if(x.declined)return `<span>${esc(x.command)} · declined</span>`;
+      if(seenCmd.has(x.command))return "";seenCmd.add(x.command);
+      return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"";
+    const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${decide}
       ${changes.length?`<details><summary>Command, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
     return `<p class="pip-note">${esc(lesson(f))}</p>${summary}
       <div class="pip-replay-grid"><div>${map}</div><div>
@@ -235,7 +241,7 @@
       get("totals").innerHTML=totals(runs,index,names)+timeline(runs,index,names);
       get("view").innerHTML=runs.length===2?`<div class="pip-rail">${names.map((name,i)=>`<button type="button" data-build="${i}" aria-pressed="${selected===i}">${esc(name)} map</button>`).join("")}</div>`:"";
       if(!f.units.some(x=>x.id===focus))focus=(f.units.find(x=>x.pos&&/Nazdreg|Nightbringer|Blood Knights|Gore.gruntas/i.test(x.name)&&x.side==="own")||f.units.find(x=>x.pos)).id;
-      get("stage").innerHTML=stage(run,index,focus);
+      get("stage").innerHTML=stage(run,index,focus,!o.after&&!study&&runs.length===1);
       root.WHRoundControl.mount(get("stage").querySelector("[data-control-host]"),run,index,focus);
       get("viewer").hidden=false;
     }
@@ -320,14 +326,15 @@
       get("studyOutput").innerHTML=summary.html(study);
       showPair(0);
     }
-    async function start(full,order,key="",batch=false){
+    async function start(full,order,key="",batch=false,without=null){
       reset();
       const token=epoch;
       try{
         if(!valid())return;
         busy=true;
-        const cfg=config(),kind=o.after?"builds":order?"order":key;
-        const plan=kind?plans.pair(o,cfg,order,kind):
+        const cfg=config(),kind=without?"":o.after?"builds":order?"order":key;
+        const plan=without?{names:["As played","Without "+without.command],configs:[cfg,{...cfg,decline:[{side:"own",turn:without.turn,command:without.command}]}],builds:["before","before"],focus:""}:
+          kind?plans.pair(o,cfg,order,kind):
           {names:["Current"],configs:[cfg],builds:["before"],focus:cfg.ride?.passenger||""};
         const schedule=batch?trials.schedule(cfg.seed,cfg.first):[{seed:cfg.seed,first:cfg.first}];
         const cases=[];
@@ -349,6 +356,14 @@
         if(batch){finishStudy(cases,plan,kind);return;}
         runs=cases[0];names=plan.names;index=full?10:0;
         focus=plan.focus;
+        if(without){
+          index=Math.min(10,Math.max(0,without.turn));render();
+          const d=runs.map(r=>r.frames[10]),open=d.some(f=>f.open.own||f.open.enemy);
+          out("Replayed the same dice without your "+without.command+" in turn "+without.turn+". "+
+            (open?"One of the scores is partial, so the VP change is not shown.":"Final VP · as played "+d[0].vp.own+" to "+d[0].vp.enemy+", without it "+d[1].vp.own+" to "+d[1].vp.enemy+".")+
+            " Use the maps to see what changed. Seed "+cfg.seed+".");
+          return;
+        }
         render();
         if(!order)configureOrder();
         out((full?"Five rounds complete. Select Start to inspect deployment.":"Deployed. Step through both armies’ turns.")+
@@ -425,6 +440,7 @@
         if(k==="roll"){reset();get("seed").value=String(Math.floor(Math.random()*1000000000));return;}
         if(k==="cancel"){reset();out("Comparison stopped. No partial results kept.");return;}
         if(k==="once"||k==="batch"){start(true,null,get("plan").value,k==="batch");return;}
+        if(k==="decline"&&runs.length===1&&!busy){start(true,null,"",false,{command:d.cmd,turn:+d.turn});return;}
         if(k==="delivery"){start(true,null,"timing");return;}
         if(k==="run"||k==="deploy"||k==="clear"){start(k!=="deploy");return;}
         if(!runs.length||busy)return;
