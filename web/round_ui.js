@@ -86,7 +86,7 @@
         <span class="src">Markers held · ${count(f,"own")} to ${count(f,"enemy")}</span></div>`;
     const different=right&&right.markers.filter((m,i)=>m.owner!==left.markers[i].owner).map(m=>m.id);
     return `<div class="pip-grid">${frames.map(card).join("")}</div>
-      ${right?`<p class="pip-note">${esc(names[1])} vs ${esc(names[0].toLowerCase())} · ${fmt(right.vp.own-left.vp.own)} VP for you, ${fmt(right.vp.enemy-left.vp.enemy)} for the opponent. ${different.length?"Different control on "+esc(different.join(", "))+".":"Same marker control at this step."}</p>`:""}
+      ${right?`<p class="pip-note">${esc(names[1])} vs ${esc(names[0].toLowerCase())} · ${frames.some(f=>f.open.own||f.open.enemy)?"VP difference not shown: a partial score (*) can't be compared.":fmt(right.vp.own-left.vp.own)+" VP for you, "+fmt(right.vp.enemy-left.vp.enemy)+" for the opponent."} ${different.length?"Different control on "+esc(different.join(", "))+".":"Same marker control at this step."}</p>`:""}
       ${frames.some(f=>f.open.own||f.open.enemy)?'<p class="src">* Partial score. Check missing mission conditions under Scoring.</p>':""}`;
   }
   function eventText(e){

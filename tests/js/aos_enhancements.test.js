@@ -70,4 +70,23 @@ const A={found:[{unit:R.knights,models:5},{unit:R.lord,models:1,warlord:true,enh
   assert.ok(Math.abs(M.mortalExpected(c[0],{})-5/3)<1e-9||Math.abs(M.mortalExpected(c[0])-5/3)<1e-9);
   c=one("Add 1 to save rolls for this unit, for the rest of the battle round.");assert.equal(c[0].dur,"for the rest of the battle round");
 }
+// M4 (2026-12-19): two Blood Lords, only the second carries Bloodfast; the calculator passes the list entries
+{
+  const l1={unit:R.lord,models:1},l2={unit:R.lord,models:1,enh:"Bloodfast",enhs:["Bloodfast"]},A2={found:[l1,l2]};
+  const E=M.enhancementsOf(rules,A2);assert.equal(E.length,1);assert.equal(E[0].unit,"Blood Lord (2nd)");assert.equal(E[0].entry,l2);
+  const UA=X.unitFacts(A2,"A"),UB=X.unitFacts(R.B,"B");
+  const MG=M.compute({A:{rules,match:A2,lores:{},formation:null},B:{rules:R.rulesB,match:R.B,lores:{}}},{A:UA,B:UB});
+  const opt=(U,T)=>M.options(U.unit,T.unit,"A",MG.sides,{att:U.e,tgt:T.e}).map(o=>o.name);
+  assert.ok(opt(UA[1],UB[0]).includes("Bloodfast"),"the bearer");
+  assert.ok(!opt(UA[0],UB[0]).includes("Bloodfast"),"not the other Blood Lord");
+  // without entries (older callers) it falls back to the unit name, as before
+  assert.ok(M.options(UA[0],UB[0],"A",MG.sides).map(o=>o.name).includes("Bloodfast"));
+  assert.match(M.lines(MG,{A:"Testers",B:"Others"}).join("\n"),/Bloodfast \(Heroic Trait on Blood Lord \(2nd\)/);
+  // mirror match: the opponent's Blood Lord does not get A's Grave Ring
+  const A3={found:[{unit:R.lord,models:1,enhs:["Grave Ring"],enh:"Grave Ring"}]},B3={found:[{unit:R.lord,models:1}]};
+  const M3=M.compute({A:{rules,match:A3,lores:{},formation:null},B:{rules,match:B3,lores:{},formation:null}},{A:X.unitFacts(A3,"A"),B:X.unitFacts(B3,"B")});
+  const a=X.unitFacts(A3,"A")[0],b=X.unitFacts(B3,"B")[0];
+  assert.ok(M.options(a.unit,b.unit,"A",M3.sides,{att:a.e,tgt:b.e}).every(o=>o.name!=="Grave Ring"),"A's artefact doesn't protect B's Blood Lord");
+  assert.ok(M.options(b.unit,a.unit,"B",M3.sides,{att:b.e,tgt:a.e}).some(o=>o.name==="Grave Ring"),"it protects A's own");
+}
 console.log("aos_enhancements ok");

@@ -220,6 +220,14 @@ test("AoS keeps its battleplan, side B perspective and incomplete tactic score",
   assert.equal(all("[data-step]")[1].textContent,"1A");
   assert.equal(all("[data-step]")[10].textContent,"5B");
 });
+test("M4: two AoS lists with a partial score show no VP difference",async t=>{
+  const team=(rules,unit,n)=>({game:"aos",match:{found:[{unit,models:n}]},rules,names:""});
+  const {click,text,finish}=mount(t,{game:"aos",first:"enemy",side:"B",deck:require("../../web/missions_aos.json"),
+    ownMission:"Into the Fire",enemyMission:"Into the Fire",before:team(aos.rulesA,aos.knights,5),after:team(aos.rulesA,aos.knights,10),enemy:team(aos.rulesB,aos.spearmen,5)});
+  click("run");await finish();
+  assert.match(text("totals"),/Partial score/);assert.match(text("totals"),/ vs /);
+  assert.match(text("totals"),/VP difference not shown/);assert.doesNotMatch(text("totals"),/VP for you/);
+});
 test("40K reserves can enter from the edge in round two only when explicitly enabled",t=>{
   const o=setup();
   o.before.match.found.push({models:1,unit:unit("Reserve",{n:1}),deploy:{kind:"reserves"}});

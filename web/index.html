@@ -1444,12 +1444,14 @@ const MAGIC_CACHE={key:null,facts:null};
 function aosMagic(s,formation){
   if(typeof WHMagic==="undefined")return null;
   const key=JSON.stringify([s.fa,s.fb,s.da,s.db,s.la,s.lb,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models]))]);
-  if(MAGIC_CACHE.key===key)return MAGIC_CACHE.facts;
+  // the same parsed lists too: enhancement bearers are matched by list entry (M4), and the enhancements are in the key
+  const ek=JSON.stringify([MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>x.enhs||x.enh||null)));
+  if(MAGIC_CACHE.key===key+ek&&MAGIC_CACHE.ma===MATCH.a&&MAGIC_CACHE.mb===MATCH.b)return MAGIC_CACHE.facts;
   try{
     const side=(k,X)=>({rules:RS[k],match:MATCH[k],lores:WHMagic.loresInList(RS[k],s["l"+k]),formation:formation[X]});
     MAGIC_CACHE.facts=WHMagic.compute({A:side("a","A"),B:side("b","B")},{A:WHAoS.unitFacts(MATCH.a,"A"),B:WHAoS.unitFacts(MATCH.b,"B")});
   }catch(e){console.warn("magic",e);MAGIC_CACHE.facts=null;}
-  MAGIC_CACHE.key=key;return MAGIC_CACHE.facts;
+  MAGIC_CACHE.key=key+ek;MAGIC_CACHE.ma=MATCH.a;MAGIC_CACHE.mb=MATCH.b;return MAGIC_CACHE.facts;
 }
 function ripFacts(s){
   if(AOS_ON()){try{return WHAoS.rip.compute(s,MATCH.a,MATCH.b,aosCtx(s));}catch(e){console.warn("rules in play",e);return null;}}
