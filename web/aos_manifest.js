@@ -1,0 +1,136 @@
+/* Age of Sigmar (4th edition) manifestations for the five-round replay.
+ * Core rules read (Wahapedia aos4, "Magic 2026-27"):
+ *   7.0 Manifestations are not units but can be interacted with in similar ways. Endless spells are summoned by
+ *       WIZARDS, invocations by PRIESTS, with the SUMMON spell or prayer in their manifestation lore. A Move of '-'
+ *       means they cannot move; a manifestation with a Move is treated as a unit for movement and combat range.
+ *       Models can move through them but cannot end a move on them.
+ *   7.2 Banish Manifestation: instead of a SPELL or PRAYER, a WIZARD or PRIEST picks a manifestation within 30" that
+ *       was not summoned this turn and makes a 2D6 banishment roll, adding 1 for each enemy manifestation on the
+ *       battlefield after the first; on the banishment value or more it is removed from play. The same
+ *       manifestation cannot be picked more than once per turn.
+ *   FAQ (3.0 Warscrolls): an ability that refers to a manifestation's Control characteristic treats it as 0.
+ * Control scores belong to units (32.2), so a manifestation never counts towards objective control.
+ * 7.1 (Severed Connection) is listed in the rules' contents but its text was not readable; nothing here models it.
+ * On manifestation warscrolls the export's Control column holds the banishment value (e.g. "7" or "7+").
+ *
+ * read(unit) keeps only the abilities this file can apply and names the rest:
+ *   auras  - hit, wound and save modifiers and control-score reductions on friendly or enemy units within a range
+ *            of the manifestation, with no Declare step and no condition (aos_magic.readEffect does the reading);
+ *   pulses - hero-phase mortal damage on each enemy unit within a range ("Roll a D3 for each enemy unit within
+ *            6"...", "pick each enemy unit within 6"... Roll a dice for each target. On a 4+, inflict D3 mortal
+ *            damage"), with "was summoned this phase" / "was not set up this turn" kept as conditions.
+ * No tournament or player data is used. Exposed as window.WHManifest (module.exports in Node).
+ */
+(function(root){
+  "use strict";
+  const lib=(name,path)=>root[name]||(typeof module!=="undefined"&&module.exports&&require(path));
+  const clean=s=>String(s||"").replace(/<[^>]*>/g,"").replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/\s+/g," ").trim();
+  const norm=s=>clean(s).toLowerCase().replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+  const num=x=>{const v=parseInt(String(x??"").replace(/[^\d-]/g,""));return Number.isFinite(v)?v:null;};
+  const isMan=u=>((u&&u.keywords)||[]).some(k=>String(k).toUpperCase()==="MANIFESTATION");
+
+  /* The SUMMON spell or prayer: which manifestation, how far from the caster and how far from enemy units. */
+  function summonOf(text){
+    const t=clean(text),m=t.match(/Set up (?:an? |the )?(?:first part of (?:the |an? )?)?(.+?) (?:wholly )?within (\d+)" of (?:and visible to )?the (?:caster|chanter)/i);
+    if(!m)return null;
+    const away=t.match(/more than (\d+)" from all enemy units/i),parts=t.match(/has (\d) parts/i);
+    return {name:m[1].trim().replace(/ (endless spell|invocation|spell)$/i,""),range:+m[2],away:away?+away[1]:null,parts:parts?+parts[1]:1,visible:/visible to (?:them|the caster|the chanter)/i.test(t)};
+  }
+  /* The manifestation's warscroll: in the army's own units or the universal manifestations (rules.manifestations). */
+  function warscroll(name,rules){
+    const bare=s=>norm(s).replace(/^the /,""),n=bare(name);
+    return [...((rules&&rules.units)||[]),...((rules&&rules.manifestations)||[])].find(u=>isMan(u)&&bare(u.name)===n)||null;
+  }
+  const PULSE=[
+    // "Roll a D3 for each enemy unit within 6" of this unit. On a 2+, inflict an amount of mortal damage on that enemy unit equal to the roll."
+    {re:/^Roll a (D3|dice) for each enemy unit within (\d+)" of this unit\. On a (\d)\+,? inflict (an amount of mortal damage on that enemy unit equal to the roll|(\d|D3|D6) mortal damage on that enemy unit)\./i,
+      read:m=>({sides:/D3/i.test(m[1])?3:6,range:+m[2],need:+m[3],amount:m[5]?m[5].toUpperCase():"ROLL"})},
+    // "Declare: [If ...,] pick each / any number of enemy units within 6" of this unit to be the targets. Effect: Roll a (dice|D3) for each target. On a 4+, inflict D3 mortal damage on the target."
+    {re:/^Declare: (?:(If this unit (?:was summoned this phase|was not set up this turn)), )?pick (?:each|any number of) enemy units? within (\d+)" of (?:it|this unit) to be the targets\. Effect: Roll a (D3|dice) for each target\. On a (\d)\+,? inflict (an amount of mortal damage on the target equal to the roll|(\d|D3|D6) mortal damage on the target)\.?$/i,
+      read:m=>({when:m[1]?/not set up/i.test(m[1])?"old":"new":null,range:+m[2],sides:/D3/i.test(m[3])?3:6,need:+m[4],amount:m[6]?m[6].toUpperCase():"ROLL"})}
+  ];
+  /* What the replay can do with one manifestation warscroll. */
+  function read(unit){
+    const M=lib("WHMagic","./aos_magic.js"),st=(unit&&unit.stats)||{};
+    const moveText=String(st.Move||"").trim(),move=/^-?$/.test(moveText)?0:/^\d+"?$/.test(moveText)?num(moveText):null;
+    const out={name:unit.name,move,moveText,banish:num(st.Control),save:num(st.Save),health:num(st.Health),ward:num(st.Ward),
+      weapons:(unit.weapons||[]).length,auras:[],pulses:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
+    for(const a of unit.abilities||[]){
+      if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;continue;}
+      if(/^wild form$/i.test(clean(a.name)))out.wildForm=true;
+      let t=clean(a.text).replace(/this MANIFESTATION's/gi,"this unit's").replace(/this MANIFESTATION/gi,"this unit");
+      // "When this MANIFESTATION is set up, the range of this ability is 6". ... within range of this MANIFESTATION's ability."
+      const r0=t.match(/^Effect: When this unit is set up, the range of this ability is (\d+)"\.\s*/i);
+      if(r0)t="Effect: "+t.slice(r0[0].length).replace(/within range of this unit's ability/i,"within "+r0[1]+"\" of this unit");
+      const body=t.replace(/^Effect:\s*/i,"");
+      const pulse=/hero phase/i.test(a.phase||"")&&PULSE.map(p=>{const m=body.match(p.re)||t.match(p.re);return m?p.read(m):null;}).find(Boolean);
+      if(pulse){out.pulses.push({name:a.name,...pulse});continue;}
+      if(/Declare:/i.test(t)){out.other.push(a.name);continue;}
+      const E=M.readEffect(t),auras=E.clauses.filter(c=>["attack","defence","control"].includes(c.kind)&&c.range&&
+        ["enemy","friendly"].includes(c.who?.ref)&&!c.cond?.length&&!c.rollAt&&!c.dur);
+      if(auras.length&&!E.unread.length&&auras.length===E.clauses.length){
+        for(const c of auras)out.auras.push({name:a.name,kind:c.kind,side:c.who.ref,kw:c.who.kw||null,not:c.who.not||null,range:c.range,wholly:!!c.wholly,
+          scope:c.scope||null,mods:c.mods?{...c.mods}:null,value:c.value??null,label:M.clauseText(c)});
+      }else out.other.push(a.name);
+    }
+    out.usable=out.auras.length+out.pulses.length>0;
+    // where it wants to stand: near enemy units (damage, enemy debuffs), on a marker (control) or by its own army
+    out.aim=out.pulses.length||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
+      out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")?"friendly":"enemy";
+    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.map(x=>x.range));
+    return out;
+  }
+  /* A set-up point for a summoned manifestation on a 1" grid: wholly within the spell's range of the caster (its
+   * centre at least 1" inside), visible to it, clear of solid terrain, more than the stated distance from every
+   * enemy unit (and outside 3" of them anyway), more than 1" from every unit, then the best point for its aim. */
+  function place(o){
+    const {caster,range,away,enemies,friends,markers,graph,aim,reach,side,friendFits}=o;
+    const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    let best=null;
+    for(let x=Math.ceil(caster[0]-range);x<=caster[0]+range;x++)for(let y=Math.ceil(caster[1]-range);y<=caster[1]+range;y++){
+      const p=[x,y];
+      if(d(p,caster)>range-1+1e-8||!graph.valid(p)||!graph.visible(caster,p))continue;
+      if(enemies.some(e=>d(p,e.pos)<=Math.max(away||0,3)+1e-8)||[...enemies,...friends].some(u=>d(p,u.pos)<=1+1e-8))continue;
+      let score;
+      if(aim==="marker"){
+        const goal=markers.filter(m=>m.owner!==side).sort((a,b)=>(b.owner!=="neutral")-(a.owner!=="neutral")||d(p,a.pos)-d(p,b.pos))[0];
+        score=goal?d(p,goal.pos):enemies.length?Math.min(...enemies.map(e=>d(p,e.pos))):0;
+      }else if(aim==="friendly")score=-friends.filter(u=>(!friendFits||friendFits(u))&&d(p,u.pos)<=reach+1e-8).length*100+d(p,caster);
+      else score=enemies.length?Math.min(...enemies.map(e=>d(p,e.pos))):d(p,caster);
+      if(!best||score<best.score-1e-9)best={pos:p,score};
+    }
+    return best&&best.pos;
+  }
+  /* Aura entries for one attack, in the shape aos_play.attackCompute reads from opts.magic: modifiers from the
+   * manifestations on the board that reach the attacker (role "attack") or the unit attacked (role "defence").
+   * mans: [{side, pos, man}], fits(unit, kw, not): keyword test, att/def: replay tokens with side and pos. */
+  function auraEntries(mans,att,def,fits){
+    const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),out=[];
+    for(const m of mans)for(const a of m.man.auras){
+      if(a.kind==="control")continue;
+      const subject=a.kind==="attack"?att:def,own=subject.side===m.side;
+      if((a.side==="friendly")!==own||d(subject.pos,m.pos)>a.range+1e-8||!fits(subject,a.kw,a.not))continue;
+      out.push({name:m.man.name+" ("+a.name+")",label:a.label,role:a.kind,mods:{...a.mods},scope:a.scope,friendly:own,manifestation:m.id});
+    }
+    return out;
+  }
+  /* The control-score change on a unit from manifestations within range (enemy manifestations lowering it,
+   * friendly ones raising it). */
+  function controlChange(mans,u,fits){
+    const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let v=0;const from=[];
+    for(const m of mans)for(const a of m.man.auras){
+      if(a.kind!=="control"||(a.side==="friendly")!==(u.side===m.side)||d(u.pos,m.pos)>a.range+1e-8||!fits(u,a.kw,a.not))continue;
+      v+=a.value;from.push(m.man.name);
+    }
+    return {value:v,from};
+  }
+  function describe(r){
+    const bits=[...r.auras.map(a=>a.label),...r.pulses.map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
+      (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage"))];
+    return bits.join("; ");
+  }
+  const RULES="Manifestations (core rules 7.0 and 7.2): summoned with the SUMMON spell or prayer of their lore and set up as that spell says; they are not units, so they never count towards objective control (control scores belong to units); Banish Manifestation is used instead of a spell or prayer on a manifestation within 30\" that was not summoned this turn, 2D6 plus 1 for each enemy manifestation after the first, removed on its banishment value or more.";
+  const api={summonOf,warscroll,read,place,auraEntries,controlChange,describe,isMan,RULES};
+  if(typeof module!=="undefined"&&module.exports)module.exports=api;
+  else root.WHManifest=api;
+})(typeof globalThis!=="undefined"?globalThis:this);

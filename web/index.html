@@ -860,6 +860,7 @@ fieldset.ot-pick{display:block}
 <script src="aos_magic.js"></script>
 <script src="aos_commands.js"></script>
 <script src="aos_reserves.js"></script>
+<script src="aos_manifest.js"></script>
 <script src="aos_listcheck.js"></script>
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
@@ -932,7 +933,25 @@ const RULES = {};
 const AOS_COMBINED = {"Orruk Warclans": ["IJ", "KB"]};
 // the Army of Renown that lets those factions be fielded together: offered instead of single-faction battle formations
 const AOS_RENOWN = {"Orruk Warclans": "Big Waaagh!"};
+// Universal manifestation lores and their warscrolls (the export's "Endless Spells" file): any AoS army may take one.
+// Added to each army's rules as Manifestation Lore rows (universal: true) and rules.manifestations, never as units.
+let AOS_UNIVERSAL = null;
+function aosUniversal() { return AOS_UNIVERSAL || (AOS_UNIVERSAL = (IDX.aos.factions.some(f => f.id === "EnS") ? fetch("rules/aos/EnS.json").then(r => r.ok ? r.json() : null) : Promise.resolve(null)).catch(() => null)); }
+const AOS_MERGED = new WeakMap();
+function withUniversal(data, ens) {
+  if (!ens || !data || data.manifestations) return data;
+  if (AOS_MERGED.has(data)) return AOS_MERGED.get(data);
+  const have = new Set((data.faction_rules || []).map(r => r.kind + "|" + r.name));
+  const lores = (ens.faction_rules || []).filter(r => r.kind === "Manifestation Lore" && !have.has(r.kind + "|" + r.name)).map(r => ({...r, universal: true}));
+  const merged = {...data, faction_rules: [...(data.faction_rules || []), ...lores], manifestations: (ens.units || []).filter(u => (u.keywords || []).includes("MANIFESTATION"))};
+  AOS_MERGED.set(data, merged);
+  return merged;
+}
 async function rulesFor(army) {
+  const data = await rulesForArmy(army);
+  return GAME === "aos" && data ? withUniversal(data, await aosUniversal()) : data;
+}
+async function rulesForArmy(army) {
   const g = GAME, list = IDX[g].factions;
   if (g === "aos" && AOS_COMBINED[army]) {
     const key = "aos/" + army;

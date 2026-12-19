@@ -75,7 +75,9 @@
     for(let i=4;i<H;i+=4)grid+="M0 "+i+"h"+W;
     const walls=list(o.terrain).filter(t=>t&&valid([t.x,t.y])&&t.w>0&&t.h>0&&valid([t.x+t.w,t.y+t.h]));
     const all=list(o.units).filter(u=>u&&["own","enemy"].includes(u.side)&&u.id!=null);
-    const roster=new Map(all.map(u=>[u.id,u]));
+    // AoS manifestations (not units): a diamond in the army's colour, routes like a unit's
+    const mans=list(o.manifestations).filter(m=>m&&["own","enemy"].includes(m.side)&&valid(m.pos));
+    const roster=new Map([...all,...mans].map(u=>[u.id,u]));
     const routes=list(o.moves).map(m=>{
       const u=roster.get(m?.id),ps=list(m?.points);
       if(!u||ps.length<2||!ps.every(valid))return "";
@@ -122,6 +124,12 @@
         <rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${u.side==="own" ? .65 : .14}" fill="${c}" stroke="${paper}" stroke-width=".18"/>
         <text y="${size*.35}" font-size="${size}" fill="${paper}" pointer-events="none">${id}</text></g>`;
     }
+    const diamonds=mans.map(m=>{
+      const c=color(m.side),title=esc(m.id+" · "+m.name+" · manifestation · "+(m.side==="own"?"You":"Opponent")+(m.banish!=null?" · banishment "+m.banish+"+":"")+(m.effects?" · "+m.effects:""));
+      return `<g data-round-manifestation="${esc(m.id)}" role="img" aria-label="${title}" transform="${at(m.pos)}"><title>${title}</title>
+        <rect x="-1.05" y="-1.05" width="2.1" height="2.1" transform="rotate(45)" fill="${paper}" stroke="${c}" stroke-width=".34"/>
+        <text y=".5" font-size="1.3" fill="${c}" pointer-events="none">M</text></g>`;
+    }).join("");
     return `<figure class="pip-round-map" style="margin:0 auto;min-width:0;max-width:${W*9}px">
       <figcaption style="display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:.84rem">
         <b style="color:${color("own")}">You · ${side}</b><b style="color:${color("enemy")}">Opponent · ${letter("enemy")}</b>
@@ -132,9 +140,9 @@
         <rect width="${W}" height="${H}" fill="${paper}"/>${zone("own")}${zone("enemy")}${clear}
         <path d="${grid}" stroke="${grey}" opacity=".24" stroke-width=".11"/>
         <rect width="${W}" height="${H}" fill="none" stroke="${ink}" stroke-width=".19"/>
-        ${walls.map(terrain).join("")}${routes}${pins}${markers}${tokens}
+        ${walls.map(terrain).join("")}${routes}${pins}${markers}${diamonds}${tokens}
       </svg></div>
-      <div class="src" style="margin-top:6px">${numbered?"A circle marked 1A means Army A holds M1.":"Circles show objective control."} A dash means neutral and ? means unknown. ${walls.length?"Hatching marks solid terrain. ":""}${routes?"Dashes trace moves. ":""}${pins?"Lines connect labels to group positions. ":""}${overflow?overflow+" labels could not fit.":""}</div>
+      <div class="src" style="margin-top:6px">${numbered?"A circle marked 1A means Army A holds M1.":"Circles show objective control."} A dash means neutral and ? means unknown. ${walls.length?"Hatching marks solid terrain. ":""}${routes?"Dashes trace moves. ":""}${diamonds?"Diamonds marked M are manifestations (not units: they never count for control). ":""}${pins?"Lines connect labels to group positions. ":""}${overflow?overflow+" labels could not fit.":""}</div>
     </figure>`;
   }
   const api={render};
