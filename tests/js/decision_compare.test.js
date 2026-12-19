@@ -52,3 +52,35 @@ test("needs two usable alternatives; unmeasured frames give no measured rows", (
   const t = DC.table(regions, [{id: "x", plan: {kind: "hold", unitId: "a"}}, {id: "y", plan: {kind: "activate", unitId: "a"}}], "A");
   assert.ok(t.rows.every(r => r.cells.every(c => !c.measured)));
 });
+
+// M8 (2026-12-19): every located enemy's charge, who else contests the objective, and the change from option 1
+for (const game of ["40k", "aos"]) test(game + " · consequence rows: charge threats, objective contest, change from option 1", () => {
+  const g = source(game);
+  g.spatial.units.push({id: "c", name: "Nobz", side: "B", pos: [13, 12], status: "active", evidence: "Fixture"},
+    {id: "d", name: "Far Boyz", side: "B", pos: [40, 10], status: "active", evidence: "Fixture"});
+  const view = Stepper.view(g, 0);
+  const alt = [{id: "m", plan: {kind: "move", unitId: "a", destination: {pos: [12, 10]}, objectiveId: "o"}},
+    {id: "h", plan: {kind: "hold", unitId: "a", objectiveId: "o"}}];
+  const t = DC.table(view, alt, "A");
+  const row = label => t.rows.find(r => r.label === label).cells;
+  // moved to [12,10]: Boyz 8″, Nobz √5≈2.24″ (auto), Far Boyz 28″ (out of range)
+  const p8 = DC.chargeChance(game, 8), pN = DC.chargeChance(game, Math.hypot(1, 2));
+  assert.equal(pN, game === "aos" ? 1 : 35 / 36, "needs 2 in AoS, 3 in 40K");
+  assert.match(row("Charge threats")[0].text, new RegExp("^2 enemies can roll for it · Nobz " + Math.round(pN * 100) + "%, Boyz " + Math.round(p8 * 100) + "%"));
+  assert.match(row("Charge threats")[0].text, new RegExp("about " + Number((pN + p8).toFixed(2)) + " charges arrive"));
+  // held at [10,10]: Boyz 10″, Nobz √13≈3.6″
+  const pB = DC.chargeChance(game, 10), pN2 = DC.chargeChance(game, Math.hypot(3, 2));
+  assert.match(row("Charge threats")[1].text, /^2 enemies can roll for it/);
+  // the objective at [12,10]: moved unit on it, Nobz 2.24″ away contests; holding at 2″ is also in range
+  assert.equal(row("Objective contest")[0].text, "In range (3″ at the markers) · 1 enemy unit also in range: Nobz");
+  assert.ok(row("Objective contest")[0].measured);
+  assert.match(row("Objective contest")[1].text, /^In range/);
+  assert.equal(row("Change from option 1")[0].text, "Reference");
+  const delta = (pB + pN2) - (pN + p8);
+  assert.equal(row("Change from option 1")[1].text, "objective +2″ · nearest enemy +1.4″ · charges arriving " + (delta > 0 ? "+" : delta < 0 ? "−" : "±") + Number(Math.abs(delta).toFixed(1)));
+  assert.match(DC.html(t), /before it moves/);
+});
+test("AoS charge chance subtracts the ½″ combat range; 40K does not", () => {
+  assert.equal(DC.chargeChance("40k", 7.5), 15 / 36);assert.equal(DC.chargeChance("aos", 7.5), 21 / 36);
+  assert.equal(DC.chargeChance("40k", 12.5), 0);assert.equal(DC.chargeChance("aos", 12.5), 1 / 36);
+});
