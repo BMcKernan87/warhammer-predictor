@@ -397,6 +397,18 @@
           if(c.kind==="defence"&&onTgt&&kwOk(T)&&(!self||sp.casters.includes(T.name)))add(sp,c,false,side,{kind:sp.kind,p:pr,cv,unbind:sp.kind==="spell"&&unb,source:sp.source,from:sp.from});
         }
       }
+      // M12: auras of the manifestations this army can summon, weighted by the chance the SUMMON spell goes off
+      for(const sp of (X.known&&X.known.spells)||[]){
+        const m=sp.summon&&sp.manifest;if(!m||!m.found||!(m.auras||[]).length)continue;
+        const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=sp.kind==="spell"&&unbinders(otherX)>0;
+        const p=sp.kind==="prayer"?chantOdds(cv,0,0,1):castOdds(cv,0,unb?{mod:0}:null),pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
+        for(const a of m.auras){
+          const onAtt=a.kind==="attack",u=onAtt?U:T,applies=(a.side==="friendly")===(onAtt?own:!own);
+          if(!applies||!fitsKw(u,a.kw,a.not))continue;
+          out.push({id:sp.id+"#m"+out.length,src:sp.id,name:m.name+" ("+a.name+")",side,role:a.kind,scope:a.scope,companionOnly:false,mods:a.mods,label:a.label,cond:[],range:a.range,
+            kind:"manifestation",p:pr,cv,unbind:unb,source:sp.source,from:sp.name});
+        }
+      }
       for(const a of X.auras||[])for(const c of a.clauses){
         if(c.kind==="attack"&&affects(c,U,own))add(a,c,true,side,{kind:"aura",p:1,from:a.unit,name:a.name});
         if(c.kind==="defence"&&affects(c,T,!own))add(a,c,false,side,{kind:"aura",p:1,from:a.unit,name:a.name});
@@ -438,7 +450,7 @@
   /* Exact mixture over whether each ticked spell or prayer goes off (independent rolls): returns the scenarios
    * [{p, on:[ids]}]; auras and traits are always on. At most 6 chance-based options. */
   function scenarios(list){
-    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer")).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
+    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation")).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
     const out=[];
     for(let mask=0;mask<1<<ch.length;mask++){
       let p=1;const on=[...fixed];
@@ -471,6 +483,18 @@
 
   // ---------------------------------------------------------------- facts for Rules in play and Pip
   /* sides: {A:{rules, match, lores, formation}, B:{...}}; unitFacts: {A:[...],B:[...]} from aos_play.unitFacts */
+  // M11: the manifestation warscroll a SUMMON spell sets up, as the five-round replay reads it (aos_manifest.js)
+  const manLib=()=>(typeof window!=="undefined"&&window.WHManifest)||(typeof module!=="undefined"&&module.exports&&typeof require==="function"?require("./aos_manifest.js"):null);
+  function manifestOf(sp,rules,banishers){
+    const W=manLib();if(!W)return null;
+    const how=W.summonOf(sp.text),ws=how&&W.warscroll(how.name,rules||{});
+    if(!how)return null;
+    if(!ws)return {name:how.name,found:false};
+    const r=W.read(ws);
+    return {name:r.name||ws.name,found:true,banish:r.banish,banishOdds:banishOdds(r.banish),banishers,move:r.move,parts:how.parts,layoutRead:how.parts<2||!!how.layout,
+      setup:how.range,away:how.away,fights:r.fights,usable:r.usable,effects:W.describe(r),notPlayed:r.other.slice(),wildForm:r.wildForm,
+      auras:r.auras.filter(a=>a.kind==="attack"||a.kind==="defence").map(a=>({name:a.name,kind:a.kind,side:a.side,kw:a.kw,not:a.not,range:a.range,mods:a.mods,scope:a.scope,label:a.label}))};
+  }
   function compute(sides,unitFacts={}){
     const res={version:VERSION};
     const K={},AU={},TR={};
@@ -480,14 +504,16 @@
       TR[s]=[...traitEffects(X.rules,X.formation),...EN[s].filter(x=>x.found).map(x=>({id:x.id,name:x.name,source:x.kind.toLowerCase()+" on "+x.unit,declared:x.declared,target:x.target,unit:x.unit,unitName:x.entry.unit.name,entry:x.entry,
         clauses:x.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),unread:x.unread,text:x.text})).filter(t=>t.clauses.length)];}
     for(const s of ["A","B"]){
-      const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[];
+      const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[],banishers=K[o].casters.filter(c=>c.wizard||c.priest).length;
+      for(const sp of K[s].spells)if(sp.summon)sp.manifest=manifestOf(sp,(sides[s]||{}).rules,banishers);
       const spells=K[s].spells.map(sp=>{
         const p=sp.kind==="prayer"?chantOdds(sp.cv,0,0,3):castOdds(sp.cv,0,null),pu=sp.kind==="spell"&&unb.length?castOdds(sp.cv,0,{mod:0}):null;
         const calc=sp.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),mort=sp.clauses.filter(c=>c.kind==="mortal"||c.kind==="mortalDice");
         let best=null;
         if(mort.length&&sp.target&&sp.target.side!=="friendly")for(const T of enemyUnits){if(T.static)continue;const v=mortalFor(sp,T);if(v!=null&&(!best||v>best.v))best={unit:T.name,v};}
         return {...sp,odds:p?sp.kind==="prayer"?{thisTurn:p.thisTurn,within3:p.byTurn[2]}:{cast:p.cast,miscast:p.miscast}:null,vsUnbind:pu?pu.goesOff:null,
-          inCalc:calc.map(clauseText),mortal:best,order:sp.clauses.filter(c=>c.kind==="order").map(clauseText),heal:sp.clauses.filter(c=>c.kind==="heal").map(clauseText)};
+          inCalc:calc.map(clauseText),mortal:best,order:sp.clauses.filter(c=>c.kind==="order").map(clauseText),heal:sp.clauses.filter(c=>c.kind==="heal").map(clauseText),
+          ...(sp.summon?{manifest:sp.manifest}:{})};
       });
       res[s]={lores:K[s].lores,casters:K[s].casters,spells,unbinders:unb.length,auras:AU[s].map(a=>({unit:a.unit,name:a.name,range:a.range,inCalc:a.clauses.filter(c=>c.kind==="attack"||c.kind==="defence").map(clauseText),unread:a.unread.length})),
         traits:TR[s].filter(t=>!t.unit).map(t=>({name:t.name,source:t.source,inCalc:t.clauses.map(clauseText),declared:t.declared})),
@@ -510,7 +536,15 @@
         const eff=[...(x.inCalc.length?["attack calculator: "+x.inCalc.join(", ")]:[]),...(x.mortal?[`about ${(Math.round(x.mortal.v*10)/10)} mortal damage after wards on ${x.mortal.unit} if it goes off`]:[]),...x.order,...x.heal,...(x.unread.length?[x.unread.length+" sentence"+(x.unread.length>1?"s":"")+" not modelled"]:[])];
         return `${x.name} (${x.kind}, ${x.source==="warscroll"?x.from:x.from}; ${odds}${eff.length?"; "+eff.join("; "):""})`;}).join("; ")+".");
       const sm=X.spells.filter(x=>x.summon);
-      if(sm.length)L.push(`${n} manifestations it can summon: ${li(sm.map(x=>x.name+(x.cv!=null?" (casting value "+x.cv+", cast "+pct(x.odds&&x.odds.cast)+")":"")))} (manifestation warscrolls are not modelled).`);
+      if(sm.length)L.push(`${n} manifestations it can summon: ${li(sm.map(x=>{
+        const m=x.manifest,cv=x.cv!=null?(x.kind==="prayer"?"chanting value ":"casting value ")+x.cv+", "+(x.kind==="prayer"?"answered "+pct(x.odds&&x.odds.thisTurn)+" this turn":"cast "+pct(x.odds&&x.odds.cast)):"casting value not in the rules data";
+        if(!m)return x.name+" ("+cv+")";
+        if(!m.found)return x.name+" ("+cv+"; sets up "+m.name+", whose warscroll is not in the rules data)";
+        const bits=[cv,"set up within "+m.setup+"\""+(m.away?", more than "+m.away+"\" from enemy units":""),
+          m.banish!=null?"banishment "+m.banish+"+ (one enemy attempt "+pct(m.banishOdds)+", "+(m.banishers?m.banishers+" enemy WIZARD or PRIEST":"no enemy WIZARD or PRIEST")+" to try)":"banishment value not read",
+          m.move>0?"moves "+m.move+"\"":m.move===0?"does not move":"Move not read",...(m.parts>1?[m.parts+" parts"+(m.layoutRead?"":" (set-up rule not read)")]:[]),
+          m.usable?"in the replay: "+m.effects:"no effect the replay applies",...(m.notPlayed.length?["not modelled: "+m.notPlayed.join(", ")]:[])];
+        return m.name+" ("+bits.join("; ")+")";}),12)}. Manifestations are not units: they never count for objective control.`);
       if(X.auras.length)L.push(`${n} auras: ${li(X.auras.map(a=>a.unit+": "+a.name+(a.range?" ("+a.range+"\")":"")+(a.inCalc.length?" [attack calculator: "+a.inCalc.join(", ")+"]":" [listed, not modelled]")),10)}.`);
       if((X.enhancements||[]).length)L.push(`${n} enhancements in the list: ${X.enhancements.map(e=>e.found===false?`${e.name} on ${e.unit} (not found in the faction rules; check the name)`:`${e.name} (${e.kind} on ${e.unit}${e.read.length?"; "+(e.declared?"used during the battle: ":"")+e.read.join(", "):""}${e.unread?"; not modelled: "+e.unreadKinds:""})`).join("; ")}.`);
       if(X.traits.length)L.push(`${n} battle traits and formation clauses offered in the attack calculator: ${li(X.traits.map(t=>t.name+" ("+t.source+"): "+t.inCalc.join(", ")))}.`);
@@ -522,7 +556,9 @@
   function oddsRows(){
     const cast=[5,6,7,8,9,10].map(cv=>({cv,cast:castOdds(cv).cast,plus1:castOdds(cv,1).cast,unbind:castOdds(cv,0,{mod:0}).goesOff,unbindPlus1:castOdds(cv,1,{mod:0}).goesOff}));
     const chant=[3,4,5,6,7,8].map(cv=>{const a=chantOdds(cv,0,0,3),b=chantOdds(cv,1,0,1);return {cv,turn1:a.byTurn[0],plus1:b.thisTurn,turn2:a.byTurn[1],turn3:a.byTurn[2]};});
-    return {cast,chant};
+    // M12: Banish Manifestation, 2D6 + 1 for each enemy manifestation after the first
+    const banish=[5,6,7,8,9,10].map(bv=>({bv,one:banishOdds(bv,0),two:banishOdds(bv,1),three:banishOdds(bv,2)}));
+    return {cast,chant,banish};
   }
   function oddsHtml(esc=s=>String(s)){
     const R=oddsRows(),td=v=>`<td class="num">${pct(v)}</td>`;
@@ -532,11 +568,16 @@ ${R.cast.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.cast)}${td(r.plus1)}${td
 <div class="scroll"><table class="ot-t"><caption class="src">Prayers: chance it is answered, starting with no ritual points. Each turn the priest answers if the chanting roll (D6) plus banked points reaches the value, otherwise banks the roll; an unmodified 1 fails and loses D3 points.</caption>
 <thead><tr><th>Chanting value</th><th class="num">This turn</th><th class="num">This turn, +1</th><th class="num">Within 2 turns</th><th class="num">Within 3 turns</th></tr></thead><tbody>
 ${R.chant.map(r=>`<tr><th scope="row">${r.cv}</th>${td(r.turn1)}${td(r.plus1)}${td(r.turn2)}${td(r.turn3)}</tr>`).join("")}</tbody></table></div>
+<div class="scroll"><table class="ot-t"><caption class="src">Banish Manifestation: chance one attempt removes an enemy manifestation (2D6 equal to or above its banishment value, +1 for each enemy manifestation on the battlefield after the first). A WIZARD or PRIEST uses it instead of a spell or prayer, on a manifestation within 30" that was not summoned this turn.</caption>
+<thead><tr><th>Banishment value</th><th class="num">1 enemy manifestation</th><th class="num">2</th><th class="num">3</th></tr></thead><tbody>
+${R.banish.map(r=>`<tr><th scope="row">${r.bv}+</th>${td(r.one)}${td(r.two)}${td(r.three)}</tr>`).join("")}</tbody></table></div>
 <p class="src">Exact dice maths from the core rules' Magic section. Casting and chanting modifiers have no cap in the core rules. A priest that chants another prayer, or uses Sacred Rites, changes the banking; that is not shown here.</p>`;
   }
   // one casting or chanting check from typed values (Rule checks)
   function checkText(f){
-    const cv=num(f.cv),mod=+f.mod||0;if(cv==null)return "Enter the casting or chanting value.";
+    const cv=num(f.cv),mod=+f.mod||0;if(cv==null)return f.kind==="banish"?"Enter the banishment value.":"Enter the casting or chanting value.";
+    if(f.kind==="banish"){const n=Math.max(1,Math.min(6,num(f.mans)||1)),p=banishOdds(cv,n-1);
+      return `Banished: ${pct(p)} (2D6${n>1?" + "+(n-1)+" for the other enemy manifestation"+(n>2?"s":""):""} needs ${cv}+). Used instead of a spell or prayer; the banishment roll is not changed by casting modifiers or Magical Intervention's −1.`;}
     if(f.kind==="prayer"){const turns=Math.max(1,Math.min(5,num(f.turns)||1)),r=chantOdds(cv,mod,num(f.rp)||0,turns);
       return `Answered this turn: ${pct(r.thisTurn)}${turns>1?"; within "+turns+" turns, banking when it falls short: "+pct(r.byTurn[turns-1]):""}. An unmodified 1 (1 in 6) fails and loses D3 ritual points.`;}
     const r=castOdds(cv,mod,f.unbind===""||f.unbind==null?null:{mod:+f.unbind||0});
