@@ -119,6 +119,8 @@
       let enemyDistance=Infinity;
       for(const u of foes)enemyDistance=Math.min(enemyDistance,distance(u.pos,pos));
       if(enemyDistance<=shape.away+1e-8)continue;
+      // set-up bans from the other army's manifestations (deps.bans: [{pos, range}])
+      if((deps.bans||[]).some(b=>distance(b.pos,pos)<=b.range+1e-8))continue;
       candidates.push({pos,edgeDistance,enemyDistance});
     }
     if(!candidates.length)return null;

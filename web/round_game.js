@@ -184,7 +184,7 @@
         if(mansOn&&(summons.length||unsummoned.length))checks.add((k==="own"?"You":"Opponent")+" · manifestations in the replay: "+(summons.join(". ")||"none")+
           (unsummoned.length?". Not summoned (no effect the replay can apply, or the warscroll is not in the data): "+unsummoned.join(", "):"")+".");
       }
-      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed (rule 7.1, Severed Connection, is not read, so it stays when its caster is destroyed). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position.");
+      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed ("+(cfg.severed===true?"what-if on: also removed when its caster is destroyed, as a launch-era secondary source says; rule 7.1, Severed Connection, was not read":"rule 7.1, Severed Connection, is not read, so it stays when its caster is destroyed")+"). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position. Part moves (\u201cset it up again within N\u2033 of the other part\u201d): the part farther from the enemy goes to the spot closest to an enemy unit, then rolls for each enemy unit near it when the ability says so; a keyword that takes 1 charge dice away is applied until its owner\u2019s next turn. Teleports: before moving, the unit whose route to a marker its army does not hold gets shorter by more than its Move is set up by the other part and makes no normal move that phase. Set-up bans stop the other army\u2019s reserves and teleports being set up within range of any part.");
       checks.add("Spells and prayers: one attempt per WIZARD or PRIEST (power levels are not in the rules data), each once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero phase; conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
     }
     const goals=new Map(markers.map(m=>[m.id,m]));
@@ -271,7 +271,13 @@
       ...(mansOn?{manifestations:liveMans().map(m=>({id:m.id,side:m.side,name:m.name,pos:copy(m.pos),parts:(m.parts||[m.pos]).map(copy),unit:!!m.token,caster:m.caster,summoned:m.summoned,
         banish:m.man.banish,move:m.man.move,effects:manRules.describe(m.man)}))}:{})});
     const shiftParts=(m,to)=>{const dx=to[0]-m.pos[0],dy=to[1]-m.pos[1];if(m.parts)m.parts=m.parts.map(p=>[p[0]+dx,p[1]+dy]);m.pos=copy(to);};
-    const liveMans=()=>mans.filter(m=>!m.gone).map(m=>{if(m.token&&m.token.pos)shiftParts(m,m.token.pos);return m;});
+    // N1 (what-if, cfg.severed): a manifestation is removed when the unit that summoned it is destroyed. The 2026-27
+    // rule 7.1 text was not read; a launch-era secondary source says so. Off by default.
+    const severed=mansOn&&cfg.severed===true;
+    const sever=()=>{if(!severed)return;for(const m of mans.filter(m=>!m.gone)){const c=units.find(u=>u.id===m.caster);
+      if(c&&!(c.models>0)){m.gone=turn;if(m.token){m.token.pos=null;m.token.removed="Removed in turn "+turn+" (caster destroyed)";}
+        describe("spell",{id:m.id},m.name+" is removed from play: its caster "+c.id+" "+c.name+" was destroyed (what-if: Severed Connection read from a secondary source).",{magic:"severed",manifestation:m.id,caster:c.id});}}};
+    const liveMans=()=>{sever();return mans.filter(m=>!m.gone).map(m=>{if(m.token&&m.token.pos)shiftParts(m,m.token.pos);return m;});};
     const mDist=(m,p)=>manRules.dist(m,p);
     const fitsU=(u,kw,not)=>!kw&&!not||!!magic?.fitsKw((pieces.get(u.id)?.members||[])[0]?.unit||{keywords:[]},kw,not);
     // A unit's control score with the manifestations' changes, never below 0 (the replay's reading).
@@ -313,7 +319,7 @@
     }
     function move(only=null){
       // models can move through manifestations; one with a Move has a combat range like a unit (7.0)
-      const opposing=live(other(active)).filter(v=>!v.manifestation||v.move>0),friends=only?[only]:live(active).filter(u=>!u.manifestation);
+      const opposing=live(other(active)).filter(v=>!v.manifestation||v.move>0),friends=only?[only]:live(active).filter(u=>!u.manifestation&&u.teleported!==turn);
       // Reserve one group on a held marker. Surplus groups may reinforce
       // contested objectives or look for a new scoring opportunity.
       const keepers=new Set();
@@ -381,7 +387,7 @@
       if(aosArrive){
         if(round<reserveRound)return;
         for(const u of available.filter(x=>x.side===active&&x.waiting==="reserves"&&x.arrival)){
-          const entry=reserveRules.place({...board,markers},active,u.arrival.shape,available.filter(on),graph,o.boardDeps);
+          const bans=setupBans(active),entry=reserveRules.place({...board,markers},active,u.arrival.shape,available.filter(on),graph,bans.length?{...o.boardDeps,bans}:o.boardDeps);
           if(!entry){describe("reserve",u,"No clear placement "+reserveRules.describeShape(u.arrival.shape)+". Retry next turn.");continue;}
           u.pos=copy(entry.pos);u.goal=entry.goal;u.waiting=null;u.moved=true;u.arrived=turn;
           describe("arrival",u,u.arrival.name+" ("+u.arrival.source+") · "+entry.reason+" Set up this turn: no normal move, but it may charge."+
@@ -675,23 +681,26 @@
     }
     function chargeRoll(u,k,plan,tag="charge",prefix=""){
       const {v,t,length}=plan,cm=chargeMod(u);
-      const dice=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag,i)*6));
+      // N2: a STOMPED-style keyword from a manifestation: 1 fewer charge dice (minimum 1) until its owner's next turn
+      const stomp=u.stomped&&!(active===u.stomped.side&&turn>u.stomped.from)?u.stomped:null,nd=stomp?1:2;
+      const dice=[...Array(nd).keys()].map(i=>1+Math.floor(draw(seed,turn,u.key,tag,i)*6));
       // 40K also checks the nominated target against the full roll.
       // Reaching engagement range alone cannot satisfy that check.
       const gap=rangedTo(u,v);
       const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8));
-      let success=dice[0]+dice[1]+cm.value>=required,reroll=null;
+      const sum=d=>d.reduce((a,b)=>a+b,0);
+      let success=sum(dice)+cm.value>=required,reroll=null;
       // Forward to Victory (1 CP): re-roll a failed charge roll.
       if(!success&&aos&&spend(k,"Forward to Victory","charge",1,0,u)){
-        reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
-        success=reroll[0]+reroll[1]+cm.value>=required;
+        reroll=[...Array(nd).keys()].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
+        success=sum(reroll)+cm.value>=required;
       }
       if(success){shift(u,t,"charge");u.charged=true;}
-      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(cm.from.length?" "+cm.from.join(" ")+" = "+(dice[0]+dice[1]+cm.value):"")+
+      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(stomp?" (one dice: "+stomp.name+")":"")+(cm.from.length?" "+cm.from.join(" ")+" = "+(sum(dice)+cm.value):"")+
         (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
         (success?". Reached the target.":". Stay at the end of the normal move."),
         {target:v.id,dice,required,success,distance:length,gap,...(cm.from.length?{chargeMod:cm.value,chargeFrom:cm.from}:{}),...(reroll?{reroll,command:"Forward to Victory",cost:1}:{}),
-          ...(prefix?{counter:true}:{})});
+          ...(prefix?{counter:true}:{}),...(stomp?{stomped:stomp.name}:{})});
     }
     function charges(){
       for(const u of live(active)){
@@ -1049,6 +1058,7 @@
       const z=other(k);
       for(const m of liveMans().filter(x=>x.side===k))for(const p of m.man.pulses.filter(x=>!x.combat)){
         if(p.when==="new"&&m.summoned!==turn||p.when==="old"&&m.summoned===turn)continue;
+        if(p.perPart){perPartPulse(m,p,k,die);continue;}
         const src={id:m.id,key:["manifestation",m.id],pos:m.pos},tag="pulse-"+p.name;
         const targets=live(z).filter(v=>mDist(m,v.pos)<=p.range+1e-8).sort(leader),bits=[];
         let dealt=0;
@@ -1061,6 +1071,83 @@
         describe("spell",src,m.name+" · "+p.name+": "+(targets.length?bits.join("; "):"no enemy unit within "+p.range+"\u2033")+".",
           {magic:"manifestation",spell:p.name,manifestation:m.id,damage:dealt,targets:targets.map(v=>v.id)});
       }
+    }
+    // N2: one enemy unit within range of each part (each unit once; the closest unpicked one, by id), D3, on the
+    // stated roll mortal damage equal to the roll.
+    function perPartPulse(m,p,k,die){
+      const z=other(k),src={id:m.id,key:["manifestation",m.id],pos:m.pos},tag="part-"+p.name,picked=new Set(),bits=[];let dealt=0;
+      for(const [i,q] of (m.parts||[m.pos]).entries()){
+        const v=live(z).filter(v=>!picked.has(v.id)&&pointDistance(q,v.pos)<=p.range+1e-8).sort((a,b)=>pointDistance(q,a.pos)-pointDistance(q,b.pos)||leader(a,b))[0];
+        if(!v)continue;picked.add(v.id);
+        const r=die(src,tag,v.id,3);
+        if(r<p.need){bits.push("part "+(i+1)+": "+v.id+" rolled "+r);continue;}
+        const hit=inflict(k,src,v,r,tag+"-"+v.id);dealt+=hit.damage;
+        bits.push("part "+(i+1)+": "+v.id+" rolled "+r+": "+r+" mortal damage"+(hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+(hit.destroyed?", "+hit.destroyed+" slain":""));
+      }
+      describe("spell",src,m.name+" · "+p.name+": "+(bits.length?bits.join("; "):"no enemy unit within "+p.range+"\u2033 of any part")+".",
+        {magic:"manifestation",spell:p.name,manifestation:m.id,damage:dealt,targets:[...picked]});
+    }
+    // N2: in its army's movement phase, a manifestation that can set one part up again near the other moves the part
+    // farther from the enemy to the spot (within the stated distance of the other part) closest to an enemy unit,
+    // then rolls for each enemy unit near it when the ability says so.
+    function manifestationHops(){
+      if(!mansOn)return;
+      const k=active,z=other(k);
+      for(const m of liveMans().filter(x=>x.side===k&&x.man.hops.length&&(x.parts||[]).length>1&&x.summoned!==turn))for(const h of m.man.hops){
+        const foes=live(z);if(!foes.length)continue;
+        const near=q=>Math.min(...foes.map(v=>pointDistance(q,v.pos)));
+        const order=m.parts.map((q,i)=>({i,d:near(q)})).sort((a,b)=>b.d-a.d),i=order[0].i,stay=m.parts.filter((_,j)=>j!==i);
+        const spot=manRules.place({caster:stay[0],range:h.gap,away:h.away,minEnemy:h.away!=null?h.away:1,enemies:foes,friends:live(k),markers,graph,aim:"enemy",reach:0,side:k,
+          taken:stay,layout:{rule:"each",gap:h.gap},free:true});
+        if(!spot||near(spot)>=near(m.parts[i])-1e-8)continue;
+        const from=m.parts[i];m.parts[i]=copy(spot);if(i===0){m.pos=copy(spot);if(m.token)m.token.pos=copy(spot);}
+        moves.push({id:m.id,points:[copy(from),copy(spot)],kind:"manifestation",distance:pointDistance(from,spot),setUp:true});
+        const src={id:m.id,key:["manifestation",m.id],pos:spot},bits=[];let dealt=0;
+        if(h.dmg)for(const v of foes.filter(v=>pointDistance(spot,v.pos)<=h.dmg.range+1e-8).sort(leader)){
+          const r=1+Math.floor(draw(seed,turn,src.key,"hop-"+h.name,v.id.length+v.id.charCodeAt(v.id.length-1))*3);
+          if(r<h.dmg.need){bits.push(v.id+" rolled "+r);continue;}
+          const hit=inflict(k,src,v,r,"hop-"+h.name+"-"+v.id);dealt+=hit.damage;
+          if(h.stomp&&on(v)){v.stomped={side:k,from:turn,name:h.stomp};}
+          bits.push(v.id+" rolled "+r+": "+r+" mortal damage"+(hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+(hit.destroyed?", "+hit.destroyed+" slain":"")+(h.stomp&&on(v)?", "+h.stomp+" (1 fewer charge dice until "+label(k)+"'s next turn)":""));
+        }
+        describe("spell",src,m.name+" · "+h.name+": part "+(i+1)+" set up again at "+spot.map(n=>places(n)+"\u2033").join(", ")+" (within "+h.gap+"\u2033 of the other part)"+
+          (h.dmg?(bits.length?"; "+bits.join("; "):"; no enemy unit within "+h.dmg.range+"\u2033"):"")+".",{magic:"manifestation",spell:h.name,manifestation:m.id,part:i+1,damage:dealt,pos:copy(spot)});
+      }
+    }
+    // N2: a teleport manifestation sets one friendly unit up again by its other part, before the movement phase's
+    // moves: the unit (not in combat, wholly within range of one part) whose route to its closest marker not held by
+    // its army gets shorter by more than its Move. A unit set up this way makes no normal move that phase (policy).
+    function bridgeTeleports(){
+      if(!mansOn)return;
+      const k=active,z=other(k),bans=setupBans(k);
+      for(const m of liveMans().filter(x=>x.side===k&&x.man.bridge&&(x.parts||[]).length>1&&x.summoned!==turn)){
+        const B=m.man.bridge,goalsOf=u=>markers.filter(x=>x.owner!==k);
+        let best=null;
+        for(const u of live(k).filter(u=>!u.manifestation&&!engaged(u).length&&u.teleported!==turn&&u.ran!==turn)){
+          const a=m.parts.findIndex(q=>pointDistance(q,u.pos)<=B.from-1+1e-8);if(a<0)continue;
+          const q=m.parts[a===0?1:0],gs=goalsOf(u);if(!gs.length)continue;
+          const routeTo=p=>Math.min(...gs.map(g=>graph.route(p,g.pos)?.distance??Infinity));
+          const now=routeTo(u.pos);
+          for(let x=Math.ceil(q[0]-B.to);x<=q[0]+B.to;x++)for(let y=Math.ceil(q[1]-B.to);y<=q[1]+B.to;y++){
+            const p=[x,y];
+            if(pointDistance(p,q)>B.to-1+1e-8||!graph.valid(p)||live(z).some(v=>pointDistance(p,v.pos)<=B.away+1e-8)||
+              units.some(w=>w!==u&&on(w)&&pointDistance(p,w.pos)<=1+1e-8)||bans.some(b=>pointDistance(p,b.pos)<=b.range+1e-8))continue;
+            const gain=now-routeTo(p);
+            if(gain>u.move+1e-8&&(!best||gain>best.gain+1e-9))best={u,p,gain};
+          }
+        }
+        if(!best)continue;
+        const {u,p}=best,from=copy(u.pos);
+        u.pos=copy(p);u.moved=true;u.teleported=turn;
+        moves.push({id:u.id,points:[from,copy(p)],kind:"teleport",distance:pointDistance(from,p),setUp:true});
+        describe("spell",{id:m.id},m.name+" · "+B.name+": "+u.id+" "+u.name+" is set up again at "+p.map(n=>places(n)+"\u2033").join(", ")+
+          " (wholly within "+B.to+"\u2033 of the other part, more than "+B.away+"\u2033 from enemy units), "+places(best.gain)+"\u2033 closer to a marker; no normal move this phase.",
+          {magic:"manifestation",spell:B.name,manifestation:m.id,target:u.id,gain:best.gain,pos:copy(p)});
+      }
+    }
+    // N2: points where side k's units cannot be set up ("Enemy units cannot be set up within N\u2033 of either part")
+    function setupBans(k){
+      return mansOn?liveMans().filter(m=>m.side!==k&&m.man.noSetup).flatMap(m=>(m.parts||[m.pos]).map(pos=>({pos,range:m.man.noSetup.range,name:m.name}))):[];
     }
     // M8: end-of-turn mortal damage from a manifestation that fights, on the enemy unit in combat with it that it hurts most.
     function manifestationCombatPulses(){
@@ -1189,7 +1276,7 @@
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
       if(aos){castSpells();magicalIntervention();}
-      disembark("tactical");move();if(aos){manifestationMoves();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
+      disembark("tactical");if(aos)bridgeTeleports();move();if(aos){manifestationMoves();manifestationHops();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
       if(aos){powerThrough();manifestationCombatPulses();manifestationHeals("end");}
