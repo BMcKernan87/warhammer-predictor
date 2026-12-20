@@ -34,7 +34,13 @@
     const t=clean(text),m=t.match(/Set up (?:an? |the )?(?:first part of (?:the |an? )?)?(.+?) (?:wholly )?within (\d+)" of (?:and visible to )?the (?:caster|chanter)/i);
     if(!m)return null;
     const away=t.match(/more than (\d+)" from all enemy units/i),parts=t.match(/has (\d) parts/i);
-    return {name:m[1].trim().replace(/ (endless spell|invocation|spell)$/i,""),range:+m[2],away:away?+away[1]:null,parts:parts?+parts[1]:1,visible:/visible to (?:them|the caster|the chanter)/i.test(t)};
+    // M9: how the parts are set up relative to each other
+    const anyOne=t.match(/parts that must each be set up within (\d+)" of at least 1 other part/i),each=t.match(/parts that must be set up within (\d+)" of each other/i),
+      exact=t.match(/set up the (?:second|other)(?: and third)? parts? exactly (\d+)" from the first part(?: and exactly \d+" from each other)?/i),ring=/parts that must be set up touching each other/i.test(t);
+    const n=parts?+parts[1]:exact?(/second and third/i.test(t)?3:2):1;
+    const layout=n<2?null:anyOne?{rule:"any",gap:+anyOne[1]}:each?{rule:"each",gap:+each[1]}:exact?{rule:"exact",gap:+exact[1]}:ring?{rule:"touch",gap:2}:null;
+    return {name:m[1].trim().replace(/ (endless spell|invocation|spell)$/i,""),range:+m[2],away:away?+away[1]:null,parts:n,layout,
+      firstOnly:/first part of/i.test(t),visible:/visible to (?:them|the caster|the chanter)/i.test(t)};
   }
   /* The manifestation's warscroll: in the army's own units or the universal manifestations (rules.manifestations). */
   function warscroll(name,rules){
@@ -56,7 +62,7 @@
     const out={name:unit.name,move,moveText,banish:num(st.Control),save:num(st.Save),health:num(st.Health),ward:num(st.Ward),
       weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],heals:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
     for(const a of unit.abilities||[]){
-      if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;continue;}
+      if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;out.armedParts=/each part of this MANIFESTATION is armed with/i.test(a.text||"");continue;}
       if(/^wild form$/i.test(clean(a.name)))out.wildForm=true;
       let t=clean(a.text).replace(/this MANIFESTATION's/gi,"this unit's").replace(/this MANIFESTATION/gi,"this unit");
       // "When this MANIFESTATION is set up, the range of this ability is 6". ... within range of this MANIFESTATION's ability."
@@ -103,13 +109,19 @@
   /* A set-up point for a summoned manifestation on a 1" grid: wholly within the spell's range of the caster (its
    * centre at least 1" inside), visible to it, clear of solid terrain, more than the stated distance from every
    * enemy unit (and outside 3" of them anyway), more than 1" from every unit, then the best point for its aim. */
+  // o.taken: parts already set up; o.layout {rule any|each|exact|touch, gap}: where the next part may go;
+  // o.free: no caster range or visibility (the later parts of a manifestation whose first part alone is set up by range)
   function place(o){
-    const {caster,range,away,enemies,friends,markers,graph,aim,reach,side,friendFits}=o;
+    const {caster,range,away,enemies,friends,markers,graph,aim,reach,side,friendFits}=o,taken=o.taken||[],lay=o.layout;
     const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const fitsLayout=p=>!taken.length||taken.every(q=>d(p,q)>=1-1e-8)&&(lay.rule==="any"?taken.some(q=>d(p,q)<=lay.gap+1e-8):
+      lay.rule==="exact"?taken.every(q=>Math.abs(d(p,q)-lay.gap)<=.5+1e-8):taken.every(q=>d(p,q)<=lay.gap+1e-8));
     let best=null;
-    for(let x=Math.ceil(caster[0]-range);x<=caster[0]+range;x++)for(let y=Math.ceil(caster[1]-range);y<=caster[1]+range;y++){
+    const box=taken.length&&o.free?{x0:taken[0][0]-lay.gap-1,x1:taken[0][0]+lay.gap+1,y0:taken[0][1]-lay.gap-1,y1:taken[0][1]+lay.gap+1}:
+      {x0:caster[0]-range,x1:caster[0]+range,y0:caster[1]-range,y1:caster[1]+range};
+    for(let x=Math.ceil(box.x0);x<=box.x1;x++)for(let y=Math.ceil(box.y0);y<=box.y1;y++){
       const p=[x,y];
-      if(d(p,caster)>range-1+1e-8||!graph.valid(p)||!graph.visible(caster,p))continue;
+      if(!(taken.length&&o.free)&&(d(p,caster)>range-1+1e-8||!graph.visible(caster,p))||!graph.valid(p)||!fitsLayout(p))continue;
       if(enemies.some(e=>d(p,e.pos)<=Math.max(away||0,3)+1e-8)||[...enemies,...friends].some(u=>d(p,u.pos)<=1+1e-8))continue;
       let score;
       if(aim==="marker"){
@@ -121,6 +133,20 @@
     }
     return best&&best.pos;
   }
+  /* M9: every part of a manifestation, first to last, each by place() with the layout the SUMMON spell states;
+   * null when a part has no legal spot. */
+  function placeAll(o){
+    const n=o.parts||1,out=[];
+    for(let i=0;i<n;i++){const p=place({...o,taken:out,free:i>0&&o.firstOnly});if(!p)return null;out.push(p);}
+    return out;
+  }
+  // distance from a point to the closest part of a manifestation ({pos, parts?})
+  const dist=(m,p)=>Math.min(...(m.parts&&m.parts.length?m.parts:[m.pos]).map(q=>Math.hypot(q[0]-p[0],q[1]-p[1])));
+  /* Weapons of a manifestation whose parts are each armed: Attacks summed over the parts (one profile, the same total). */
+  function armParts(unit,n){
+    if(n<2)return unit;
+    return {...unit,weapons:(unit.weapons||[]).map(w=>({...w,A:Array(n).fill(String(w.A||"1").replace(/\s+/g,"")).join("+")}))};
+  }
   /* Aura entries for one attack, in the shape aos_play.attackCompute reads from opts.magic: modifiers from the
    * manifestations on the board that reach the attacker (role "attack") or the unit attacked (role "defence").
    * mans: [{side, pos, man}], fits(unit, kw, not): keyword test, att/def: replay tokens with side and pos. */
@@ -131,7 +157,7 @@
       const subject=a.kind==="attack"?att:def,own=subject.side===m.side;
       // manifestations are not affected by friendly abilities (7.0)
       if(own&&subject.manifestation)continue;
-      if((a.side==="friendly")!==own||d(subject.pos,m.pos)>a.range+1e-8||!fits(subject,a.kw,a.not))continue;
+      if((a.side==="friendly")!==own||dist(m,subject.pos)>a.range+1e-8||!fits(subject,a.kw,a.not))continue;
       out.push({name:m.man.name+" ("+a.name+")",label:a.label,role:a.kind,mods:{...a.mods},scope:a.scope,friendly:own,manifestation:m.id});
     }
     return out;
@@ -141,7 +167,7 @@
   function controlChange(mans,u,fits){
     const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let v=0;const from=[];
     for(const m of mans)for(const a of m.man.auras){
-      if(a.kind!=="control"||(a.side==="friendly")!==(u.side===m.side)||d(u.pos,m.pos)>a.range+1e-8||!fits(u,a.kw,a.not))continue;
+      if(a.kind!=="control"||(a.side==="friendly")!==(u.side===m.side)||dist(m,u.pos)>a.range+1e-8||!fits(u,a.kw,a.not))continue;
       v+=a.value;from.push(m.man.name);
     }
     return {value:v,from};
@@ -153,7 +179,7 @@
     return bits.join("; ");
   }
   const RULES="Manifestations (core rules 7.0 and 7.2): summoned with the SUMMON spell or prayer of their lore and set up as that spell says; they are not units, so they never count towards objective control (control scores belong to units); Banish Manifestation is used instead of a spell or prayer on a manifestation within 30\" that was not summoned this turn, 2D6 plus 1 for each enemy manifestation after the first, removed on its banishment value or more.";
-  const api={summonOf,warscroll,read,place,auraEntries,controlChange,describe,isMan,RULES};
+  const api={summonOf,warscroll,read,place,placeAll,dist,armParts,auraEntries,controlChange,describe,isMan,RULES};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHManifest=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

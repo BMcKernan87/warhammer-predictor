@@ -181,7 +181,7 @@
         if(mansOn&&(summons.length||unsummoned.length))checks.add((k==="own"?"You":"Opponent")+" · manifestations in the replay: "+(summons.join(". ")||"none")+
           (unsummoned.length?". Not summoned (no effect the replay can apply, or the warscroll is not in the data): "+unsummoned.join(", "):"")+".");
       }
-      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up as one part on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed (rule 7.1, Severed Connection, is not read, so it stays when its caster is destroyed). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities and parts are not played.");
+      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed (rule 7.1, Severed Connection, is not read, so it stays when its caster is destroyed). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position.");
       checks.add("Spells and prayers: one attempt per WIZARD or PRIEST (power levels are not in the rules data), each once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero phase; conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
     }
     const goals=new Map(markers.map(m=>[m.id,m]));
@@ -265,9 +265,11 @@
     const describe=(kind,u,text,extra={})=>events.push({kind,id:u?.id,text,...extra});
     const position=()=>({markers:markers.map(m=>({...m,pos:copy(m.pos)})),
       units:units.map(u=>({...u,pos:copy(u.pos),key:copy(u.key)})),
-      ...(mansOn?{manifestations:mans.filter(m=>!m.gone).map(m=>({id:m.id,side:m.side,name:m.name,pos:copy(m.token?m.token.pos:m.pos),unit:!!m.token,caster:m.caster,summoned:m.summoned,
+      ...(mansOn?{manifestations:liveMans().map(m=>({id:m.id,side:m.side,name:m.name,pos:copy(m.pos),parts:(m.parts||[m.pos]).map(copy),unit:!!m.token,caster:m.caster,summoned:m.summoned,
         banish:m.man.banish,move:m.man.move,effects:manRules.describe(m.man)}))}:{})});
-    const liveMans=()=>mans.filter(m=>!m.gone).map(m=>m.token?Object.assign(m,{pos:copy(m.token.pos)}):m);
+    const shiftParts=(m,to)=>{const dx=to[0]-m.pos[0],dy=to[1]-m.pos[1];if(m.parts)m.parts=m.parts.map(p=>[p[0]+dx,p[1]+dy]);m.pos=copy(to);};
+    const liveMans=()=>mans.filter(m=>!m.gone).map(m=>{if(m.token&&m.token.pos)shiftParts(m,m.token.pos);return m;});
+    const mDist=(m,p)=>manRules.dist(m,p);
     const fitsU=(u,kw,not)=>!kw&&!not||!!magic?.fitsKw((pieces.get(u.id)?.members||[])[0]?.unit||{keywords:[]},kw,not);
     // A unit's control score with the manifestations' changes, never below 0 (the replay's reading).
     const ocOf=mansOn?u=>{if(u.oc==null)return null;const c=manRules.controlChange(liveMans(),u,fitsU);u.ocCut=c.value||0;return Math.max(0,u.oc+c.value);}:null;
@@ -649,7 +651,7 @@
       }
       if(mansOn)for(const m of liveMans())for(const a of m.man.auras.filter(x=>x.kind==="charge")){
         const own=m.side===u.side;
-        if((a.side==="friendly")!==own||u.manifestation&&own||pointDistance(u.pos,m.pos)>a.range+1e-8||!fitsU(u,a.kw,a.not))continue;
+        if((a.side==="friendly")!==own||u.manifestation&&own||mDist(m,u.pos)>a.range+1e-8||!fitsU(u,a.kw,a.not))continue;
         add(a.value,m.name);
       }
       return {value,from};
@@ -827,10 +829,13 @@
             // "If there is not a friendly X on the battlefield"; not one removed from play this turn (7.0)
             if(mans.some(m=>m.side===k&&m.name===sp.man.name&&(!m.gone||m.gone===turn)))continue;
             const friendFits=w=>sp.man.auras.filter(a=>a.side==="friendly").some(a=>fitsU(w,a.kw,a.not));
-            pos=manRules.place({caster:u.pos,range:sp.summoning.range,away:sp.summoning.away,enemies:live(z),friends:live(k),markers,graph,
-              aim:sp.man.aim,reach:sp.man.reach,side:k,friendFits});
-            if(!pos)continue;
-            opts.push({sp,target:null,score:2000+odds,pos});continue;
+            // M9: every part, by the layout the SUMMON spell states (one part when the layout is not read)
+            const so=sp.summoning,many=so.parts>1&&so.layout;
+            const parts=manRules.placeAll({caster:u.pos,range:so.range,away:so.away,enemies:live(z),friends:live(k),markers,graph,
+              aim:sp.man.aim,reach:sp.man.reach,side:k,friendFits,parts:many?so.parts:1,layout:so.layout,firstOnly:so.firstOnly});
+            if(!parts)continue;
+            pos=parts[0];
+            opts.push({sp,target:null,score:2000+odds,pos,parts});continue;
           }
           if(sp.damage){
             target=sp.target.closest?closest(live(z).filter(v=>graph.visible(u.pos,v.pos)),v=>rangedTo(u,v)):closest(live(z).filter(v=>fits(sp,v)),v=>v.wounds);
@@ -860,7 +865,7 @@
         }
         if(!opts.length)continue;
         opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
-        const {sp,target:v,pos}=opts[0],tag=kind+"-"+sp.name+(mi?"-mi":""),what=kind==="spell"?"casting value":"chanting value";
+        const {sp,target:v,pos,parts}=opts[0],tag=kind+"-"+sp.name+(mi?"-mi":""),what=kind==="spell"?"casting value":"chanting value";
         // M2: the chance before rolling, shown on the event (unbinding counted when an enemy WIZARD is within 30")
         const foeNear=kind==="spell"&&live(z).some(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8);
         const pre=kind==="spell"?magic.castOdds(sp.cv,mod,foeNear?{mod:0}:null):magic.chantOdds(sp.cv,mod,u.ritual||0);
@@ -904,11 +909,12 @@
           head=nm+" · answered on "+dice[0]+sg+(bank?" + "+bank+" ritual points":"");
         }
         if(sp.summoning){
-          const m={id:(k==="own"?o.side:o.side==="A"?"B":"A")+"m"+(++manCount),side:k,name:sp.man.name,pos:copy(pos),caster:u.id,summoned:turn,man:sp.man};
+          const m={id:(k==="own"?o.side:o.side==="A"?"B":"A")+"m"+(++manCount),side:k,name:sp.man.name,pos:copy(pos),parts:(parts||[pos]).map(copy),caster:u.id,summoned:turn,man:sp.man};
           mans.push(m);
           if(sp.man.fights)fighter(m,k);
-          describe("spell",u,head+" → "+sp.man.name+" set up at "+pos.map(n=>places(n)+"\u2033").join(", ")+" ("+m.id+", banishment "+sp.man.banish+"+): "+
-            manRules.describe(sp.man)+".",{...base,target:m.id,dice,cast:true,summon:m.id,pos:copy(pos)});
+          const at=p=>p.map(n=>places(n)+"\u2033").join(", "),np=m.parts.length,want=sp.summoning.parts;
+          describe("spell",u,head+" → "+sp.man.name+(np>1?" set up in "+np+" parts at "+m.parts.map(p=>"("+at(p)+")").join(", "):" set up at "+at(pos))+" ("+m.id+", banishment "+sp.man.banish+"+): "+
+            manRules.describe(sp.man)+(want>np?". It has "+want+" parts; their set-up rule was not read, so one part is played":"")+".",{...base,target:m.id,dice,cast:true,summon:m.id,pos:copy(pos),parts:m.parts.map(copy)});
           continue;
         }
         let text=head,extra={};
@@ -957,7 +963,7 @@
       if(!canSpend(z,"Magical Intervention","hero",1,1))return;
       const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
       const pick=live(z).filter(u=>!u.manifestation&&(wizard(u)||priest(u))).sort(leader).find(u=>{
-        if(mansOn&&liveMans().some(m=>m.side!==z&&m.summoned!==turn&&!m.man.wildForm&&pointDistance(u.pos,m.pos)<=30+1e-8))return true;
+        if(mansOn&&liveMans().some(m=>m.side!==z&&m.summoned!==turn&&!m.man.wildForm&&mDist(m,u.pos)<=30+1e-8))return true;
         const name=pieces.get(u.id).members[0]?.unit?.name;
         return spellBook[z].some(sp=>sp.casters.includes(name)&&(sp.kind==="spell"?wizard(u)&&(magic.castOdds(sp.cv,-1)?.cast||0)>=.4:
           priest(u)&&(magic.chantOdds(sp.cv,-1,u.ritual||0)?.thisTurn||0)>=.4));
@@ -972,7 +978,9 @@
     // and destroyed, has no control (Control counts as 0) and is never picked for commands or friendly spells.
     function fighter(m,k){
       const letter=k==="own"?o.side:o.side==="A"?"B":"A";
-      const g0=E.units({game:"aos",match:{found:[{unit:m.man.unit,models:1}]},side:letter})[0];
+      // M9: a manifestation whose parts are each armed attacks with every part (Attacks summed over the parts)
+      const np=m.man.armedParts?(m.parts||[]).length:1;
+      const g0=E.units({game:"aos",match:{found:[{unit:manRules.armParts(m.man.unit,np),models:1}]},side:letter})[0];
       const g=g0&&{...g0,static:false,move:m.man.move,allocation:g0.allocation.map(x=>({...x,oc:0})),oc:0};
       const wounds=g&&E.health(g);
       if(!wounds){checks.add(m.id+" "+m.name+" · its profile could not be read, so its weapons are not played.");return;}
@@ -994,7 +1002,7 @@
     function banish(u,k,banished,die,MI=""){
       if(declinedMagic(k,"Banish Manifestation"))return false;
       const foes=liveMans().filter(m=>m.side!==k);
-      const pick=foes.filter(m=>!banished.has(m.id)&&m.summoned!==turn&&!m.man.wildForm&&pointDistance(u.pos,m.pos)<=30+1e-8)
+      const pick=foes.filter(m=>!banished.has(m.id)&&m.summoned!==turn&&!m.man.wildForm&&mDist(m,u.pos)<=30+1e-8)
         .sort((a,b)=>a.man.banish-b.man.banish||pointDistance(u.pos,a.pos)-pointDistance(u.pos,b.pos)||a.id.localeCompare(b.id))[0];
       if(!pick)return false;
       banished.add(pick.id);
@@ -1012,7 +1020,7 @@
       const k=active;
       for(const m of liveMans().filter(x=>x.side===k))for(const [i,x] of m.man.heals.filter(h=>h.phase===phase).entries()){
         const src={id:m.id,key:["manifestation",m.id],pos:m.pos};
-        const w=x.self?m.token:live(k).filter(v=>!v.manifestation&&pointDistance(v.pos,m.pos)<=x.range+1e-8).map(v=>({v,d:damagedPoints(v)})).filter(z=>z.d>0).sort((a,b)=>b.d-a.d||leader(a.v,b.v))[0]?.v;
+        const w=x.self?m.token:live(k).filter(v=>!v.manifestation&&mDist(m,v.pos)<=x.range+1e-8).map(v=>({v,d:damagedPoints(v)})).filter(z=>z.d>0).sort((a,b)=>b.d-a.d||leader(a.v,b.v))[0]?.v;
         if(!w||!on(w)||!damagedPoints(w))continue;
         const amount=/^\d+$/.test(x.amount)?+x.amount:1+Math.floor(draw(seed,turn,src.key,"heal-"+x.name,i)*(x.amount==="D3"?3:6)),h=heal(w,amount);
         describe("spell",src,m.name+" · "+x.name+": Heal ("+x.amount+(x.amount!==String(amount)?", rolled "+amount:"")+") "+(x.self?"itself":w.id+" "+w.name)+", "+h+" damage point"+(h===1?"":"s")+" removed.",
@@ -1025,7 +1033,7 @@
       for(const m of liveMans().filter(x=>x.side===k))for(const p of m.man.pulses.filter(x=>!x.combat)){
         if(p.when==="new"&&m.summoned!==turn||p.when==="old"&&m.summoned===turn)continue;
         const src={id:m.id,key:["manifestation",m.id],pos:m.pos},tag="pulse-"+p.name;
-        const targets=live(z).filter(v=>pointDistance(m.pos,v.pos)<=p.range+1e-8).sort(leader),bits=[];
+        const targets=live(z).filter(v=>mDist(m,v.pos)<=p.range+1e-8).sort(leader),bits=[];
         let dealt=0;
         for(const v of targets){
           const r=die(src,tag,v.id,p.sides);
@@ -1065,9 +1073,12 @@
         else goal=closest(live(z),v=>pointDistance(m.pos,v.pos))?.pos;
         if(!goal)continue;
         const path=graph.route(m.pos,goal);if(!path||path.distance<1+1e-8)continue;
-        const t=travel(path,Math.min(m.man.move,path.distance-1),live(z),reach);
-        if(t.distance<1e-8)continue;
-        m.pos=copy(t.points.at(-1));if(m.token){m.token.pos=copy(m.pos);m.token.moved=true;}
+        let t=travel(path,Math.min(m.man.move,path.distance-1),live(z),reach);
+        // M9: the parts move with it, keeping their spacing; shorter if a part would end off the board, in solid terrain or in an enemy's combat range
+        const ok=e=>{const dx=e[0]-m.pos[0],dy=e[1]-m.pos[1];return (m.parts||[]).slice(1).every(p=>{const q=[p[0]+dx,p[1]+dy];return graph.valid(q)&&live(z).every(v=>pointDistance(q,v.pos)>reach+1e-7);});};
+        for(let b=Math.min(m.man.move,path.distance-1);b>0&&!ok(t.points.at(-1));b=Math.floor(b-1))t=travel(path,b,live(z),reach);
+        if(t.distance<1e-8||!ok(t.points.at(-1)))continue;
+        shiftParts(m,t.points.at(-1));if(m.token){m.token.pos=copy(m.pos);m.token.moved=true;}
         moves.push({id:m.id,points:t.points,kind:"manifestation",distance:t.distance});
         describe("spell",{id:m.id},m.name+" moves "+places(t.distance)+"\u2033 toward "+(m.man.aim==="marker"?"a marker it does not hold":m.man.aim==="friendly"?"the friendly units its ability covers":"the closest enemy unit")+
           (t.blocker?", stopping outside combat range of "+t.blocker:"")+".",{magic:"manifestation",manifestation:m.id,distance:t.distance});

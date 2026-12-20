@@ -192,7 +192,7 @@
       if(x.declined)return `<span>${esc(x.command)} · declined</span>`;
       if(seenCmd.has(x.command))return "";seenCmd.add(x.command);
       return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"")+magicRow;
-    const onField=(f.manifestations||[]).length?`<p class="src"><b>Manifestations on the battlefield:</b> ${f.manifestations.map(m=>esc(m.id+" "+m.name+" ("+label(m.side)+", banishment "+m.banish+"+): "+m.effects)).join("; ")}</p>`:"";
+    const onField=(f.manifestations||[]).length?`<p class="src"><b>Manifestations on the battlefield:</b> ${f.manifestations.map(m=>esc(m.id+" "+m.name+" ("+label(m.side)+((m.parts||[]).length>1?", "+m.parts.length+" parts":"")+", banishment "+m.banish+"+): "+m.effects)).join("; ")}</p>`:"";
     const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${onField}${decide}
       ${changes.length?`<details><summary>Commands, spells, arrivals, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
     return `<p class="pip-note">${esc(lesson(f))}</p>${summary}${f.cp?"":onField+magicRow}
