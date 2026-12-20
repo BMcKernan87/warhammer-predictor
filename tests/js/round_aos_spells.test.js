@@ -166,3 +166,14 @@ test("Magical Intervention needs commands and spells on, costs 1 CP, and can be 
   assert.ok(!f.events.some(e=>e.intervention));
   assert.ok(f.spent.some(x=>x.command==="Magical Intervention"&&x.declined));
 });
+test("M3: a declined spell is not attempted that turn, the rest of the turn uses the same dice",()=>{
+  const frames=play(setup(),{seed:3,spells:true,commands:false});
+  const f=frames.find(x=>x.events.some(e=>e.spell==="Grave Bolt"&&!e.intervention));
+  assert.ok(f);
+  const without=play(setup(),{seed:3,spells:true,commands:false,decline:[{side:"own",turn:f.turn,command:"Grave Bolt"}]});
+  const g=without[f.turn];
+  assert.ok(!g.events.some(e=>e.spell==="Grave Bolt"));
+  for(let t=0;t<f.turn;t++)assert.deepEqual(without[t].units.map(u=>u.wounds),frames[t].units.map(u=>u.wounds),"identical before the declined turn");
+  const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
+  assert.match(src,/data-round-magic/);assert.match(src,/Your magic this turn/);
+});

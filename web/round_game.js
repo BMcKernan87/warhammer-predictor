@@ -144,7 +144,11 @@
     const DUR=/^(for the rest of the turn|until the start of your next turn)/i;
     if(spellsOn){
       for(const k of sides){
-        const r=rules[k],K=magic.known(r.rules,r.match,magic.loresInList(r.rules,r.list||""),null);
+        // cfg.lores {own|enemy: {"Spell Lore": group, ...}} replaces the lore named in the list (lore comparisons, M4)
+        const r=rules[k],pickLores={...magic.loresInList(r.rules,r.list||"")},have=magic.loresOf(r.rules);
+        for(const [kind,g] of Object.entries(cfg.lores?.[k]||{})){need((have[kind]||[]).includes(g),"Choose a "+kind.toLowerCase()+" this army can take.");pickLores[kind]=g;}
+        if(k==="own"&&cfg.ownMagic===false){checks.add("You · magic switched off for this replay: no spells, prayers, summons, banishing or Magical Intervention.");continue;}
+        const K=magic.known(r.rules,r.match,pickLores,null);
         let skipped=0;const summons=[],unsummoned=[];
         for(const sp0 of K.spells){
           if(sp0.summon&&mansOn&&["spell","prayer"].includes(sp0.kind)){
@@ -739,7 +743,7 @@
     }
     // k: the army casting; mi: {caster} for Magical Intervention (one attempt at -1 in the enemy hero phase).
     function castSpells(k=active,mi=null){
-      if(!spellsOn)return false;
+      if(!spellsOn||k==="own"&&cfg.ownMagic===false)return false;
       const z=other(k),used=new Set(),unbound=new Set(),mod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
       let acted=false;
       const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
@@ -761,6 +765,7 @@
         const opts=[];
         for(const sp of spellBook[k]){
           if(sp.kind!==kind||used.has(sp.name)||!sp.casters.includes(name))continue;
+          if(declinedMagic(k,sp.name))continue;
           const odds=kind==="spell"?magic.castOdds(sp.cv,mod)?.cast||0:magic.chantOdds(sp.cv,mod,u.ritual||0)?.thisTurn||0;
           let target=null,score=0,pos=null;
           if(sp.summoning){
@@ -878,6 +883,7 @@
     function magicalIntervention(){
       if(!spellsOn||!aosCommands)return;
       const z=other(active);
+      if(z==="own"&&cfg.ownMagic===false)return;
       if(!canSpend(z,"Magical Intervention","hero",1,1))return;
       const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
       const pick=live(z).filter(u=>!u.manifestation&&(wizard(u)||priest(u))).sort(leader).find(u=>{
@@ -907,7 +913,16 @@
     }
     // Banish Manifestation: an enemy manifestation within 30" not summoned this turn, each at most once per turn;
     // the one with the lowest banishment value first. 2D6 + (enemy manifestations on the battlefield - 1).
+    // M3: cfg.decline entries naming a spell, prayer, SUMMON spell or "Banish Manifestation" turn it down for that
+    // side and turn (the caster then makes its next-best attempt); logged once as declined at 0 CP.
+    function declinedMagic(k,name){
+      if(!decline.some(d=>d&&d.side===k&&d.command===name&&+d.turn===turn))return false;
+      const key=k+"|"+name+"|"+turn+"|magic";
+      if(!declinedLog.has(key)){declinedLog.add(key);ledger.push({side:k,command:name,cost:0,phase:"hero",declined:true,magic:true});}
+      return true;
+    }
     function banish(u,k,banished,die,MI=""){
+      if(declinedMagic(k,"Banish Manifestation"))return false;
       const foes=liveMans().filter(m=>m.side!==k);
       const pick=foes.filter(m=>!banished.has(m.id)&&m.summoned!==turn&&!m.man.wildForm&&pointDistance(u.pos,m.pos)<=30+1e-8)
         .sort((a,b)=>a.man.banish-b.man.banish||pointDistance(u.pos,a.pos)-pointDistance(u.pos,b.pos)||a.id.localeCompare(b.id))[0];
