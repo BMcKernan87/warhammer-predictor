@@ -154,7 +154,7 @@ test("battle exchange applies a defence effect: +1 save lowers the damage the sa
 });
 test("the replay viewer lists spells in the step summary and the followed group's effects",()=>{
   const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
-  assert.match(src,/"command","spell","arrival","destroyed"\]/);
+  assert.match(src,/"command","spell","tactic","arrival","destroyed"\]/);
   assert.match(src,/Spell and prayer effects in force/);
 });
 test("Magical Intervention needs commands and spells on, costs 1 CP, and can be declined",()=>{

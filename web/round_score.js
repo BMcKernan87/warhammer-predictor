@@ -96,7 +96,8 @@
     const result=t.scoreTurn(base,{mine,theirs:theirs+unknown,tactics:c.tactics});
     const notes=[...result.lines,...bonus.map(x=>x.what+" +"+x.vp)];
     if(unknown)missing.push("Unverified control on "+unknown+" objective(s).");
-    if(c.tactics>0&&Number.isInteger(c.tactics)&&c.tactics<=2)
+    if(Array.isArray(c.tacticsUnknown))for(const x of c.tacticsUnknown)missing.push("Battle tactic not judged · "+x);
+    if(c.tactics>0&&Number.isInteger(c.tactics)&&c.tactics<=2&&!c.replayTactics)
       notes.push("Assumes the reported battle tactics were eligible.");
     missing.push(...result.unresolved);
     return {points:result.vp+bonus.reduce((sum,x)=>sum+x.vp,0),open:missing.length>0,
