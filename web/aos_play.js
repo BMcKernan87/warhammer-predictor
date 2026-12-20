@@ -324,7 +324,7 @@
       const companion=volley.filter(v=>v.weapon.companion).map(v=>v.weapon.name);
       // weighted by the chance each ticked spell or prayer goes off (independent rolls; auras and traits always on)
       let weighted=null;
-      const chance=mg.filter(x=>x.kind==="spell"||x.kind==="prayer");
+      const chance=mg.filter(x=>x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation");
       if(chance.length){
         const missing=chance.filter(x=>x.p==null).map(x=>x.name);
         if(missing.length)weighted={status:"missing",missing:[...new Set(missing)]};
@@ -364,16 +364,17 @@ ${R.notModelled.attacker.length?`<p class="src">Attacker abilities not included 
 ${R.notModelled.target.length?`<p class="src">Target abilities not included (conditions, choices, healing or auras; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
 <p class="src">${SCOPE_NOTE}</p>`;
   }
-  const KIND={spell:"Spell",prayer:"Prayer",aura:"Aura",trait:"Battle trait"};
+  const KIND={spell:"Spell",prayer:"Prayer",aura:"Aura",trait:"Battle trait",manifestation:"Manifestation aura"};
   function magicField(opts,ticked,key,st,c,esc){
     if(!c.magic)return "";
     const army=x=>"Army "+x.side+(x.side===st.side?" (attacker)":" (defender)");
     const odds=x=>x.kind==="spell"?(x.cv==null?"casting value not in the data":"casting value "+x.cv+": goes off "+pf(x.p)+(x.unbind?" (one unbind attempt)":"")):
-      x.kind==="prayer"?(x.cv==null?"chanting value not in the data":"chanting value "+x.cv+": answered "+pf(x.p)+" this turn with no banked points"):x.kind==="aura"?"from "+x.from+(x.range?", within "+x.range+"\"":""):x.from+(x.always?", always on":"");
+      x.kind==="prayer"?(x.cv==null?"chanting value not in the data":"chanting value "+x.cv+": answered "+pf(x.p)+" this turn with no banked points"):x.kind==="aura"?"from "+x.from+(x.range?", within "+x.range+"\"":""):
+      x.kind==="manifestation"?"summoned by "+x.from+(x.cv==null?" (casting value not in the data)":": set up "+pf(x.p)+(x.unbind?" (one unbind attempt)":""))+(x.range?"; within "+x.range+"\" of it":"")+"; banishing it ends the aura":x.from+(x.always?", always on":"");
     const rows=opts.map(x=>{const k=key(x),on=ticked.includes(x);
       const cvIn=(x.kind==="spell"||x.kind==="prayer")&&x.source==="warscroll"?` <input type="number" min="2" max="12" data-cv="${esc(x.src)}" value="${st.cv[x.src]??""}" placeholder="value" aria-label="${esc(x.name)} ${x.kind==="spell"?"casting":"chanting"} value">`:"";
       return `<label class="chk"><input type="checkbox" data-m="${esc(k)}"${on?" checked":""}><span class="mg-t"><b>${esc(x.name)}</b>: ${esc(x.label)}<span class="src">${esc(army(x)+" "+(KIND[x.kind]||x.kind).toLowerCase()+"; "+odds(x))}</span>${cvIn}</span></label>`;});
-    return `<fieldset class="whatif mg"><legend>Spells, prayers, auras, battle traits and enhancements</legend>${rows.length?rows.join(""):'<p class="src">None of the two armies\' spells, prayers, auras or battle traits that the page can read changes this attack.</p>'}
+    return `<fieldset class="whatif mg"><legend>Spells, prayers, manifestations, auras, battle traits and enhancements</legend>${rows.length?rows.join(""):'<p class="src">None of the two armies\' spells, prayers, auras or battle traits that the page can read changes this attack.</p>'}
 <p class="src">Read from the warscrolls, the lores named in each list and the battle traits. Tick one only when it applies on the table (range, target, condition). The attacking army's ticks go under "With buffs", the defender's under "debuffs". A spell's chance includes the 1-in-36 miscast and, when the other army has a WIZARD, one unbind attempt. Spells and prayers the page can't read are listed under Rules in play.</p></fieldset>`;
   }
   // Panel controller (browser). ctx(): {match:{A,B}, names:{A,B}, formation:{A,B} (formationEffects results), deps}

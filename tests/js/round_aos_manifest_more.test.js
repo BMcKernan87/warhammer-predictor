@@ -124,3 +124,43 @@ test("M9: the replay sets up, moves and draws every part, keeping the stated spa
     }
   assert.ok(seen.flock>0&&seen.twin>0&&moved>0&&fought>0&&drawn>0,JSON.stringify({seen,moved,fought,drawn}));
 });
+
+test("M11: Rules in play and Pip's block describe each summonable manifestation as the replay reads it",()=>{
+  const X=require("../../web/aos_play.js");
+  const rulesA={...aos.rulesA,units:[...aos.rulesA.units,flock],faction_rules:[...aos.rulesA.faction_rules,{...flockLore,cv:"7"},
+    {name:"Summon Lost Thing",kind:"Manifestation Lore",group:"Flock Lore",phase:"Hero Phase",points:"6",text:"Declare: Pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Set up a Lost Thing wholly within 12\" of the caster."}]};
+  const A={found:[{unit:aos.lord,models:1},{unit:aos.knights,models:5}]},B={found:[{unit:aos.spearmen,models:20}]};
+  const MG=M.compute({A:{rules:rulesA,match:A,lores:M.loresInList(rulesA,"Manifestation Lore - Flock Lore"),formation:null},B:{rules:aos.rulesB,match:B,lores:{},formation:null}},{A:[],B:[]});
+  const fl=MG.A.spells.find(x=>x.name==="Summon Raven Flock");
+  assert.ok(fl&&fl.manifest&&fl.manifest.found,"summon spell carries its warscroll reading");
+  assert.equal(fl.manifest.parts,3);assert.equal(fl.manifest.banish,7);assert.equal(fl.manifest.banishers,0);
+  assert.ok(Math.abs(fl.manifest.banishOdds-21/36)<1e-9);
+  const text=M.lines(MG,{A:"You",B:"Opponent"}).join("\n");
+  assert.match(text,/You manifestations it can summon: Raven Flock \(.*banishment 7\+ \(one enemy attempt 58%, no enemy WIZARD or PRIEST to try\); moves 8"; 3 parts; in the replay: attacks with its weapons \(Beaks\)/);
+  assert.match(text,/Lost Thing, whose warscroll is not in the rules data/);
+  assert.match(text,/never count for objective control/);
+  assert.doesNotMatch(text,/manifestation warscrolls are not modelled/);
+  const RIP=X.rip.compute({},A,B,{magic:MG});assert.match(X.rip.factsBlock(RIP),/Raven Flock \(/);
+});
+
+test("M12: manifestation auras are calculator options weighted by the summon chance; banish odds in the odds table and Rule checks",()=>{
+  const gloomLore={name:"Summon Gloom",kind:"Manifestation Lore",group:"Gloom Lore",phase:"Hero Phase",points:"6",
+    text:"Declare: If there is not a friendly Gloom on the battlefield, pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Set up a Gloom wholly within 12\" of the caster."};
+  const gloom={...twin,name:"Gloom",abilities:[twin.abilities[1]]};
+  const rulesA={...aos.rulesA,units:[...aos.rulesA.units,gloom],faction_rules:[...aos.rulesA.faction_rules,gloomLore]};
+  const A={found:[{unit:aos.lord,models:1},{unit:aos.knights,models:5}]},B={found:[{unit:aos.spearmen,models:20}]};
+  const sides={A:{rules:rulesA,match:A,lores:M.loresInList(rulesA,"Manifestation Lore - Gloom Lore"),formation:null},B:{rules:aos.rulesB,match:B,lores:{},formation:null}};
+  const MG=M.compute(sides,{A:[],B:[]});
+  // B's spearmen attack A's knights: A's Gloom gives -1 to hit for attacks by enemy units (a debuff on the attacker)
+  const opt=M.options(aos.spearmen,aos.knights,"B",MG.sides).filter(x=>x.kind==="manifestation");
+  assert.equal(opt.length,1);assert.equal(opt[0].side,"A");assert.equal(opt[0].role,"attack");assert.deepEqual(opt[0].mods,{hit:-1});
+  assert.ok(Math.abs(opt[0].p-M.castOdds(6).cast)<1e-9,"no enemy WIZARD: the cast chance");
+  // A attacking B: the aura does not apply to A's own attacks
+  assert.equal(M.options(aos.knights,aos.spearmen,"A",MG.sides).filter(x=>x.kind==="manifestation").length,0);
+  assert.equal(M.scenarios(opt).length,2,"weighted over whether it is summoned");
+  const R=M.oddsRows();assert.ok(Math.abs(R.banish.find(r=>r.bv===7).one-21/36)<1e-9);assert.ok(Math.abs(R.banish.find(r=>r.bv===7).two-26/36)<1e-9);
+  assert.match(M.oddsHtml(),/Banish Manifestation: chance one attempt/);
+  assert.match(M.checkText({kind:"banish",cv:"8",mans:"2"}),/^Banished: 58% \(2D6 \+ 1 for the other enemy manifestation needs 8\+\)/);
+  assert.match(M.checkText({kind:"banish",cv:""}),/Enter the banishment value/);
+  assert.match(fs.readFileSync(require.resolve("../../web/tactics_ui.js"),"utf8"),/Banish Manifestation \(2D6\)/);
+});

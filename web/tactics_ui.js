@@ -162,10 +162,10 @@
     const ck=q("tp-aos-checks");
     if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
       '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules).</p>'+
-      (typeof WHMagic!=="undefined"?'<h3>Casting and chanting odds</h3><div class="grid2">'+select("tpm-kind",[["spell","Spell (2D6)"],["prayer","Prayer (D6)"]],"Spell or prayer")+num("tpm-cv","Casting or chanting value",12)+
+      (typeof WHMagic!=="undefined"?'<h3>Casting, chanting and banishing odds</h3><div class="grid2">'+select("tpm-kind",[["spell","Spell (2D6)"],["prayer","Prayer (D6)"],["banish","Banish Manifestation (2D6)"]],"Spell, prayer or banish")+num("tpm-cv","Casting, chanting or banishment value",12)+
         select("tpm-mod",[["0","No modifier"],["1","+1"],["2","+2"],["-1","−1 (e.g. Magical Intervention)"]],"Modifier to the roll")+
         select("tpm-unbind",[["","No enemy WIZARD within 30\""],["0","One unbind attempt"],["1","Unbind attempt at +1"],["-1","Unbind attempt at −1"]],"Unbinding (spells)")+
-        num("tpm-rp","Ritual points banked (prayers)",30)+num("tpm-turns","Turns to try (prayers)",5)+'</div><p id="tpm-out" aria-live="polite" class="src">Enter the casting or chanting value.</p>'+
+        num("tpm-rp","Ritual points banked (prayers)",30)+num("tpm-turns","Turns to try (prayers)",5)+num("tpm-mans","Enemy manifestations on the battlefield (banish)",6)+'</div><p id="tpm-out" aria-live="polite" class="src">Enter the casting or chanting value.</p>'+
         '<details><summary>Table: casting values 5–10 and chanting values 3–8</summary>'+WHMagic.oddsHtml(H)+'</details>':"")+
       (typeof WHAoSCommands!=="undefined"?'<div id="tpc-wrap">'+WHAoSCommands.panelHtml(H)+'</div>':"");
     el.innerHTML='<p class="note">Age of Sigmar 4th edition · General\'s Handbook 2026–27. Compare alternatives using observed or hypothetical state. No AI required. Battleplan objective scoring and battle tactics only; movement, terrain and faction exceptions are not adjudicated.</p>'+
@@ -177,8 +177,8 @@
       '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button> <button type="button" id="tpa-copy" disabled>Copy decision prompt for Pip</button><div id="tpa-export" hidden><p id="tpa-copy-status" class="src"></p><textarea id="tpa-decision-prompt" rows="8" readonly aria-label="Decision prompt"></textarea></div><div id="tpa-out" aria-live="polite"></div>'+
       '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge odds are under Rule checks.</p>';
     ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));
-    if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns")});};
-      ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
+    if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns"),mans:value("tpm-mans")});};
+      ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns","tpm-mans"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
     if(typeof WHAoSCommands!=="undefined"&&q("tpc-wrap"))WHAoSCommands.panelMount(q("tpc-wrap"));
     q("tpa-calc").addEventListener("click",aosCompare);q("tpa-copy").addEventListener("click",aosCopy);
     // any change to the inputs makes the copied comparison stale

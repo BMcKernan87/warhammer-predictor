@@ -36,7 +36,7 @@ for(const width of [400,1280]){
     const MG=w.WHMagic.compute({A:{rules:rA,match:R.A,lores:{"Spell Lore":"Night Lore"},formation:F.A},B:{rules:R.rulesB,match:R.B,lores:{}}},{A:w.WHAoS.unitFacts(R.A,"A"),B:w.WHAoS.unitFacts(R.B,"B")});
     const el2=doc.createElement("div");doc.body.appendChild(el2);
     const ui2=w.WHAoS.attack.mount(el2,()=>({match:{A:R.A,B:R.B},names:{A:"Testers",B:"Others"},formation:F,magic:MG,deps:{}}),esc);ui2.draw();
-    assert.match(el2.textContent,/Spells, prayers, auras, battle traits and enhancements/);assert.match(el2.textContent,/Blood Rage/);assert.match(el2.textContent,/goes off 72%/);
+    assert.match(el2.textContent,/Spells, prayers, manifestations, auras, battle traits and enhancements/);assert.match(el2.textContent,/Blood Rage/);assert.match(el2.textContent,/goes off 72%/);
     const box=el2.querySelector('[data-m]');assert.ok(box&&!box.checked,"spells start unticked");box.checked=true;fire(box);
     assert.match(el2.textContent,/Weighted by the chance the ticked spells and prayers go off/);
     // a warscroll spell has no casting value in the data until the user types one
