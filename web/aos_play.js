@@ -656,7 +656,14 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       const anti=U.flatMap(u=>u.weapons.filter(w=>(w.weapon.antiRend||[]).length||w.weapon.antiCharge).map(w=>u.name+": "+w.name+" (Anti-"+[...(w.weapon.antiRend||[]),...(w.weapon.antiCharge?["charge"]:[])].join("/")+")"));
       const charge=U.flatMap(u=>u.weapons.filter(w=>w.weapon.chargeDamage).map(w=>u.name+": "+w.name));
       const F=deps.formation&&deps.formation[s]||null;
-      return {strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
+      // N8: army commands with a command point cost in the rules data (2026-12-20 bundles: ability cost_type
+      // "Command"): each warscroll's own, the battle traits' and the chosen battle formation's
+      const fname=deps.formationName&&deps.formationName[s]||null,seen=new Set();
+      const commands=[...U.flatMap(u=>(u.unit.abilities||[]).filter(a=>a.cost_type==="Command").map(a=>({from:u.name,name:a.name,cp:num(a.cost),phase:a.phase||""}))),
+        ...((deps.rules&&deps.rules[s]&&deps.rules[s].faction_rules)||[]).filter(r=>r.cost_type==="Command"&&(r.kind==="Battle Traits"||r.kind==="Battle Formations"&&fname&&r.group===fname))
+          .map(r=>({from:r.kind==="Battle Traits"?"battle trait":fname,name:r.name,cp:num(r.points),phase:r.phase||""}))]
+        .filter(c=>{const k=c.from+"|"+c.name;if(seen.has(k))return false;seen.add(k);return true;});
+      return {commands,strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
         mortalAbilities:pick("mortalAbility"),critMortal:crit,enemyWards:wards,shootInCombat:sic,anti,chargeDamage:charge,
         flyers:U.filter(u=>u.fly).map(u=>u.name),casters:U.filter(u=>u.caster).map(u=>u.name),heroes:U.filter(u=>u.hero).map(u=>u.name),
         formation:F?{name:F.name,renown:!!F.renown,effects:F.effects.map(e=>e.rule+": "+e.label+" for "+e.kw),unquantified:F.unquantified,text:F.text}:null,
@@ -692,6 +699,7 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       L.push(`${n}: reserves or deep-strike style set-up ${li(X.reserve)}; redeployment ${li(X.redeploy)}; healing or returning models ${li(X.heal)}; FLY ${li(X.flyers)}; wizards and priests ${li(X.casters)}.`);
       if(X.formation)L.push(`${n} ${X.formation.renown?"Army of Renown":"battle formation"} ${X.formation.name}: ${X.formation.effects.length?"applied in the attack calculator: "+X.formation.effects.join("; ")+". ":""}${X.formation.unquantified.length?"not quantified: "+X.formation.unquantified.join("; ")+". ":""}Text: ${X.formation.text.join(" ")}`);
       else L.push(`${n}: battle formation not given.`);
+      if(X.commands&&X.commands.length)L.push(`${n} army commands (command point cost from the rules data; they share the round's CP with the core commands): ${X.commands.slice(0,8).map(c=>c.name+" ("+(c.cp??"?")+" CP, "+(c.phase||"phase not given")+"; "+c.from+")").join("; ")}${X.commands.length>8?" and "+(X.commands.length-8)+" more":""}.`);
       if(X.cards.length)L.push(`${n} battle tactic cards: ${X.cards.map(c=>c.name+" ("+(c.tactics||[]).map(t=>t[1]+": "+t[2]).join(" | ")+")").join("; ")}.`);
       const R=F.reach[s];
       if(F.gap!=null&&R.length)L.push(`${n} turn-1 charge across ${F.gap}" (after a normal move, 2D6, ending within 1/2"): ${R.slice(0,6).map(r=>r.name+" "+pct(r.p)+(r.run!=null?" ("+pct(r.run)+" running first, "+pct(r.double)+" with At the Double)":"")+(r.notes.length?" ["+r.notes.join(", ")+"]":"")).join("; ")}.`);

@@ -1644,3 +1644,7 @@ In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent
 
 `reports/new_games_2026-12-20`: Imperial Agents v Aeldari (Harlequins), graded the same way as the 2026-12-08 games. Development material, not a holdout. The grade found two page gaps, both fixed: an enhancement that grants Deep Strike to other units (Combat Landers) was ignored, so Rules in play, the reserve moves and the secondary table said Army A had no Deep Strike; and a bracket after a non-CHARACTER unit ("Immolator (twin multi-melta)") was read as an enhancement, so the list check reported 5 enhancements. In 40K a bracket on a non-CHARACTER that names no known enhancement is now wargear (`tests/js/enhancement_grants.test.js`).
 
+## AoS army commands with a CP cost in Rules in play (2026-12-20, N8)
+
+Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` "Command", CP in `cost` on warscroll abilities and `points` on faction rules). Rules in play and Pip's block list, per army, each listed unit's warscroll commands, the battle traits' commands and the chosen battle formation's (heroic traits and artefacts are left out, since the list may not take them), with CP and phase, and note that they share the round's command points with the core commands. 20 warscroll commands and 26 faction-rule commands carry a cost in that export. `tests/js/aos_army_commands.test.js`.
+
