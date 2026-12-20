@@ -22,8 +22,8 @@ const lore=[
     text:"Declare: If there is not a friendly Grey Wisp on the battlefield, pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Set up a Grey Wisp endless spell wholly within 12\" of and visible to the caster and more than 9\" from all enemy units."}];
 
 test("reading summon spells and manifestation warscrolls",()=>{
-  assert.deepEqual(W.summonOf(lore[0].text),{name:"Grave Marsh",range:18,away:null,parts:1,visible:true});
-  assert.deepEqual(W.summonOf(lore[1].text),{name:"Grey Wisp",range:12,away:9,parts:1,visible:true});
+  assert.deepEqual(W.summonOf(lore[0].text),{name:"Grave Marsh",range:18,away:null,parts:1,layout:null,firstOnly:false,visible:true});
+  assert.deepEqual(W.summonOf(lore[1].text),{name:"Grey Wisp",range:12,away:9,parts:1,layout:null,firstOnly:false,visible:true});
   assert.equal(W.summonOf("Effect: Set up the first part of the Warp Thing within 18\" of the caster and visible to them.").name,"Warp Thing");
   assert.equal(W.warscroll("Grey Wisp",{units:[],manifestations:[wisp]}),wisp,"universal manifestations, leading 'The' ignored");
   assert.equal(W.warscroll("Grey Wisp",{units:[{...wisp,keywords:[]}]}),null,"only MANIFESTATION warscrolls");

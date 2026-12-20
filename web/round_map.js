@@ -77,7 +77,8 @@
     const all=list(o.units).filter(u=>u&&["own","enemy"].includes(u.side)&&u.id!=null);
     // AoS manifestations (not units): a diamond in the army's colour, routes like a unit's
     // (one that fights is also a group token, drawn as a unit, so no diamond for it)
-    const mans=list(o.manifestations).filter(m=>m&&["own","enemy"].includes(m.side)&&valid(m.pos)&&!m.unit);
+    // M9: every part of a manifestation is a diamond (the first part of one that fights is its group token)
+    const mans=list(o.manifestations).filter(m=>m&&["own","enemy"].includes(m.side)&&valid(m.pos)&&(!m.unit||list(m.parts).length>1));
     const roster=new Map([...all,...mans].map(u=>[u.id,u]));
     const routes=list(o.moves).map(m=>{
       const u=roster.get(m?.id),ps=list(m?.points);
@@ -127,9 +128,11 @@
     }
     const diamonds=mans.map(m=>{
       const c=color(m.side),title=esc(m.id+" · "+m.name+" · manifestation · "+(m.side==="own"?"You":"Opponent")+(m.banish!=null?" · banishment "+m.banish+"+":"")+(m.effects?" · "+m.effects:""));
-      return `<g data-round-manifestation="${esc(m.id)}" role="img" aria-label="${title}" transform="${at(m.pos)}"><title>${title}</title>
+      const parts=list(m.parts).filter(valid),all=parts.length>1?parts:[m.pos],n=all.length;
+      const links=n>1?all.slice(1).map((p,i)=>`<line x1="${all[i][0]}" y1="${all[i][1]}" x2="${p[0]}" y2="${p[1]}" stroke="${c}" stroke-width=".18" stroke-dasharray=".5 .5" pointer-events="none"/>`).join(""):"";
+      return links+all.map((p,i)=>m.unit&&i===0?"":`<g data-round-manifestation="${esc(m.id)}"${n>1?` data-part="${i+1}"`:""} role="img" aria-label="${title}${n>1?" · part "+(i+1)+" of "+n:""}" transform="${at(p)}"><title>${title}${n>1?" · part "+(i+1)+" of "+n:""}</title>
         <rect x="-1.05" y="-1.05" width="2.1" height="2.1" transform="rotate(45)" fill="${paper}" stroke="${c}" stroke-width=".34"/>
-        <text y=".5" font-size="1.3" fill="${c}" pointer-events="none">M</text></g>`;
+        <text y=".5" font-size="1.3" fill="${c}" pointer-events="none">M</text></g>`).join("");
     }).join("");
     return `<figure class="pip-round-map" style="margin:0 auto;min-width:0;max-width:${W*9}px">
       <figcaption style="display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:.84rem">
