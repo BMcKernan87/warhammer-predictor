@@ -204,7 +204,7 @@ test("all printed layouts run with their own deployment zones, board size and de
             length+=dist(a,b);
           }
           near(length,m.distance);
-          if(m.kind==="move")assert.ok(length<=unitAt(f,m.id).move+1e-7);
+          if(m.kind==="move")assert.ok(length<=unitAt(f,m.id).move+(m.run||0)+1e-7);
         }
       }
     }

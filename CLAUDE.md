@@ -20,7 +20,7 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 pip install -e ".[dev]"
 python -m pytest                                    # 54 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 159 scripts
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 160 scripts
 ```
 
 - jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (65 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.

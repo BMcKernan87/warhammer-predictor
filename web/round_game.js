@@ -89,11 +89,14 @@
     // 4 CP each round plus 1 for the underdog (fewer VP), unspent CP lost; each command once per army per phase.
     // Spent greedily: Forward to Victory on a failed charge, then Power Through at the end of the turn.
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
+    // M13: AoS run moves (cfg.runs:false = the replay before 2026-12-20)
+    const runsOn=aos&&cfg.runs!==false;
     // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
     const aux={own:0,enemy:0};
     if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through"+
-      (cfg.spells===true?", and Magical Intervention (1 CP in the enemy hero phase: one WIZARD or PRIEST casts, chants or banishes at \u22121 to the casting or chanting roll, when its best attempt has at least a 40% chance at \u22121 or an enemy manifestation can be banished). At the Double (the replay has no run moves) is not played.":
-        ". At the Double (the replay has no run moves) and Magical Intervention (the replay casts no spells unless spells are switched on) are not played."));
+      (cfg.spells===true?", and Magical Intervention (1 CP in the enemy hero phase: one WIZARD or PRIEST casts, chants or banishes at \u22121 to the casting or chanting roll, when its best attempt has at least a 40% chance at \u22121 or an enemy manifestation can be banished)"+(runsOn?", and At the Double (1 CP) on a run that needs a 4 or more.":". At the Double (run moves are off) is not played."):
+        (runsOn?", and At the Double (1 CP) on a run that needs a 4 or more. Magical Intervention (the replay casts no spells unless spells are switched on) is not played.":". At the Double (run moves are off) and Magical Intervention (the replay casts no spells unless spells are switched on) are not played.")));
+    if(runsOn)checks.add("Run moves (AoS core rules: Move + D6, never into combat; a unit that ran cannot shoot or charge that turn): a group without ranged weapons runs when its normal move leaves it short of control range of a marker its army does not hold, Move + 6 would reach it, and no enemy unit is within 12\u2033 after a normal move. Fixed rule, not a recommendation.");
     if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
     // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
     // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
@@ -303,10 +306,10 @@
     const cost=(u,m)=>pointDistance(u.pos,m.pos);
     const manual=u=>u.side==="own"&&round===order.round&&u.id===order.id;
     const holding=u=>manual(u)&&order.goal==="hold";
-    function shift(u,t,kind){
+    function shift(u,t,kind,extra=null){
       if(t.distance<1e-8)return;
       u.pos=copy(t.points.at(-1));u.moved=true;
-      moves.push({id:u.id,points:t.points,kind,distance:t.distance});
+      moves.push({id:u.id,points:t.points,kind,distance:t.distance,...(extra||{})});
     }
     function move(only=null){
       // models can move through manifestations; one with a Move has a combat range like a unit (7.0)
@@ -343,7 +346,19 @@
           continue;
         }
         const {m,path}=candidates[0];
-        const t=travel(path,u.move,opposing,reach);
+        let t=travel(path,u.move,opposing,reach),run=null;
+        // M13 (AoS): run (Move + D6; core rules: no shooting or charging after it) when a normal move leaves the group
+        // short of control range of a marker its army does not hold and Move + 6 would reach it; never for a group with
+        // ranged weapons or with an enemy unit within 12" after a normal move (it may charge or shoot instead). At the
+        // Double (1 CP, Move + 6, keeping 1 CP) when the roll needed is 4 or more.
+        if(runsOn&&!requested&&!u.manifestation&&m.owner!==active&&!t.blocker&&!u.ranged){
+          const need=Math.ceil(path.distance-3-t.distance-1e-9),end=t.points.at(-1);
+          if(need>=1&&need<=6&&!live(other(active)).some(v=>pointDistance(end,v.pos)<=12+1e-8)){
+            const double=need>=4&&spend(active,"At the Double","movement",1,1,u);
+            const roll=double?6:1+Math.floor(draw(seed,turn,u.key,"run")*6),t2=travel(path,u.move+roll,opposing,reach);
+            run={roll,double,need,reached:path.distance-t2.distance<=3+1e-8};t=t2;u.ran=turn;
+          }
+        }
         // A failed order must not redirect later targeting or other groups.
         if(requested&&t.distance<1e-8&&path.distance>=1e-8){
           describe("blocked",u,t.blocker?"Screened by "+t.blocker+". No progress toward "+m.id+".":
@@ -352,12 +367,14 @@
         }
         u.goal=m.id;assigned.set(m.id,1+(assigned.get(m.id)||0));
         const detour=path.distance-cost(u,m);
-        shift(u,t,"move");
+        shift(u,t,"move",run?{run:run.roll}:null);
         const why=requested?"Your order":m.owner===other(active)?"Contest their marker":
           m.owner===active?"Reinforce the holder":"Claim an open marker";
+        const runText=run?(run.double?" · At the Double (1 CP): runs Move "+places(u.move)+"″ + 6″":" · Runs: Move "+places(u.move)+"″ + D6, rolled "+run.roll+" (needed "+run.need+" to reach control range)")+
+          (run.reached?", in control range":", short of control range")+"; no shooting or charging this turn":"";
         describe("move",u,why+" · "+m.id+" "+m.name+" · "+places(t.distance)+"″ of "+places(path.distance)+"″"+
-          (detour>.01?" including a "+places(detour)+"″ detour":"")+(t.blocker?". Screened by "+t.blocker+".":"."),
-          {distance:t.distance,route:path.distance,goal:m.id,blocker:t.blocker,...(requested?{order:"followed"}:{})});
+          (detour>.01?" including a "+places(detour)+"″ detour":"")+runText+(t.blocker?". Screened by "+t.blocker+".":"."),
+          {distance:t.distance,route:path.distance,goal:m.id,blocker:t.blocker,...(run?{run:true,runRoll:run.roll,atTheDouble:run.double,runNeed:run.need,reached:run.reached}:{}),...(requested?{order:"followed"}:{})});
       }
     }
     function arrivals(){
@@ -614,7 +631,7 @@
     }
     function shoot(){
       for(const u of live(active)){
-        if(!u.ranged||engaged(u).length)continue;
+        if(!u.ranged||engaged(u).length||u.ran===turn)continue;
         const inRange=live(other(active)).filter(v=>rangedTo(u,v)<=u.range&&!engaged(v).length);
         const seen=inRange.filter(v=>{
           if(loneOperative(v)&&rangedTo(u,v)>12){
@@ -678,7 +695,7 @@
     }
     function charges(){
       for(const u of live(active)){
-        if(!u.melee||u.noCharge||engaged(u).length||holding(u)||u.hold)continue;
+        if(!u.melee||u.noCharge||engaged(u).length||holding(u)||u.hold||u.ran===turn)continue;
         const plan=chargePlan(u,active);
         if(!plan)continue;
         if(plan.blocked){describe("blocked",u,"Charge lane to "+plan.v.id+" blocked by "+plan.blocked+".");continue;}
