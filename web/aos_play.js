@@ -741,8 +741,41 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
         if(!ok){flags.push({kind:"rule",path,text:s,fact:`${u.name} has ${why}.`});}
       }
     }
-    flags.push(...magicClaims(plan,F.magic));
+    flags.push(...magicClaims(plan,F.magic),...movementClaims(plan,units));
     const seen=new Set();return flags.filter(f=>{const k=f.text+"|"+f.fact;if(seen.has(k))return false;seen.add(k);return true;});
+  }
+  /* N14 (2026-12-20): claims the newer rules settle. A named WIZARD or PRIEST said to cast, chant or unbind more
+   * times than its power level (only when the rules data has power levels, unit params); a named unit said to run and
+   * then charge or shoot without the warscroll ability that allows it; a core command given the wrong CP cost; and a
+   * manifestation said to stay after its summoner is destroyed (Severed Connection, Magic 7.1). */
+  const COUNT={one:1,once:1,two:2,twice:2,three:3,thrice:3,four:4};
+  function movementClaims(plan,units){
+    const out=[],CM=CMDS(),all=[...units.A,...units.B].filter(Boolean);
+    const power=(u,t)=>{const v=u&&u.params&&u.params[t];return v!=null&&/^\d+$/.test(String(v).trim())?+v:null;};
+    for(const {path,text} of stringsOf(plan))for(const s of sentences(text)){
+      const neg=/\b(no|not|never|can't|cannot|without|lacks?)\b/i.test(s);
+      for(const u of all){
+        const at=mentionAt(s,u.name);if(at<0)continue;
+        const after=s.slice(at+u.name.length,at+u.name.length+60);
+        const m=after.match(/^[^.;:]*?\b(casts?|chants?|unbinds?|unbinding)\b[^.;:]*?\b(\d|one|once|two|twice|three|thrice|four)\b(?:\s+(?:spells?|prayers?|times?))?|^[^.;:]*?\b(\d|two|three|four)\s+(spells|prayers|unbinds)\b/i);
+        if(m&&!neg){
+          const verb=lc(m[1]||m[4]),n=COUNT[lc(m[2]||m[3])]??+(m[2]||m[3]),t=/chant|prayer/.test(verb)?"PRIEST":"WIZARD",p=power(u,t);
+          if(p!=null&&n>p)out.push({kind:"rule",path,text:s,fact:`${u.name} is ${t} (${p}): it can ${/unbind/.test(verb)?"unbind":t==="PRIEST"?"chant":"cast"} ${p===1?"once":p+" times"} per phase (Magic 1.1 and 4.0), not ${n}.`});
+        }
+        if(!neg&&/^[^.;:]{0,40}\bruns?\b[^.;:]{0,30}\b(then |and (?:then )?)(charges?|shoots?)\b/i.test(after)){
+          const T=traits(u),shoot=/shoots?/i.test(after.match(/\b(charges?|shoots?)\b/i)[1]);
+          if(shoot?!T.runShoot:!T.runCharge)out.push({kind:"rule",path,text:s,fact:`${u.name} has no ability to ${shoot?"shoot":"charge"} after running: a unit that runs cannot ${shoot?"shoot":"charge"} that turn (core rules).`});
+        }
+      }
+      if(CM&&CM.COMMANDS)for(const [name,cp] of CM.COMMANDS){
+        const i=lc(s).indexOf(lc(name));if(i<0)continue;
+        const m=s.slice(i+name.length,i+name.length+25).match(/^\W{0,3}\(?\s*(\d)\s*(?:CP|command points?)\b/i);
+        if(m&&+m[1]!==cp)out.push({kind:"rule",path,text:s,fact:`${name} costs ${cp} CP (General's Handbook 2026-27), not ${m[1]}.`});
+      }
+      if(/\bmanifestations?\b/i.test(s)&&/\b(stays?|remains?|keeps? (?:going|working)|survives?|persists?)\b/i.test(s)&&/\b(summoner|caster|wizard|priest)\b[^.;]*\b(dies|die|destroyed|killed|slain)\b|\b(kill|destroy|slay)\w*\b[^.;]*\b(summoner|caster)\b/i.test(s)&&!/\b(not|no longer|never|doesn't|does not|won't)\b/i.test(s))
+        out.push({kind:"rule",path,text:s,fact:"Severed Connection (Magic 7.1): when the unit that summoned a manifestation is destroyed, the manifestation is removed."});
+    }
+    return out;
   }
   /* M14: Pip's magic claims against the page's own magic facts (aos_magic.compute): a percentage given for a named
    * spell, prayer or SUMMON spell that is more than 5 points from every exact figure the page shows for it; a

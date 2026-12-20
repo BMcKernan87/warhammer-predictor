@@ -1660,3 +1660,7 @@ Four more AoS families in Practice decisions (`web/practice.js`, two variants ea
 
 The two AoS example lists on the page keep their units; their stated totals follow the December points in the 2026-12-20 Wahapedia export: Orruk Warclans (Big Waaagh!) 1,940 → 1,930 (Snatchaboss on Sludgeraker Beast 180 → 170), Soulblight Gravelords (Bacchanal of Blood) 2,000 → 1,910 (Blood Knights 210 → 190 per 5, Vampire Lord on Nightmare Steed 170 → 150, Fell Bats 90 → 100). Worked from the compiled bundles (unit Cost × units of UnitSize), not from the official PDFs.
 
+## AoS claim checks for power levels, runs, command costs and Severed Connection (2026-12-20, N14)
+
+Rules in play's claim checks (`WHAoS.rip.checkClaims`, `movementClaims`) also flag, in Pip's AoS plans: a named WIZARD or PRIEST said to cast, chant or unbind more times than its power level (only when the rules data has power levels); a named unit said to run and then charge or shoot without the warscroll ability that allows it; a core command written with the wrong CP cost ("At the Double (2 CP)"); and a manifestation said to stay after its summoner is destroyed (Severed Connection, Magic 7.1). Negated sentences are skipped. `tests/js/aos_claims_n14.test.js`.
+
