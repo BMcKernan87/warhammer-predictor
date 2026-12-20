@@ -271,8 +271,12 @@
   }
   function withMagicTarget(t,mg){
     if(!mg||(!Object.keys(mg.def).length&&!mg.ward))return t;
-    const def={...(t.def||{})};for(const [k,v] of Object.entries(mg.def))def[k]=(def[k]||0)+v;
-    return {...t,def,fnp:mg.ward?(t.fnp?Math.min(t.fnp,mg.ward):mg.ward):t.fnp};
+    const def={...(t.def||{})};for(const [k,v] of Object.entries(mg.def))if(k!=="wardRoll")def[k]=(def[k]||0)+v;
+    let fnp=mg.ward?(t.fnp?Math.min(t.fnp,mg.ward):mg.ward):t.fnp;
+    // M10: a ward-roll modifier moves the ward's target number (-1 to the roll: a 5+ ward saves on 6+); past 6 there is no ward.
+    // An unmodified-roll exception, if a warscroll had one, is not modelled.
+    if(fnp&&mg.def.wardRoll){fnp=fnp-mg.def.wardRoll;fnp=fnp>6?null:Math.max(2,fnp);}
+    return {...t,def,fnp};
   }
   function scenario(volley,target,buffs,debuffs,melee,C,F,U,magic=null,attSide=null){
     const user=toMods(buffs),used=new Set();let comp=false;
