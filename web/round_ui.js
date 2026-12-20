@@ -193,7 +193,7 @@
       ${changes.length?`<details><summary>Commands, spells, arrivals, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
     return `<p class="pip-note">${esc(lesson(f))}</p>${summary}${f.cp?"":onField}
       <div class="pip-replay-grid"><div>${map}</div><div>
-        ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
+        ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.manifestation?" · manifestation":"")+(x.removed?" · banished":x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
         <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
           <b>${u.excluded?esc(u.excluded):u.waiting==="embarked"?"Aboard "+esc(u.carrier):u.waiting?"In reserve":!u.models?"Destroyed":u.models+" models · "+u.wounds+" / "+u.max+" wounds · "+(u.oc??"unknown")+" control"+(u.shocked?" · Battle-shocked":u.shocked===null?" · Check Leadership":"")}</b>
           ${u.ocCut?`<p class="src"><b>Control score changed by manifestations:</b> ${u.ocCut>0?"+":"−"}${Math.abs(u.ocCut)} on its marker (never below 0).</p>`:""}

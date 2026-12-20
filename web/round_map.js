@@ -76,7 +76,8 @@
     const walls=list(o.terrain).filter(t=>t&&valid([t.x,t.y])&&t.w>0&&t.h>0&&valid([t.x+t.w,t.y+t.h]));
     const all=list(o.units).filter(u=>u&&["own","enemy"].includes(u.side)&&u.id!=null);
     // AoS manifestations (not units): a diamond in the army's colour, routes like a unit's
-    const mans=list(o.manifestations).filter(m=>m&&["own","enemy"].includes(m.side)&&valid(m.pos));
+    // (one that fights is also a group token, drawn as a unit, so no diamond for it)
+    const mans=list(o.manifestations).filter(m=>m&&["own","enemy"].includes(m.side)&&valid(m.pos)&&!m.unit);
     const roster=new Map([...all,...mans].map(u=>[u.id,u]));
     const routes=list(o.moves).map(m=>{
       const u=roster.get(m?.id),ps=list(m?.points);
@@ -109,7 +110,7 @@
       const active=u.id===o.focus,c=color(u.side),id=esc(u.id);
       const w=size*(String(u.id).length>=3?2.5:1.95),h=size*1.45;
       const pos=position(u.pos,w+.55,h+.55,W,H,occupied,walls,dense);
-      const title=id+" · "+esc(u.name)+" · "+(u.side==="own"?"You":"Opponent")+" · "+u.models+
+      const title=id+" · "+esc(u.name)+(u.manifestation?" · manifestation":"")+" · "+(u.side==="own"?"You":"Opponent")+" · "+u.models+
         (u.models===1?" model":" models")+" · control "+known(u.oc)+" · position "+u.pos.map(n=>+n.toFixed(2)+"″").join(", ");
       if(!pos)overflow++;
       if(!pos||pos[0]!==u.pos[0]||pos[1]!==u.pos[1]){

@@ -54,7 +54,7 @@
     const M=lib("WHMagic","./aos_magic.js"),st=(unit&&unit.stats)||{};
     const moveText=String(st.Move||"").trim(),move=/^-?$/.test(moveText)?0:/^\d+"?$/.test(moveText)?num(moveText):null;
     const out={name:unit.name,move,moveText,banish:num(st.Control),save:num(st.Save),health:num(st.Health),ward:num(st.Ward),
-      weapons:(unit.weapons||[]).length,auras:[],pulses:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
+      weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
     for(const a of unit.abilities||[]){
       if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;continue;}
       if(/^wild form$/i.test(clean(a.name)))out.wildForm=true;
@@ -73,10 +73,12 @@
           scope:c.scope||null,mods:c.mods?{...c.mods}:null,value:c.value??null,label:M.clauseText(c)});
       }else out.other.push(a.name);
     }
-    out.usable=out.auras.length+out.pulses.length>0;
+    // a manifestation with weapons and a Health characteristic fights as a unit would (7.0)
+    out.fights=out.weapons>0&&out.health>0&&out.move!=null;
+    out.usable=out.auras.length+out.pulses.length>0||out.fights;
     // where it wants to stand: near enemy units (damage, enemy debuffs), on a marker (control) or by its own army
     out.aim=out.pulses.length||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
-      out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")?"friendly":"enemy";
+      out.fights?"enemy":out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")?"friendly":"enemy";
     out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.map(x=>x.range));
     return out;
   }
@@ -109,6 +111,8 @@
     for(const m of mans)for(const a of m.man.auras){
       if(a.kind==="control")continue;
       const subject=a.kind==="attack"?att:def,own=subject.side===m.side;
+      // manifestations are not affected by friendly abilities (7.0)
+      if(own&&subject.manifestation)continue;
       if((a.side==="friendly")!==own||d(subject.pos,m.pos)>a.range+1e-8||!fits(subject,a.kw,a.not))continue;
       out.push({name:m.man.name+" ("+a.name+")",label:a.label,role:a.kind,mods:{...a.mods},scope:a.scope,friendly:own,manifestation:m.id});
     }
@@ -125,7 +129,7 @@
     return {value:v,from};
   }
   function describe(r){
-    const bits=[...r.auras.map(a=>a.label),...r.pulses.map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
+    const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
       (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage"))];
     return bits.join("; ");
   }
