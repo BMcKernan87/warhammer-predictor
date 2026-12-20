@@ -368,6 +368,46 @@
           "Look at the target's save before choosing a weapon. Rend matters against armour, accuracy against hordes.",v);
       }
     }
+    // N12 (2026-12-20): rules read from the Magic section and the replay's new mechanics
+    const [foeWizard]=names(enemy,[/Vampire Lord|Necromancer|Weirdnob|Wurrgog|Swampcalla|Wizard|Mage|Sorcer|Shaman|Seer/i]);
+    if(G){
+      // Severed Connection (Magic 7.1): kill the summoner and its manifestation goes too.
+      for(const v of [0,1]){
+        const bv=v?9:7,b=G.banishOdds(bv);
+        add("Banish","Banish it or kill its summoner?",
+          (foeWizard||"An enemy Wizard")+" summoned a manifestation (banishment value "+bv+") that is hurting you. "+caster+" can try to banish it this phase. Your shooting can instead kill the summoner"+(v?", and you are confident it dies":", but only about half the time")+". Severed Connection: when the unit that summoned a manifestation is destroyed, the manifestation is removed.",
+          "Which removes the manifestation more often?",["Banish it","Kill the summoner"],b>(v?0.9:0.5)?0:1,
+          "Banishing needs "+bv+"+ on 2D6: "+share(b)+". Killing the summoner removes it "+(v?"almost always":"about half the time")+" and takes the Wizard off the table too.",
+          "A manifestation lives on its summoner. When the caster is in reach, killing it does two jobs.",v);
+      }
+      // Power level (Magic 4.0): a WIZARD (2) can unbind twice per phase.
+      for(const v of [0,1]){
+        const one=G.castOdds(7,0,{mod:0}).goesOff,free=G.castOdds(7,0,null).cast,both=v?one*one:one*free;
+        add("Magic","How many unbinds can they make?",
+          caster+" casts two spells, each with casting value 7, at the same enemy. Their only Wizard in range is "+(v?"WIZARD (2)":"WIZARD (1)")+". Each Wizard can unbind as many times per phase as its power level.",
+          "Which is closest to the chance both spells take effect?",["About 1 in 5","About 1 in 4","About 1 in 3"],[1/5,1/4,1/3].reduce((bi,b,i,a)=>Math.abs(b-both)<Math.abs(a[bi]-both)?i:bi,0),
+          "Against an unbinder each spell goes off "+share(one)+"; with no unbind left it is cast "+share(free)+". "+(v?"A power level 2 Wizard can try to unbind both: ":"A power level 1 Wizard can unbind only one: ")+share(both)+".",
+          "Read the enemy Wizard's power level before you plan your spells. It is how many unbinds it has this phase.",v);
+      }
+    }
+    // At the Double (1 CP: the run roll is 6).
+    for(const v of [0,1]){
+      const need=v?5:2,p=(7-need)/6,ev=p*3;
+      add("Commands","Is At the Double worth it?",
+        (runner||"Your unit")+" must run "+need+"″ past its Move to reach an objective that is worth a 3 VP swing this turn. At the Double costs 1 command point and makes the run roll a 6. Keeping the point is worth 1 VP to you later.",
+        "Which gives the better average result?",["Roll the run","Use At the Double"],ev+1>=3?0:1,
+        "The run roll covers "+need+"″ "+share(p)+" of the time: "+ev.toFixed(2)+" VP on average, plus the point you keep (1 VP), is "+(ev+1).toFixed(2)+". At the Double gives the 3 VP for certain.",
+        "Spend At the Double when the run needs 4 or more and the move decides scoring.",v);
+    }
+    // Wards against mortal damage.
+    for(const v of [0,1]){
+      const ward=v?5:6,dealt=6*(1-(7-ward)/6);
+      add("Damage","How much gets through the ward?",
+        "You inflict 6 mortal damage on a unit with Ward ("+ward+"+). Mortal damage skips the save roll, but the ward roll is made for each damage point.",
+        "About how many damage points are allocated?",["4","5","6"],Math.round(dealt)===4?0:Math.round(dealt)===5?1:2,
+        "Each point is stopped on a "+ward+"+: "+share((7-ward)/6)+" of the time, so about "+dealt.toFixed(1)+" of 6 get through.",
+        "A 6+ ward stops about one in six, a 5+ about one in three. Count it before you pick a mortal-damage target.",v);
+    }
   }
   function timing(c,add) {
     const fromList=(c.ownMatch||c.match)?.found?.map(e=>e.unit).filter(Boolean);
