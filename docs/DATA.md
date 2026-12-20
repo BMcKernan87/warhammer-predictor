@@ -1668,3 +1668,7 @@ Rules in play's claim checks (`WHAoS.rip.checkClaims`, `movementClaims`) also fl
 
 In replay practice (`web/replay_practice.js`), an AoS decision stopped before the Hero phase now trains **Magic** and one before the Movement phase trains **Movement**, each with its own local tip: casts, chants and unbinds against power levels (each WIZARD within 30″ unbinds up to its power level), which spell matters most, banish or kill the summoner; and whether the unit must charge or shoot after moving (a unit that runs cannot unless its warscroll says so) and when At the Double pays. Both skills appear in the skill list for AoS only. `tests/js/replay_practice_aos.test.js`.
 
+
+## AoS practice from this matchup's units and curriculum cues (2026-12-20, N16, N17)
+
+Practice decisions (`web/practice.js`) add two AoS cases built from the opponent's listed units when the list profile gives them: **Out of their charge?** uses the fastest enemy unit's Move from the rules data (deployed Move + 6″ and Move + 10″ away; it moves its Move, then charges on 2D6 to within ½″, other rules ignored) and **How much gets past their ward?** uses the best enemy ward (6 and 9 mortal damage, each point warded). Neither appears when no enemy unit has a Move or a ward. The AoS curriculum cues for "Magic and manifestations" and "Movement, commands and timing" (`web/curriculum.js`) now point at power levels, Severed Connection, Drill level 4, At the Double and the run odds in Rule checks. `tests/js/practice.test.js`.
