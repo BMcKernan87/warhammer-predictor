@@ -176,8 +176,10 @@
     if((m=R(`^pick an enemy unit in combat with (?:the target|this unit) and roll a (D3|D6)$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
     if((m=R(`^on a (\\d)\\+[,:] inflict an amount of mortal damage on (?:that enemy unit|each target|that unit|it|the target) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
     // control scores and charge rolls: listed for Pip, not in the attack calculator
-    if((m=R(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:${KW} )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};
-    if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:${KW} )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase()},value:SIGN(m[1])*+m[2]};
+    // the keyword phrase ("friendly GITMOB CAVALRY units") is kept as who.kw (M7)
+    const kwOf=x=>x?[up(x).trim()]:null;
+    if((m=RS(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
+    if((m=RS(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (?:the target|this unit|that unit|it)$`)))return {kind:"charge",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^heal \\((\\d+|D3|D6)\\) each target$`)))return {kind:"heal",who:{ref:"target"},amount:m[1].toUpperCase()};
     // healing

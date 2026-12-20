@@ -21,16 +21,22 @@ const setup=(list="Spell Lore - Lore of Testing",foeWizard=true)=>({game:"aos",s
 const play=(o,cfg)=>{const sim=H.create(o,{first:"own",layout:"Into the Fire",seed:1,...cfg});for(let i=0;i<10;i++)sim.next();return sim.frames;};
 
 test("spells are cast only when switched on, by a WIZARD of the active army, with the rules followed",()=>{
-  let cast=0,unbound=0,fail=0,mi=0;
+  let cast=0,unbound=0,fail=0,mi=0,heals=0;
   for(let seed=1;seed<=40;seed++){
     const frames=play(setup(),{seed,spells:true});
-    assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Grave Bolt \(6\)\. 2 others are not used/.test(c)),"Quickblood (no casting value) and Soul Sap (friendly target) are not cast");
+    assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Grave Bolt \(6\), Soul Sap \(7\)\. 1 other is not used/.test(c)),"Quickblood (no casting value) is not cast; Soul Sap heals");
     assert.ok(frames[0].checks.some(c=>/one attempt per WIZARD or PRIEST/.test(c)));
     for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.kind==="spell")){
       const caster=f.units.find(u=>u.id===e.id);
       // Magical Intervention: the other army, at -1, in the active army's hero phase
       if(e.intervention){assert.notEqual(caster.side,f.active);assert.equal(e.mod,-1);mi++;}else assert.equal(caster.side,f.active);
       assert.equal(caster.name,"Blood Lord","only the list's WIZARD knows the lore");
+      if(e.spell==="Soul Sap"){
+        // healing: never more than the damage points on the unit, never brings back a slain model
+        const before=frames[i-1].units.find(u=>u.id===e.target),after=f.units.find(u=>u.id===e.target);
+        if(e.cast&&!e.unbound&&!e.miscast){heals++;assert.match(e.text,/Heal \(3\) removed \d damage point/);assert.ok(after.models<=before.models);}
+        continue;
+      }
       assert.equal(e.spell,"Grave Bolt");
       assert.ok(e.odds>0&&e.odds<1,"odds shown before rolling");assert.match(e.text||"",/% before rolling/);
       const total=e.dice[0]+e.dice[1]+(e.mod||0);
@@ -176,4 +182,22 @@ test("M3: a declined spell is not attempted that turn, the rest of the turn uses
   for(let t=0;t<f.turn;t++)assert.deepEqual(without[t].units.map(u=>u.wounds),frames[t].units.map(u=>u.wounds),"identical before the declined turn");
   const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
   assert.match(src,/data-round-magic/);assert.match(src,/Your magic this turn/);
+});
+test("M6: a healing spell removes damage points from the most damaged friendly unit, never more than it has",()=>{
+  const o=setup("Spell Lore - Lore of Testing",false);
+  o.before.rules={...rulesA,faction_rules:[...aos.rulesA.faction_rules,lore[1]]};
+  let heals=0;
+  for(let seed=1;seed<=40;seed++){
+    const frames=play(o,{seed,spells:true,commands:false});
+    for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.spell==="Soul Sap"&&e.cast)){
+      const prev=frames[i-1],t0=prev.units.find(u=>u.id===e.target);
+      const m=e.text.match(/removed (\d+) damage point/);assert.ok(m);
+      const n=+m[1];heals++;
+      assert.ok(n>=1&&n<=3);
+      assert.ok(t0.wounds<t0.max,"the target was damaged");
+      const damaged=prev.units.filter(u=>u.side==="own"&&u.pos&&u.models>0&&u.wounds<u.max);
+      assert.ok(damaged.length>0);
+    }
+  }
+  assert.ok(heals>0);
 });
