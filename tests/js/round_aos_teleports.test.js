@@ -41,7 +41,7 @@ test("N2: a part moves next to the enemy and stomps; stomped units charge with o
   let hops=0,dealt=0,stompedCharges=0,marked=0;
   const o=mk(foot,2,"be set up within 9\" of each other",[{unit:aos.beast,models:1},{unit:aos.beast,models:1},{unit:aos.archers,models:10}]);
   o.before.match.found=o.before.match.found.filter(x=>x.unit!==aos.knights);
-  sweep(o,{},sim=>{
+  sweep(o,{severed:false},sim=>{
     for(const [i,f] of sim.frames.entries())for(const e of f.events){
       if(e.spell==="Stomp About"){hops++;dealt+=e.damage;assert.equal(f.active,"own");
         const m=f.manifestations.find(x=>x.id===e.manifestation);assert.ok(d(m.parts[0],m.parts[1])<=9+1e-6,"within 9 of the other part");}
@@ -54,7 +54,7 @@ test("N2: a part moves next to the enemy and stomps; stomped units charge with o
 });
 test("N2: a teleport moves one friendly unit by the other part, clear of enemy units, with no normal move after",()=>{
   let jumps=0;
-  sweep(mk(bridge,2,"be set up within 9\" of each other"),{},sim=>{
+  sweep(mk(bridge,2,"be set up within 9\" of each other"),{severed:false},sim=>{
     for(const f of sim.frames)for(const e of f.events.filter(e=>e.spell==="Crossing")){
       jumps++;const m=f.manifestations.find(x=>x.id===e.manifestation),u=f.units.find(x=>x.id===e.target);
       assert.ok(m.parts.some(q=>d(q,e.pos)<=5+1e-6),"wholly within 6 of a part");
@@ -73,15 +73,16 @@ test("N2: one enemy unit near each part takes D3 on a 2+ (each unit once)",()=>{
   });
   assert.ok(ev>0&&hits>0,JSON.stringify({ev,hits}));
 });
-test("N1: the Severed Connection what-if removes a manifestation when its caster dies; off by default; offered as a comparison",()=>{
+test("Severed Connection (Magic 7.1) removes a manifestation when its caster dies; cfg.severed:false keeps it; offered as a comparison",()=>{
   let removed=0;
   const o=mk(foot,2,"be set up within 9\" of each other",[{unit:aos.spearmen,models:30},{unit:aos.beast,models:1},{unit:aos.beast,models:1}]);
-  sweep(o,{severed:true},sim=>{
-    assert.ok(sim.frames.at(-1).checks.some(c=>/what-if on: also removed when its caster is destroyed/.test(c)));
+  sweep(o,{},sim=>{
+    assert.ok(sim.frames.at(-1).checks.some(c=>/until the unit that summoned it is destroyed, Severed Connection, Magic 7\.1/.test(c)));
     for(const f of sim.frames)for(const e of f.events.filter(e=>e.magic==="severed")){removed++;
       assert.ok(!(f.manifestations||[]).some(m=>m.id===e.manifestation));const c=f.units.find(u=>u.id===e.caster);assert.ok(!(c.models>0));}
   },40);
-  sweep(o,{},sim=>{for(const f of sim.frames)assert.ok(!f.events.some(e=>e.magic==="severed"));},10);
+  sweep(o,{severed:false},sim=>{assert.ok(sim.frames.at(-1).checks.some(c=>/what-if: it stays when its caster is destroyed/.test(c)));
+    for(const f of sim.frames)assert.ok(!f.events.some(e=>e.magic==="severed"));},10);
   assert.ok(removed>0,"caster died in some runs");
   const src=fs.readFileSync(require.resolve("../../web/round_plans.js"),"utf8");assert.match(src,/add\("severed"/);
 });

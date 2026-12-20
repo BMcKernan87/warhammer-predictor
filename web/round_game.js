@@ -143,7 +143,7 @@
     // unmodified 1s miscast (fails, D3 mortal damage to the caster), one enemy WIZARD within 30" may unbind by beating
     // the casting roll; a prayer is chanted on D6, an unmodified 1 fails and loses D3 ritual points, otherwise the roll
     // plus banked ritual points answers it at the chanting value (points reset) or the roll is banked.
-    // Replay policies, stated in the checks: one attempt per WIZARD or PRIEST (power levels are not in the data), each
+    // Replay policies, stated in the checks: attempts per phase = power level (Magic 1.1; 1 when the data lacks it), each
     // spell or prayer once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero
     // phase, conditional clauses and other effects not applied.
     const spellsOn=aos&&cfg.spells===true,magic=spellsOn?lib("WHMagic","./aos_magic.js"):null,spellBook={own:[],enemy:[]};
@@ -191,8 +191,8 @@
         if(mansOn&&(summons.length||unsummoned.length))checks.add((k==="own"?"You":"Opponent")+" · manifestations in the replay: "+(summons.join(". ")||"none")+
           (unsummoned.length?". Not summoned (no effect the replay can apply, or the warscroll is not in the data): "+unsummoned.join(", "):"")+".");
       }
-      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed ("+(cfg.severed===true?"what-if on: also removed when its caster is destroyed, as a launch-era secondary source says; rule 7.1, Severed Connection, was not read":"rule 7.1, Severed Connection, is not read, so it stays when its caster is destroyed")+"). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position. Part moves (\u201cset it up again within N\u2033 of the other part\u201d): the part farther from the enemy goes to the spot closest to an enemy unit, then rolls for each enemy unit near it when the ability says so; a keyword that takes 1 charge dice away is applied until its owner\u2019s next turn. Teleports: before moving, the unit whose route to a marker its army does not hold gets shorter by more than its Move is set up by the other part and makes no normal move that phase. Set-up bans stop the other army\u2019s reserves and teleports being set up within range of any part.");
-      checks.add("Spells and prayers: one attempt per WIZARD or PRIEST (power levels are not in the rules data), each once per army per turn, damage before modifiers, each enemy WIZARD unbinds at most once per hero phase; conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
+      if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed ("+(cfg.severed===false?"what-if: it stays when its caster is destroyed, against Severed Connection (Magic 7.1)":"or until the unit that summoned it is destroyed, Severed Connection, Magic 7.1")+"). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position. Part moves (\u201cset it up again within N\u2033 of the other part\u201d): the part farther from the enemy goes to the spot closest to an enemy unit, then rolls for each enemy unit near it when the ability says so; a keyword that takes 1 charge dice away is applied until its owner\u2019s next turn. Teleports: before moving, the unit whose route to a marker its army does not hold gets shorter by more than its Move is set up by the other part and makes no normal move that phase. Set-up bans stop the other army\u2019s reserves and teleports being set up within range of any part.");
+      checks.add("Spells and prayers: each WIZARD or PRIEST makes as many attempts per phase as its power level (Magic 1.1)"+", read from the rules data"+(sides.some(k=>(rules[k].rules?.units||[]).some(u=>u.params))?"":" (this rules bundle has no power levels, so 1 each)")+"; each spell or prayer once per army per turn, damage before modifiers, each enemy WIZARD unbinds up to its power level per hero phase (4.0); conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
     }
     const goals=new Map(markers.map(m=>[m.id,m]));
     for(const k of sides){
@@ -278,12 +278,13 @@
       ...(mansOn?{manifestations:liveMans().map(m=>({id:m.id,side:m.side,name:m.name,pos:copy(m.pos),parts:(m.parts||[m.pos]).map(copy),unit:!!m.token,caster:m.caster,summoned:m.summoned,
         banish:m.man.banish,move:m.man.move,effects:manRules.describe(m.man)}))}:{})});
     const shiftParts=(m,to)=>{const dx=to[0]-m.pos[0],dy=to[1]-m.pos[1];if(m.parts)m.parts=m.parts.map(p=>[p[0]+dx,p[1]+dy]);m.pos=copy(to);};
-    // N1 (what-if, cfg.severed): a manifestation is removed when the unit that summoned it is destroyed. The 2026-27
-    // rule 7.1 text was not read; a launch-era secondary source says so. Off by default.
-    const severed=mansOn&&cfg.severed===true;
+    // Severed Connection (Magic 7.1, 2026-27, read 2026-12-20): "If the unit that summoned a manifestation is
+    // destroyed, that manifestation is removed from the battlefield." On by default; cfg.severed:false is the what-if
+    // where manifestations stay.
+    const severed=mansOn&&cfg.severed!==false;
     const sever=()=>{if(!severed)return;for(const m of mans.filter(m=>!m.gone)){const c=units.find(u=>u.id===m.caster);
       if(c&&!(c.models>0)){m.gone=turn;if(m.token){m.token.pos=null;m.token.removed="Removed in turn "+turn+" (caster destroyed)";}
-        describe("spell",{id:m.id},m.name+" is removed from play: its caster "+c.id+" "+c.name+" was destroyed (what-if: Severed Connection read from a secondary source).",{magic:"severed",manifestation:m.id,caster:c.id});}}};
+        describe("spell",{id:m.id},m.name+" is removed from play: its caster "+c.id+" "+c.name+" was destroyed (Severed Connection, Magic 7.1).",{magic:"severed",manifestation:m.id,caster:c.id});}}};
     const liveMans=()=>{sever();return mans.filter(m=>!m.gone).map(m=>{if(m.token&&m.token.pos)shiftParts(m,m.token.pos);return m;});};
     const mDist=(m,p)=>manRules.dist(m,p);
     const fitsU=(u,kw,not)=>!kw&&!not||!!magic?.fitsKw((pieces.get(u.id)?.members||[])[0]?.unit||{keywords:[]},kw,not);
@@ -810,6 +811,11 @@
     // follow-up move below (up to Move, still in combat only with the units it was fighting).
     const kws=u=>new Set((pieces.get(u.id)?.members||[]).flatMap(e=>e.unit?.keywords||[]).map(x=>String(x).toUpperCase()));
     const wizard=u=>[...kws(u)].some(x=>/^WIZARD\b/.test(x));
+    // Power level (Magic 1.1): spells (WIZARD) or prayers (PRIEST) per phase, and Unbind reactions per phase (4.0).
+    // From the unit's keyword parameter in the rules data (bundles compiled since 2026-12-20), "WIZARD (2)" keyword
+    // spellings, else 1 (stated in the checks).
+    const powerOf=(u,t)=>{for(const e of (pieces.get(u.id)?.members||[])){const pm=e.unit?.params?.[t];if(pm!=null&&/^\d+$/.test(String(pm).trim()))return +String(pm).trim();
+      for(const x of e.unit?.keywords||[]){const m=String(x).toUpperCase().match(new RegExp("^"+t+" \\((\\d+)\\)$"));if(m)return +m[1];}}return 1;};
     // Mortal damage from a spell: ward rolls per point (as Power Through), kills credited to the casting side.
     function inflict(k,u,v,amount,tag){
       // M10: ward-roll modifiers in force on the target (spells, prayers, manifestation auras) move its ward
@@ -835,7 +841,7 @@
     // k: the army casting; mi: {caster} for Magical Intervention (one attempt at -1 in the enemy hero phase).
     function castSpells(k=active,mi=null){
       if(!spellsOn||k==="own"&&cfg.ownMagic===false)return false;
-      const z=other(k),used=new Set(),unbound=new Set(),mod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
+      const z=other(k),used=new Set(),unbinds=new Map(),mod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
       let acted=false;
       const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
       const amountOf=(u,tag,a,i)=>/^\d+$/.test(a)?+a:a==="D3"?die(u,tag,i,3):die(u,tag,i,6);
@@ -847,7 +853,11 @@
       if(skip)acted=true;
       for(const kind of ["spell","prayer"]){
         if(mi&&acted)break;
-        if(kind===skip||!on(u)||(kind==="spell"?!wizard(u):!priest(u)))continue;
+        if(kind==="spell"?!wizard(u):!priest(u))continue;
+        // one use per power level; a banish uses one of them (7.2), Magical Intervention is one attempt
+        const uses=mi?1:powerOf(u,kind==="spell"?"WIZARD":"PRIEST")-(kind===skip?1:0);
+        for(let use=0;use<uses;use++){
+        if(mi&&use>0||!on(u))break;
         const name=pieces.get(u.id).members[0]?.unit?.name;
         const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
           return rangedTo(u,v)<=t.range+1e-8&&graph.visible(u.pos,v.pos)&&(!t.kw||t.kw.some(x=>vk.has(x)))&&(!t.not||!vk.has(t.not));};
@@ -901,7 +911,8 @@
         opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
         const {sp,target:v,pos,parts}=opts[0],tag=kind+"-"+sp.name+(mi?"-mi":""),what=kind==="spell"?"casting value":"chanting value";
         // M2: the chance before rolling, shown on the event (unbinding counted when an enemy WIZARD is within 30")
-        const foeNear=kind==="spell"&&live(z).some(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8);
+        const canUnbind=w=>wizard(w)&&(unbinds.get(w.id)||0)<powerOf(w,"WIZARD");
+        const foeNear=kind==="spell"&&live(z).some(w=>canUnbind(w)&&rangedTo(u,w)<=30+1e-8);
         const pre=kind==="spell"?magic.castOdds(sp.cv,mod,foeNear?{mod:0}:null):magic.chantOdds(sp.cv,mod,u.ritual||0);
         const preP=kind==="spell"?(foeNear?pre.goesOff:pre.cast):pre.thisTurn;
         const odds=" ["+Math.round(preP*100)+"% before rolling"+(kind==="spell"?(foeNear?" that it is cast and not unbound":" to cast"):" to be answered this turn")+"]";
@@ -917,9 +928,9 @@
             continue;
           }
           if(total<sp.cv){describe("spell",u,nm+" · rolled "+dice.join(" + ")+sg+": not cast.",{...base,dice,cast:false});continue;}
-          const foe=closest(live(z).filter(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
+          const foe=closest(live(z).filter(w=>canUnbind(w)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
           if(foe){
-            unbound.add(foe.id);
+            unbinds.set(foe.id,(unbinds.get(foe.id)||0)+1);
             const ub=[die(foe,tag+"-unbind",0),die(foe,tag+"-unbind",1)];
             if(ub[0]+ub[1]>total){describe("spell",u,nm+" · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
               {...base,dice,cast:true,unbound:foe.id,unbind:ub});continue;}
@@ -983,6 +994,7 @@
         if(applied.length)text+=(sp.damage?" ":" → ")+applied.join("; ")+".";
         if(sp.other)text+=" Its other effects are not applied.";
         describe("spell",u,text,{...base,dice,cast:true,...extra,effects:applied});
+        }
       }
       }
       if(mansOn&&!mi){manifestationPulses(k,die,amountOf);manifestationHeals("hero");}

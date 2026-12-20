@@ -85,8 +85,8 @@
     if(o.game==="aos"&&base.spells===true){
       add("magic","Your magic off vs on",["Your magic off","Your magic on"],{ownMagic:false},{},"",
         "Only your spells, prayers, summons and banishing change. Compare the damage, control and VP the magic phase adds.");
-      add("severed","Manifestations stay vs go when their caster dies",["They stay","They go"],{},{severed:true},"",
-        "A what-if, not the rule: the 2026-27 text of Severed Connection (7.1) was not readable, so the replay keeps manifestations by default. A launch-era guide says they are removed when their summoner dies. Compare how much killing the caster matters.");
+      add("severed","Manifestations go vs stay when their caster dies",["They go (the rule)","They stay (what-if)"],{},{severed:false},"",
+        "Severed Connection (Magic 7.1): a manifestation is removed when the unit that summoned it is destroyed. The second run keeps them, to show how much killing the caster is worth.");
       const M=lib("WHMagic","./aos_magic.js"),rules=o.before?.rules;
       if(M&&rules){
         const listed=M.loresInList(rules,o.before.list||""),all_=M.loresOf(rules);

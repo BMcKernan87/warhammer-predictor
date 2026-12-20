@@ -73,7 +73,7 @@ test("the replay summons, banishes and applies manifestations by the stated rule
   for(let seed=1;seed<=30;seed++){
     const frames=play(setup(),{seed,spells:true});
     assert.ok(frames[0].checks.some(c=>/You · manifestations in the replay: Grave Marsh \(5\).*Grey Wisp \(6\)/.test(c)),frames[0].checks.join("|"));
-    assert.ok(frames[0].checks.some(c=>/never count towards objective control/.test(c)&&/Severed Connection, is not read/.test(c)));
+    assert.ok(frames[0].checks.some(c=>/never count towards objective control/.test(c)&&/Severed Connection, Magic 7.1/.test(c)));
     for(const [i,f] of frames.entries()){
       const prev=frames[i-1];
       assert.ok(!f.units.some(u=>/Grave Marsh|Grey Wisp/.test(u.name)),"manifestations are not units");
@@ -139,7 +139,8 @@ test("a manifestation with a Move moves toward the enemy and never ends in their
       assert.ok(mv.distance<=8+1e-6);
       // enemy units have not moved yet this turn when the manifestation moves (it moves before Redeploy)
       for(const v of frames[i-1].units.filter(v=>v.side!==f.active&&v.pos&&v.models>0))assert.ok(d(end,v.pos)>3-.05,"outside combat range of "+v.id);
-      assert.equal(f.manifestations.find(m=>m.id===mv.id).pos.join(),end.join());
+      const m=f.manifestations.find(m=>m.id===mv.id); // gone when its caster died later that turn (Severed Connection)
+      if(m)assert.equal(m.pos.join(),end.join());else assert.ok(f.events.some(e=>e.magic==="severed"&&e.manifestation===mv.id));
     }
   }
   assert.ok(moved>0);

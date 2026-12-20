@@ -25,7 +25,7 @@ test("spells are cast only when switched on, by a WIZARD of the active army, wit
   for(let seed=1;seed<=40;seed++){
     const frames=play(setup(),{seed,spells:true});
     assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Grave Bolt \(6\), Soul Sap \(7\)\. 1 other is not used/.test(c)),"Quickblood (no casting value) is not cast; Soul Sap heals");
-    assert.ok(frames[0].checks.some(c=>/one attempt per WIZARD or PRIEST/.test(c)));
+    assert.ok(frames[0].checks.some(c=>/as many attempts per phase as its power level/.test(c)));
     for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.kind==="spell")){
       const caster=f.units.find(u=>u.id===e.id);
       // Magical Intervention: the other army, at -1, in the active army's hero phase
@@ -200,4 +200,27 @@ test("M6: a healing spell removes damage points from the most damaged friendly u
     }
   }
   assert.ok(heals>0);
+});
+test("power level (Magic 1.1, 4.0): a WIZARD (2) attempts up to 2 different spells per hero phase and unbinds up to 2 times",()=>{
+  const lord2={...aos.lord,params:{WIZARD:"2"}},seer2={...seer,params:{WIZARD:"2"}};
+  const o=setup();
+  o.before=army({...rulesA,units:rulesA.units.map(u=>u===aos.lord?lord2:u)},"Spell Lore - Lore of Testing",{unit:aos.knights,models:5},{unit:lord2,models:1});
+  o.enemy=army({...rulesB,units:rulesB.units.map(u=>u===seer?seer2:u)},"",{unit:aos.spearmen,models:20},{unit:aos.beast,models:1},{unit:seer2,models:1});
+  let two=0,twoUnbinds=0;
+  for(let seed=1;seed<=40;seed++){
+    const frames=play(o,{seed,spells:true});
+    assert.ok(frames[0].checks.some(c=>/power level \(Magic 1\.1\), read from the rules data;/.test(c)),"no fallback note when the data has power levels");
+    for(const f of frames){
+      const mine=f.events.filter(e=>e.kind==="spell"&&!e.intervention&&e.magic==="spell"&&f.units.find(u=>u.id===e.id)?.side===f.active);
+      assert.ok(mine.length<=2,"at most power-level attempts");
+      assert.equal(new Set(mine.map(e=>e.spell)).size,mine.length,"each spell once per turn");
+      if(mine.length===2)two++;
+      const ub={};for(const e of mine)if(e.unbound)ub[e.unbound]=(ub[e.unbound]||0)+1;
+      for(const n of Object.values(ub)){assert.ok(n<=2);if(n===2)twoUnbinds++;}
+    }
+  }
+  assert.ok(two>0&&twoUnbinds>0,JSON.stringify({two,twoUnbinds}));
+  // without power levels in the data: one each, and the checks say so
+  const frames=play(setup(),{seed:3,spells:true});
+  assert.ok(frames[0].checks.some(c=>/this rules bundle has no power levels, so 1 each/.test(c)));
 });
