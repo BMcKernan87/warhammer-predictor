@@ -83,7 +83,7 @@ test("the replay summons, banishes and applies manifestations by the stated rule
         if(e.summon){
           summoned++;
           const caster=prev.units.find(u=>u.id===e.id),m=f.manifestations.find(x=>x.id===e.summon)||{pos:e.pos};
-          assert.equal(caster.side,"own");assert.equal(f.active,"own");
+          assert.equal(caster.side,"own");assert.equal(f.active,e.intervention?"enemy":"own","own hero phase, or the enemy's with Magical Intervention");
           const how=e.spell==="Summon Grave Marsh"?{range:18,away:null}:{range:12,away:9};
           assert.ok(d(e.pos,caster.pos)<=how.range-1+1e-6,"wholly within range");
           if(how.away)for(const v of prev.units.filter(v=>v.side==="enemy"&&v.pos&&v.models>0))assert.ok(d(e.pos,v.pos)>9);
@@ -91,7 +91,7 @@ test("the replay summons, banishes and applies manifestations by the stated rule
         }
         if(e.magic==="banish"){
           banishTries++;
-          assert.equal(f.active,"enemy");
+          assert.equal(f.active,e.intervention?"own":"enemy");
           const target=prev.manifestations.find(m=>m.id===e.target)||frames[i-2]?.manifestations?.find(m=>m.id===e.target);
           assert.ok(target,"banished a manifestation on the battlefield");
           const caster=prev.units.find(u=>u.id===e.id);

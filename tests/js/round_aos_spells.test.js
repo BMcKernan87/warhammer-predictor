@@ -21,16 +21,19 @@ const setup=(list="Spell Lore - Lore of Testing",foeWizard=true)=>({game:"aos",s
 const play=(o,cfg)=>{const sim=H.create(o,{first:"own",layout:"Into the Fire",seed:1,...cfg});for(let i=0;i<10;i++)sim.next();return sim.frames;};
 
 test("spells are cast only when switched on, by a WIZARD of the active army, with the rules followed",()=>{
-  let cast=0,unbound=0,fail=0;
+  let cast=0,unbound=0,fail=0,mi=0;
   for(let seed=1;seed<=40;seed++){
     const frames=play(setup(),{seed,spells:true});
     assert.ok(frames[0].checks.some(c=>/You · spells and prayers in the replay: Grave Bolt \(6\)\. 2 others are not used/.test(c)),"Quickblood (no casting value) and Soul Sap (friendly target) are not cast");
     assert.ok(frames[0].checks.some(c=>/one attempt per WIZARD or PRIEST/.test(c)));
     for(const [i,f] of frames.entries())for(const e of f.events.filter(e=>e.kind==="spell")){
       const caster=f.units.find(u=>u.id===e.id);
-      assert.equal(caster.side,f.active);assert.equal(caster.name,"Blood Lord","only the list's WIZARD knows the lore");
+      // Magical Intervention: the other army, at -1, in the active army's hero phase
+      if(e.intervention){assert.notEqual(caster.side,f.active);assert.equal(e.mod,-1);mi++;}else assert.equal(caster.side,f.active);
+      assert.equal(caster.name,"Blood Lord","only the list's WIZARD knows the lore");
       assert.equal(e.spell,"Grave Bolt");
-      const total=e.dice[0]+e.dice[1];
+      assert.ok(e.odds>0&&e.odds<1,"odds shown before rolling");assert.match(e.text||"",/% before rolling/);
+      const total=e.dice[0]+e.dice[1]+(e.mod||0);
       if(e.miscast){assert.deepEqual(e.dice,[1,1]);continue;}
       if(e.cast===false){assert.ok(total<6);fail++;continue;}
       assert.ok(total>=6);
@@ -39,9 +42,13 @@ test("spells are cast only when switched on, by a WIZARD of the active army, wit
       assert.ok(e.amount>=1&&e.amount<=3);assert.equal(e.damage,Math.min(e.had,e.amount-e.saved));
       assert.ok(e.saved<=e.amount);
     }
-    assert.equal(frames.flatMap(f=>f.events).filter(e=>e.kind==="spell").length<=frames.filter(f=>f.active==="own").length,true,"one attempt per wizard per turn");
+    assert.equal(frames.flatMap(f=>f.events).filter(e=>e.kind==="spell"&&!e.intervention).length<=frames.filter(f=>f.active==="own").length,true,"one attempt per wizard per turn");
+    for(const f of frames){
+      const x=f.events.filter(e=>e.intervention);assert.ok(x.length<=1,"one Magical Intervention per hero phase");
+      if(x.length)assert.ok((f.spent||[]).some(c=>c.command==="Magical Intervention"&&c.cost===1&&c.side!==f.active));
+    }
   }
-  assert.ok(cast>0&&fail>0&&unbound>0,"cast, failed and unbound all occur: "+[cast,fail,unbound]);
+  assert.ok(cast>0&&fail>0&&unbound>0&&mi>0,"cast, failed, unbound and intervened all occur: "+[cast,fail,unbound,mi]);
   const off=play(setup(),{});
   assert.ok(!off.some(f=>f.events.some(e=>e.kind==="spell")));
   assert.ok(!off[0].checks.some(c=>/spells and prayers in the replay/.test(c)));
@@ -143,4 +150,19 @@ test("the replay viewer lists spells in the step summary and the followed group'
   const src=fs.readFileSync(require.resolve("../../web/round_ui.js"),"utf8");
   assert.match(src,/"command","spell","arrival","destroyed"\]/);
   assert.match(src,/Spell and prayer effects in force/);
+});
+test("Magical Intervention needs commands and spells on, costs 1 CP, and can be declined",()=>{
+  for(let seed=1;seed<=10;seed++){
+    const off=play(setup(),{seed,spells:true,commands:false});
+    assert.ok(!off.some(f=>f.events.some(e=>e.intervention)));
+  }
+  let found=null;
+  for(let seed=1;seed<=30&&!found;seed++){const frames=play(setup(),{seed,spells:true});const f=frames.find(x=>x.events.some(e=>e.intervention));if(f)found={seed,turn:f.turn};}
+  assert.ok(found);
+  const frames=play(setup(),{seed:found.seed,spells:true});
+  assert.ok(frames[0].checks.some(c=>/Magical Intervention \(1 CP in the enemy hero phase/.test(c)));
+  const declined=play(setup(),{seed:found.seed,spells:true,decline:[{side:"own",turn:found.turn,command:"Magical Intervention"}]});
+  const f=declined[found.turn];
+  assert.ok(!f.events.some(e=>e.intervention));
+  assert.ok(f.spent.some(x=>x.command==="Magical Intervention"&&x.declined));
 });
