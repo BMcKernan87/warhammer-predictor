@@ -184,6 +184,9 @@
     if((m=RS(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=RS(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (?:the target|this unit|that unit|it)$`)))return {kind:"charge",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
+    // power level (Magic 1.1): N10, 2026-12-20
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) (the target|this unit|that unit|it|the caster)['’]s (?:casting )?power level(?:, to a (?:minimum|maximum) of \\d+)?$`)))return {kind:"power",who:who(m[3])||{ref:"target"},value:SIGN(m[1])*+m[2]};
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) the power level of (?:each target|the target)$`)))return {kind:"power",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^heal \\((\\d+|D3|D6)\\) each target$`)))return {kind:"heal",who:{ref:"target"},amount:m[1].toUpperCase()};
     // healing
     if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
@@ -236,6 +239,7 @@
     else if(c.kind==="heal")s="Heal ("+c.amount+") "+tgt;
     else if(c.kind==="control")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the control scores of "+(c.who.ref==="target"?"the target":c.who.ref+" units");
     else if(c.kind==="charge")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to charge rolls for "+(c.who.ref==="target"?"the target":c.who.ref+" units");
+    else if(c.kind==="power")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the power level of "+tgt;
     else if(c.kind==="extra")s=c.what;
     else s=c.kind;
     return s+(c.range?" (within "+c.range+"\")":"")+(c.rollAt?" (on a "+c.rollAt.roll+" roll of "+c.rollAt.at+"+)":"")+(c.cond&&c.cond.length?" ["+c.cond.join("; ")+"]":"");

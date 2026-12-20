@@ -176,7 +176,7 @@
           const rolls=sp.clauses.filter(c=>(c.kind==="mortal"||c.kind==="mortalDice")&&(c.who?.ref??"target")==="target");
           const rollsOk=rolls.length&&sp.target?.side==="enemy"&&rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
             (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
-          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence"||c.kind==="order"||c.kind==="charge")&&["target","self"].includes(c.who?.ref??"target")&&
+          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence"||c.kind==="order"||c.kind==="charge"||c.kind==="power")&&["target","self"].includes(c.who?.ref??"target")&&
             !c.cond?.length&&!c.rollAt&&!c.range&&DUR.test(c.dur||"")&&(c.who?.ref==="self"||ranged&&["enemy","friendly"].includes(sp.target?.side)));
           // M6: Heal (X) on the spell's friendly target or the caster (core 21.0: remove that many damage points)
           const heals=sp.clauses.filter(c=>c.kind==="heal"&&["target","self"].includes(c.who?.ref??"target")&&!c.cond?.length&&!c.rollAt&&/^(\d+|D3|D6)$/.test(String(c.amount))&&
@@ -192,7 +192,7 @@
           (unsummoned.length?". Not summoned (no effect the replay can apply, or the warscroll is not in the data): "+unsummoned.join(", "):"")+".");
       }
       if(mansOn)checks.add(manRules.RULES+" Replay policies: a WIZARD or PRIEST banishes first when an enemy manifestation is in range, then summons a manifestation that is not on the battlefield before casting other spells; a manifestation is set up on a 1\u2033 grid, moves up to its Move toward the enemy units, marker or friendly units its effects need (not in the turn it is set up), and stays until banished or destroyed ("+(cfg.severed===false?"what-if: it stays when its caster is destroyed, against Severed Connection (Magic 7.1)":"or until the unit that summoned it is destroyed, Severed Connection, Magic 7.1")+"). One with weapons and a Move acts as a group: it charges, shoots and fights, can be attacked and destroyed (not counted as a destroyed unit), has no control, is never picked for commands or friendly spells, and friendly army effects do not change its attacks. Distances are measured from group positions. A control-score reduction does not take a unit below 0. Effects applied: weapons, hit, wound and save modifiers and control-score changes within a range, and hero-phase mortal damage in the owner\u2019s hero phase; other abilities are not played. M9: a manifestation with several parts is set up part by part by the spacing its SUMMON spell states (\u201cexactly\u201d within half an inch on the 1\u2033 grid; \u201ctouching\u201d read as within 2\u2033), ranges are measured to its closest part, its parts move together, and one whose parts are each armed attacks with all of them from its first part\u2019s position. Part moves (\u201cset it up again within N\u2033 of the other part\u201d): the part farther from the enemy goes to the spot closest to an enemy unit, then rolls for each enemy unit near it when the ability says so; a keyword that takes 1 charge dice away is applied until its owner\u2019s next turn. Teleports: before moving, the unit whose route to a marker its army does not hold gets shorter by more than its Move is set up by the other part and makes no normal move that phase. Set-up bans stop the other army\u2019s reserves and teleports being set up within range of any part.");
-      checks.add("Spells and prayers: each WIZARD or PRIEST makes as many attempts per phase as its power level (Magic 1.1)"+", read from the rules data"+(sides.some(k=>(rules[k].rules?.units||[]).some(u=>u.params))?"":" (this rules bundle has no power levels, so 1 each)")+"; each spell or prayer once per army per turn, damage before modifiers, each enemy WIZARD unbinds up to its power level per hero phase (4.0); conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
+      checks.add("Spells and prayers: each WIZARD or PRIEST makes as many attempts per phase as its power level (Magic 1.1)"+", read from the rules data"+(sides.some(k=>(rules[k].rules?.units||[]).some(u=>u.params))?"":" (this rules bundle has no power levels, so 1 each)")+"; each spell or prayer once per army per turn, damage before modifiers, each enemy WIZARD unbinds up to its power level per hero phase (4.0); spells and prayers that add to or subtract from a power level (to a minimum of 0) change those counts while they last, and go on a WIZARD or PRIEST; conditional clauses and other effects are not applied."+(mansOn?"":" Manifestations are not summoned."));
     }
     const goals=new Map(markers.map(m=>[m.id,m]));
     for(const k of sides){
@@ -816,6 +816,8 @@
     // spellings, else 1 (stated in the checks).
     const powerOf=(u,t)=>{for(const e of (pieces.get(u.id)?.members||[])){const pm=e.unit?.params?.[t];if(pm!=null&&/^\d+$/.test(String(pm).trim()))return +String(pm).trim();
       for(const x of e.unit?.keywords||[]){const m=String(x).toUpperCase().match(new RegExp("^"+t+" \\((\\d+)\\)$"));if(m)return +m[1];}}return 1;};
+    // N10: spells and prayers that add to or subtract from a power level (to a minimum of 0)
+    const powerNow=(u,t)=>Math.max(0,powerOf(u,t)+(u.magic||[]).filter(e=>e.role==="power").reduce((a,e)=>a+(e.value||0),0));
     // Mortal damage from a spell: ward rolls per point (as Power Through), kills credited to the casting side.
     function inflict(k,u,v,amount,tag){
       // M10: ward-roll modifiers in force on the target (spells, prayers, manifestation auras) move its ward
@@ -855,8 +857,9 @@
         if(mi&&acted)break;
         if(kind==="spell"?!wizard(u):!priest(u))continue;
         // one use per power level; a banish uses one of them (7.2), Magical Intervention is one attempt
-        const uses=mi?1:powerOf(u,kind==="spell"?"WIZARD":"PRIEST")-(kind===skip?1:0);
-        for(let use=0;use<uses;use++){
+        // re-read each time: a spell that raises this caster's power level gives it another use this phase
+        const uses=()=>mi?1:powerNow(u,kind==="spell"?"WIZARD":"PRIEST")-(kind===skip?1:0);
+        for(let use=0;use<uses();use++){
         if(mi&&use>0||!on(u))break;
         const name=pieces.get(u.id).members[0]?.unit?.name;
         const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
@@ -896,13 +899,14 @@
             target=onTarget?best.w:null;
             score=100+odds*Math.min(best.d,sp.heals.reduce((t,c)=>t+mean(c),0));
           }else{
-            const onTarget=sp.effects.some(c=>(c.who?.ref??"target")==="target");
+            const onTarget=sp.effects.some(c=>(c.who?.ref??"target")==="target"),powerOnly=sp.effects.every(c=>c.kind==="power");
             if(onTarget){
+              // N10: a power-level spell goes on a WIZARD or PRIEST (an enemy one to cut, a friendly one to raise)
               const pool=(sp.target.side==="friendly"?live(k).filter(w=>!w.manifestation):live(z)).filter(v=>(sp.target.side!=="friendly"||v!==u||sp.target.range>=0)&&
-                (sp.target.closest?graph.visible(u.pos,v.pos):fits(sp,v))&&threatened(v));
+                (sp.target.closest?graph.visible(u.pos,v.pos):fits(sp,v))&&(powerOnly?(wizard(v)||priest(v))&&(sp.target.side==="friendly"||powerNow(v,wizard(v)?"WIZARD":"PRIEST")>0):threatened(v)));
               target=pool.slice().sort((a,b)=>b.points-a.points||leader(a,b))[0]||null;
               if(!target)continue;
-            }else if(!threatened(u))continue;
+            }else if(!powerOnly&&!threatened(u))continue;
             score=odds*((target||u).points||1)/1000;
           }
           opts.push({sp,target,score});
@@ -911,7 +915,7 @@
         opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
         const {sp,target:v,pos,parts}=opts[0],tag=kind+"-"+sp.name+(mi?"-mi":""),what=kind==="spell"?"casting value":"chanting value";
         // M2: the chance before rolling, shown on the event (unbinding counted when an enemy WIZARD is within 30")
-        const canUnbind=w=>wizard(w)&&(unbinds.get(w.id)||0)<powerOf(w,"WIZARD");
+        const canUnbind=w=>wizard(w)&&(unbinds.get(w.id)||0)<powerNow(w,"WIZARD");
         const foeNear=kind==="spell"&&live(z).some(w=>canUnbind(w)&&rangedTo(u,w)<=30+1e-8);
         const pre=kind==="spell"?magic.castOdds(sp.cv,mod,foeNear?{mod:0}:null):magic.chantOdds(sp.cv,mod,u.ritual||0);
         const preP=kind==="spell"?(foeNear?pre.goesOff:pre.cast):pre.thisTurn;
@@ -981,7 +985,7 @@
           if(!w||!on(w))continue;
           const until=/until the start of your next turn/i.test(c.dur||"");
           const label=magic.clauseText(c);
-          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...(c.mods||{})},...(c.kind==="order"?{order:c.order}:{}),...(c.kind==="charge"?{value:c.value}:{}),scope:c.scope||null,friendly:w.side===k,
+          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...(c.mods||{})},...(c.kind==="order"?{order:c.order}:{}),...(c.kind==="charge"||c.kind==="power"?{value:c.value}:{}),scope:c.scope||null,friendly:w.side===k,
             ...(until?{untilSide:k,from:turn}:{turn})}];
           applied.push(w.id+": "+label+(until?" until the start of "+(k==="own"?"your":"the opponent’s")+" next turn":" for the rest of the turn"));
         }

@@ -224,3 +224,28 @@ test("power level (Magic 1.1, 4.0): a WIZARD (2) attempts up to 2 different spel
   const frames=play(setup(),{seed:3,spells:true});
   assert.ok(frames[0].checks.some(c=>/this rules bundle has no power levels, so 1 each/.test(c)));
 });
+test("N10: a spell that cuts an enemy WIZARD's power level stops its unbinding; one that raises the caster's gives another spell",()=>{
+  const sap={name:"Mind Leech",kind:"Spell Lore",group:"Lore of Testing",phase:"Hero Phase",points:"5",
+    text:"Declare: Pick a friendly WIZARD to cast this spell, pick a visible enemy WIZARD within 30\" of them to be the target, then make a casting roll of 2D6.\nEffect: Subtract 1 from the target’s power level, to a minimum of 0, until the start of your next turn."};
+  const surge={name:"Surge",kind:"Spell Lore",group:"Lore of Testing",phase:"Hero Phase",points:"5",
+    text:"Declare: Pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Add 1 to this unit’s power level for the rest of the turn."};
+  const M=require("../../web/aos_magic.js");
+  assert.deepEqual(M.readEffect(sap.text).clauses.map(c=>[c.kind,c.value,c.who.ref]),[["power",-1,"target"]]);
+  assert.deepEqual(M.readEffect(surge.text).clauses.map(c=>[c.kind,c.value,c.who.ref]),[["power",1,"self"]]);
+  const o=setup();o.before.rules={...rulesA,faction_rules:[...rulesA.faction_rules,sap,surge]};
+  let cut=0,afterCut=0,extra=0;
+  for(let seed=1;seed<=40;seed++){
+    const frames=play(o,{seed,spells:true,terrain:[]});
+    for(const [i,f] of frames.entries()){
+      const ev=f.events.filter(e=>e.kind==="spell"&&!e.intervention&&f.units.find(u=>u.id===e.id)?.side===f.active&&f.active==="own");
+      const leech=ev.findIndex(e=>e.spell==="Mind Leech"&&e.cast&&!e.unbound&&!e.miscast);
+      if(leech>=0){cut++;const tgt=ev[leech].target;assert.equal(f.units.find(u=>u.id===tgt).name,"Bone Seer");
+        // the seer (WIZARD 1) now has power 0: no unbinding after the cut this phase
+        for(const e of ev.slice(leech+1)){afterCut++;assert.notEqual(e.unbound,tgt);}}
+      const s=ev.findIndex(e=>e.spell==="Surge"&&e.cast&&!e.unbound&&!e.miscast);
+      if(s>=0&&ev.length>=2)extra++;
+      assert.ok(ev.length<=(s>=0?2:1)+(s>=0&&ev.length>2?1:0),"power 1, +1 after Surge");
+    }
+  }
+  assert.ok(cut>0&&extra>0,JSON.stringify({cut,afterCut,extra}));
+});
