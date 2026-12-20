@@ -91,7 +91,9 @@
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
     // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
     const aux={own:0,enemy:0};
-    if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through. At the Double (the replay has no run moves) and Magical Intervention (the replay casts no spells in the enemy hero phase) are not played.");
+    if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through"+
+      (cfg.spells===true?", and Magical Intervention (1 CP in the enemy hero phase: one WIZARD or PRIEST casts, chants or banishes at \u22121 to the casting or chanting roll, when its best attempt has at least a 40% chance at \u22121 or an enemy manifestation can be banished). At the Double (the replay has no run moves) is not played.":
+        ". At the Double (the replay has no run moves) and Magical Intervention (the replay casts no spells unless spells are switched on) are not played."));
     if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
     // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
     // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
@@ -735,17 +737,21 @@
     function expire(){
       for(const u of units)if(u.magic?.length)u.magic=u.magic.filter(e=>e.untilSide?!(active===e.untilSide&&turn>e.from):e.turn===turn);
     }
-    function castSpells(){
-      if(!spellsOn)return;
-      const k=active,z=other(k),used=new Set(),unbound=new Set();
+    // k: the army casting; mi: {caster} for Magical Intervention (one attempt at -1 in the enemy hero phase).
+    function castSpells(k=active,mi=null){
+      if(!spellsOn)return false;
+      const z=other(k),used=new Set(),unbound=new Set(),mod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
+      let acted=false;
       const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
       const amountOf=(u,tag,a,i)=>/^\d+$/.test(a)?+a:a==="D3"?die(u,tag,i,3):die(u,tag,i,6);
       const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
       const banished=new Set();
-      for(const u of live(k).filter(x=>wizard(x)||priest(x)).sort(leader)){
+      for(const u of (mi?[mi.caster]:live(k).filter(x=>wizard(x)||priest(x)).sort(leader))){
       // Banish Manifestation (7.2), instead of this caster's spell (a WIZARD) or prayer (a PRIEST only).
-      const skip=mansOn&&banish(u,k,banished,die)?(wizard(u)?"spell":"prayer"):null;
+      const skip=mansOn&&banish(u,k,banished,die,MI)?(wizard(u)?"spell":"prayer"):null;
+      if(skip)acted=true;
       for(const kind of ["spell","prayer"]){
+        if(mi&&acted)break;
         if(kind===skip||!on(u)||(kind==="spell"?!wizard(u):!priest(u)))continue;
         const name=pieces.get(u.id).members[0]?.unit?.name;
         const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
@@ -755,7 +761,7 @@
         const opts=[];
         for(const sp of spellBook[k]){
           if(sp.kind!==kind||used.has(sp.name)||!sp.casters.includes(name))continue;
-          const odds=kind==="spell"?magic.castOdds(sp.cv)?.cast||0:magic.chantOdds(sp.cv,0,u.ritual||0)?.thisTurn||0;
+          const odds=kind==="spell"?magic.castOdds(sp.cv,mod)?.cast||0:magic.chantOdds(sp.cv,mod,u.ritual||0)?.thisTurn||0;
           let target=null,score=0,pos=null;
           if(sp.summoning){
             // "If there is not a friendly X on the battlefield"; not one removed from play this turn (7.0)
@@ -785,42 +791,48 @@
         }
         if(!opts.length)continue;
         opts.sort((a,b)=>b.score-a.score||a.sp.name.localeCompare(b.sp.name));
-        const {sp,target:v,pos}=opts[0],tag=kind+"-"+sp.name,what=kind==="spell"?"casting value":"chanting value";
-        used.add(sp.name);
-        const base={spell:sp.name,magic:kind,cv:sp.cv,target:v?.id||u.id};
+        const {sp,target:v,pos}=opts[0],tag=kind+"-"+sp.name+(mi?"-mi":""),what=kind==="spell"?"casting value":"chanting value";
+        // M2: the chance before rolling, shown on the event (unbinding counted when an enemy WIZARD is within 30")
+        const foeNear=kind==="spell"&&live(z).some(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8);
+        const pre=kind==="spell"?magic.castOdds(sp.cv,mod,foeNear?{mod:0}:null):magic.chantOdds(sp.cv,mod,u.ritual||0);
+        const preP=kind==="spell"?(foeNear?pre.goesOff:pre.cast):pre.thisTurn;
+        const odds=" ["+Math.round(preP*100)+"% before rolling"+(kind==="spell"?(foeNear?" that it is cast and not unbound":" to cast"):" to be answered this turn")+"]";
+        used.add(sp.name);acted=true;
+        const base={spell:sp.name,magic:kind,cv:sp.cv,target:v?.id||u.id,odds:preP,...(mi?{intervention:true,mod}:{})};
+        const nm=sp.name+MI+" ("+what+" "+sp.cv+")"+odds,sg=mod?" − 1":"";
         let dice,head;
         if(kind==="spell"){
-          dice=[die(u,tag,0),die(u,tag,1)];const total=dice[0]+dice[1];
+          dice=[die(u,tag,0),die(u,tag,1)];const total=dice[0]+dice[1]+mod;
           if(dice[0]===1&&dice[1]===1){
             const r=die(u,tag+"-miscast",0,3),hit=inflict(null,u,u,r,tag+"-miscast");
-            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled 1 + 1: miscast. "+hit.damage+" mortal damage to the caster (D3 rolled "+r+").",{...base,dice,miscast:true});
+            describe("spell",u,nm+" · rolled 1 + 1: miscast. "+hit.damage+" mortal damage to the caster (D3 rolled "+r+").",{...base,dice,miscast:true});
             continue;
           }
-          if(total<sp.cv){describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled "+dice.join(" + ")+": not cast.",{...base,dice,cast:false});continue;}
+          if(total<sp.cv){describe("spell",u,nm+" · rolled "+dice.join(" + ")+sg+": not cast.",{...base,dice,cast:false});continue;}
           const foe=closest(live(z).filter(w=>wizard(w)&&!unbound.has(w.id)&&rangedTo(u,w)<=30+1e-8),w=>rangedTo(u,w));
           if(foe){
             unbound.add(foe.id);
             const ub=[die(foe,tag+"-unbind",0),die(foe,tag+"-unbind",1)];
-            if(ub[0]+ub[1]>total){describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
+            if(ub[0]+ub[1]>total){describe("spell",u,nm+" · cast on "+total+"; unbound by "+foe.id+" ("+ub.join(" + ")+").",
               {...base,dice,cast:true,unbound:foe.id,unbind:ub});continue;}
           }
-          head=sp.name+" ("+what+" "+sp.cv+") · cast on "+dice.join(" + ")+(foe?", "+foe.id+" failed to unbind":"");
+          head=nm+" · cast on "+dice.join(" + ")+sg+(foe?", "+foe.id+" failed to unbind":"");
         }else{
           dice=[die(u,tag,0)];const bank=u.ritual||0;
           if(dice[0]===1){
             const lost=die(u,tag+"-lose",0,3);u.ritual=Math.max(0,bank-lost);
-            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled 1: not answered, "+Math.min(bank,lost)+" ritual point"+(Math.min(bank,lost)===1?"":"s")+" lost (D3 rolled "+lost+"; "+u.ritual+" banked).",
+            describe("spell",u,nm+" · rolled 1: not answered, "+Math.min(bank,lost)+" ritual point"+(Math.min(bank,lost)===1?"":"s")+" lost (D3 rolled "+lost+"; "+u.ritual+" banked).",
               {...base,dice,cast:false,ritual:u.ritual});
             continue;
           }
-          if(dice[0]+bank<sp.cv){
-            u.ritual=bank+dice[0];
-            describe("spell",u,sp.name+" ("+what+" "+sp.cv+") · rolled "+dice[0]+(bank?" + "+bank+" banked":"")+": not enough, "+dice[0]+" banked ("+u.ritual+" ritual points).",
-              {...base,dice,cast:false,banked:dice[0],ritual:u.ritual});
+          if(dice[0]+mod+bank<sp.cv){
+            u.ritual=bank+Math.max(0,dice[0]+mod);
+            describe("spell",u,nm+" · rolled "+dice[0]+sg+(bank?" + "+bank+" banked":"")+": not enough, "+Math.max(0,dice[0]+mod)+" banked ("+u.ritual+" ritual points).",
+              {...base,dice,cast:false,banked:Math.max(0,dice[0]+mod),ritual:u.ritual});
             continue;
           }
           u.ritual=0;
-          head=sp.name+" ("+what+" "+sp.cv+") · answered on "+dice[0]+(bank?" + "+bank+" ritual points":"");
+          head=nm+" · answered on "+dice[0]+sg+(bank?" + "+bank+" ritual points":"");
         }
         if(sp.summoning){
           const m={id:(k==="own"?o.side:o.side==="A"?"B":"A")+"m"+(++manCount),side:k,name:sp.man.name,pos:copy(pos),caster:u.id,summoned:turn,man:sp.man};
@@ -858,7 +870,27 @@
         describe("spell",u,text,{...base,dice,cast:true,...extra,effects:applied});
       }
       }
-      if(mansOn)manifestationPulses(k,die,amountOf);
+      if(mansOn&&!mi)manifestationPulses(k,die,amountOf);
+      return acted;
+    }
+    // Magical Intervention (1 CP, enemy hero phase): the reacting army's first WIZARD or PRIEST (in id order) that can
+    // banish an enemy manifestation, or whose best spell or prayer has at least a 40% chance at -1, makes one attempt.
+    function magicalIntervention(){
+      if(!spellsOn||!aosCommands)return;
+      const z=other(active);
+      if(!canSpend(z,"Magical Intervention","hero",1,1))return;
+      const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
+      const pick=live(z).filter(u=>!u.manifestation&&(wizard(u)||priest(u))).sort(leader).find(u=>{
+        if(mansOn&&liveMans().some(m=>m.side!==z&&m.summoned!==turn&&!m.man.wildForm&&pointDistance(u.pos,m.pos)<=30+1e-8))return true;
+        const name=pieces.get(u.id).members[0]?.unit?.name;
+        return spellBook[z].some(sp=>sp.casters.includes(name)&&(sp.kind==="spell"?wizard(u)&&(magic.castOdds(sp.cv,-1)?.cast||0)>=.4:
+          priest(u)&&(magic.chantOdds(sp.cv,-1,u.ritual||0)?.thisTurn||0)>=.4));
+      });
+      if(!pick||!spend(z,"Magical Intervention","hero",1,1,pick))return;
+      if(!castSpells(z,{caster:pick})){
+        // nothing it could cast or target after all: the CP is not spent
+        cp[z]+=1;ledger.pop();usedCommand.delete(z+"|Magical Intervention|"+turn+"|hero");usedCommand.delete("unit|"+pick.id+"|"+turn+"|hero");
+      }
     }
     // A manifestation with weapons joins the replay as a group: it moves, charges, shoots and fights, can be attacked
     // and destroyed, has no control (Control counts as 0) and is never picked for commands or friendly spells.
@@ -875,7 +907,7 @@
     }
     // Banish Manifestation: an enemy manifestation within 30" not summoned this turn, each at most once per turn;
     // the one with the lowest banishment value first. 2D6 + (enemy manifestations on the battlefield - 1).
-    function banish(u,k,banished,die){
+    function banish(u,k,banished,die,MI=""){
       const foes=liveMans().filter(m=>m.side!==k);
       const pick=foes.filter(m=>!banished.has(m.id)&&m.summoned!==turn&&!m.man.wildForm&&pointDistance(u.pos,m.pos)<=30+1e-8)
         .sort((a,b)=>a.man.banish-b.man.banish||pointDistance(u.pos,a.pos)-pointDistance(u.pos,b.pos)||a.id.localeCompare(b.id))[0];
@@ -884,9 +916,9 @@
       const dice=[die(u,"banish-"+pick.id,0),die(u,"banish-"+pick.id,1)],bonus=foes.length-1,total=dice[0]+dice[1]+bonus;
       const ok=total>=pick.man.banish,p=manRules&&magic.banishOdds(pick.man.banish,bonus);
       if(ok){pick.gone=turn;if(pick.token){pick.token.pos=null;pick.token.removed="Banished in turn "+turn;}}
-      describe("spell",u,"Banish Manifestation → "+pick.id+" "+pick.name+" (banishment "+pick.man.banish+"+, "+Math.round((p||0)*100)+"% before rolling) · rolled "+dice.join(" + ")+
+      describe("spell",u,"Banish Manifestation"+(MI?" (Magical Intervention)":"")+" → "+pick.id+" "+pick.name+" (banishment "+pick.man.banish+"+, "+Math.round((p||0)*100)+"% before rolling) · rolled "+dice.join(" + ")+
         (bonus?" + "+bonus+" for the other enemy manifestation"+(bonus===1?"":"s"):"")+(ok?": banished and removed from play.":": not banished.")+
-        " Used instead of a "+(wizard(u)?"spell":"prayer")+".",{magic:"banish",spell:"Banish Manifestation",target:pick.id,dice,bonus,banished:ok,odds:p});
+        " Used instead of a "+(wizard(u)?"spell":"prayer")+".",{magic:"banish",spell:"Banish Manifestation",target:pick.id,dice,bonus,banished:ok,odds:p,...(MI?{intervention:true}:{})});
       return true;
     }
     // Hero-phase mortal damage from the active army's manifestations (owner's hero phase; the data has no Your/Enemy timing).
@@ -1013,7 +1045,7 @@
       if(!aos){commandPhase();command=position();}
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
-      if(aos)castSpells();
+      if(aos){castSpells();magicalIntervention();}
       disembark("tactical");move();if(aos){manifestationMoves();redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
