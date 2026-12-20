@@ -80,6 +80,22 @@
       if(ready(g)&&!off(g))add("order","Automatic movement vs your order",["Automatic","Your order"],{},
         {order:{...order}},order.id,"Check whether "+order.id+" could follow your order in round "+order.round+" and which groups moved in response.");
     }
+    // AoS magic (M4, M15): your spells, prayers and manifestations off vs on, and each other lore your army can take in
+    // place of the one in your list. Only with spells switched on; your opponent keeps theirs.
+    if(o.game==="aos"&&base.spells===true){
+      add("magic","Your magic off vs on",["Your magic off","Your magic on"],{ownMagic:false},{},"",
+        "Only your spells, prayers, summons and banishing change. Compare the damage, control and VP the magic phase adds.");
+      const M=lib("WHMagic","./aos_magic.js"),rules=o.before?.rules;
+      if(M&&rules){
+        const listed=M.loresInList(rules,o.before.list||""),all_=M.loresOf(rules);
+        for(const kind of ["Spell Lore","Prayer Lore","Manifestation Lore"])for(const g of all_[kind]||[]){
+          if(g===listed[kind])continue;
+          const short=kind.replace(" Lore","").toLowerCase();
+          add("lore:"+kind+":"+g,"Your "+short+" lore: "+(listed[kind]||"none")+" vs "+g,[listed[kind]||"No "+short+" lore",g],{},{lores:{own:{[kind]:g}}},"",
+            "Only your "+short+" lore changes. Each replay casts from the lore it is given; check which spells it could use in the checks.");
+        }
+      }
+    }
     if(o.game!=="40k")return all;
     if(cfg.shock!==false)add("bravery","Your Insane Bravery off vs on",["Yours off","Bravery"],
       {ownBravery:false},{ownBravery:true},"",

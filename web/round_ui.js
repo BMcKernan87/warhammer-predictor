@@ -184,14 +184,18 @@
     const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command","spell","arrival","destroyed"].includes(e.kind)||e.command);
     // M9: your commands this turn, each with a replay without it (same dice, same everything else)
     const mine=(f.spent||[]).filter(x=>x.side==="own"),seenCmd=new Set();
-    const decide=mine.length&&decisions?`<div class="pip-decide" data-round-decisions><b>Your command decisions this turn</b> · ${mine.map(x=>{
+    // M3: your spells, prayers, summons and banishes this turn, each with a replay without it
+    const ownIds=new Set(f.units.filter(x=>x.side==="own").map(x=>x.id)),seenMagic=new Set(mine.map(x=>x.command));
+    const magicDone=f.events.filter(e=>e.kind==="spell"&&e.spell&&ownIds.has(e.id)&&["spell","prayer","banish"].includes(e.magic)&&!seenMagic.has(e.spell)&&seenMagic.add(e.spell));
+    const magicRow=magicDone.length&&decisions?`<div class="pip-decide" data-round-magic><b>Your magic this turn</b> · ${magicDone.map(e=>`<span>${esc(e.spell)}${e.intervention?" (Magical Intervention)":""} <button type="button" class="lnk" data-round="decline" data-cmd="${esc(e.spell)}" data-turn="${f.turn}">Replay without it</button></span>`).join(" · ")}</div>`:"";
+    const decide=(mine.length&&decisions?`<div class="pip-decide" data-round-decisions><b>Your command decisions this turn</b> · ${mine.map(x=>{
       if(x.declined)return `<span>${esc(x.command)} · declined</span>`;
       if(seenCmd.has(x.command))return "";seenCmd.add(x.command);
-      return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"";
+      return `<span>${esc(x.command)} (${x.cost} CP, ${esc(x.phase)}) <button type="button" class="lnk" data-round="decline" data-cmd="${esc(x.command)}" data-turn="${f.turn}">Replay without it</button></span>`;}).filter(Boolean).join(" · ")}</div>`:"")+magicRow;
     const onField=(f.manifestations||[]).length?`<p class="src"><b>Manifestations on the battlefield:</b> ${f.manifestations.map(m=>esc(m.id+" "+m.name+" ("+label(m.side)+", banishment "+m.banish+"+): "+m.effects)).join("; ")}</p>`:"";
     const summary=f.cp?`<div class="src">Core CP left · You ${f.cp.own} / Opponent ${f.cp.enemy}</div>${onField}${decide}
       ${changes.length?`<details><summary>Commands, spells, arrivals, transport and reactions · ${changes.length}</summary>${changes.map(eventText).join("")}</details>`:""}`:"";
-    return `<p class="pip-note">${esc(lesson(f))}</p>${summary}${f.cp?"":onField}
+    return `<p class="pip-note">${esc(lesson(f))}</p>${summary}${f.cp?"":onField+magicRow}
       <div class="pip-replay-grid"><div>${map}</div><div>
         ${combo("focus","Follow a group",f.units.map(x=>[x.id,x.id+" · "+x.name+(x.manifestation?" · manifestation":"")+(x.removed?" · banished":x.excluded||x.waiting?" · off board":!x.models?" · destroyed":"")]),u.id)}
         <div class="pip-follow"><h3>${esc(u.id+" · "+u.name)}</h3>
@@ -396,7 +400,7 @@
       root.WHRoundOptions.refresh(panel,o);
       const select=get("plan"),previous=select.value;
       let options=[];
-      try{options=plans.choices(o,root.WHRoundOptions.config(panel));}catch{/* Waiting for a passenger. */}
+      try{options=plans.choices(o,{...root.WHRoundOptions.config(panel),spells:o.game==="aos"&&!!get("spells")?.checked});}catch{/* Waiting for a passenger. */}
       select.innerHTML=options.map(p=>option(p.key,p.label,previous)).join("");
       get("study").hidden=!options.length;
       if(get("delivery"))get("delivery").hidden=!options.some(p=>p.key==="timing");
@@ -426,6 +430,7 @@
       }
       if(["layout","first","seed","terrain","effects","ingress","reserveRound","spells","p2","p3","p4","p5"].includes(k)){
         reset();if(k==="layout")preset();
+        if(k==="spells")refresh();
       }
     };
     panel.onkeydown=e=>{
