@@ -27,7 +27,8 @@
       ownMission:game==="aos"?bp:primaryFor(a,b),enemyMission:game==="aos"?bp:primaryFor(b,a),
       first:s.ft?s.ft===side?"own":"enemy":"unknown",deck:deck(),
       before:profile(k,MATCH[k]),after:variant?profile(k,variant,true):null,enemy:profile(other,MATCH[other]),
-      deps:game==="40k"&&typeof urLoadout==="function"?{loadout:urLoadout}:{}};
+      deps:game==="40k"&&typeof urLoadout==="function"?{loadout:urLoadout}:{},
+      ...(game==="aos"&&typeof aosCards==="function"?{cards:{own:aosCards(a),enemy:aosCards(b)}}:{})};
   }
   function renderDetachment(s,key){
     if(included&&(s.benchmark||included.key!==stamp()))attach(null);

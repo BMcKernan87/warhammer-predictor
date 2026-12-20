@@ -91,6 +91,13 @@
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
     // M13: AoS run moves (cfg.runs:false = the replay before 2026-12-20)
     const runsOn=aos&&cfg.runs!==false;
+    // N5: battle tactics (aos_tactics.js) for the cards each army names (o.cards {own,enemy}); cfg.tactics:false or no
+    // cards leaves the replay as before (battle tactics unresolved in the scoring).
+    const tacticsLib=aos&&cfg.tactics!==false?lib("WHAoSTactics","./aos_tactics.js"):null;
+    const cardsOf={own:[],enemy:[]};
+    if(tacticsLib)for(const k of sides)cardsOf[k]=(o.cards?.[k]||[]).filter(n=>o.deck?.battle_tactics?.[n]).slice(0,2).map(n=>({name:n,...o.deck.battle_tactics[n],done:0}));
+    const tacticsOn=!!tacticsLib&&(cardsOf.own.length+cardsOf.enemy.length)>0,tacticTurn={own:null,enemy:null};
+    if(tacticsOn)checks.add(tacticsLib.POLICY+" Cards: you "+(cardsOf.own.map(c=>c.name).join(" + ")||"none")+"; opponent "+(cardsOf.enemy.map(c=>c.name).join(" + ")||"none")+". The 11-VP limit on seizing the initiative is not checked (the priority you set is used).");
     // Auxiliary units come from the list's "Auxiliary Units" header (listparse regiment "aux").
     const aux={own:0,enemy:0};
     if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through"+
@@ -442,7 +449,7 @@
       return member.abilities?.some(a=>/^lone operative$/i.test(a.name?.trim()))||
         member.keywords?.some(n=>/^lone operative$/i.test(n));
     }
-    const witnessed={};
+    const witnessed={},heroesAtStart={own:[],enemy:[]},fugitive={};
     const rolls=(u,key,n=2,faces=6)=>Array.from({length:n},(_,i)=>1+Math.floor(draw(seed,turn,u.key,key,i)*faces));
     const pivotal=u=>u.oc>0&&markers.some(m=>m.owner===u.side&&cost(u,m)<=3+1e-8&&
       m[u.side+"OC"]-u.oc<=m[other(u.side)+"OC"]);
@@ -623,6 +630,7 @@
       if(destroyed&&!v.manifestation){
         const e=witnessed[k];
         e.kills+=destroyed;
+        if(mode==="melee"&&u.charged&&!v.models&&v.engagedStart)e.rescue=1;
         if(v.startedOn)e.startedObjectiveKill=1;
         if(v.startedCentre)e.startedCentralKill=1;
         if(v.startedOn||markers.some(m=>cost(u,m)<=3))e.objectiveKill=1;
@@ -1236,9 +1244,35 @@
         (v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+moveText,
         {target:v.id,command:"Power Through",cost:1,roll,saved,damage,lost:previous-v.models,destroyed:!v.models,moved});
     }
+    // N5: at the end of side k's turn, the next tactic on each of its cards, when its conditions are met.
+    function battleTactics(k){
+      tacticTurn[k]=null;
+      if(!tacticsOn)return;
+      const z=other(k),seized=round>1&&leadOf(round)===k&&leadOf(round-1)!==k&&turn%2===1;
+      const zones=k==="own"?board.zones:{own:board.zones.enemy,enemy:board.zones.own},inside=o.boardDeps?.bdIn||(typeof bdIn!=="undefined"?bdIn:null);
+      const res={done:0,unknown:[]};tacticTurn[k]=res;
+      if(!cardsOf[k].length)return;
+      if(seized){describe("tactic",null,label(k)+" seized the initiative this turn, so no battle tactics can be completed.",{side:k,seized:true});return;}
+      const hero=u=>kws(u).has("HERO");
+      // the fugitive (Burning for Vengeance): the enemy HERO with the most points, picked once (policy)
+      if(!(k in fugitive))fugitive[k]=units.filter(u=>u.side===z&&!u.manifestation&&hero(u)).sort((a,b)=>(b.points||0)-(a.points||0)||leader(a,b))[0]?.id||null;
+      const fug=fugitive[k]?units.find(u=>u.id===fugitive[k]):null;
+      const ctx={side:k,units:{own:live(k).filter(u=>!u.manifestation),enemy:live(z).filter(u=>!u.manifestation)},hero,inCombat:u=>engaged(u).length>0,
+        setUp:u=>u.arrived===turn||u.teleported===turn,moved:u=>!!u.moved,charged:u=>!!u.charged,markers,startOwner:id=>markers.find(m=>m.id===id)?.previous,
+        inside,zones,width:board.width,height:board.height,destroyed:{own:witnessed[z].kills,enemy:witnessed[k].kills},
+        slainHeroes:heroesAtStart[k].some(id=>{const u=units.find(x=>x.id===id);return u&&!(u.models>0);}),
+        fugitive:fug&&on(fug)?fug:null,rescue:witnessed[k].rescue,reach,visible:(a,b)=>graph.visible(a,b)};
+      for(const c of cardsOf[k]){
+        const t=tacticsLib.next(c,c.done);if(!t)continue;
+        const r=inside?tacticsLib.check(t[1],ctx):{met:null,why:"territories could not be read"};
+        if(r.met===null){res.unknown.push(c.name+": "+t[1]+" ("+r.why+")");continue;}
+        if(r.met){c.done++;res.done++;describe("tactic",null,label(k)+" completed "+t[0]+" · "+t[1]+" ("+c.name+"): "+t[2]+" +5 VP.",{side:k,card:c.name,tactic:t[1],level:t[0]});}
+      }
+    }
     function score(k,window){
       const mission=aos?board.name:o[k+"Mission"];
-      const input={mission,side:k,round,window,priorRound:roundVP[k],priorTotal:vp[k],events:{...witnessed[k]},tactics:null};
+      const tt=window==="own-end"&&tacticTurn[k]?tacticTurn[k]:null;
+      const input={mission,side:k,round,window,priorRound:roundVP[k],priorTotal:vp[k],events:{...witnessed[k]},tactics:tt?tt.done:null,...(tt?{replayTactics:true}:{}),...(tt&&tt.unknown.length?{tacticsUnknown:tt.unknown}:{})};
       const result=scoring.score({game:o.game,deck:o.deck,markers,...input});
       if(!result.active)return;
       awards.push({side:k,window,label:phaseNames[window],mission,input,...result});
@@ -1260,11 +1294,13 @@
       for(const u of lost){describe("destroyed",u,u.excluded+".",{reserve:true});checks.add(u.id+" "+u.name+" · "+u.excluded+".");}
       for(const m of markers)m.previous=m.owner;
       for(const k of sides){
-        witnessed[k]={kills:0,previousLosses:losses[k],startedObjectiveKill:0,startedCentralKill:0,objectiveKill:0};
+        witnessed[k]={kills:0,previousLosses:losses[k],startedObjectiveKill:0,startedCentralKill:0,objectiveKill:0,rescue:0};
+        if(tacticsOn)heroesAtStart[k]=live(k).filter(u=>!u.manifestation&&kws(u).has("HERO")).map(u=>u.id);
         for(const u of live(k)){
           u.startedOn=markers.some(m=>cost(u,m)<=3);
           u.startedCentre=markers.some(m=>m.kind==="centre"&&cost(u,m)<=3);
           u.hold=u.charged=u.moved=u.noCharge=u.rapid=false;
+          if(tacticsOn)u.engagedStart=engaged(u).length>0;
           // A hold starts when the group takes its movement decision and
           // lasts for the rest of this round, including any later reaction.
           if(starting)u.orderedHold=false;
@@ -1281,6 +1317,7 @@
       fight();
       if(aos){powerThrough();manifestationCombatPulses();manifestationHeals("end");}
       captureNow();
+      if(aos)battleTactics(active);
       score(active,"own-end");score(other(active),"opponent-end");
       if(turn===10)for(const k of sides)score(k,"battle-end");
       losses={own:witnessed.enemy.kills,enemy:witnessed.own.kills};
