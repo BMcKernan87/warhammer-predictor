@@ -164,3 +164,23 @@ test("M12: manifestation auras are calculator options weighted by the summon cha
   assert.match(M.checkText({kind:"banish",cv:""}),/Enter the banishment value/);
   assert.match(fs.readFileSync(require.resolve("../../web/tactics_ui.js"),"utf8"),/Banish Manifestation \(2D6\)/);
 });
+
+test("M14: Pip's magic claims are checked against the page's exact magic facts",()=>{
+  const X=require("../../web/aos_play.js");
+  const prayer={name:"Blessing of Iron",kind:"Prayer Lore",group:"Iron Prayers",phase:"Hero Phase",points:"4",
+    text:"Declare: Pick a friendly PRIEST to chant this prayer, pick a visible friendly unit within 12\" of them to be the target, then make a chanting roll of D6.\nEffect: Add 1 to save rolls for the target until the start of your next turn."};
+  const rulesA={...aos.rulesA,units:[...aos.rulesA.units,flock],faction_rules:[...aos.rulesA.faction_rules,flockLore,prayer]};
+  const A={found:[{unit:aos.lord,models:1},{unit:aos.knights,models:5}]},B={found:[{unit:aos.spearmen,models:20}]};
+  const MG=M.compute({A:{rules:rulesA,match:A,lores:M.loresInList(rulesA,"Manifestation Lore - Flock Lore\nPrayer Lore - Iron Prayers"),formation:null},B:{rules:aos.rulesB,match:B,lores:{},formation:null}},{A:[],B:[]});
+  const F=X.rip.compute({},A,B,{magic:MG}),match={A,B};
+  const cast=Math.round(M.castOdds(5).cast*100);
+  const flags=plan=>X.rip.checkClaims(plan,F,match).map(f=>f.fact);
+  assert.ok(flags({summary:"Summon Raven Flock goes off 40% of the time."}).some(f=>/exact odds for Summon Raven Flock: \d+%/.test(f)));
+  assert.equal(flags({summary:`Summon Raven Flock goes off ${cast}% of the time.`}).length,0);
+  assert.ok(flags({summary:"Park the Raven Flock on the centre objective to hold it."}).some(f=>/never counts for objective control/.test(f)));
+  assert.equal(flags({summary:"The Raven Flock never counts for objective control."}).length,0);
+  assert.ok(flags({summary:"Expect them to unbind Blessing of Iron."}).some(f=>/can't be unbound/.test(f)));
+  assert.ok(flags({summary:"Banishing the Raven Flock works 90% of the time."}).some(f=>/succeeds 58% of the time/.test(f)));
+  assert.ok(flags({summary:"Night Knights banish the Raven Flock."}).some(f=>/Night Knights has neither WIZARD nor PRIEST/.test(f)));
+  assert.equal(flags({summary:"Blood Lord banishes the Raven Flock."}).length,0);
+});
