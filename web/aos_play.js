@@ -699,18 +699,58 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       [/\bward\b/i,null,"no ward on its warscroll"],
       [/\b(deep[- ]strike|from reserve|in reserve|teleport)\w*/i,/in reserve|more than 9" from all (?:other )?enemy units|set it up again/i,"no reserve or redeployment ability on its warscroll"],
       [/\b(unbinds?|unbinding|casts?|casting)\b/i,u=>kws(u).some(k=>/^WIZARD\b/.test(k)),"no WIZARD keyword, so it can't cast or unbind spells"],
-      [/\b(chants?|chanting)\b/i,u=>kws(u).some(k=>/^PRIEST\b/.test(k)),"no PRIEST keyword, so it can't chant prayers"]];
+      [/\b(chants?|chanting)\b/i,u=>kws(u).some(k=>/^PRIEST\b/.test(k)),"no PRIEST keyword, so it can't chant prayers"],
+      [/\b(banish(?:es|ing)?)\b/i,u=>kws(u).some(k=>/^(WIZARD|PRIEST)\b/.test(k)),"neither WIZARD nor PRIEST keyword, so it can't Banish Manifestation"]];
     for(const {path,text} of stringsOf(plan))for(const s of sentences(text))for(const [claim,re,why] of CHECKS){
       if(!claim.test(s)||/\b(no|not|without|lacks?|can't|cannot|enemy|opponent)\b/i.test(s))continue;
       for(const side of ["A","B"])for(const u of units[side]){
         const at=mentionAt(s,u.name);if(at<0)continue;
         // casting, unbinding and chanting are claimed only when the verb follows the unit's name ("X casts", "X can unbind")
-        if(typeof re==="function"&&!/^[^.;:]*\b(unbinds?|unbinding|casts?|casting|chants?|chanting)\b/i.test(s.slice(at,at+u.name.length+25)))continue;
+        if(typeof re==="function"&&!/^[^.;:]*\b(unbinds?|unbinding|casts?|casting|chants?|chanting|banish(?:es|ing)?)\b/i.test(s.slice(at,at+u.name.length+25)))continue;
         const ok=typeof re==="function"?re(u):re?has(u,re):!!num(u.stats?.Ward);
         if(!ok){flags.push({kind:"rule",path,text:s,fact:`${u.name} has ${why}.`});}
       }
     }
+    flags.push(...magicClaims(plan,F.magic));
     const seen=new Set();return flags.filter(f=>{const k=f.text+"|"+f.fact;if(seen.has(k))return false;seen.add(k);return true;});
+  }
+  /* M14: Pip's magic claims against the page's own magic facts (aos_magic.compute): a percentage given for a named
+   * spell, prayer or SUMMON spell that is more than 5 points from every exact figure the page shows for it; a
+   * manifestation said to control or hold an objective (manifestations are not units); unbinding a prayer (only
+   * spells are unbound); and a banish chance for a named manifestation off by more than 5 points. Names are
+   * matched exactly (case ignored); a sentence with a negation is skipped. */
+  function magicClaims(plan,M){
+    const out=[];if(!M||!M.A||!M.B)return out;
+    const P=p=>p==null||!Number.isFinite(p)?null:Math.round(p*100);
+    const spells=[],mans=[];
+    for(const side of ["A","B"])for(const sp of M[side].spells||[]){
+      const figs=[sp.odds&&sp.odds.cast,sp.odds&&sp.odds.thisTurn,sp.odds&&sp.odds.within3,sp.vsUnbind].map(P).filter(v=>v!=null);
+      spells.push({name:sp.name,kind:sp.kind,figs,side});
+      const m=sp.manifest;if(m&&m.found)mans.push({name:m.name,banish:P(m.banishOdds),side,summon:sp.name,figs});
+    }
+    const pcts=t=>[...t.matchAll(/(\d{1,3}(?:\.\d)?)\s?%/g)].map(x=>+x[1]);
+    const near=(s,name)=>{const i=lc(s).indexOf(lc(name));return i<0?null:s.slice(i+name.length,i+name.length+70).split(/[;.]/)[0];};
+    for(const {path,text} of stringsOf(plan))for(const s of sentences(text)){
+      if(/\b(no|not|never|can't|cannot|without)\b/i.test(s))continue;
+      for(const x of spells){
+        const after=near(s,x.name);if(after==null)continue;
+        if(/\bunbind/i.test(s)&&x.kind==="prayer")out.push({kind:"rule",path,text:s,fact:`${x.name} is a prayer: prayers are chanted, not cast, and can't be unbound.`});
+        if(!x.figs.length)continue;
+        const bad=pcts(after).filter(v=>x.figs.every(f=>Math.abs(f-v)>5));
+        if(bad.length)out.push({kind:"rule",path,text:s,fact:`The page's exact odds for ${x.name}: ${x.figs.map(f=>f+"%").join(", ")} (${x.kind==="prayer"?"answered this turn, within 3 turns":"cast, and if the enemy tries to unbind"}); ${bad.map(v=>v+"%").join(", ")} is not one of them.`});
+      }
+      for(const m of mans){
+        const i=lc(s).indexOf(lc(m.name));if(i<0)continue;
+        const rest=s.slice(i);
+        if(/\b(controls?|controlling|holds?|holding|claims?|claiming|contests?|contesting|scores?|scoring)\b/i.test(rest)&&/\b(objective|marker)s?\b/i.test(rest)||/\bobjective control\b|\bOC\b/.test(rest))
+          out.push({kind:"rule",path,text:s,fact:`${m.name} is a manifestation, not a unit: it never counts for objective control.`});
+        if(/\bbanish/i.test(s)&&m.banish!=null){
+          const bad=pcts(s.slice(i)).filter(v=>Math.abs(v-m.banish)>5&&m.figs.every(f=>Math.abs(f-v)>5));
+          if(bad.length)out.push({kind:"rule",path,text:s,fact:`One Banish Manifestation attempt on ${m.name} succeeds ${m.banish}% of the time (2D6 against its banishment value, with no other enemy manifestation); ${bad.map(v=>v+"%").join(", ")} is not that.`});
+        }
+      }
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- list profile ("How this list functions")
