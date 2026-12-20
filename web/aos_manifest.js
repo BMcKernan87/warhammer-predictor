@@ -64,7 +64,18 @@
       if(r0)t="Effect: "+t.slice(r0[0].length).replace(/within range of this unit's ability/i,"within "+r0[1]+"\" of this unit");
       const body=t.replace(/^Effect:\s*/i,"");
       const pulse=/hero phase/i.test(a.phase||"")&&PULSE.map(p=>{const m=body.match(p.re)||t.match(p.re);return m?p.read(m):null;}).find(Boolean);
-      if(pulse){out.pulses.push({name:a.name,...pulse});continue;}
+      if(pulse){out.pulses.push({name:a.name,phase:"hero",...pulse});continue;}
+      // M8: end-of-turn mortal damage on an enemy unit in combat with it ("Pick an enemy unit in combat with this MANIFESTATION")
+      const ec=/end of turn/i.test(a.phase||"")&&t.match(/^Declare: Pick an enemy unit in combat with (?:this unit|it) to be the target\.\s*Effect: Inflict (\d|D3|D6) mortal damage on the target\.?$/i);
+      if(ec){out.pulses.push({name:a.name,phase:"end",combat:true,amount:ec[1].toUpperCase()});continue;}
+      // M8: one modifier "for friendly and enemy units" within a range is two auras, one per side
+      const both=t.match(/^Effect: (Add|Subtract) (\d) (?:to|from) (save|ward) rolls for friendly and enemy units while they are within (\d+)" of this unit\.?$/i);
+      if(both){
+        const v=(/^subtract/i.test(both[1])?-1:1)*+both[2],k=both[3].toLowerCase()==="save"?"save":"wardRoll";
+        for(const side of ["friendly","enemy"])out.auras.push({name:a.name,kind:"defence",side,kw:null,not:null,range:+both[4],wholly:false,scope:null,mods:{[k]:v},value:null,
+          label:(v>0?"+":"\u2212")+Math.abs(v)+" to "+k.replace("wardRoll","ward")+" rolls for "+side+" units (within "+both[4]+"\")"});
+        continue;
+      }
       // healing: a friendly unit within a range of it, or the manifestation itself
       const phase=/hero/i.test(a.phase||"")?"hero":/movement/i.test(a.phase||"")?"movement":/end of turn/i.test(a.phase||"")?"end":null;
       let h=t.match(/^Declare: Pick a (?:visible )?friendly unit (?:wholly )?within (\d+)" of this unit to be the target\.\s*Effect: Heal \((\d+|D3|D6)\) the target\.?$/i);
@@ -82,11 +93,11 @@
     // a manifestation with weapons and a Health characteristic fights as a unit would (7.0)
     out.fights=out.weapons>0&&out.health>0&&out.move!=null;
     // healing itself only matters for one that can be damaged (a manifestation that fights)
-    out.usable=out.auras.length+out.pulses.length>0||out.fights||out.heals.some(x=>!x.self);
+    out.usable=out.auras.length+out.pulses.filter(p=>!p.combat||out.fights).length>0||out.fights||out.heals.some(x=>!x.self);
     // where it wants to stand: near enemy units (damage, enemy debuffs), on a marker (control) or by its own army
     out.aim=out.pulses.length||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
       out.heals.some(x=>!x.self)?"friendly":out.fights?"enemy":out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")||out.heals.some(x=>!x.self)?"friendly":"enemy";
-    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.map(x=>x.range),...out.heals.filter(x=>!x.self).map(x=>x.range));
+    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.filter(x=>x.range).map(x=>x.range),...out.heals.filter(x=>!x.self).map(x=>x.range));
     return out;
   }
   /* A set-up point for a summoned manifestation on a 1" grid: wholly within the spell's range of the caster (its
@@ -136,7 +147,7 @@
     return {value:v,from};
   }
   function describe(r){
-    const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
+    const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.filter(p=>p.combat).map(p=>"end of turn: "+p.amount+" mortal damage on an enemy unit in combat with it"),...r.pulses.filter(p=>!p.combat).map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
       (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage")),
       ...r.heals.map(x=>"Heal ("+x.amount+") "+(x.self?"itself":"a friendly unit within "+x.range+"\"")+" ("+{hero:"hero phase",movement:"movement phase",end:"end of turn"}[x.phase]+")")];
     return bits.join("; ");

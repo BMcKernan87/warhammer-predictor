@@ -776,7 +776,10 @@
     const wizard=u=>[...kws(u)].some(x=>/^WIZARD\b/.test(x));
     // Mortal damage from a spell: ward rolls per point (as Power Through), kills credited to the casting side.
     function inflict(k,u,v,amount,tag){
-      const ward=pieces.get(v.id)?.defence?.target?.fnp||null;
+      // M10: ward-roll modifiers in force on the target (spells, prayers, manifestation auras) move its ward
+      const w0=pieces.get(v.id)?.defence?.target?.fnp||null,wm=w0&&spellsOn?[...(v.magic||[]).filter(e=>e.role==="defence"),...(mansOn?manRules.auraEntries(liveMans(),v,v,fitsU).filter(e=>e.role==="defence"):[])]
+        .filter(e=>!e.scope).reduce((a,e)=>a+(e.mods?.wardRoll||0),0):0;
+      const ward=w0?(w0-wm>6?null:Math.max(2,w0-wm)):null;
       const saved=ward?Array.from({length:amount},(_,i)=>1+Math.floor(draw(seed,turn,u.key,tag+"-ward",i)*6)).filter(d=>d>=ward).length:0;
       const had=v.wounds,damage=Math.min(v.wounds,amount-saved),before=remainingEntries(v);
       v.wounds-=damage;sync(v);
@@ -1019,7 +1022,7 @@
     // Hero-phase mortal damage from the active army's manifestations (owner's hero phase; the data has no Your/Enemy timing).
     function manifestationPulses(k,die,amountOf){
       const z=other(k);
-      for(const m of liveMans().filter(x=>x.side===k))for(const p of m.man.pulses){
+      for(const m of liveMans().filter(x=>x.side===k))for(const p of m.man.pulses.filter(x=>!x.combat)){
         if(p.when==="new"&&m.summoned!==turn||p.when==="old"&&m.summoned===turn)continue;
         const src={id:m.id,key:["manifestation",m.id],pos:m.pos},tag="pulse-"+p.name;
         const targets=live(z).filter(v=>pointDistance(m.pos,v.pos)<=p.range+1e-8).sort(leader),bits=[];
@@ -1032,6 +1035,20 @@
         }
         describe("spell",src,m.name+" · "+p.name+": "+(targets.length?bits.join("; "):"no enemy unit within "+p.range+"\u2033")+".",
           {magic:"manifestation",spell:p.name,manifestation:m.id,damage:dealt,targets:targets.map(v=>v.id)});
+      }
+    }
+    // M8: end-of-turn mortal damage from a manifestation that fights, on the enemy unit in combat with it that it hurts most.
+    function manifestationCombatPulses(){
+      if(!mansOn)return;
+      const k=active;
+      for(const m of liveMans().filter(x=>x.side===k&&x.token&&on(x.token)))for(const [i,p] of m.man.pulses.filter(x=>x.combat).entries()){
+        const v=engaged(m.token).filter(on).sort(leader)[0];
+        const src={id:m.id,key:["manifestation",m.id],pos:m.pos},tag="endpulse-"+p.name;
+        if(!v){describe("spell",src,m.name+" · "+p.name+": no enemy unit in combat with it.",{magic:"manifestation",spell:p.name,manifestation:m.id,damage:0,targets:[]});continue;}
+        const amount=/^\d+$/.test(p.amount)?+p.amount:1+Math.floor(draw(seed,turn,src.key,tag,i)*(p.amount==="D3"?3:6)),hit=inflict(k,src,v,amount,tag+"-"+v.id);
+        describe("spell",src,m.name+" · "+p.name+" (end of turn): "+v.id+" "+v.name+" takes "+amount+(p.amount!==String(amount)?" ("+p.amount+")":"")+" mortal damage"+
+          (hit.saved?", "+hit.saved+" saved by ward "+hit.ward+"+":"")+", "+hit.damage+" dealt"+(hit.destroyed?", "+hit.destroyed+" slain":"")+".",
+          {magic:"manifestation",spell:p.name,manifestation:m.id,damage:hit.damage,targets:[v.id]});
       }
     }
     // Manifestations with a Move go up to it in their army's movement phase, toward what their effects need,
@@ -1147,7 +1164,7 @@
       disembark("tactical");move();if(aos){manifestationMoves();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
-      if(aos){powerThrough();manifestationHeals("end");}
+      if(aos){powerThrough();manifestationCombatPulses();manifestationHeals("end");}
       captureNow();
       score(active,"own-end");score(other(active),"opponent-end");
       if(turn===10)for(const k of sides)score(k,"battle-end");

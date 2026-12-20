@@ -142,6 +142,8 @@
       const k={attacks:"attacks",rend:"ap",damage:"extraDamage"}[m[3].toLowerCase()];
       return {kind:"attack",who:W,scope:SCOPE(m[5]),companionOnly:/companion/i.test(m[5]||""),mods:{[k]:SIGN(m[1])*+m[2]}};
     }
+    // ward-roll modifiers (M10): "Subtract 1 from ward rolls for enemy units"
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) ward rolls for ${SUBJ}$`))){const W=who(m[3]);return W?{kind:"defence",who:W,scope:null,mods:{wardRoll:SIGN(m[1])*+m[2]}}:null;}
     // wards
     if((m=RS(`^${SUBJ} (?:has|have) WARD \\((\\d)\\+\\)$`))){const W=who(m[1]);return W?{kind:"defence",who:W,scope:null,mods:{ward:+m[2]}}:null;}
     // Crit abilities
@@ -226,7 +228,7 @@
     if(c.kind==="attack")s=Object.entries(c.mods).map(([k,v])=>k==="critEffect"?`Crit (${{"2hits":"2 Hits",auto:"Auto-wound",mortal:"Mortal"}[v]}) on ${ws}weapons of ${tgt}`:
       k==="rerollHits"||k==="rerollWounds"?`re-roll ${k==="rerollHits"?"hit":"wound"} rolls${v==="ones"?" of 1":""} for ${sc}attacks by ${tgt}`:
       k==="hit"||k==="wound"?`${sg(v)} to ${k} rolls for ${sc}attacks by ${tgt}`:`${sg(v)} ${MODW[k]} on ${ws}weapons of ${tgt}`).join(", ");
-    else if(c.kind==="defence")s=Object.entries(c.mods).map(([k,v])=>k==="ward"?`${tgt} has Ward ${v}+`:k==="rendMinus"?`−${v} Rend for ${sc}attacks that target ${tgt}`:k==="save"?`${sg(v)} to save rolls for ${tgt}`:`${sg(v)} to ${k} rolls for ${sc}attacks that target ${tgt}`).join(", ");
+    else if(c.kind==="defence")s=Object.entries(c.mods).map(([k,v])=>k==="ward"?`${tgt} has Ward ${v}+`:k==="wardRoll"?`${sg(v)} to ward rolls for ${tgt}`:k==="rendMinus"?`−${v} Rend for ${sc}attacks that target ${tgt}`:k==="save"?`${sg(v)} to save rolls for ${tgt}`:`${sg(v)} to ${k} rolls for ${sc}attacks that target ${tgt}`).join(", ");
     else if(c.kind==="mortal")s=c.amount+" mortal damage"+(c.upgrade?" ("+c.upgrade.amount+" on a "+c.upgrade.roll+" roll of "+c.upgrade.at+"+)":"");
     else if(c.kind==="mortalDice")s=(c.count==="models"?"a dice per model in the target":c.count==="health"?"dice equal to the target's Health"+(c.max?" (max "+c.max+")":""):c.count==="roll"?"dice equal to the unmodified roll":c.count===1&&c.sides===3?"a D3":c.count+" dice")+", "+(c.amount==="ROLL"?"mortal damage equal to the roll":c.amount+" mortal damage")+" on each "+c.need+(c.orMore?"+":"");
     else if(c.kind==="order")s=tgt+" has "+c.order;
