@@ -58,6 +58,13 @@ assert.match(by(sigmar,"Priority")[0].scene,/Gore-gruntas.+Ardboyz.+Blood Knight
 assert.equal(by(sigmar,"Counterplay").length,0);
 assert.doesNotMatch(JSON.stringify(sigmar),/Command phase|Meganobz|Heroic Intervention/);
 assert.deepEqual(key(P.cases({...aos,battleplan:"Caverns of Slaughter"}).filter(q=>!q.mission),"Scoring"),[3,3]);
+// N12: Severed Connection, power-level unbinds, At the Double and wards (answers from the dice)
+const titled=t=>sigmar.filter(q=>q.title===t).map(q=>q.choices[q.answer]);
+assert.deepEqual(titled("Banish it or kill its summoner?"),["Banish it","Kill the summoner"]);
+assert.deepEqual(titled("How many unbinds can they make?"),["About 1 in 4","About 1 in 5"]);
+assert.deepEqual(titled("Is At the Double worth it?"),["Roll the run","Use At the Double"]);
+assert.deepEqual(titled("How much gets through the ward?"),["5","4"]);
+assert.match(sigmar.find(q=>q.title==="Banish it or kill its summoner?").scene,/Severed Connection/);
 
 function browser(storage=true) {
   const {window:w}=new JSDOM('<div id="host"></div>',{url:storage?"https://example.invalid/":"about:blank",runScripts:"outside-only"});

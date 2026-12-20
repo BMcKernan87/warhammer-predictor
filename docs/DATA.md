@@ -1652,3 +1652,7 @@ Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` 
 
 The AoS Rules in play block Pip reads now carries run reach (N7) and army commands with their CP cost (N8), and the replay applies power levels and Severed Connection, so the prompt version moved from pip-tactical-16 to pip-tactical-17. Saved plans record the version they were made with.
 
+## AoS practice decisions from the Magic rules and the replay mechanics (2026-12-20, N12)
+
+Four more AoS families in Practice decisions (`web/practice.js`, two variants each, answers from the dice): **Banish it or kill its summoner?** (Severed Connection, Magic 7.1: the summoner's death removes the manifestation; banishment odds from `WHMagic.banishOdds`), **How many unbinds can they make?** (power level, Magic 4.0: a WIZARD (2) can unbind both of two spells), **Is At the Double worth it?** (the run roll needed against a 3 VP swing and a 1 VP command point) and **How much gets through the ward?** (mortal damage takes ward rolls per point). Skills: Banish, Magic, Commands, Damage. Checked in `tests/js/practice.test.js`.
+
