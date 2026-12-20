@@ -18,4 +18,9 @@ assert.match(L,/Testers army commands \(command point cost from the rules data; 
 assert.doesNotMatch(L,/Others army commands/);
 // without the rules (older callers) only the warscroll commands are listed
 assert.equal(X.rip.compute({},A,R.B,{}).A.commands.length,1);
+// N11: an artefact the list gives the Blood Lord, when it is a command, is listed with its bearer
+const A2={found:[{unit:R.knights,models:5},{unit:lordC,models:1,enhs:["Gold Crown"]}]};
+const F2=X.rip.compute({},A2,R.B,{rules:{A:rulesA,B:R.rulesB},formationName:{A:null,B:null}});
+assert.deepEqual(F2.A.commands.map(c=>[c.name,c.from]),[["Grim Order",R.lord.name],["Old Hunger","battle trait"],["Gold Crown",R.lord.name+", artefact of power"]]);
+assert.ok(!F.A.commands.some(c=>c.name==="Gold Crown"),"not listed when the list does not take it");
 console.log("aos army commands: ok");

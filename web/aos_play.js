@@ -661,7 +661,11 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       const fname=deps.formationName&&deps.formationName[s]||null,seen=new Set();
       const commands=[...U.flatMap(u=>(u.unit.abilities||[]).filter(a=>a.cost_type==="Command").map(a=>({from:u.name,name:a.name,cp:num(a.cost),phase:a.phase||""}))),
         ...((deps.rules&&deps.rules[s]&&deps.rules[s].faction_rules)||[]).filter(r=>r.cost_type==="Command"&&(r.kind==="Battle Traits"||r.kind==="Battle Formations"&&fname&&r.group===fname))
-          .map(r=>({from:r.kind==="Battle Traits"?"battle trait":fname,name:r.name,cp:num(r.points),phase:r.phase||""}))]
+          .map(r=>({from:r.kind==="Battle Traits"?"battle trait":fname,name:r.name,cp:num(r.points),phase:r.phase||""})),
+        // N11: a heroic trait or artefact the list gives a unit, when it is a command with a CP cost
+        ...(()=>{const MG=MAGIC(),rs=deps.rules&&deps.rules[s];if(!MG||!MG.enhancementsOf||!rs)return [];
+          return MG.enhancementsOf(rs,{found:U.map(u=>u.e)}).filter(x=>x.found).map(x=>({x,r:(rs.faction_rules||[]).find(r=>r.name===x.name&&r.cost_type==="Command")})).filter(o=>o.r)
+            .map(({x,r})=>({from:x.unit+", "+x.kind.toLowerCase(),name:r.name,cp:num(r.points),phase:r.phase||""}));})()]
         .filter(c=>{const k=c.from+"|"+c.name;if(seen.has(k))return false;seen.add(k);return true;});
       return {commands,strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
         mortalAbilities:pick("mortalAbility"),critMortal:crit,enemyWards:wards,shootInCombat:sic,anti,chargeDamage:charge,
