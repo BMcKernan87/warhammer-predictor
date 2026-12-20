@@ -368,6 +368,27 @@
           "Look at the target's save before choosing a weapon. Rend matters against armour, accuracy against hordes.",v);
       }
     }
+    // N17 (2026-12-20): this matchup's own units, when the list profile gives their Move and ward (learning.js groupUnits)
+    const foeFast=enemy.filter(u=>u&&u.name&&Number.isFinite(u.move)&&u.charge50!=null).sort((a,b)=>b.move-a.move||a.name.localeCompare(b.name))[0];
+    if(foeFast&&odds){
+      for(const v of [0,1]){
+        const gap=foeFast.move+(v?10:6),p=odds(gap-foeFast.move);
+        add("Deployment","Out of their charge?",
+          "This matchup. You deploy "+gap+"″ from "+foeFast.name+" (Move "+foeFast.move+"″ in the rules data). It moves its Move and then charges on 2D6, finishing within ½″. Ignore any rule that changes its move or charge.",
+          "Is its turn-one charge more likely than 1 in 3?",["Yes","No"],p>1/3?0:1,
+          "After "+foeFast.move+"″ of movement, "+(gap-foeFast.move)+"″ remain: "+Math.ceil(gap-foeFast.move-0.5)+"+ on 2D6, "+share(p)+".",
+          "Measure "+foeFast.name+"'s Move plus 7″ before you place your screen.",v);
+      }
+    }
+    const foeWard=enemy.filter(u=>u&&u.name&&Number.isFinite(u.ward)&&u.ward>=2&&u.ward<=6).sort((a,b)=>a.ward-b.ward||a.name.localeCompare(b.name))[0];
+    if(foeWard)for(const v of [0,1]){
+      const dmg=v?9:6,dealt=dmg*(1-(7-foeWard.ward)/6);
+      add("Damage","How much gets past their ward?",
+        "This matchup. You inflict "+dmg+" mortal damage on "+foeWard.name+", which has Ward ("+foeWard.ward+"+) in the rules data. Mortal damage skips the save; the ward roll is made for each damage point.",
+        "About how many damage points are allocated?",[Math.floor(dealt)-1,Math.round(dealt),Math.ceil(dealt)+1].map(String),1,
+        "Each point is stopped on a "+foeWard.ward+"+ ("+share((7-foeWard.ward)/6)+"), so about "+dealt.toFixed(1)+" of "+dmg+" get through.",
+        "Count "+foeWard.name+"'s ward before you spend mortal damage on it.",v);
+    }
     // N12 (2026-12-20): rules read from the Magic section and the replay's new mechanics
     const [foeWizard]=names(enemy,[/Vampire Lord|Necromancer|Weirdnob|Wurrgog|Swampcalla|Wizard|Mage|Sorcer|Shaman|Seer/i]);
     if(G){

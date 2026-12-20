@@ -65,6 +65,15 @@ assert.deepEqual(titled("How many unbinds can they make?"),["About 1 in 4","Abou
 assert.deepEqual(titled("Is At the Double worth it?"),["Roll the run","Use At the Double"]);
 assert.deepEqual(titled("How much gets through the ward?"),["5","4"]);
 assert.match(sigmar.find(q=>q.title==="Banish it or kill its summoner?").scene,/Severed Connection/);
+// N17: cases from this matchup's own units (Move, charge reach and ward from the list profile)
+const mine=P.cases({...aos,enemy:[{name:"Blood Knights",move:10,charge50:17.5,ward:6},{name:"Prince Vhordrai",move:12,charge50:19.5,ward:5}]});
+const mt=t=>mine.filter(q=>q.title===t);
+assert.deepEqual(mt("Out of their charge?").map(q=>q.choices[q.answer]),["Yes","No"]);
+assert.match(mt("Out of their charge?")[0].scene,/18″ from Prince Vhordrai \(Move 12″/);
+assert.match(mt("Out of their charge?")[0].why,/6\+ on 2D6, 72.2%/);
+assert.deepEqual(mt("How much gets past their ward?").map(q=>q.choices[q.answer]),["4","6"]);
+assert.match(mt("How much gets past their ward?")[0].scene,/Prince Vhordrai.+Ward \(5\+\)/);
+assert.equal(sigmar.filter(q=>/Out of their charge|past their ward/.test(q.title)).length,0);
 
 function browser(storage=true) {
   const {window:w}=new JSDOM('<div id="host"></div>',{url:storage?"https://example.invalid/":"about:blank",runScripts:"outside-only"});
