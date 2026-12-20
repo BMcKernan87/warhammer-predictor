@@ -1646,7 +1646,7 @@ In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent
 
 ## AoS army commands with a CP cost in Rules in play (2026-12-20, N8)
 
-Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` "Command", CP in `cost` on warscroll abilities and `points` on faction rules). Rules in play and Pip's block list, per army, each listed unit's warscroll commands, the battle traits' commands and the chosen battle formation's (heroic traits and artefacts are left out, since the list may not take them), with CP and phase, and note that they share the round's command points with the core commands. 20 warscroll commands and 26 faction-rule commands carry a cost in that export. `tests/js/aos_army_commands.test.js`.
+Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` "Command", CP in `cost` on warscroll abilities and `points` on faction rules). Rules in play and Pip's block list, per army, each listed unit's warscroll commands, the battle traits' commands and the chosen battle formation's and, since N11, the heroic traits and artefacts the list gives a unit (read by `WHMagic.enhancementsOf`) that are commands, labelled with their bearer, with CP and phase, and note that they share the round's command points with the core commands. 20 warscroll commands and 26 faction-rule commands carry a cost in that export. `tests/js/aos_army_commands.test.js`.
 
 ## Pip prompt version pip-tactical-17 (2026-12-20)
 
