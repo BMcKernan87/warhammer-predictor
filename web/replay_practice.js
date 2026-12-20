@@ -8,7 +8,8 @@
     "Movement", "Shooting", "Charge", ...(game === "aos" ? ["Combat"] : ["Fight","Reaction"]), "Scoring", "End of turn"];
   // Older extraction prompts called both melee phases "Fight".
   const phaseName = (game, value) => game === "aos" && canonical(value,["Fight"]) ? "Combat" : canonical(value, phases(game));
-  const skillFor = phase => ({
+  // N15 (2026-12-20): AoS hero-phase decisions train Magic, AoS movement decisions train Movement (runs, At the Double)
+  const skillFor = (phase, game) => game === "aos" && phase === "Hero" ? "Magic" : game === "aos" && phase === "Movement" ? "Movement" : ({
     Shooting: "Delivery", Charge: "Delivery", Deployment: "Roles", Movement: "Counterplay",
     Scoring: "Scoring", Command: "Timing", Hero: "Timing", Fight: "Priority", Combat: "Priority", "Priority roll": "Timing"
   })[phase] || "Counterplay";
@@ -19,7 +20,9 @@
     Roles: "Keep a replacement for your home holder. Identify which second task you lose if that replacement has to move.",
     Timing: "Check the trigger, eligible unit and remaining resource before you commit. Name one reason to pass.",
     Priority: "Compare the most exposed unit with the unit that matters most for the next score. Decide which one needs to act first.",
-    Counterplay: "If the opponent makes the reply you predicted, is your fallback still available?"
+    Counterplay: "If the opponent makes the reply you predicted, is your fallback still available?",
+    Magic: "Count your casts and chants against each caster's power level, and the enemy's unbinds against theirs (each WIZARD within 30″ unbinds up to its power level). Which spell matters most if only one goes off, and is a manifestation better banished or its summoner killed?",
+    Movement: "Does this unit need to charge or shoot this turn? A unit that runs cannot, unless its warscroll says so. Is the distance a run of 4 or more, where At the Double (1 CP) pays?"
   };
   // A local exercise key for separating first attempts and retries. Contains no game title.
   function key(text) {
@@ -158,7 +161,7 @@
         if (!p) { el.textContent = "No matching decision recorded. Try another phase, side or round."; return; }
         ref = p.ref;
         id = key(JSON.stringify([game,rec.source_hash || rec.id,rec.events[p.index]]));
-        initial = skillFor(p.phase);
+        initial = skillFor(p.phase, game);
         const [armyA, armyB] = names(rec);
         const notes = q("board").value.trim();
         header = "A · " + (armyA || "unknown faction") + " vs B · " + (armyB || "unknown faction") +
@@ -174,7 +177,7 @@
         header = position;
       }
       el.innerHTML = `<p data-r="context"></p><form data-r="answer">
-        <div class="row2"><label>Skill<select data-r="skill">${options(Object.keys(tips))}</select></label>
+        <div class="row2"><label>Skill<select data-r="skill">${options(Object.keys(tips).filter(k => game === "aos" || !["Magic","Movement"].includes(k)))}</select></label>
         <label>Confidence (%)<select data-r="confidence">${options([25,50,75,100])}</select></label></div>
         <label>What will you do?<input data-r="choice" maxlength="300" required></label>
         <label>Why this line?<input data-r="reason" maxlength="300" required></label>

@@ -1664,3 +1664,7 @@ The two AoS example lists on the page keep their units; their stated totals foll
 
 Rules in play's claim checks (`WHAoS.rip.checkClaims`, `movementClaims`) also flag, in Pip's AoS plans: a named WIZARD or PRIEST said to cast, chant or unbind more times than its power level (only when the rules data has power levels); a named unit said to run and then charge or shoot without the warscroll ability that allows it; a core command written with the wrong CP cost ("At the Double (2 CP)"); and a manifestation said to stay after its summoner is destroyed (Severed Connection, Magic 7.1). Negated sentences are skipped. `tests/js/aos_claims_n14.test.js`.
 
+## AoS step-through practice: Magic and Movement skills (2026-12-20, N15)
+
+In replay practice (`web/replay_practice.js`), an AoS decision stopped before the Hero phase now trains **Magic** and one before the Movement phase trains **Movement**, each with its own local tip: casts, chants and unbinds against power levels (each WIZARD within 30″ unbinds up to its power level), which spell matters most, banish or kill the summoner; and whether the unit must charge or shoot after moving (a unit that runs cannot unless its warscroll says so) and when At the Double pays. Both skills appear in the skill list for AoS only. `tests/js/replay_practice_aos.test.js`.
+
