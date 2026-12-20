@@ -199,3 +199,20 @@ test("a manifestation with weapons charges and fights, can be destroyed, and nev
   }
   assert.ok(fought>0&&hitBack>0&&destroyed>0,[fought,hitBack,destroyed].join());
 });
+test("M6: manifestation healing is read and heals a damaged friendly unit within range",()=>{
+  const swarm={name:"Green Swarm",role:"Endless Spell",keywords:["ENDLESS SPELL","MANIFESTATION"],stats:{Move:'8"',Save:"6+",Control:"7",Health:"5",Ward:"6+",UnitSize:"1"},weapons:[],
+    abilities:[{name:"Mend",phase:"Movement Phase",text:"Declare: Pick a friendly unit within 6\" of this MANIFESTATION to be the target.\nEffect: Heal (3) the target."},
+      {name:"Regrow",phase:"End of Turn",text:"Effect: Heal (3) this MANIFESTATION."}]};
+  const r=W.read(swarm);
+  assert.deepEqual(r.heals.map(h=>[h.phase,h.range??null,h.amount,h.self]),[["movement",6,"3",false],["end",null,"3",true]]);
+  assert.ok(r.usable);assert.equal(r.aim,"friendly");
+  const sumLore={name:"Summon Green Swarm",kind:"Manifestation Lore",group:"Swarm Lore",phase:"Hero Phase",points:"4",
+    text:"Declare: If there is not a friendly Green Swarm on the battlefield, pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Set up a Green Swarm wholly within 12\" of the caster and visible to them."};
+  const o=setup("Manifestation Lore - Swarm Lore");
+  o.before.rules={...rulesA,units:[...rulesA.units,swarm],faction_rules:[...aos.rulesA.faction_rules,sumLore]};
+  let healed=0;
+  for(let seed=1;seed<=30;seed++)for(const [i,f] of play(o,{seed,spells:true,commands:false}).entries())for(const e of f.events.filter(e=>e.manifestation&&e.healed!=null)){
+    healed++;assert.ok(e.healed>=1&&e.healed<=3);assert.equal(f.active,"own");
+  }
+  assert.ok(healed>0);
+});

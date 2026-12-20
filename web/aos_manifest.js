@@ -54,7 +54,7 @@
     const M=lib("WHMagic","./aos_magic.js"),st=(unit&&unit.stats)||{};
     const moveText=String(st.Move||"").trim(),move=/^-?$/.test(moveText)?0:/^\d+"?$/.test(moveText)?num(moveText):null;
     const out={name:unit.name,move,moveText,banish:num(st.Control),save:num(st.Save),health:num(st.Health),ward:num(st.Ward),
-      weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
+      weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],heals:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
     for(const a of unit.abilities||[]){
       if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;continue;}
       if(/^wild form$/i.test(clean(a.name)))out.wildForm=true;
@@ -65,8 +65,14 @@
       const body=t.replace(/^Effect:\s*/i,"");
       const pulse=/hero phase/i.test(a.phase||"")&&PULSE.map(p=>{const m=body.match(p.re)||t.match(p.re);return m?p.read(m):null;}).find(Boolean);
       if(pulse){out.pulses.push({name:a.name,...pulse});continue;}
+      // healing: a friendly unit within a range of it, or the manifestation itself
+      const phase=/hero/i.test(a.phase||"")?"hero":/movement/i.test(a.phase||"")?"movement":/end of turn/i.test(a.phase||"")?"end":null;
+      let h=t.match(/^Declare: Pick a (?:visible )?friendly unit (?:wholly )?within (\d+)" of this unit to be the target\.\s*Effect: Heal \((\d+|D3|D6)\) the target\.?$/i);
+      if(h&&phase){out.heals.push({name:a.name,phase,range:+h[1],amount:h[2].toUpperCase(),self:false});continue;}
+      h=t.match(/^Effect: Heal \((\d+|D3|D6)\) this unit\.?$/i);
+      if(h&&phase){out.heals.push({name:a.name,phase,amount:h[1].toUpperCase(),self:true});continue;}
       if(/Declare:/i.test(t)){out.other.push(a.name);continue;}
-      const E=M.readEffect(t),auras=E.clauses.filter(c=>["attack","defence","control"].includes(c.kind)&&c.range&&
+      const E=M.readEffect(t),auras=E.clauses.filter(c=>["attack","defence","control","charge"].includes(c.kind)&&c.range&&
         ["enemy","friendly"].includes(c.who?.ref)&&!c.cond?.length&&!c.rollAt&&!c.dur);
       if(auras.length&&!E.unread.length&&auras.length===E.clauses.length){
         for(const c of auras)out.auras.push({name:a.name,kind:c.kind,side:c.who.ref,kw:c.who.kw||null,not:c.who.not||null,range:c.range,wholly:!!c.wholly,
@@ -75,11 +81,12 @@
     }
     // a manifestation with weapons and a Health characteristic fights as a unit would (7.0)
     out.fights=out.weapons>0&&out.health>0&&out.move!=null;
-    out.usable=out.auras.length+out.pulses.length>0||out.fights;
+    // healing itself only matters for one that can be damaged (a manifestation that fights)
+    out.usable=out.auras.length+out.pulses.length>0||out.fights||out.heals.some(x=>!x.self);
     // where it wants to stand: near enemy units (damage, enemy debuffs), on a marker (control) or by its own army
     out.aim=out.pulses.length||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
-      out.fights?"enemy":out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")?"friendly":"enemy";
-    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.map(x=>x.range));
+      out.heals.some(x=>!x.self)?"friendly":out.fights?"enemy":out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")||out.heals.some(x=>!x.self)?"friendly":"enemy";
+    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.map(x=>x.range),...out.heals.filter(x=>!x.self).map(x=>x.range));
     return out;
   }
   /* A set-up point for a summoned manifestation on a 1" grid: wholly within the spell's range of the caster (its
@@ -109,7 +116,7 @@
   function auraEntries(mans,att,def,fits){
     const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),out=[];
     for(const m of mans)for(const a of m.man.auras){
-      if(a.kind==="control")continue;
+      if(a.kind==="control"||a.kind==="charge")continue;
       const subject=a.kind==="attack"?att:def,own=subject.side===m.side;
       // manifestations are not affected by friendly abilities (7.0)
       if(own&&subject.manifestation)continue;
@@ -130,7 +137,8 @@
   }
   function describe(r){
     const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
-      (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage"))];
+      (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage")),
+      ...r.heals.map(x=>"Heal ("+x.amount+") "+(x.self?"itself":"a friendly unit within "+x.range+"\"")+" ("+{hero:"hero phase",movement:"movement phase",end:"end of turn"}[x.phase]+")")];
     return bits.join("; ");
   }
   const RULES="Manifestations (core rules 7.0 and 7.2): summoned with the SUMMON spell or prayer of their lore and set up as that spell says; they are not units, so they never count towards objective control (control scores belong to units); Banish Manifestation is used instead of a spell or prayer on a manifestation within 30\" that was not summoned this turn, 2D6 plus 1 for each enemy manifestation after the first, removed on its banishment value or more.";

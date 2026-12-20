@@ -166,11 +166,14 @@
           const rolls=sp.clauses.filter(c=>(c.kind==="mortal"||c.kind==="mortalDice")&&(c.who?.ref??"target")==="target");
           const rollsOk=rolls.length&&sp.target?.side==="enemy"&&rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
             (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
-          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence")&&["target","self"].includes(c.who?.ref??"target")&&
+          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence"||c.kind==="order"||c.kind==="charge")&&["target","self"].includes(c.who?.ref??"target")&&
             !c.cond?.length&&!c.rollAt&&!c.range&&DUR.test(c.dur||"")&&(c.who?.ref==="self"||ranged&&["enemy","friendly"].includes(sp.target?.side)));
-          const ok=sp.cv!=null&&(rollsOk?ranged:effects.length>0);
-          if(ok)spellBook[k].push({...sp,rolls:rollsOk?rolls:[],effects,damage:!!rollsOk,
-            other:sp.clauses.length>(rollsOk?rolls.length:0)+effects.length||sp.unread.length>0});
+          // M6: Heal (X) on the spell's friendly target or the caster (core 21.0: remove that many damage points)
+          const heals=sp.clauses.filter(c=>c.kind==="heal"&&["target","self"].includes(c.who?.ref??"target")&&!c.cond?.length&&!c.rollAt&&/^(\d+|D3|D6)$/.test(String(c.amount))&&
+            (c.who?.ref==="self"||ranged&&sp.target?.side==="friendly"));
+          const ok=sp.cv!=null&&(rollsOk?ranged:effects.length+heals.length>0);
+          if(ok)spellBook[k].push({...sp,rolls:rollsOk?rolls:[],effects,heals,damage:!!rollsOk,
+            other:sp.clauses.length>(rollsOk?rolls.length:0)+effects.length+heals.length||sp.unread.length>0});
           else skipped++;
         }
         checks.add((k==="own"?"You":"Opponent")+" · spells and prayers in the replay: "+(spellBook[k].map(x=>x.name+" ("+x.cv+")").join(", ")||"none")+
@@ -193,6 +196,22 @@
         const token={id,side:k,name:g.name,key:[army,g.name,count],models:g.models,oc:g.oc,move:g.move,
           shocked:false,rapid:false,melee:g.melee,ranged:g.ranged,range:g.maxRange,points:g.points??0,wounds,max:wounds,pos:null,goal:null};
         pieces.set(id,g);
+        if(aos){
+          const M=lib("WHMagic","./aos_magic.js"),po=[];
+          for(const a of (g.members||[]).flatMap(e=>e.unit?.abilities||[])){
+            if(/Declare:/i.test(a.text||"")||!/STRIKE-(FIRST|LAST)/.test(a.text||""))continue;
+            for(const c of M.readEffect(a.text).clauses)if(c.kind==="order"&&c.who?.ref==="self"&&!c.cond?.length&&!c.dur)po.push(c.order);
+          }
+          if(po.length)token.passiveOrder=po;
+          // M7: charge-roll auras ("Add 1 to charge rolls for friendly X units while they are wholly within 12" of this unit")
+          const ca=[];
+          for(const a of (g.members||[]).flatMap(e=>e.unit?.abilities||[])){
+            if(/Declare:/i.test(a.text||"")||!/charge rolls/i.test(a.text||""))continue;
+            for(const c of M.readEffect(a.text).clauses)if(c.kind==="charge"&&c.range&&["friendly","enemy"].includes(c.who?.ref)&&!c.cond?.length&&!c.dur)
+              ca.push({name:a.name,side:c.who.ref,kw:c.who.kw||null,range:c.range,value:c.value});
+          }
+          if(ca.length)token.chargeAuras=ca;
+        }
         if(!wounds||g.models>50||!Number.isFinite(g.move)||g.move<0){
           token.excluded="Check movement, defensive allocation or group size";
         }else if(waiting){
@@ -617,24 +636,42 @@
       const t=travel(path,length,opponents.filter(x=>x!==v),contact);
       return {v,path,length,t,blocked:t.blocker||!graph.visible(t.points.at(-1),v.pos)?(t.blocker||"terrain"):null};
     }
+    // M7: modifiers to u's charge roll from spell effects on it, charge auras of units and manifestations within range.
+    function chargeMod(u){
+      if(!aos)return {value:0,from:[]};
+      let value=0;const from=[];
+      const add=(n,name)=>{value+=n;from.push((n>0?"+":"\u2212")+Math.abs(n)+" "+name);};
+      for(const e of u.magic||[])if(e.role==="charge")add(e.value,e.name);
+      for(const w of live("own").concat(live("enemy")))for(const a of w.chargeAuras||[]){
+        const own=w.side===u.side;
+        if((a.side==="friendly")!==own||u.manifestation&&own||pointDistance(u.pos,w.pos)>a.range+1e-8||!fitsU(u,a.kw,null))continue;
+        add(a.value,a.name+" ("+w.id+")");
+      }
+      if(mansOn)for(const m of liveMans())for(const a of m.man.auras.filter(x=>x.kind==="charge")){
+        const own=m.side===u.side;
+        if((a.side==="friendly")!==own||u.manifestation&&own||pointDistance(u.pos,m.pos)>a.range+1e-8||!fitsU(u,a.kw,a.not))continue;
+        add(a.value,m.name);
+      }
+      return {value,from};
+    }
     function chargeRoll(u,k,plan,tag="charge",prefix=""){
-      const {v,t,length}=plan;
+      const {v,t,length}=plan,cm=chargeMod(u);
       const dice=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag,i)*6));
       // 40K also checks the nominated target against the full roll.
       // Reaching engagement range alone cannot satisfy that check.
       const gap=rangedTo(u,v);
       const required=Math.max(2,Math.ceil(Math.max(length,aos?0:gap)-1e-8));
-      let success=dice[0]+dice[1]>=required,reroll=null;
+      let success=dice[0]+dice[1]+cm.value>=required,reroll=null;
       // Forward to Victory (1 CP): re-roll a failed charge roll.
       if(!success&&aos&&spend(k,"Forward to Victory","charge",1,0,u)){
         reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
-        success=reroll[0]+reroll[1]>=required;
+        success=reroll[0]+reroll[1]+cm.value>=required;
       }
       if(success){shift(u,t,"charge");u.charged=true;}
-      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+
+      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(cm.from.length?" "+cm.from.join(" ")+" = "+(dice[0]+dice[1]+cm.value):"")+
         (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
         (success?". Reached the target.":". Stay at the end of the normal move."),
-        {target:v.id,dice,required,success,distance:length,gap,...(reroll?{reroll,command:"Forward to Victory",cost:1}:{}),
+        {target:v.id,dice,required,success,distance:length,gap,...(cm.from.length?{chargeMod:cm.value,chargeFrom:cm.from}:{}),...(reroll?{reroll,command:"Forward to Victory",cost:1}:{}),
           ...(prefix?{counter:true}:{})});
     }
     function charges(){
@@ -703,16 +740,31 @@
         (heal?", healed "+heal:"")+(back?", returned "+back+" model"+(back>1?"s":""):"")+
         (heal||back?" ("+u.wounds+" of "+u.max+" wounds).":", nothing restored.")+" Returned models stay with the group.",
         {command:"Rally",cost:1,dice,points,heal,returned:u.models-prev});
-    }    function fight(){
+    }
+    // AoS strike order (core 19.0): STRIKE-FIRST units in combat fight before all others, then the active player picks
+    // next; STRIKE-LAST units fight only once no other unit in combat is left to fight; both at once count as neither.
+    // Sources: a warscroll ability that gives the unit STRIKE-FIRST or STRIKE-LAST with no condition, and spell or
+    // prayer effects in force (u.magic role "order").
+    function strike(u){
+      if(!aos)return null;
+      const set=new Set([...(u.passiveOrder||[]),...(u.magic||[]).filter(e=>e.role==="order").map(e=>e.order)]);
+      return set.has("STRIKE-FIRST")&&set.has("STRIKE-LAST")?null:set.has("STRIKE-FIRST")?"first":set.has("STRIKE-LAST")?"last":null;
+    }
+    function fight(){
       // Alternate chargers first, then resume with the other side.
       const fought=new Set();
-      let k=active;
+      let k=active,firsts=false;
       while(true){
-        const ready=s=>live(s).filter(u=>u.melee&&!fought.has(u.id)&&engaged(u).length)
+        const all=s=>live(s).filter(u=>u.melee&&!fought.has(u.id)&&engaged(u).length);
+        const both=[...all(active),...all(other(active))],anyFirst=both.some(u=>strike(u)==="first"),anyOther=both.some(u=>strike(u)!=="last");
+        if(firsts&&!anyFirst){k=active;firsts=false;}
+        if(anyFirst)firsts=true;
+        const ready=s=>all(s).filter(u=>anyFirst?strike(u)==="first":!anyOther||strike(u)!=="last")
             .sort((a,b)=>Number(b.charged)-Number(a.charged)||leader(a,b));
         const charger=!aos&&(ready(k).find(x=>x.charged)||ready(other(k)).find(x=>x.charged));
         const u=charger||ready(k)[0]||ready(other(k))[0];
         if(!u)break;
+        if(strike(u))describe("order",u,"STRIKE-"+strike(u).toUpperCase()+" · "+(strike(u)==="first"?"fights before units without it (core rule 19.0).":"fights after every other unit in combat (core rule 19.0)."),{order:strike(u)});
         const v=closest(engaged(u),x=>rangedTo(u,x));
         fought.add(u.id);attack(u,v,"melee");k=other(u.side);
       }
@@ -782,6 +834,15 @@
             if(!target)continue;
             const T={models:target.models,health:target.wounds,ward:pieces.get(target.id)?.defence?.target?.fnp||null};
             score=1000+odds*sp.rolls.reduce((t,c)=>t+(magic.mortalExpected(c,T)||0),0);
+          }else if(!sp.effects.length){
+            // healing only: the most damaged eligible friendly unit (the caster for "Heal (X) the caster")
+            const mean=c=>/^\d+$/.test(String(c.amount))?+c.amount:c.amount==="D3"?2:3.5;
+            const onTarget=sp.heals.some(c=>(c.who?.ref??"target")==="target");
+            const pool=onTarget?live(k).filter(w=>!w.manifestation&&fits(sp,w)):[u];
+            const best=pool.map(w=>({w,d:damagedPoints(w)})).filter(x=>x.d>0).sort((a,b)=>b.d-a.d||leader(a.w,b.w))[0];
+            if(!best)continue;
+            target=onTarget?best.w:null;
+            score=100+odds*Math.min(best.d,sp.heals.reduce((t,c)=>t+mean(c),0));
           }else{
             const onTarget=sp.effects.some(c=>(c.who?.ref??"target")==="target");
             if(onTarget){
@@ -866,16 +927,22 @@
           if(!w||!on(w))continue;
           const until=/until the start of your next turn/i.test(c.dur||"");
           const label=magic.clauseText(c);
-          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...c.mods},scope:c.scope||null,friendly:w.side===k,
+          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...(c.mods||{})},...(c.kind==="order"?{order:c.order}:{}),...(c.kind==="charge"?{value:c.value}:{}),scope:c.scope||null,friendly:w.side===k,
             ...(until?{untilSide:k,from:turn}:{turn})}];
           applied.push(w.id+": "+label+(until?" until the start of "+(k==="own"?"your":"the opponent’s")+" next turn":" for the rest of the turn"));
+        }
+        for(const [i,c] of (sp.heals||[]).entries()){
+          const w=(c.who?.ref??"target")==="self"?u:v;
+          if(!w||!on(w))continue;
+          const amount=amountOf(u,tag+"-heal",String(c.amount),i),h=heal(w,amount);
+          applied.push(w.id+": Heal ("+c.amount+(c.amount!==String(amount)?", rolled "+amount:"")+") removed "+h+" damage point"+(h===1?"":"s"));
         }
         if(applied.length)text+=(sp.damage?" ":" → ")+applied.join("; ")+".";
         if(sp.other)text+=" Its other effects are not applied.";
         describe("spell",u,text,{...base,dice,cast:true,...extra,effects:applied});
       }
       }
-      if(mansOn&&!mi)manifestationPulses(k,die,amountOf);
+      if(mansOn&&!mi){manifestationPulses(k,die,amountOf);manifestationHeals("hero");}
       return acted;
     }
     // Magical Intervention (1 CP, enemy hero phase): the reacting army's first WIZARD or PRIEST (in id order) that can
@@ -936,6 +1003,19 @@
         " Used instead of a "+(wizard(u)?"spell":"prayer")+".",{magic:"banish",spell:"Banish Manifestation",target:pick.id,dice,bonus,banished:ok,odds:p,...(MI?{intervention:true}:{})});
       return true;
     }
+    // M6: healing by the active army's manifestations in a phase: a friendly unit within range (the most damaged), or itself.
+    function manifestationHeals(phase){
+      if(!mansOn)return;
+      const k=active;
+      for(const m of liveMans().filter(x=>x.side===k))for(const [i,x] of m.man.heals.filter(h=>h.phase===phase).entries()){
+        const src={id:m.id,key:["manifestation",m.id],pos:m.pos};
+        const w=x.self?m.token:live(k).filter(v=>!v.manifestation&&pointDistance(v.pos,m.pos)<=x.range+1e-8).map(v=>({v,d:damagedPoints(v)})).filter(z=>z.d>0).sort((a,b)=>b.d-a.d||leader(a.v,b.v))[0]?.v;
+        if(!w||!on(w)||!damagedPoints(w))continue;
+        const amount=/^\d+$/.test(x.amount)?+x.amount:1+Math.floor(draw(seed,turn,src.key,"heal-"+x.name,i)*(x.amount==="D3"?3:6)),h=heal(w,amount);
+        describe("spell",src,m.name+" · "+x.name+": Heal ("+x.amount+(x.amount!==String(amount)?", rolled "+amount:"")+") "+(x.self?"itself":w.id+" "+w.name)+", "+h+" damage point"+(h===1?"":"s")+" removed.",
+          {magic:"manifestation",spell:x.name,manifestation:m.id,target:w.id,healed:h});
+      }
+    }
     // Hero-phase mortal damage from the active army's manifestations (owner's hero phase; the data has no Your/Enemy timing).
     function manifestationPulses(k,die,amountOf){
       const z=other(k);
@@ -976,6 +1056,9 @@
           (t.blocker?", stopping outside combat range of "+t.blocker:"")+".",{magic:"manifestation",manifestation:m.id,distance:t.distance});
       }
     }
+    // Damage points on the unit now: only the damaged model's (slain models do not come back by healing).
+    function damagedPoints(u){const h=healthOf(u);return h==null||!u.models?0:Math.max(0,u.models*h-u.wounds);}
+    function heal(u,amount){const d=damagedPoints(u),n=Math.min(d,amount);if(n>0){u.wounds+=n;sync(u);}return n;}
     function healthOf(u){const a=pieces.get(u.id)?.allocation;return Array.isArray(a)&&a.length&&a.every(x=>x?.wounds===a[0].wounds)?a[0].wounds:null;}
     function powerThrough(){
       if(!aosCommands||cp[active]<1)return;
@@ -1061,10 +1144,10 @@
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
       if(aos){castSpells();magicalIntervention();}
-      disembark("tactical");move();if(aos){manifestationMoves();redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
+      disembark("tactical");move();if(aos){manifestationMoves();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
-      if(aos)powerThrough();
+      if(aos){powerThrough();manifestationHeals("end");}
       captureNow();
       score(active,"own-end");score(other(active),"opponent-end");
       if(turn===10)for(const k of sides)score(k,"battle-end");
