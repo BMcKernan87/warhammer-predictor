@@ -146,7 +146,7 @@
       const text=G.members.map(e=>abilityText(e.unit)).join(" | ");
       return {id:"G"+(i+1),name:G.name,G,members:G.members,refs:G.refs,points:known?pts.reduce((a,b)=>a+b,0):null,models,oc,
         move:moves.every(v=>v!=null)?Math.min(...moves):null,deploy,
-        deepStrike:RIP.hasDeepStrike(G),
+        deepStrike:RIP.hasDeepStrike(G,match),
         scouts:/\bscouts \d+/i.test(text),infiltrators:/\binfiltrators\b/i.test(text),
         vehicleOrMonster:G.members.some(e=>hasKw(e.unit,"VEHICLE")||hasKw(e.unit,"MONSTER")),
         character:G.members.some(e=>hasKw(e.unit,"CHARACTER")),lone:!G.bodyguard&&G.members.length===1,

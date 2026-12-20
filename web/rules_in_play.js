@@ -38,7 +38,15 @@
   }
   // A model's core ability covers its own entry. An unconditional grant to
   // "this unit" (e.g. Nazdreg) covers the attached unit, including bodyguards.
-  function hasDeepStrike(group){
+  // An enhancement's grant (match.grants, from the list parser) covers a group only when every model's unit has the keyword.
+  function dsGrant(group,match){
+    return (match?.grants||[]).find(g=>g.ability==="Deep Strike"&&group.members.every(e=>hasKw(e.unit,g.keyword)))||null;
+  }
+  function dsGrantPartial(group,match){
+    return (match?.grants||[]).find(g=>g.ability==="Deep Strike"&&!group.members.every(e=>hasKw(e.unit,g.keyword))&&group.members.some(e=>hasKw(e.unit,g.keyword)))||null;
+  }
+  function hasDeepStrike(group,match){
+    if(dsGrant(group,match))return true;
     const abilities=group.members.map(e=>e.unit?.abilities||[]);
     return abilities.some(list=>list.some(a=>/^\s*(?:[•*-]\s*)?this unit has (?:the )?deep strike(?: ability)?\s*(?:[.]|$)/i.test(a.text||""))) ||
       abilities.every(list=>list.some(a=>/^\s*deep strike\s*$/i.test(a.name||"")));
@@ -253,8 +261,8 @@
       const units=g.members.map(m=>m.unit||{}),text=units.map(abilityText).join(" | ");
       const groupPts=pts[i].every(v=>v!=null)?pts[i].reduce((a,b)=>a+b,0):null;
       const fort=units.some(u=>hasKw(u,"FORTIFICATION"));
-      const ds=hasDeepStrike(g);
-      const someDs=!ds&&units.some(u=>/\bdeep strike\b/i.test(abilityText(u)));
+      const ds=hasDeepStrike(g,match),grant=dsGrant(g,match),partialGrant=!ds&&dsGrantPartial(g,match);
+      const someDs=!ds&&(!!partialGrant||units.some(u=>/\bdeep strike\b/i.test(abilityText(u))));
       const scouts=(text.match(/scouts (\d+)/i)||[])[1],infil=/\binfiltrators\b/i.test(text);
       const roundOne=/(first battle round|battle round 1\b|round one)[^|]{0,160}(set (?:it |this unit )?up|arrive|deep strike|reserves)|(set (?:it |this unit )?up|arrive|deep strike|reserves)[^|]{0,160}(first battle round|battle round 1\b)/i.test(text);
       const chargeMod=/add 1 to (?:the )?charge rolls?/i.test(text)?1:0;
@@ -269,6 +277,8 @@
       const row={unit:g.name,points:groupPts,overLimit,methods,earliest:null,arrival:null,charge:null,objectives:null,notes:[]};
       if(overLimit)row.notes.push("over half the army's points: cannot be placed in strategic reserves");
       if(someDs)row.notes.push("Deep Strike unverified for the whole unit. Check any conditional grant.");
+      if(grant)row.notes.push(`Deep Strike from ${grant.source}${grant.max?` (up to ${grant.max} ${grant.keyword} units, chosen at Declare Battle Formations)`:""}`);
+      if(partialGrant)row.notes.push(`${partialGrant.source} gives ${partialGrant.keyword} units Deep Strike; not every model here is ${partialGrant.keyword}`);
       if(roundOne)row.notes.push("ability text mentions round-one arrival: exception unverified");
       if(chargeMod)row.notes.push("ability text mentions +1 to charge: conditions unverified");
       if(overLimit){
@@ -427,7 +437,7 @@
       const wOf=e=>Math.max(0,...models(e).map(x=>parseInt(x.W)||0));
       const big=found.filter(e=>wOf(e)>=10);
       const strength13=G.filter(x=>x.members.reduce((n,e)=>n+(e.models||0),0)>=13);
-      const ds=G.filter(hasDeepStrike);
+      const ds=G.filter(g=>hasDeepStrike(g,m));
       const fwd=G.filter(x=>x.members.some(e=>/\b(scouts \d+|infiltrators)\b/i.test(abilityText(e.unit))));
       const fast=G.filter(x=>Math.min(...x.members.map(e=>parseInt(models(e)[0]?.M)||0))>=10);
       return {units:G.length,chars:chars.map(e=>({name:e.unit.name,w4:wOf(e)>=4})),big:big.map(e=>e.unit.name),strength13:strength13.map(x=>x.name),ds:ds.map(x=>x.name),fwd:fwd.map(x=>x.name),fast:fast.map(x=>x.name)};
