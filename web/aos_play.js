@@ -472,10 +472,14 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     if(U.caster){tags.caster=true;why.caster=U.keywords.filter(k=>k==="WIZARD"||k==="PRIEST").join("/");}
     return {tags,why};
   }
-  // Threat ranges: Move + longest ranged weapon, and Move + a 2D6 charge of 7 (58%) ending within 1/2"
+  // Threat ranges: Move + longest ranged weapon, and Move + a 2D6 charge of 7 (58%) ending within 1/2". Run (core
+  // rules: Move + D6, then no shooting or charging unless an ability allows it): Move + 4 on half the rolls, Move + 6
+  // with At the Double (1 CP, the run roll is 6). A unit that can run and charge: Move + D6 + 2D6 of 11 (50%) + 1/2".
   function threatOf(U){
-    const rng=Math.max(0,...U.weapons.filter(w=>!w.melee).map(w=>w.range||0));
-    return {move:U.move,shoot:U.move!=null&&rng?U.move+rng:null,charge50:U.move!=null&&U.weapons.some(w=>w.melee)?U.move+7.5:null,
+    const rng=Math.max(0,...U.weapons.filter(w=>!w.melee).map(w=>w.range||0)),melee=U.weapons.some(w=>w.melee),m=U.move;
+    return {move:m,shoot:m!=null&&rng?m+rng:null,charge50:m!=null&&melee?m+7.5:null,
+      run50:m!=null&&!U.static?m+4:null,runDouble:m!=null&&!U.static?m+6:null,
+      runCharge50:m!=null&&melee&&U.traits.runCharge?m+11.5:null,runShoot:m!=null&&rng&&U.traits.runShoot?m+4+rng:null,
       notes:[U.fly?"FLY":"",U.traits.runCharge?"can run and charge":"",U.traits.runShoot?"can run and shoot":"",...U.traits.chargeMods.map(n=>"charge rule: "+n)].filter(Boolean)};
   }
   // charge chance: roll `dice` D6 (2 normally; some rules add a die), add mod, need distance - 1/2" (end within 1/2")
@@ -484,6 +488,17 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     const need=Math.ceil(distance-0.5-mod);if(need<=dice)return 1;
     let pmf=[1];for(let i=0;i<dice;i++){const n=new Array(pmf.length+6).fill(0);pmf.forEach((p,s)=>{for(let f=1;f<=6;f++)n[s+f]+=p/6;});pmf=n;}
     return pmf.reduce((t,p,s)=>t+(s>=need?p:0),0);
+  }
+  // run chance: Move + D6 must cover `beyond` inches past the Move (At the Double: the roll is 6)
+  function runChance(beyond,double=false){
+    if(!(beyond>=0))return null;const need=Math.ceil(beyond-1e-9);if(need<=1)return 1;if(need>6)return 0;
+    return double?1:(7-need)/6;
+  }
+  // run then charge (an ability lets the unit charge after running): D6 run + charge dice + mod, ending within 1/2";
+  // double: At the Double makes the run 6, so only the charge is rolled
+  function runChargeChance(distance,dice=2,mod=0,double=false){
+    if(!(distance>=0))return null;
+    return double?chargeChance(Math.max(0,distance-6),dice,mod):chargeChance(distance,dice+1,mod);
   }
 
   // ---------------------------------------------------------------- Army breakdown
@@ -510,7 +525,9 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     const cache=deps.cache||new Map(),UA=unitFacts(A,"A",deps),UB=unitFacts(B,"B",deps);
     if(!UA.length||!UB.length)return null;
     const gap=typeof deps.deployGap==="number"?deps.deployGap:null;
-    const turn1=U=>{if(gap==null||U.move==null)return null;const t=threatOf(U);return {charge:U.weapons.some(w=>w.melee)?r3(chargeChance(Math.max(0,gap-U.move),2,0)):null,shoot:t.shoot!=null?t.shoot>=gap:null};};
+    const turn1=U=>{if(gap==null||U.move==null)return null;const t=threatOf(U),melee=U.weapons.some(w=>w.melee),d=Math.max(0,gap-U.move);
+      return {charge:melee?r3(chargeChance(d,2,0)):null,shoot:t.shoot!=null?t.shoot>=gap:null,
+        ...(melee&&U.traits.runCharge?{runCharge:r3(runChargeChance(d)),runChargeDouble:r3(runChargeChance(d,2,0,true))}:{})};};
     const out={version:VERSION,game:"aos",battleplan:deps.battleplan||null,gap,refs:{attacks:REF_ATTACKS.map(({id,label,desc})=>({id,label,desc}))},
       A:sideFacts(UA,UB,deps,cache),B:sideFacts(UB,UA,deps,cache),
       units:{A:UA.map(u=>({id:u.id,name:u.name})),B:UB.map(u=>({id:u.id,name:u.name}))},
@@ -541,7 +558,7 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       L.push(`${names[s]} PER UNIT (points; mean damage per activation against ${poss(names[O])} units and per 100 pts; best targets by points removed; soaks vs reference attacks; Move, shoot and 50% charge reach; tags):`);
       for(const u of X.units){
         const o=X.output.find(x=>x.id===u.id),best=o.vs.filter(v=>v.best>0).sort(byValue).slice(0,2).map(v=>F.units[O].find(t=>t.id===v.target).name+" "+f1(v.best)+" ("+pct(v.share)+", "+v.mode+")");
-        L.push(`- ${u.name}: ${u.points??"?"} pts; ${f1(o.meanVs)} (${f1(o.per100)}/100 pts); ${best.join(", ")||"no damage"}; soaks ${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}; M${u.threat.move??"–"}, ${u.threat.shoot!=null?u.threat.shoot+'"':"–"} / ${u.threat.charge50!=null?u.threat.charge50+'"':"–"}${u.turn1&&u.turn1.charge!=null?"; turn-1 charge "+pct(u.turn1.charge):""}${u.tags.length?"; "+u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label).join(", "):""}${u.threat.notes.length?"; "+u.threat.notes.join(", "):""}.`);
+        L.push(`- ${u.name}: ${u.points??"?"} pts; ${f1(o.meanVs)} (${f1(o.per100)}/100 pts); ${best.join(", ")||"no damage"}; soaks ${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}; M${u.threat.move??"–"}, ${u.threat.shoot!=null?u.threat.shoot+'"':"–"} / ${u.threat.charge50!=null?u.threat.charge50+'"':"–"}${u.threat.run50!=null?", run "+u.threat.run50+'" (50%) / '+u.threat.runDouble+'" At the Double':""}${u.threat.runCharge50!=null?", run and charge "+u.threat.runCharge50+'"':""}${u.turn1&&u.turn1.charge!=null?"; turn-1 charge "+pct(u.turn1.charge):""}${u.turn1&&u.turn1.runCharge!=null?" ("+pct(u.turn1.runCharge)+" running first, "+pct(u.turn1.runChargeDouble)+" with At the Double)":""}${u.tags.length?"; "+u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label).join(", "):""}${u.threat.notes.length?"; "+u.threat.notes.join(", "):""}.`);
       }
     }
     return L.join("\n");
@@ -551,11 +568,11 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     const part=s=>{
       const X=F[s],O=s==="A"?"B":"A";
       const rows=X.units.map(u=>{const o=X.output.find(x=>x.id===u.id),b=o.vs.filter(v=>v.best>0).sort(byValue)[0];
-        return `<tr><td>${esc(u.name)}</td><td class="num">${u.points??"?"}</td><td class="num">${f1(o.meanVs)}</td><td class="num">${f1(o.per100)}</td><td>${b?esc(F.units[O].find(t=>t.id===b.target).name)+" "+f1(b.best)+` <span class="src">${pct(b.share)} ${b.mode}</span>`:"–"}</td><td class="num">${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}</td><td>${u.threat.move!=null?u.threat.move+'"':"–"} <span class="src">${u.threat.shoot!=null?u.threat.shoot+'" shoot':""}${u.threat.charge50!=null?(u.threat.shoot!=null?", ":"")+u.threat.charge50+'" charge':""}${u.turn1&&u.turn1.charge!=null?", turn 1 "+pct(u.turn1.charge):""}</span></td><td>${esc([...u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label),...u.threat.notes].join(", "))}</td></tr>`;}).join("");
+        return `<tr><td>${esc(u.name)}</td><td class="num">${u.points??"?"}</td><td class="num">${f1(o.meanVs)}</td><td class="num">${f1(o.per100)}</td><td>${b?esc(F.units[O].find(t=>t.id===b.target).name)+" "+f1(b.best)+` <span class="src">${pct(b.share)} ${b.mode}</span>`:"–"}</td><td class="num">${REF_ATTACKS.map(r=>f1(u.absorbs[r.id].value)).join(" / ")}</td><td>${u.threat.move!=null?u.threat.move+'"':"–"} <span class="src">${u.threat.shoot!=null?u.threat.shoot+'" shoot':""}${u.threat.charge50!=null?(u.threat.shoot!=null?", ":"")+u.threat.charge50+'" charge':""}${u.threat.run50!=null?(u.threat.shoot!=null||u.threat.charge50!=null?", ":"")+u.threat.run50+'" run':""}${u.threat.runCharge50!=null?", "+u.threat.runCharge50+'" run and charge':""}${u.turn1&&u.turn1.charge!=null?", turn 1 "+pct(u.turn1.charge):""}${u.turn1&&u.turn1.runCharge!=null?" ("+pct(u.turn1.runCharge)+" running first)":""}</span></td><td>${esc([...u.tags.map(t=>(ROLE_RULES[t]||{label:t}).label),...u.threat.notes].join(", "))}</td></tr>`;}).join("");
       return `<h4>${esc(names[s])}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Pts</th><th class="num">Damage</th><th class="num">/100 pts</th><th>Best target <span class="src">most points removed</span></th><th class="num">Soaks</th><th>Move / reach</th><th>Tags</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
     return `<ul class="plan">${abHeadlines(F,names).map(h=>`<li>${esc(h)}</li>`).join("")}</ul>${part("A")}${part("B")}
-<p class="src">Computed by the page (${esc(F.version)}). Damage: mean expected damage of one activation against each enemy unit. Best target: the enemy unit that loses the most points on average (share of its Health removed, at most all of it, times its points). Soaks: effective wounds against the ${esc(F.refs.attacks.map(r=>r.label.toLowerCase()+" ("+r.desc+")").join(" and "))}. Reach: Move + longest range, and Move + 7" charge (2D6 of 7 or more is 58%) ending within 1/2".${F.gap!=null?` Turn 1: the chance to charge across the ${F.gap}" between deployment areas on ${esc(F.battleplan)} after a normal move.`:""} Tags: ${esc(Object.values(ROLE_RULES).map(r=>r.label+" = "+r.rule).join("; "))}. ${esc(F.scope)}</p>`;
+<p class="src">Computed by the page (${esc(F.version)}). Damage: mean expected damage of one activation against each enemy unit. Best target: the enemy unit that loses the most points on average (share of its Health removed, at most all of it, times its points). Soaks: effective wounds against the ${esc(F.refs.attacks.map(r=>r.label.toLowerCase()+" ("+r.desc+")").join(" and "))}. Reach: Move + longest range, and Move + 7" charge (2D6 of 7 or more is 58%) ending within 1/2". Run: Move + 4" (a D6 of 4 or more is 50%), or Move + 6" with At the Double (1 CP); a unit that runs cannot shoot or charge unless an ability says so, and one that can run and charge reaches Move + 11.5" half the time (D6 + 2D6 of 11 or more).${F.gap!=null?` Turn 1: the chance to charge across the ${F.gap}" between deployment areas on ${esc(F.battleplan)} after a normal move.`:""} Tags: ${esc(Object.values(ROLE_RULES).map(r=>r.label+" = "+r.rule).join("; "))}. ${esc(F.scope)}</p>`;
   }
   function swapImpact(setup,A,B,side,change,deps={}){
     const before=deps.before||abCompute(setup,A,B,deps),m=side==="A"?A:B;
@@ -646,7 +663,8 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
         cards:cards(s)};
     };
     const gap=typeof deps.deployGap==="number"?deps.deployGap:null;
-    const reach=U=>U.filter(u=>u.move!=null&&u.weapons.some(w=>w.melee)).map(u=>({name:u.name,move:u.move,p:gap!=null?r3(chargeChance(Math.max(0,gap-u.move))):null,notes:threatOf(u).notes})).sort((a,b)=>(b.p??0)-(a.p??0));
+    const reach=U=>U.filter(u=>u.move!=null&&u.weapons.some(w=>w.melee)).map(u=>({name:u.name,move:u.move,p:gap!=null?r3(chargeChance(Math.max(0,gap-u.move))):null,
+      ...(gap!=null&&u.traits.runCharge?{run:r3(runChargeChance(Math.max(0,gap-u.move))),double:r3(runChargeChance(Math.max(0,gap-u.move),2,0,true))}:{}),notes:threatOf(u).notes})).sort((a,b)=>(b.p??0)-(a.p??0));
     return {version:VERSION,game:"aos",battleplan:bpName,gap,
       scoring:bp?bp.scoring:null,twists:bp?bp.twist:null,structure:(deck&&deck.structure)||[],season:(deck&&deck.season)||[],
       A:per(UA,UB,"A"),B:per(UB,UA,"B"),reach:{A:reach(UA),B:reach(UB)},
@@ -676,7 +694,7 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       else L.push(`${n}: battle formation not given.`);
       if(X.cards.length)L.push(`${n} battle tactic cards: ${X.cards.map(c=>c.name+" ("+(c.tactics||[]).map(t=>t[1]+": "+t[2]).join(" | ")+")").join("; ")}.`);
       const R=F.reach[s];
-      if(F.gap!=null&&R.length)L.push(`${n} turn-1 charge across ${F.gap}" (after a normal move, 2D6, ending within 1/2"): ${R.slice(0,6).map(r=>r.name+" "+pct(r.p)+(r.notes.length?" ["+r.notes.join(", ")+"]":"")).join("; ")}.`);
+      if(F.gap!=null&&R.length)L.push(`${n} turn-1 charge across ${F.gap}" (after a normal move, 2D6, ending within 1/2"): ${R.slice(0,6).map(r=>r.name+" "+pct(r.p)+(r.run!=null?" ("+pct(r.run)+" running first, "+pct(r.double)+" with At the Double)":"")+(r.notes.length?" ["+r.notes.join(", ")+"]":"")).join("; ")}.`);
     }
     if(F.firstTurn)L.push(`First turn: Army ${F.firstTurn} (as entered). From round 2 the priority roll decides; a double turn is possible.`);
     const MG=MAGIC();if(F.magic&&MG)L.push(...MG.lines(F.magic,names));
@@ -688,7 +706,7 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
   }
   function ripHtml(F,names={A:"Army A",B:"Army B"},esc=ESC){
     if(!F)return "";
-    return `<ul class="plan">${ripLines(F,names).map(l=>`<li>${esc(l)}</li>`).join("")}</ul><p class="src">Read from the warscrolls and battle formations in the rules data and the page's General's Handbook summary (${esc(F.version)}). Abilities are listed by name; the page applies only the formation effects it can read exactly (in the attack calculator). Charge odds: 2D6 after a normal move, ending within 1/2" of the target.</p>`;
+    return `<ul class="plan">${ripLines(F,names).map(l=>`<li>${esc(l)}</li>`).join("")}</ul><p class="src">Read from the warscrolls and battle formations in the rules data and the page's General's Handbook summary (${esc(F.version)}). Abilities are listed by name; the page applies only the formation effects it can read exactly (in the attack calculator). Charge odds: 2D6 after a normal move, ending within 1/2" of the target; for a unit that can run and charge, also D6 + 2D6 after running, or 2D6 after a run of 6 with At the Double.</p>`;
   }
   // Pip naming a rule the list doesn't have: STRIKE-FIRST, ward, reserve / deep strike set-up
   function ripCheckClaims(plan,F,match){
@@ -907,11 +925,11 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       "For each materially different deployment, reserve or charge branch, identify the observable trigger, counterplay for BOTH sides, objective control gained or denied, and the fallback. Charges are 2D6 after a normal move and must end within 1/2\" of the target; use the page's charge odds, not guesses. Compare a conservative hold, a limited commitment and an all-in commitment.";
   }
 
-  const api={VERSION,CORE_COMMANDS,REF_ATTACKS,REF_TARGETS,ROLE_RULES,SHARE,entryPoints,weaponsOf,defenceOf,unitFacts,formationEffects,formationModsFor,chargeChance,volleyDamage,roleTags,threatOf,
+  const api={VERSION,CORE_COMMANDS,REF_ATTACKS,REF_TARGETS,ROLE_RULES,SHARE,entryPoints,weaponsOf,defenceOf,unitFacts,formationEffects,formationModsFor,chargeChance,runChance,runChargeChance,volleyDamage,roleTags,threatOf,
     attack:{BUFFS,DEBUFFS,profiles,defaultSelection,compute:attackCompute,html:attackHtml,mount:attackMount},
     ab:{compute:abCompute,factsBlock:abFactsBlock,html:abHtml,headlines:abHeadlines,swapImpact,swapHtml,checkClaims:abCheckClaims,claimsHtml:(f,e)=>claimsHtml(f,e,"Army breakdown check")},
     rip:{compute:ripCompute,factsBlock:ripFactsBlock,html:ripHtml,lines:ripLines,checkClaims:ripCheckClaims,claimsHtml:(f,e)=>claimsHtml(f,e,"Rules in play check")},
     profile:{compute:profileCompute,factsBlock:profileFactsBlock,html:profileHtml,headlines:profileHeadlines,checkIdentity,claimsHtml:(f,e)=>claimsHtml(f,e,"List-profile check")},
-    tactics:{chargeChance,scoreTurn,compareScoring,branchPlan,decisionPrompt,promptBlock:tacticalPrompt}};
+    tactics:{chargeChance,runChance,runChargeChance,scoreTurn,compareScoring,branchPlan,decisionPrompt,promptBlock:tacticalPrompt}};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHAoS=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
