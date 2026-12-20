@@ -1656,3 +1656,7 @@ The AoS Rules in play block Pip reads now carries run reach (N7) and army comman
 
 Four more AoS families in Practice decisions (`web/practice.js`, two variants each, answers from the dice): **Banish it or kill its summoner?** (Severed Connection, Magic 7.1: the summoner's death removes the manifestation; banishment odds from `WHMagic.banishOdds`), **How many unbinds can they make?** (power level, Magic 4.0: a WIZARD (2) can unbind both of two spells), **Is At the Double worth it?** (the run roll needed against a 3 VP swing and a 1 VP command point) and **How much gets through the ward?** (mortal damage takes ward rolls per point). Skills: Banish, Magic, Commands, Damage. Checked in `tests/js/practice.test.js`.
 
+## AoS example lists re-priced on the 2026-12-20 export (N13)
+
+The two AoS example lists on the page keep their units; their stated totals follow the December points in the 2026-12-20 Wahapedia export: Orruk Warclans (Big Waaagh!) 1,940 → 1,930 (Snatchaboss on Sludgeraker Beast 180 → 170), Soulblight Gravelords (Bacchanal of Blood) 2,000 → 1,910 (Blood Knights 210 → 190 per 5, Vampire Lord on Nightmare Steed 170 → 150, Fell Bats 90 → 100). Worked from the compiled bundles (unit Cost × units of UnitSize), not from the official PDFs.
+
