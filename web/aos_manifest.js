@@ -60,7 +60,7 @@
     const M=lib("WHMagic","./aos_magic.js"),st=(unit&&unit.stats)||{};
     const moveText=String(st.Move||"").trim(),move=/^-?$/.test(moveText)?0:/^\d+"?$/.test(moveText)?num(moveText):null;
     const out={name:unit.name,move,moveText,banish:num(st.Control),save:num(st.Save),health:num(st.Health),ward:num(st.Ward),
-      weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],heals:[],other:[],wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
+      weapons:(unit.weapons||[]).length,unit,auras:[],pulses:[],heals:[],other:[],hops:[],bridge:null,noSetup:null,wildForm:false,parts:false,keywords:(unit.keywords||[]).slice()};
     for(const a of unit.abilities||[]){
       if(/^multiple parts$/i.test(clean(a.name))){out.parts=true;out.armedParts=/each part of this MANIFESTATION is armed with/i.test(a.text||"");continue;}
       if(/^wild form$/i.test(clean(a.name)))out.wildForm=true;
@@ -69,6 +69,23 @@
       const r0=t.match(/^Effect: When this unit is set up, the range of this ability is (\d+)"\.\s*/i);
       if(r0)t="Effect: "+t.slice(r0[0].length).replace(/within range of this unit's ability/i,"within "+r0[1]+"\" of this unit");
       const body=t.replace(/^Effect:\s*/i,"");
+      // N2: a part that is removed and set up again near the other part (and what it does where it lands)
+      const hop=/movement/i.test(a.phase||"")&&t.match(/^(?:Declare: Pick a part of this unit to be the target\.\s*Effect: Remove the target from the battlefield and set it up again|Effect: Pick a part of this unit, remove it from the battlefield and set it up again) on the battlefield wholly within (\d+)" of the other part(?: of this unit)?(?: and more than (\d+)" from all enemy units)?\.?\s*(?:Then, roll a D3 for each enemy unit within (\d+)" of the target\. On a (\d)\+:?\s*Inflict an amount of mortal damage on that unit equal to the roll\.?\s*(.*))?$/i);
+      if(hop){
+        const stomp=hop[5]&&/has the (\w+) keyword until the start of your next turn\.?\s*Subtract 1 from the number of dice rolled when making charge rolls for \1 units, to a minimum of 1\.?$/i.exec(hop[5]);
+        out.hops.push({name:a.name,gap:+hop[1],away:hop[2]?+hop[2]:null,dmg:hop[3]?{range:+hop[3],need:+hop[4]}:null,stomp:stomp?stomp[1].toUpperCase():null,
+          unread:hop[5]&&!stomp?hop[5]:null});
+        continue;
+      }
+      // N2: a teleport: a friendly unit near one part is set up again near the other
+      const br=/movement/i.test(a.phase||"")&&t.match(/^Declare: Pick a friendly unit wholly within (\d+)" of one part of this unit to be the target\.\s*Effect: Remove the target from the battlefield and set it up again on the battlefield wholly within (\d+)" of the other part of this unit and more than (\d+)" from all enemy units\.?$/i);
+      if(br){out.bridge={name:a.name,from:+br[1],to:+br[2],away:+br[3]};continue;}
+      // N2: "Enemy units cannot be set up within N" of either part" (the rest of the ability, if any, is listed as not played)
+      const ban=t.match(/Enemy units cannot be set up within (\d+)" of (?:either|any|each) parts? of this unit\.?/i);
+      if(ban){out.noSetup={name:a.name,range:+ban[1]};if(clean(t.replace(ban[0],"")).replace(/^Effect:\s*/i,""))out.other.push(a.name+" (all but the set-up ban)");continue;}
+      // N2: one enemy unit within N" of each part (each unit once), D3, mortal damage equal to the roll
+      const pp=/hero phase/i.test(a.phase||"")&&t.match(/^Declare: For each part of this unit, you can pick an enemy unit within (\d+)" of that part to be the targets\..*?Effect: Roll a D3 for each target\. On a (\d)\+:?\s*Inflict an amount of mortal damage on the target equal to the roll\.?\s*(.*)$/i);
+      if(pp){out.pulses.push({name:a.name,phase:"hero",perPart:true,range:+pp[1],sides:3,need:+pp[2],amount:"ROLL",unread:pp[3]||null});if(pp[3])out.other.push(a.name+" (the Move reduction)");continue;}
       const pulse=/hero phase/i.test(a.phase||"")&&PULSE.map(p=>{const m=body.match(p.re)||t.match(p.re);return m?p.read(m):null;}).find(Boolean);
       if(pulse){out.pulses.push({name:a.name,phase:"hero",...pulse});continue;}
       // M8: end-of-turn mortal damage on an enemy unit in combat with it ("Pick an enemy unit in combat with this MANIFESTATION")
@@ -99,11 +116,11 @@
     // a manifestation with weapons and a Health characteristic fights as a unit would (7.0)
     out.fights=out.weapons>0&&out.health>0&&out.move!=null;
     // healing itself only matters for one that can be damaged (a manifestation that fights)
-    out.usable=out.auras.length+out.pulses.filter(p=>!p.combat||out.fights).length>0||out.fights||out.heals.some(x=>!x.self);
+    out.usable=out.auras.length+out.pulses.filter(p=>!p.combat||out.fights).length>0||out.fights||out.heals.some(x=>!x.self)||out.hops.some(h=>h.dmg)||!!out.bridge||!!out.noSetup;
     // where it wants to stand: near enemy units (damage, enemy debuffs), on a marker (control) or by its own army
-    out.aim=out.pulses.length||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
+    out.aim=out.bridge?"bridge":out.pulses.length||out.hops.some(h=>h.dmg)||out.auras.some(x=>x.side==="enemy"&&x.kind==="attack")?"enemy":
       out.heals.some(x=>!x.self)?"friendly":out.fights?"enemy":out.auras.some(x=>x.kind==="control")?"marker":out.auras.some(x=>x.side==="friendly")||out.heals.some(x=>!x.self)?"friendly":"enemy";
-    out.reach=Math.max(0,...out.auras.map(x=>x.range),...out.pulses.filter(x=>x.range).map(x=>x.range),...out.heals.filter(x=>!x.self).map(x=>x.range));
+    out.reach=Math.max(0,...(out.bridge?[out.bridge.from]:[]),...out.hops.filter(h=>h.dmg).map(h=>h.dmg.range),...out.auras.map(x=>x.range),...out.pulses.filter(x=>x.range).map(x=>x.range),...out.heals.filter(x=>!x.self).map(x=>x.range));
     return out;
   }
   /* A set-up point for a summoned manifestation on a 1" grid: wholly within the spell's range of the caster (its
@@ -122,7 +139,7 @@
     for(let x=Math.ceil(box.x0);x<=box.x1;x++)for(let y=Math.ceil(box.y0);y<=box.y1;y++){
       const p=[x,y];
       if(!(taken.length&&o.free)&&(d(p,caster)>range-1+1e-8||!graph.visible(caster,p))||!graph.valid(p)||!fitsLayout(p))continue;
-      if(enemies.some(e=>d(p,e.pos)<=Math.max(away||0,3)+1e-8)||[...enemies,...friends].some(u=>d(p,u.pos)<=1+1e-8))continue;
+      if(enemies.some(e=>d(p,e.pos)<=(o.minEnemy!=null?o.minEnemy:Math.max(away||0,3))+1e-8)||[...enemies,...friends].some(u=>d(p,u.pos)<=1+1e-8))continue;
       let score;
       if(aim==="marker"){
         const goal=markers.filter(m=>m.owner!==side).sort((a,b)=>(b.owner!=="neutral")-(a.owner!=="neutral")||d(p,a.pos)-d(p,b.pos))[0];
@@ -137,7 +154,8 @@
    * null when a part has no legal spot. */
   function placeAll(o){
     const n=o.parts||1,out=[];
-    for(let i=0;i<n;i++){const p=place({...o,taken:out,free:i>0&&o.firstOnly});if(!p)return null;out.push(p);}
+    // a teleport ("bridge"): the first part by its own army, the others toward a marker it does not hold
+    for(let i=0;i<n;i++){const p=place({...o,taken:out,free:i>0&&o.firstOnly,aim:o.aim==="bridge"?(i===0?"friendly":"marker"):o.aim});if(!p)return null;out.push(p);}
     return out;
   }
   // distance from a point to the closest part of a manifestation ({pos, parts?})
@@ -173,7 +191,11 @@
     return {value:v,from};
   }
   function describe(r){
-    const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.filter(p=>p.combat).map(p=>"end of turn: "+p.amount+" mortal damage on an enemy unit in combat with it"),...r.pulses.filter(p=>!p.combat).map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
+    const bits=[...(r.fights?["attacks with its weapons ("+r.unit.weapons.map(w=>w.name).join(", ")+")"]:[]),...r.auras.map(a=>a.label),...r.pulses.filter(p=>p.combat).map(p=>"end of turn: "+p.amount+" mortal damage on an enemy unit in combat with it"),...r.pulses.filter(p=>p.perPart).map(p=>"hero phase: one enemy unit within "+p.range+"\" of each part, a D3 each, on a "+p.need+"+ mortal damage equal to the roll"),
+      ...r.hops.map(h=>"movement phase: one part set up again within "+h.gap+"\" of the other"+(h.away?", more than "+h.away+"\" from enemy units":"")+(h.dmg?", then a D3 for each enemy unit within "+h.dmg.range+"\" of it, on a "+h.dmg.need+"+ mortal damage equal to the roll"+(h.stomp?" and 1 fewer charge dice for that unit until your next turn":""):"")),
+      ...(r.bridge?["movement phase: a friendly unit wholly within "+r.bridge.from+"\" of one part is set up again wholly within "+r.bridge.to+"\" of the other, more than "+r.bridge.away+"\" from enemy units"]:[]),
+      ...(r.noSetup?["enemy units cannot be set up within "+r.noSetup.range+"\" of either part"]:[]),
+      ...r.pulses.filter(p=>!p.combat&&!p.perPart).map(p=>(p.when==="new"?"when summoned: ":p.when==="old"?"from the next hero phase: ":"")+
       (p.sides===3?"a D3":"a dice")+" for each enemy unit within "+p.range+"\", on a "+p.need+"+ "+(p.amount==="ROLL"?"mortal damage equal to the roll":p.amount+" mortal damage")),
       ...r.heals.map(x=>"Heal ("+x.amount+") "+(x.self?"itself":"a friendly unit within "+x.range+"\"")+" ("+{hero:"hero phase",movement:"movement phase",end:"end of turn"}[x.phase]+")")];
     return bits.join("; ");
