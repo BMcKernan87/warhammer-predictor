@@ -83,7 +83,7 @@ const MG=M.compute({A:{rules:rulesA,match:A,lores:M.loresInList(rulesA,la),forma
   assert.deepEqual(MG.A.traits.map(t=>t.name),["Hunger"]);
   const L=M.lines(MG,{A:"Testers",B:"Others"}).join("\n");
   assert.match(L,/casting value not in the rules data/);assert.match(L,/Blood Rage \(spell, Night Lore; casting value 6: cast 72%/);
-  assert.match(L,/Bone Shield/);assert.match(L,/power level not in the rules data/);
+  assert.match(L,/Bone Shield/);assert.match(L,/power level not in this rules bundle/);
   // Rules in play carries the lines into Pip's facts
   const RIP=X.rip.compute({},A,B,{magic:MG});assert.match(X.rip.factsBlock(RIP).replace(/\n/g," "),/Blood Rage/);
 }
@@ -145,3 +145,11 @@ const MG=M.compute({A:{rules:rulesA,match:A,lores:M.loresInList(rulesA,la),forma
 }
 assert.ok(!/know thy enemy/i.test(M.lines(MG).join(" ")));
 console.log("aos_magic: ok");
+// ---- 2026-12-20 bundles: warscroll spell casting values (ability cv) and power levels (unit params)
+{
+  const wiz={name:"Glow Mage",keywords:["HERO","WIZARD"],params:{WIZARD:"2"},abilities:[{name:"Glow",phase:"Hero Phase",type:"Offensive",cv:"7",cost_type:"Spell",
+    text:"Declare: Pick a visible enemy unit within 18\" of this unit to be the target, then make a casting roll of 2D6.\nEffect: Inflict D3 mortal damage on the target."}]};
+  const k=M.known({faction_rules:[]},{found:[{unit:wiz,models:1}]});
+  assert.equal(k.spells.find(s=>s.name==="Glow").cv,7);
+  assert.equal(k.casters[0].power,2);
+}

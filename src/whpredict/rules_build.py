@@ -116,7 +116,18 @@ def build_40k(src: Path) -> dict[str, dict]:
 # casting or chanting values and timing details we have not mapped yet) is kept under "more", cleaned, so the
 # page can read it once its meaning is checked against the export's own documentation.
 AOS_ABILITY_KNOWN = {"warscroll_id", "faction_id", "id", "line", "name", "ability_phase", "ability_type", "description",
-                     "type_name", "subtype_name", "points"}
+                     "type_name", "subtype_name", "points", "points_type"}
+
+
+def cost(row: dict) -> dict:
+    """The export's "points" column on an ability is a casting value (points_type Spell), a chanting value (Prayer),
+    a command point cost (Command) or another resource (Fate, Blood tithe); points_type says which."""
+    t, v = (row.get("points_type") or "").strip(), (row.get("points") or "").strip()
+    if not v:
+        return {}
+    if t in ("Spell", "Prayer"):
+        return {"cv": v, "cost_type": t}
+    return {"cost": v, "cost_type": t} if t else {}
 
 
 def more(row: dict) -> dict:
@@ -136,19 +147,21 @@ def build_aos(src: Path) -> dict[str, dict]:
         out[w["faction_id"]]["units"].append({
             "name": w["name"], "role": w.get("role", ""),
             "keywords": sorted({k.get("keyword", "") for k in kws.get(w["id"], [])} - {""}),
+            **({"params": p} if (p := {k["keyword"]: k["parameter"] for k in kws.get(w["id"], []) if k.get("keyword") and k.get("parameter")}) else {}),
             "stats": {k: w.get(k, "") for k in ("Move", "Save", "Control", "Health", "Ward", "UnitSize", "Cost")},
             "regiment_options": clean(w.get("regiment_options")), "notes": clean(w.get("notes")),
             "weapons": [{"name": x["name"], "type": x.get("type", ""), "range": x.get("Rng", ""), "A": x.get("Atk", ""), "hit": x.get("Hit", ""),
                          "wound": x.get("Wnd", ""), "rend": x.get("Rnd", ""), "D": x.get("Dmg", ""), "abilities": clean(x.get("abilities"))}
                         for x in weapons.get(w["id"], [])],
             "abilities": [{"name": a["name"], "phase": a.get("ability_phase", ""), "type": a.get("ability_type", ""),
-                           "text": clean(a.get("description")), **({"more": m} if (m := more(a)) else {})} for a in abil.get(w["id"], [])],
+                           "text": clean(a.get("description")), **cost(a), **({"more": m} if (m := more(a)) else {})} for a in abil.get(w["id"], [])],
         })
     for a in R("Faction_abilities"):
         if a.get("faction_id"):
             out[a["faction_id"]]["faction_rules"].append({
                 "name": a.get("name", "").title(), "kind": clean(a.get("type_name", "")), "group": clean(a.get("subtype_name", "")),
-                "phase": a.get("ability_phase", ""), "points": a.get("points", ""), "text": clean(a.get("description")),
+                "phase": a.get("ability_phase", ""), "points": a.get("points", ""), **({"cost_type": t} if (t := (a.get("points_type") or "").strip()) else {}),
+                "text": clean(a.get("description")),
                 **({"more": m} if (m := more(a)) else {})})
     return {fid: {"game": "aos", "faction": factions.get(fid, fid), "id": fid, **data} for fid, data in out.items() if fid in factions}
 

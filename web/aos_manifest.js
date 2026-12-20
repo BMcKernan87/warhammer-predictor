@@ -10,7 +10,8 @@
  *       manifestation cannot be picked more than once per turn.
  *   FAQ (3.0 Warscrolls): an ability that refers to a manifestation's Control characteristic treats it as 0.
  * Control scores belong to units (32.2), so a manifestation never counts towards objective control.
- * 7.1 (Severed Connection) is listed in the rules' contents but its text was not readable; nothing here models it.
+ * 7.1 (Severed Connection, read 2026-12-20): a manifestation is removed when the unit that summoned it is destroyed;
+ * the replay (round_game.js) applies it.
  * On manifestation warscrolls the export's Control column holds the banishment value (e.g. "7" or "7+").
  *
  * read(unit) keeps only the abilities this file can apply and names the rest:

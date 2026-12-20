@@ -11,8 +11,9 @@
  *     "unread" and shown as not modelled; nothing is approximated.
  *   known / auras / options / weighted - which spells and prayers each army knows (warscrolls plus the lores
  *     named in the list), which aura abilities its units have, and which of them can change one attack.
- * Casting values of warscroll spells and WIZARD/PRIEST power levels are not in the compiled rules data; the page
- * says so and lets the user type a casting value. Lore spells carry their value in the data ("points").
+ * Rules bundles compiled since the 2026-12-20 export carry warscroll casting/chanting values (ability "cv") and
+ * WIZARD/PRIEST power levels (unit "params"); older bundles lack them, so the page says so and lets the user type
+ * a casting value. Lore spells carry their value in the data ("points").
  * No tournament or player data is used. Exposed as window.WHMagic (module.exports in Node).
  */
 (function(root){
@@ -257,7 +258,8 @@
     }
     return out;
   }
-  const power=u=>{for(const k of (u&&u.keywords)||[]){const m=up(k).match(/^(WIZARD|PRIEST) \((\d)\)$/);if(m)return +m[2];}return null;};
+  const power=u=>{const pm=u&&u.params;for(const t of ["WIZARD","PRIEST"])if(pm&&pm[t]!=null&&/^\d$/.test(String(pm[t]).trim()))return +String(pm[t]).trim();
+    for(const k of (u&&u.keywords)||[]){const m=up(k).match(/^(WIZARD|PRIEST) \((\d)\)$/);if(m)return +m[2];}return null;};
   const isWizard=u=>((u&&u.keywords)||[]).some(k=>/^WIZARD\b/.test(up(k))),isPriest=u=>((u&&u.keywords)||[]).some(k=>/^PRIEST\b/.test(up(k)));
   const hasKw=(u,k)=>((u&&u.keywords)||[]).some(x=>{const X=up(x).replace(/ \(\d\)$/,"");return X===k||X.replace(/S$/,"")===String(k).replace(/S$/,"");});
   /* "BLOODBOUND INFANTRY" or "FLESH-EATER COURTS HERO" names several keywords at once: the unit must have all of
@@ -525,11 +527,11 @@
   function lines(M,names={A:"Army A",B:"Army B"}){
     if(!M)return [];
     const L=[],li=(a,max=8)=>a.length?a.slice(0,max).join("; ")+(a.length>max?" and "+(a.length-max)+" more":""):"none";
-    L.push("Magic (core rules): a spell is cast on 2D6 equal to or above its casting value; two unmodified 1s are a miscast (1 in 36: fails, D3 mortal damage to the caster, no more spells that phase). One enemy WIZARD within 30\" can try to unbind it once, needing 2D6 above the casting roll. A prayer is chanted on D6: an unmodified 1 fails and loses D3 ritual points; otherwise bank points equal to the roll, or add the banked points and the prayer is answered at or above its chanting value. Each WIZARD or PRIEST uses as many spells or prayers per phase as its power level; each spell or prayer once per turn per army.");
+    L.push("Magic (core rules): a spell is cast on 2D6 equal to or above its casting value; two unmodified 1s are a miscast (1 in 36: fails, D3 mortal damage to the caster, no more spells that phase). One enemy WIZARD within 30\" can try to unbind it, needing 2D6 above the casting roll; each WIZARD can unbind as many times per phase as its power level. A prayer is chanted on D6: an unmodified 1 fails and loses D3 ritual points; otherwise bank points equal to the roll, or add the banked points and the prayer is answered at or above its chanting value. Each WIZARD or PRIEST uses as many spells or prayers per phase as its power level; each spell or prayer once per turn per army.");
     for(const s of ["A","B"]){
       const X=M[s],n=names[s];if(!X)continue;
       const lore=[...Object.entries(X.lores||{}).map(([k,v])=>k+" "+v),...[...new Set(X.spells.filter(x=>/ (spell|prayer|manifestation) lore$/.test(x.from)).map(x=>x.from))]];
-      L.push(`${n}: wizards and priests ${li(X.casters.map(c=>c.name+" ("+[c.wizard?"WIZARD":"",c.priest?"PRIEST":""].filter(Boolean).join("/")+(c.power?" "+c.power:"")+")"))}${X.casters.some(c=>!c.power)?" (power level not in the rules data: most are 1)":""}; lores ${lore.length?lore.join(", "):"not named in the list (warscroll spells and prayers only)"}; enemy unbinders ${M[s==="A"?"B":"A"].casters.filter(c=>c.wizard).length}.`);
+      L.push(`${n}: wizards and priests ${li(X.casters.map(c=>c.name+" ("+[c.wizard?"WIZARD":"",c.priest?"PRIEST":""].filter(Boolean).join("/")+(c.power?" "+c.power:"")+")"))}${X.casters.some(c=>!c.power)?" (power level not in this rules bundle: most are 1)":""}; lores ${lore.length?lore.join(", "):"not named in the list (warscroll spells and prayers only)"}; enemy unbinders ${M[s==="A"?"B":"A"].casters.filter(c=>c.wizard).length}.`);
       const sp=X.spells.filter(x=>!x.summon);
       if(sp.length)L.push(`${n} spells and prayers: `+sp.map(x=>{
         const odds=x.cv==null?"casting value not in the rules data":x.kind==="prayer"?`chanting value ${x.cv}: answered ${pct(x.odds.thisTurn)} this turn with no banked points, ${pct(x.odds.within3)} within 3 turns if banking`:`casting value ${x.cv}: cast ${pct(x.odds.cast)}${x.vsUnbind!=null?", "+pct(x.vsUnbind)+" if the enemy tries to unbind":""}`;
