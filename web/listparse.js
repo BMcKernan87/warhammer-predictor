@@ -74,6 +74,22 @@
       .replace(/^Angeschlossene Transportfahrzeuge$|^Transportfahrzeuge$|^Dedizierte Transportfahrzeuge$/gm, "Dedicated Transports").replace(/^Verbündete Einheiten$/gm, "Allied Units")
       .replace(/ und (?=[A-Z][^\n]*\(\d+ Detachment Points\))/g, " and ");
   }
+  // a 40K enhancement this list names, matched loosely ("Combat Landers enhancement" names Combat Landers)
+  function enh40k(rules, name) {
+    const k = norm(String(name).replace(/\benhancements?\b/ig, ""));
+    return k ? (rules.enhancements || []).find(z => norm(z.name) === k || (norm(z.name).length > 3 && k.includes(norm(z.name)))) || null : null;
+  }
+  // Enhancements that give other units Deep Strike, e.g. Combat Landers: "select up to three VOIDFARERS units from your army - those units gain the Deep Strike ability."
+  const NUM = {one: 1, two: 2, three: 3, four: 4, five: 5, six: 6};
+  function deepStrikeGrants(rules, found) {
+    const out = [];
+    for (const e of found) {
+      const x = e.enh && enh40k(rules, e.enh); if (!x || out.some(g => g.source === x.name)) continue;
+      const m = String(x.text || "").match(/select up to (\w+) ([A-Z][A-Z’' -]*[A-Z]) units? from your army\W+(?:those|that|each) units? gains? the deep strike ability/i);
+      if (m) out.push({source: x.name, ability: "Deep Strike", keyword: m[2].trim(), max: NUM[m[1].toLowerCase()] || parseInt(m[1]) || null});
+    }
+    return out;
+  }
   function parse(rules, text, game = "40k", opts = {}) {
     text = deGerman(text);
     const res = {found: [], missed: [], loose: [], dets: [], disposition: null, faction: null};
@@ -175,13 +191,14 @@
         }
       }
       let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
+      let enhParen = false;
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
       let isGeneral = false;
       for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
         if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true;
         // AoS: "(Headstompa)" names the role a HERO joins a regiment as; only a known enhancement name is an enhancement
         else if (game === "aos" && !aosEnh.has(norm(pm2[2])) && !joinAs) joinAs = pm2[2].trim();
-        else if (!enh) enh = pm2[2].trim(); else break;
+        else if (!enh) { enh = pm2[2].trim(); enhParen = true; } else break;
         name = pm2[1].trim();
       }
       const how = {};
@@ -191,6 +208,8 @@
       if (u && how.loose && regiment === "ror") u = null;
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
       if (how.loose) res.loose.push({line, unit: u.name});
+      // 40K: "Immolator (twin multi-melta)": a bare bracket on a non-CHARACTER that names no known enhancement is wargear
+      if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
       cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
@@ -230,6 +249,7 @@
       const bg = g.find(e => !(e.unit.keywords || []).some(k => /^character$/i.test(k)));
       g.forEach(e => e.role = e === bg ? "bodyguard" : (e.role || "leader"));
     }
+    if (game === "40k") { const gr = deepStrikeGrants(rules, res.found); if (gr.length) res.grants = gr; }
     return res;
   }
   // canonical one-line-per-unit text for prompts
