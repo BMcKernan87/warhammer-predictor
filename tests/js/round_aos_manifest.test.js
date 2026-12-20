@@ -161,3 +161,41 @@ test("the map draws manifestations as diamonds, and the viewer lists them",()=>{
   assert.match(src,/Manifestations on the battlefield/);
   assert.match(fs.readFileSync(require.resolve("../../web/round_control.js"),"utf8"),/A manifestation changes this group’s control score/);
 });
+
+const swirl={name:"Blade Swirl",role:"Endless Spell",keywords:["ENDLESS SPELL","MANIFESTATION","WARD"],
+  stats:{Move:'10"',Save:"5+",Control:"7",Health:"6",Ward:"6+",UnitSize:"1",Cost:""},
+  weapons:[{name:"Whirling Blades",type:"MELEE",range:"",A:"6",hit:"3+",wound:"3+",rend:"1",D:"1",abilities:""}],
+  abilities:[{name:"Edge",phase:"Combat Phase",type:"Special",text:"Declare: If this MANIFESTATION charged this turn, pick an enemy unit in combat with it to be the target.\nEffect: Roll a dice. On a 3+, the target has STRIKE-LAST for the rest of the turn."}]};
+const swirlLore={name:"Summon Blade Swirl",kind:"Manifestation Lore",group:"Swirl Lore",phase:"Hero Phase",points:"5",
+  text:"Declare: If there is not a friendly Blade Swirl on the battlefield, pick a friendly WIZARD to cast this spell, then make a casting roll of 2D6.\nEffect: Set up a Blade Swirl wholly within 12\" of the caster, visible to them and more than 9\" from all enemy units."};
+test("a manifestation with weapons charges and fights, can be destroyed, and never controls or takes commands",()=>{
+  const r=W.read(swirl);
+  assert.ok(r.fights);assert.equal(r.aim,"enemy");assert.match(W.describe(r),/attacks with its weapons \(Whirling Blades\)/);
+  const o=setup("Manifestation Lore - Swirl Lore");
+  o.before.rules={...rulesA,units:[...rulesA.units,swirl],faction_rules:[...aos.rulesA.faction_rules,swirlLore]};
+  let fought=0,hitBack=0,destroyed=0;
+  for(let seed=1;seed<=30;seed++){
+    const frames=play(o,{seed,spells:true});
+    for(const [i,f] of frames.entries()){
+      for(const t of f.units.filter(u=>u.manifestation)){assert.equal(t.oc,0);assert.equal(t.points,0);}
+      for(const e of f.events){
+        const mine=f.units.find(u=>u.id===e.id)?.manifestation,theirs=f.units.find(u=>u.id===e.target)?.manifestation;
+        if(mine&&e.kind==="melee")fought++;
+        if(theirs&&["melee","ranged"].includes(e.kind))hitBack++;
+        if(mine&&e.kind==="command")assert.fail("a manifestation was picked for a command");
+        if(e.destroyed&&e.magic==="manifestation"){destroyed++;assert.ok(!(f.manifestations||[]).some(m=>m.id===e.id));}
+      }
+      for(const mv of f.moves.filter(x=>x.kind==="manifestation")){
+        // it was already on the battlefield at the start of this turn: not set up this turn
+        assert.ok((frames[i-1].manifestations||[]).some(x=>x.id===mv.id&&x.summoned<f.turn),"no move in the turn it was set up");
+      }
+      // marker totals never include a manifestation
+      for(const mk of f.markers){
+        const near=f.units.filter(u=>u.manifestation&&u.pos&&u.models>0&&d(u.pos,mk.pos)<=3);
+        if(near.length){const team=f.units.filter(u=>!u.manifestation&&u.side===near[0].side&&u.pos&&u.models>0&&d(u.pos,mk.pos)<=3&&u.oc!=null);
+          assert.equal(mk[near[0].side+"OC"],team.reduce((t,u)=>t+Math.max(0,u.oc+(u.ocCut||0)),0));}
+      }
+    }
+  }
+  assert.ok(fought>0&&hitBack>0&&destroyed>0,[fought,hitBack,destroyed].join());
+});
