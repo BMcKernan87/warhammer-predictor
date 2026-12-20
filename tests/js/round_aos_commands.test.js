@@ -46,8 +46,8 @@ test("every played command occurs across the sweep",()=>{
   const seen=new Set(runs.flatMap(r=>r.frames.flatMap(f=>f.spent||[]).map(x=>x.command)));
   for(const c of ["Rally","Redeploy","Covering Fire","Counter-charge","Forward to Victory","All-out Attack","All-out Defence","Power Through"])
     assert.ok(seen.has(c),c);
-  assert.ok(!seen.has("At the Double")&&!seen.has("Magical Intervention"));
-  assert.ok(runs[0].frames.at(-1).checks.some(c=>/At the Double \(the replay has no run moves\) and Magical Intervention/.test(c)));
+  assert.ok(!seen.has("Magical Intervention"));
+  assert.ok(runs[0].frames.at(-1).checks.some(c=>/At the Double \(1 CP\) on a run that needs a 4 or more\. Magical Intervention \(the replay casts no spells/.test(c)));
 });
 
 test("charge commands: Forward to Victory only after a failed roll; Counter-charge by the other side for 2 CP",()=>{
