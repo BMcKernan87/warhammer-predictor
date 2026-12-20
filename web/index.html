@@ -1457,7 +1457,8 @@ function aosCtx(s){
   const form=side=>{const r=RS[side],n=detName(s["d"+side]);return r&&n?WHAoS.formationEffects(r,n):null;};
   const formation={A:form("a"),B:form("b")};
   return {battleplan:lay,deployGap:bd&&typeof bdDeployGap==="function"?bdDeployGap(bd):null,deck:typeof deck==="function"?deck():null,
-    cards:{A:typeof aosCards==="function"?aosCards(s.ma):[],B:typeof aosCards==="function"?aosCards(s.mb):[]},formation,magic:aosMagic(s,formation)};
+    cards:{A:typeof aosCards==="function"?aosCards(s.ma):[],B:typeof aosCards==="function"?aosCards(s.mb):[]},formation,magic:aosMagic(s,formation),
+    rules:{A:RS.a||null,B:RS.b||null},formationName:{A:detName(s.da)||null,B:detName(s.db)||null}};
 }
 // Spells, prayers, auras and battle traits (aos_magic.js): what each army knows, from the warscrolls, the lores
 // named in its list and its battle traits. Cached for the current lists.
