@@ -55,6 +55,12 @@ for(const width of [400,1280]){
   assert.match(q("tp-aos").textContent,/Bone Beast: in reserve \(Lurk\)/);
   q("tpa-dist").value="7.5";fire(q("tpa-dist"),"input");assert.match(q("tpa-charge-out").textContent,/58\.3%/);
   q("tpa-dice").value="3";fire(q("tpa-dice"));assert.match(q("tpa-charge-out").textContent,/90\.7%/);
+  // N7: run first (D6 + 2D6), At the Double (2D6 after 6"), and run odds
+  q("tpa-dice").value="2";fire(q("tpa-dice"));q("tpa-run").value="d6";fire(q("tpa-run"));
+  assert.match(q("tpa-charge-out").textContent,/target: 90\.7%\. Without the run: 58\.3%; with At the Double: 100%\..*charge after running/);
+  q("tpa-run").value="double";q("tpa-dist").value="13.5";fire(q("tpa-run"));assert.match(q("tpa-charge-out").textContent,/target: 58\.3%/);
+  q("tpa-beyond").value="3";fire(q("tpa-beyond"),"input");assert.match(q("tpa-run-out").textContent,/66\.7%\. With At the Double \(1 CP, the roll is 6\): 100%/);
+  q("tpa-beyond").value="7";fire(q("tpa-beyond"),"input");assert.match(q("tpa-run-out").textContent,/covers it: 0%.*0% \(more than 6/);
   // casting and chanting odds under Rule checks
   q("tpm-cv").value="7";fire(q("tpm-cv"),"input");assert.match(q("tpm-out").textContent,/Cast: 58%/);
   q("tpm-unbind").value="0";fire(q("tpm-unbind"));assert.match(q("tpm-out").textContent,/goes off after the unbind attempt: 45%/);

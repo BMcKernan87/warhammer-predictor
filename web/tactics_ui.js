@@ -151,8 +151,14 @@
     try{await navigator.clipboard.writeText(prompt);q("tpa-copy-status").textContent="Decision prompt copied.";}catch{q("tpa-copy-status").textContent="Select and copy the prompt below.";}
   }
   function aosCharge(){
-    const p=WHAoS.tactics.chargeChance(number("tpa-dist"),Number(value("tpa-dice")||2),Number(value("tpa-mod")||0));
-    q("tpa-charge-out").textContent=p==null?"Enter the distance to the target.":"Chance to end within 1/2\" of the target: "+Math.round(p*1000)/10+"%.";
+    const T=WHAoS.tactics,run=value("tpa-run")||"none",d=number("tpa-dist"),dice=Number(value("tpa-dice")||2),mod=Number(value("tpa-mod")||0);
+    const p=run==="none"?T.chargeChance(d,dice,mod):T.runChargeChance(d,dice,mod,run==="double");
+    const pc=x=>Math.round(x*1000)/10+"%";
+    q("tpa-charge-out").textContent=p==null?"Enter the distance to the target.":"Chance to end within 1/2\" of the target: "+pc(p)+"."+
+      (run==="d6"&&d!=null?" Without the run: "+pc(T.chargeChance(d,dice,mod))+"; with At the Double: "+pc(T.runChargeChance(d,dice,mod,true))+".":"")+
+      (run!=="none"?" Only for a unit with an ability that lets it charge after running.":"");
+    const b=number("tpa-beyond"),r=T.runChance(b);
+    q("tpa-run-out").textContent=r==null?"Enter how far past its Move the unit must go.":"Run roll (D6) covers it: "+pc(r)+". With At the Double (1 CP, the roll is 6): "+(b>6?"0% (more than 6\" past its Move)":"100%")+". A unit that runs cannot shoot or charge that turn unless an ability says so.";
   }
   function renderAos(s){
     const el=q("tp-aos");if(!el)return;
@@ -160,8 +166,9 @@
     if(k===aosKey)return;aosKey=k;aosLast=null;
     const p=WHAoS.tactics.branchPlan(s,MATCH),d=typeof deck==="function"?deck():null,sc=bp&&d?d.battleplans[bp].scoring:null;
     const ck=q("tp-aos-checks");
-    if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
-      '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules).</p>'+
+    if(ck)ck.innerHTML='<h3>Charge odds</h3><div class="grid2">'+num("tpa-dist","Distance to the target (inches)",48,0.5)+select("tpa-dice",[["2","2D6"],["3","3D6 (a rule adds a die)"]],"Charge dice")+select("tpa-mod",[["0","No modifier"],["1","+1 to the charge roll"],["-1","−1 to the charge roll"]],"Modifier")+select("tpa-run",[["none","Charge only"],["d6","Run (D6), then charge"],["double","At the Double (run of 6), then charge"]],"Run first")+'</div><p id="tpa-charge-out" aria-live="polite" class="src">Enter the distance to the target.</p>'+
+      '<p class="src">Charge: 2D6 after a normal move, ending within 1/2" of the target (Age of Sigmar 4th edition core rules). Running first adds a D6 to the distance covered, only for units whose warscroll lets them charge after running.</p>'+
+      '<h3>Run odds</h3><div class="grid2">'+num("tpa-beyond","Inches past the unit\'s Move",12,0.5)+'</div><p id="tpa-run-out" aria-live="polite" class="src">Enter how far past its Move the unit must go.</p>'+
       (typeof WHMagic!=="undefined"?'<h3>Casting, chanting and banishing odds</h3><div class="grid2">'+select("tpm-kind",[["spell","Spell (2D6)"],["prayer","Prayer (D6)"],["banish","Banish Manifestation (2D6)"]],"Spell, prayer or banish")+num("tpm-cv","Casting, chanting or banishment value",12)+
         select("tpm-mod",[["0","No modifier"],["1","+1"],["2","+2"],["-1","−1 (e.g. Magical Intervention)"]],"Modifier to the roll")+
         select("tpm-unbind",[["","No enemy WIZARD within 30\""],["0","One unbind attempt"],["1","Unbind attempt at +1"],["-1","Unbind attempt at −1"]],"Unbinding (spells)")+
@@ -176,9 +183,9 @@
       '<label>Observed battlefield context (optional)<textarea id="tpa-context" rows="3" placeholder="Positions, CP, priority roll, threats, rules or unknowns"></textarea></label><div class="grid2"><label>Option 1 action<textarea id="tpa-option-1" rows="2" placeholder="Hold, screen, trade…"></textarea></label><label>Option 2 action<textarea id="tpa-option-2" rows="2" placeholder="Charge, counter-charge…"></textarea></label></div>'+
       '<button type="button" class="go sm" id="tpa-calc">Compare scoring</button> <button type="button" id="tpa-copy" disabled>Copy decision prompt for Pip</button><div id="tpa-export" hidden><p id="tpa-copy-status" class="src"></p><textarea id="tpa-decision-prompt" rows="8" readonly aria-label="Decision prompt"></textarea></div><div id="tpa-out" aria-live="polite"></div>'+
       '<p class="src">Sources: the page\'s General\'s Handbook 2026–27 summary (missions_aos.json) and the warscrolls in the rules data. Charge odds are under Rule checks.</p>';
-    ["tpa-dist","tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("input",aosCharge));
+    ["tpa-dist","tpa-dice","tpa-mod","tpa-beyond"].forEach(id=>q(id).addEventListener("input",aosCharge));
     if(q("tpm-cv")){const mc=()=>{q("tpm-out").textContent=WHMagic.checkText({kind:value("tpm-kind"),cv:value("tpm-cv"),mod:value("tpm-mod"),unbind:value("tpm-unbind"),rp:value("tpm-rp"),turns:value("tpm-turns"),mans:value("tpm-mans")});};
-      ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns","tpm-mans"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod"].forEach(id=>q(id).addEventListener("change",aosCharge));
+      ["tpm-kind","tpm-cv","tpm-mod","tpm-unbind","tpm-rp","tpm-turns","tpm-mans"].forEach(id=>{q(id).addEventListener("input",mc);q(id).addEventListener("change",mc);});}["tpa-dice","tpa-mod","tpa-run"].forEach(id=>q(id).addEventListener("change",aosCharge));
     if(typeof WHAoSCommands!=="undefined"&&q("tpc-wrap"))WHAoSCommands.panelMount(q("tpc-wrap"));
     q("tpa-calc").addEventListener("click",aosCompare);q("tpa-copy").addEventListener("click",aosCopy);
     // any change to the inputs makes the copied comparison stale
