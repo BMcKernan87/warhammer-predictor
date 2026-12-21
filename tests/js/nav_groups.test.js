@@ -24,3 +24,22 @@ test("version line names the build and both rules exports", () => {
     "App 5b56045 · rules 40K 2026-12-11 · AoS 2026-11-23");
   assert.equal(N.versionText(null, null), "App build unverified · rules 40K unknown · AoS unknown");
 });
+
+test("More closes on a section, Close, a tap outside or Escape; the nav no longer clips it", () => {
+  const dom = new JSDOM('<main><p id="out">x</p></main><nav aria-label="Sections"><a href="#predict" data-view="predict">Matchup</a></nav>');
+  const w = dom.window, doc = w.document, nav = doc.querySelector("nav");
+  N.build(nav, doc);
+  const more = nav.querySelector(".nav-more"), close = more.querySelector(".nav-more-close");
+  assert.ok(close && close.type === "button" && close.textContent === "Close");
+  const shut = (el, ev) => { more.open = true; el.dispatchEvent(ev); return more.open; };
+  assert.equal(shut(more.querySelector("a"), new w.MouseEvent("click", {bubbles: true})), false, "a section");
+  assert.equal(shut(close, new w.MouseEvent("click", {bubbles: true})), false, "Close");
+  assert.equal(shut(doc.getElementById("out"), new w.MouseEvent("click", {bubbles: true})), false, "outside");
+  assert.equal(shut(more, new w.MouseEvent("click", {bubbles: true})), false, "the dimmed backdrop (the menu's own box, outside the list)");
+  assert.equal(shut(doc, new w.KeyboardEvent("keydown", {key: "Escape", bubbles: true})), false, "Escape");
+  more.open = true; more.querySelector(".nav-more-list").dispatchEvent(new w.MouseEvent("click", {bubbles: true}));
+  assert.equal(more.open, true, "a tap inside the list's padding keeps it open");
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../web/index.html"), "utf8");
+  assert.ok(!/nav\{[^}]*overflow-x:auto/.test(css), "an overflowing nav would clip the menu");
+  assert.match(css, /@media \(max-width:700px\)\{[\s\S]*?\.nav-more-list\{position:fixed;left:0;right:0;bottom:0/, "a bottom sheet on phones");
+});
