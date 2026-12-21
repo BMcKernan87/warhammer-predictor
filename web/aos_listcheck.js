@@ -25,7 +25,9 @@
   // "0-1 %000013868Deathrattle Overseer%, Any %000004657Soulblight Gravelords%" -> [{min,max,label}]
   function options(u){
     const out=[];
-    for(const part of String(u&&u.regiment_options||"").split(/,\s*(?=(?:\d+(?:-\d+)?|Any)\s*%)/i)){
+    for(const part of String(u&&u.regiment_options||"").split(/,\s*(?=(?:\d+(?:-\d+)?|Any)?\s*%)/i)){
+      // "%000021953The Shadow Queen% (required)": exactly one, and the regiment must have it
+      const q=part.trim().match(/^%\d*([^%]+)%\s*\(required\)$/i);if(q){out.push({min:1,max:1,label:q[1].trim(),required:true});continue;}
       const m=part.trim().match(/^(Any|\d+(?:-\d+)?)\s*%\d*([^%]+)%$/i);if(!m)continue;
       const r=/^any$/i.test(m[1])?[0,Infinity]:m[1].includes("-")?m[1].split("-").map(Number):[0,+m[1]];
       out.push({min:r[0],max:r[1],label:m[2].trim()});
@@ -91,6 +93,7 @@
           if(A.none.length)for(const u of A.none)issues.push(isHero(u)?`${u.name} is a HERO in ${leader.unit.name}'s regiment, and that regiment can't take it; it needs its own regiment.`:`${u.name} can't join ${leader.unit.name}'s regiment (it takes ${O.map(o=>(o.max===Infinity?"any ":o.min+"-"+o.max+" ")+o.label).join(", ")}).`);
           else for(const x of A.limited||[])issues.push(`${leader.unit.name}'s regiment can take at most ${x.o.max} ${x.o.label}; the list has ${x.n}.`);
         }
+        for(const o of O)if(o.required&&!rest.some(e=>fits(e.unit,o,faction)))issues.push(`${leader.unit.name}'s regiment must include ${o.label}.`);
       }
       for(const g of generals)if(typeof g.regiment!=="number")issues.push(`The general (${g.unit.name}) must lead a regiment.`);
       else{const R=out.find(r=>r.n===g.regiment);if(R&&R.leader!==g.unit.name)issues.push(`The general (${g.unit.name}) must lead its regiment, not join ${R.leader}'s.`);}

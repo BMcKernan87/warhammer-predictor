@@ -1,0 +1,1811 @@
+{
+ "source": "Wahapedia AoS faction pages, Army of Renown roster options, read 2026-12-21",
+ "note": "Our own summary of which units each Army of Renown allows. No rules text.",
+ "armies": {
+  "BoK": {
+   "Gorechosen Champions": {
+    "allow": [
+     {
+      "unit": "Mighty Lord of Khorne",
+      "max": 1
+     },
+     {
+      "unit": "Slaughterpriest"
+     },
+     {
+      "unit": "Bloodsecrator"
+     },
+     {
+      "unit": "Bloodstoker"
+     },
+     {
+      "unit": "Realmgore Ritualist"
+     },
+     {
+      "unit": "Skullgrinder"
+     },
+     {
+      "unit": "Deathbringer"
+     }
+    ],
+    "noRoR": true,
+    "generalIf": "Mighty Lord of Khorne",
+    "notes": [
+     "Bloodbound Warmongers can join a regiment led by a Gorechosen Champions unit."
+    ]
+   },
+   "The Baleful Lords": {
+    "allow": [
+     {
+      "kw": [
+       "BLADES OF KHORNE",
+       "MONSTER",
+       "HERO",
+       "DAEMON"
+      ]
+     }
+    ],
+    "noRoR": true
+   }
+  },
+  "CoS": {
+   "Allies of the Free Cities": {
+    "allow": [
+     {
+      "kw": [
+       "SIGMARITE"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "CITIES OF SIGMAR",
+       "DUARDIN"
+      ],
+      "per": "SIGMARITE"
+     },
+     {
+      "kw": [
+       "CITIES OF SIGMAR",
+       "AELF"
+      ],
+      "per": "SIGMARITE"
+     }
+    ],
+    "noRoR": true
+   },
+   "The Duardin Ascendant": {
+    "allow": [
+     {
+      "unit": "Grombrindal, The White Dwarf"
+     },
+     {
+      "kw": [
+       "ORDER",
+       "DUARDIN"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Grombrindal, The White Dwarf"
+    ],
+    "general": "Grombrindal, The White Dwarf",
+    "noTerrain": true,
+    "noManifest": true
+   },
+   "The Iron March": {
+    "allow": [
+     {
+      "unit": "Cannonade Cogfort"
+     },
+     {
+      "unit": "Immolator Cogfort"
+     },
+     {
+      "unit": "Conqueror Cogfort"
+     },
+     {
+      "unit": "Linebreaker Cogfort"
+     },
+     {
+      "unit": "Mallus Forgepriest",
+      "per": [
+       "Conqueror Cogfort",
+       "Linebreaker Cogfort"
+      ]
+     },
+     {
+      "unit": "Freeguild Gallants",
+      "per": [
+       "Conqueror Cogfort",
+       "Linebreaker Cogfort"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true
+   }
+  },
+  "DoK": {
+   "Champions of the Arena": {
+    "allow": [
+     {
+      "unit": "High Gladiatrix"
+     },
+     {
+      "unit": "Hag Queen"
+     },
+     {
+      "unit": "Slaughter Queen"
+     },
+     {
+      "unit": "Blood Hags"
+     },
+     {
+      "unit": "Sisters of Slaughter"
+     },
+     {
+      "unit": "Witch Aelves"
+     }
+    ],
+    "noRoR": true
+   },
+   "The Croneseer’s Pariahs": {
+    "allow": [
+     {
+      "unit": "Krethusa the Croneseer"
+     },
+     {
+      "kw": [
+       "DAUGHTERS OF KHAINE",
+       "AELF"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Krethusa the Croneseer"
+    ],
+    "general": "Krethusa the Croneseer",
+    "exclude": [
+     "Morathi-Khaine",
+     "The Shadow Queen"
+    ]
+   },
+   "Zainthar Kai": {
+    "allow": [
+     {
+      "unit": "Morathi-Khaine"
+     },
+     {
+      "unit": "The Shadow Queen"
+     },
+     {
+      "unit": "Melusai Ironscale"
+     },
+     {
+      "unit": "Blood Sisters"
+     },
+     {
+      "unit": "Blood Stalkers"
+     },
+     {
+      "unit": "Khinerai Heartrenders"
+     },
+     {
+      "unit": "Khinerai Lifetakers"
+     },
+     {
+      "unit": "Bloodwrack Medusa"
+     },
+     {
+      "unit": "Bloodwrack Shrine"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Morathi-Khaine",
+     "The Shadow Queen"
+    ]
+   }
+  },
+  "DoT": {
+   "Change-Cult Uprising": {
+    "allow": [
+     {
+      "kw": [
+       "ARCANITE"
+      ],
+      "not": [
+       "WARFLOCK"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "The Oracles of Fate": {
+    "allow": [
+     {
+      "unit": "Kairos Fateweaver"
+     },
+     {
+      "kw": [
+       "DISCIPLES OF TZEENTCH",
+       "DAEMON"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true
+   },
+   "Pyrofane Cult": {
+    "allow": [
+     {
+      "kw": [
+       "ARCANITE"
+      ],
+      "not": [
+       "WARFLOCK"
+      ]
+     },
+     {
+      "unit": "Gaunt Summoner",
+      "max": 1
+     },
+     {
+      "unit": "Gaunt Summoner on Disc of Tzeentch",
+      "max": 1
+     }
+    ],
+    "noRoR": true,
+    "oneOf": [
+     [
+      "Gaunt Summoner",
+      "Gaunt Summoner on Disc of Tzeentch"
+     ]
+    ],
+    "notes": [
+     "Pyrozealots can join a regiment led by a Gaunt Summoner (either), Pyrofane Fusil-Major on Ogor Warhulk or Magister (either)."
+    ]
+   }
+  },
+  "FE": {
+   "Legions of Nagash": {
+    "allow": [
+     {
+      "unit": "Nagash, Supreme Lord of the Undead"
+     },
+     {
+      "kw": [
+       "DEATH"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Nagash, Supreme Lord of the Undead"
+    ],
+    "general": "Nagash, Supreme Lord of the Undead"
+   },
+   "The Equinox Feast": {
+    "allow": [
+     {
+      "unit": "High Falconer Felgryn"
+     },
+     {
+      "kw": [
+       "HERO"
+      ],
+      "not": [
+       "UNIQUE",
+       "MONSTER"
+      ]
+     },
+     {
+      "kw": [
+       "SERFS"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "High Falconer Felgryn"
+    ]
+   },
+   "The Knights of New Summercourt": {
+    "allow": [
+     {
+      "unit": "Ushoran, Mortarch of Delusion"
+     },
+     {
+      "kw": [
+       "ABHORRANT"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "NOBLE"
+      ]
+     },
+     {
+      "unit": "Varghulf Courtier"
+     },
+     {
+      "kw": [
+       "KNIGHTS"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Ushoran, Mortarch of Delusion"
+    ]
+   }
+  },
+  "GG": {
+   "Da King’s Gitz": {
+    "allow": [
+     {
+      "unit": "Skragrott, the Loonking"
+     },
+     {
+      "kw": [
+       "MOONCLAN"
+      ]
+     },
+     {
+      "unit": "Bad Moon Loonshrine",
+      "max": 1
+     },
+     {
+      "kw": [
+       "TROGGOTH"
+      ],
+      "not": [
+       "HERO"
+      ],
+      "max": 2
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Skragrott, the Loonking"
+    ],
+    "general": "Skragrott, the Loonking"
+   },
+   "Droggz’s Gitmob": {
+    "allow": [
+     {
+      "unit": "Droggz Da Sunchompa"
+     },
+     {
+      "kw": [
+       "GITMOB"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Droggz Da Sunchompa"
+    ],
+    "general": "Droggz Da Sunchompa"
+   },
+   "Trugg’s Troggherd": {
+    "allow": [
+     {
+      "unit": "Trugg, the Troggoth King"
+     },
+     {
+      "unit": "Dankhold Troggboss"
+     },
+     {
+      "unit": "Dankhold Troggoth"
+     },
+     {
+      "unit": "Fellwater Troggoths"
+     },
+     {
+      "unit": "Rockgut Troggoths"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Trugg, the Troggoth King"
+    ],
+    "general": "Trugg, the Troggoth King",
+    "noTerrain": true
+   }
+  },
+  "HS": {
+   "Court of the Godlings": {
+    "allow": [
+     {
+      "unit": "Dexcessa, the Talon of Slaanesh"
+     },
+     {
+      "unit": "Synessa, the Voice of Slaanesh"
+     },
+     {
+      "kw": [
+       "HEDONITES OF SLAANESH",
+       "DAEMON"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Dexcessa, the Talon of Slaanesh",
+     "Synessa, the Voice of Slaanesh"
+    ],
+    "apart": [
+     [
+      "Dexcessa, the Talon of Slaanesh",
+      "Synessa, the Voice of Slaanesh"
+     ]
+    ]
+   },
+   "The Decadent Host": {
+    "allow": [
+     {
+      "unit": "Sigvald, Prince of Slaanesh"
+     },
+     {
+      "kw": [
+       "SYBARITE"
+      ],
+      "not": [
+       "WAR MACHINE"
+      ]
+     },
+     {
+      "unit": "Daemonettes",
+      "max": 1
+     },
+     {
+      "unit": "Contorted Epitome",
+      "max": 1
+     }
+    ],
+    "noRoR": true
+   }
+  },
+  "HoH": {
+   "Taar’s Grand Forgehost": {
+    "allow": [
+     {
+      "unit": "Urak Taar, the First Daemonsmith"
+     },
+     {
+      "kw": [
+       "HELSMITHS OF HASHUT",
+       "INFANTRY"
+      ],
+      "not": [
+       "HOBGROT"
+      ]
+     },
+     {
+      "kw": [
+       "HELSMITHS OF HASHUT",
+       "WAR MACHINE"
+      ],
+      "not": [
+       "HERO"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Urak Taar, the First Daemonsmith"
+    ],
+    "general": "Urak Taar, the First Daemonsmith"
+   },
+   "Ziggurat Stampede": {
+    "allow": [
+     {
+      "unit": "Daemonsmith on Infernal Taurus"
+     },
+     {
+      "kw": [
+       "HELSMITHS OF HASHUT",
+       "CAVALRY"
+      ]
+     },
+     {
+      "kw": [
+       "HELSMITHS OF HASHUT",
+       "AUTOMATON"
+      ]
+     }
+    ],
+    "noRoR": true
+   }
+  },
+  "ID": {
+   "The First Phalanx of Ionrach": {
+    "allow": [
+     {
+      "unit": "Volturnos, High King of the Deep"
+     },
+     {
+      "kw": [
+       "AKHELIAN"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Volturnos, High King of the Deep"
+    ],
+    "general": "Volturnos, High King of the Deep"
+   },
+   "Wardens of the Chorrileum": {
+    "allow": [
+     {
+      "unit": "Eidolon of Mathlann, Aspect of the Sea"
+     },
+     {
+      "unit": "Eidolon of Mathlann, Aspect of the Storm"
+     },
+     {
+      "kw": [
+       "ISHARANN"
+      ]
+     },
+     {
+      "kw": [
+       "NAMARTI"
+      ]
+     },
+     {
+      "kw": [
+       "AKHELIAN",
+       "INFANTRY"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "oneOf": [
+     [
+      "Eidolon of Mathlann, Aspect of the Sea",
+      "Eidolon of Mathlann, Aspect of the Storm"
+     ]
+    ],
+    "mustOne": [
+     [
+      "Eidolon of Mathlann, Aspect of the Sea",
+      "Eidolon of Mathlann, Aspect of the Storm"
+     ]
+    ]
+   }
+  },
+  "IJ": {
+   "Big Waaagh!": {
+    "allow": [
+     {
+      "kw": [
+       "IRONJAWZ"
+      ]
+     },
+     {
+      "kw": [
+       "KRULEBOYZ"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true,
+    "notes": [
+     "Each regiment led by an Ironjawz Hero needs a matching regiment led by a Kruleboyz Hero, and the other way round."
+    ]
+   },
+   "Ironsunz": {
+    "allow": [
+     {
+      "unit": "Dakkbad Grotkicker",
+      "max": 1
+     },
+     {
+      "unit": "Megaboss"
+     },
+     {
+      "unit": "Warchanter"
+     },
+     {
+      "unit": "Weirdnob Shaman"
+     },
+     {
+      "unit": "Brutes"
+     },
+     {
+      "unit": "Brute Ragerz"
+     },
+     {
+      "unit": "Weirdbrute Wrekkaz"
+     },
+     {
+      "unit": "Tyrant",
+      "max": 1,
+      "faction": "OM"
+     },
+     {
+      "unit": "Gluttons",
+      "max": 1,
+      "faction": "OM"
+     }
+    ],
+    "noRoR": true
+   },
+   "Krazogg’s Grunta Stampede": {
+    "allow": [
+     {
+      "unit": "Maw-grunta Gougers"
+     },
+     {
+      "unit": "Gore-gruntas"
+     },
+     {
+      "unit": "Maw-grunta with Hakkin’ Krew"
+     },
+     {
+      "unit": "Tuskboss on Maw-grunta"
+     }
+    ],
+    "noRoR": true
+   },
+   "Zoggrok’s Ironmongerz": {
+    "allow": [
+     {
+      "unit": "Zoggrok Anvilsmasha"
+     },
+     {
+      "kw": [
+       "IRONJAWZ",
+       "INFANTRY",
+       "HERO"
+      ]
+     },
+     {
+      "kw": [
+       "IRONJAWZ",
+       "INFANTRY"
+      ],
+      "not": [
+       "HERO"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Zoggrok Anvilsmasha"
+    ],
+    "general": "Zoggrok Anvilsmasha"
+   }
+  },
+  "KB": {
+   "Big Waaagh!": {
+    "allow": [
+     {
+      "kw": [
+       "IRONJAWZ"
+      ]
+     },
+     {
+      "kw": [
+       "KRULEBOYZ"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true,
+    "notes": [
+     "Each regiment led by an Ironjawz Hero needs a matching regiment led by a Kruleboyz Hero, and the other way round."
+    ]
+   },
+   "Murkvast Menagerie": {
+    "allow": [
+     {
+      "unit": "Swampboss Skumdrekk"
+     },
+     {
+      "unit": "Snatchaboss on Sludgeraker Beast"
+     },
+     {
+      "unit": "Killaboss on Corpse-rippa Vulcha"
+     },
+     {
+      "unit": "Breaka-boss on Mirebrute Troggoth"
+     },
+     {
+      "unit": "Marshcrawla Sloggoth"
+     },
+     {
+      "unit": "Swampcalla Shaman with Pot-grot",
+      "per": "KRULEBOYZ+HERO+MONSTER"
+     },
+     {
+      "kw": [
+       "KRULEBOYZ",
+       "INFANTRY"
+      ],
+      "not": [
+       "HERO"
+      ],
+      "per": "KRULEBOYZ+HERO+MONSTER"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Swampboss Skumdrekk"
+    ],
+    "general": "Swampboss Skumdrekk",
+    "noTerrain": true
+   }
+  },
+  "KH": {
+   "The Duardin Ascendant": {
+    "allow": [
+     {
+      "unit": "Grombrindal, The White Dwarf"
+     },
+     {
+      "kw": [
+       "ORDER",
+       "DUARDIN"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Grombrindal, The White Dwarf"
+    ],
+    "general": "Grombrindal, The White Dwarf",
+    "noTerrain": true,
+    "noManifest": true
+   },
+   "Lofnir Drothkeepers": {
+    "allow": [
+     {
+      "unit": "Auric Runefather on Magmadroth"
+     },
+     {
+      "unit": "Auric Runesmiter on Magmadroth"
+     },
+     {
+      "unit": "Auric Runeson on Magmadroth"
+     },
+     {
+      "unit": "Auric Runemaster"
+     },
+     {
+      "unit": "Auric Runesmiter"
+     },
+     {
+      "unit": "Auric Runeson"
+     },
+     {
+      "unit": "Vulkyn Flameseekers"
+     },
+     {
+      "unit": "Ormyr and Ashtongue"
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true,
+    "notes": [
+     "Auric Runesons and Auric Runesmiters can join regiments led by an Auric Runefather on Magmadroth."
+    ]
+   },
+   "Throngankor Alliance": {
+    "allow": [
+     {
+      "kw": [
+       "KHAZALITE HOLDS"
+      ]
+     },
+     {
+      "kw": [
+       "KHARADRON OVERLORDS"
+      ],
+      "faction": "KO"
+     }
+    ],
+    "noRoR": true
+   },
+   "Valankrom’s War Throng": {
+    "allow": [
+     {
+      "unit": "High Kyng Valankrom"
+     },
+     {
+      "kw": [
+       "KROMDRON"
+      ]
+     },
+     {
+      "kw": [
+       "GHOLEM"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "High Kyng Valankrom"
+    ]
+   },
+   "Fyrd of Fyrepeak": {
+    "allow": [
+     {
+      "kw": [
+       "GRIMMDRON"
+      ]
+     }
+    ],
+    "noRoR": true
+   }
+  },
+  "KO": {
+   "Grundstok Expeditionary Force": {
+    "allow": [
+     {
+      "unit": "Arkanaut Admiral"
+     },
+     {
+      "unit": "Grundstok Thunderers"
+     },
+     {
+      "unit": "Grundstok Gunhauler"
+     },
+     {
+      "unit": "Endrinmaster with Dirigible Suit"
+     },
+     {
+      "unit": "Aether-Khemist"
+     },
+     {
+      "unit": "Codewright"
+     },
+     {
+      "unit": "Aetheric Navigator"
+     },
+     {
+      "unit": "Endrinmaster with Endrinharness"
+     }
+    ],
+    "noRoR": true
+   },
+   "Pioneer Outpost": {
+    "allow": [
+     {
+      "unit": "Arkanaut Admiral"
+     },
+     {
+      "unit": "Aetheric Navigator"
+     },
+     {
+      "unit": "Endrinmaster with Endrinharness"
+     },
+     {
+      "kw": [
+       "KHARADRON OVERLORDS",
+       "INFANTRY"
+      ],
+      "not": [
+       "HERO"
+      ]
+     },
+     {
+      "unit": "Grundstok Gunhauler"
+     }
+    ],
+    "noRoR": true
+   },
+   "The Duardin Ascendant": {
+    "allow": [
+     {
+      "unit": "Grombrindal, The White Dwarf"
+     },
+     {
+      "kw": [
+       "ORDER",
+       "DUARDIN"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Grombrindal, The White Dwarf"
+    ],
+    "general": "Grombrindal, The White Dwarf",
+    "noTerrain": true,
+    "noManifest": true
+   },
+   "The Magnate’s Crew": {
+    "allow": [
+     {
+      "unit": "Brokk Grungsson, Lord-Magnate of Barak-Nar"
+     },
+     {
+      "unit": "Endrinmaster with Dirigible Suit"
+     },
+     {
+      "unit": "Null-Khemist"
+     },
+     {
+      "unit": "Arkanaut Ironclad"
+     },
+     {
+      "unit": "Arkanaut Frigate"
+     },
+     {
+      "unit": "Grundstok Gunhauler"
+     },
+     {
+      "unit": "Vongrim Salvagers"
+     },
+     {
+      "unit": "Vongrim Harpoon Crew"
+     },
+     {
+      "unit": "Skywardens"
+     },
+     {
+      "unit": "Endrinriggers"
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true,
+    "notes": [
+     "Without Brokk Grungsson, an Arkanaut Ironclad can be the general."
+    ]
+   }
+  },
+  "LRL": {
+   "Aelementiri Conclave": {
+    "allow": [
+     {
+      "kw": [
+       "ALARITH"
+      ]
+     },
+     {
+      "kw": [
+       "HURAKAN"
+      ]
+     },
+     {
+      "kw": [
+       "YDRILAN"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "Vanari Paragons": {
+    "allow": [
+     {
+      "kw": [
+       "VANARI"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "unit": "The Light of Eltharion"
+     }
+    ],
+    "noRoR": true
+   }
+  },
+  "MoN": {
+   "Cycle of Corruption": {
+    "allow": [
+     {
+      "kw": [
+       "ROTBRINGERS"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "The Gardeners of Nurgle": {
+    "allow": [
+     {
+      "unit": "Horticulous Slimux"
+     },
+     {
+      "kw": [
+       "MAGGOTKIN OF NURGLE",
+       "DAEMON"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Horticulous Slimux"
+    ]
+   }
+  },
+  "NT": {
+   "Legions of Nagash": {
+    "allow": [
+     {
+      "unit": "Nagash, Supreme Lord of the Undead"
+     },
+     {
+      "kw": [
+       "DEATH"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Nagash, Supreme Lord of the Undead"
+    ],
+    "general": "Nagash, Supreme Lord of the Undead"
+   },
+   "The Clattering Procession": {
+    "allow": [
+     {
+      "unit": "Reikenor the Grimhailer"
+     },
+     {
+      "unit": "Knight of Shrouds on Ethereal Steed"
+     },
+     {
+      "unit": "Dreadblade Harrows"
+     },
+     {
+      "unit": "Hexwraiths"
+     },
+     {
+      "unit": "Black Coach"
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true,
+    "notes": [
+     "One Black Coach can be made a Hero and lead non-Hero Nighthaunt cavalry."
+    ]
+   },
+   "The Eternal Nightmare": {
+    "allow": [
+     {
+      "unit": "Nagash, Supreme Lord of the Undead"
+     },
+     {
+      "kw": [
+       "NIGHTHAUNT",
+       "INFANTRY"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Nagash, Supreme Lord of the Undead"
+    ],
+    "general": "Nagash, Supreme Lord of the Undead"
+   }
+  },
+  "OB": {
+   "Legions of Nagash": {
+    "allow": [
+     {
+      "unit": "Nagash, Supreme Lord of the Undead"
+     },
+     {
+      "kw": [
+       "DEATH"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Nagash, Supreme Lord of the Undead"
+    ],
+    "general": "Nagash, Supreme Lord of the Undead"
+   },
+   "Petrifex Elite": {
+    "allow": [
+     {
+      "unit": "The Grand Necromystic",
+      "max": 1
+     },
+     {
+      "unit": "Mortisan Ossifector"
+     },
+     {
+      "unit": "Mortisan Soulmason"
+     },
+     {
+      "unit": "Gothizzar Harvester"
+     },
+     {
+      "unit": "Immortis Guard"
+     },
+     {
+      "unit": "Necropolis Stalkers"
+     },
+     {
+      "unit": "Morghast Harbingers"
+     },
+     {
+      "unit": "Mortek Crawler"
+     }
+    ],
+    "noRoR": true,
+    "generalIf": "The Grand Necromystic",
+    "noTerrain": true
+   },
+   "The Lance of Ossia": {
+    "allow": [
+     {
+      "unit": "Arch-Kavalos Zandtos"
+     },
+     {
+      "unit": "Liege-Kavalos on War Chariot"
+     },
+     {
+      "unit": "Kavalos War Chariot"
+     },
+     {
+      "kw": [
+       "OSSIARCH BONEREAPERS",
+       "CAVALRY"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Arch-Kavalos Zandtos"
+    ],
+    "general": "Arch-Kavalos Zandtos",
+    "noTerrain": true
+   },
+   "The Null Myriad": {
+    "allow": [
+     {
+      "unit": "Arkhan the Black, Mortarch of Sacrament"
+     },
+     {
+      "kw": [
+       "OSSIARCH BONEREAPERS",
+       "WIZARD",
+       "HERO"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "OSSIARCH BONEREAPERS",
+       "INFANTRY"
+      ],
+      "not": [
+       "HERO"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Arkhan the Black, Mortarch of Sacrament"
+    ],
+    "general": "Arkhan the Black, Mortarch of Sacrament"
+   }
+  },
+  "OM": {
+   "Beastclaw Alfrostun": {
+    "allow": [
+     {
+      "kw": [
+       "BEASTCLAW"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "Mawseeker Gollop": {
+    "allow": [
+     {
+      "kw": [
+       "MAWSEEKERS"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "Meatfist Mawtribe": {
+    "allow": [
+     {
+      "kw": [
+       "GUTBUSTERS"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "The Roving Maw": {
+    "allow": [
+     {
+      "kw": [
+       "MAWSEEKERS"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "GUTBUSTERS"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "unit": "Gorger Mawpack"
+     }
+    ],
+    "noRoR": true,
+    "exclude": [
+     "Great Mawpot"
+    ]
+   }
+  },
+  "SE": {
+   "Astral Templars": {
+    "allow": [
+     {
+      "unit": "Yndrasta, the Celestial Spear"
+     },
+     {
+      "unit": "Hamilcar Bear-Eater"
+     },
+     {
+      "kw": [
+       "VANGUARD CHAMBER"
+      ]
+     },
+     {
+      "kw": [
+       "STORMCAST ETERNALS"
+      ],
+      "not": [
+       "UNIQUE",
+       "VANGUARD CHAMBER"
+      ],
+      "per": "VANGUARD CHAMBER"
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true
+   },
+   "Draconith Skywing": {
+    "allow": [
+     {
+      "unit": "Stormdrake Guard"
+     },
+     {
+      "unit": "Karazai the Scarred"
+     },
+     {
+      "unit": "Krondys, Son of Dracothion"
+     },
+     {
+      "unit": "Ionus Cryptborn, Warden of Lost Souls"
+     },
+     {
+      "unit": "Knight-Draconis"
+     }
+    ],
+    "noRoR": true
+   },
+   "Heroes of the First-Forged": {
+    "allow": [
+     {
+      "unit": "Lord-Commander Bastian Carthalos"
+     },
+     {
+      "unit": "Karazai the Scarred"
+     },
+     {
+      "unit": "Krondys, Son of Dracothion"
+     },
+     {
+      "unit": "Celestant-Prime, Hammer of Sigmar"
+     },
+     {
+      "unit": "Yndrasta, the Celestial Spear"
+     },
+     {
+      "kw": [
+       "WARRIOR CHAMBER",
+       "HERO"
+      ]
+     },
+     {
+      "unit": "Praetors"
+     },
+     {
+      "unit": "Annihilators"
+     },
+     {
+      "unit": "Annihilators with Meteoric Grandhammers"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Lord-Commander Bastian Carthalos"
+    ],
+    "general": "Lord-Commander Bastian Carthalos",
+    "warmaster": [
+     "Lord-Commander Bastian Carthalos"
+    ]
+   },
+   "Ruination Brotherhood": {
+    "allow": [
+     {
+      "unit": "Iridan the Witness"
+     },
+     {
+      "kw": [
+       "RUINATION CHAMBER"
+      ]
+     },
+     {
+      "unit": "Liberators"
+     },
+     {
+      "unit": "Knight-Questor"
+     },
+     {
+      "kw": [
+       "WARRIOR CHAMBER"
+      ],
+      "not": [
+       "HERO"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Iridan the Witness"
+    ],
+    "general": "Iridan the Witness",
+    "warmaster": [
+     "Iridan the Witness"
+    ]
+   }
+  },
+  "SG": {
+   "Barrow Legion": {
+    "allow": [
+     {
+      "kw": [
+       "DEATHRATTLE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "warmaster": [
+     "Wight King",
+     "Wight King on Skeleton Steed"
+    ]
+   },
+   "Knights of the Crimson Keep": {
+    "allow": [
+     {
+      "unit": "Prince Vhordrai"
+     },
+     {
+      "unit": "Vampire Lord on Nightmare Steed"
+     },
+     {
+      "unit": "Blood Knights"
+     },
+     {
+      "unit": "Revenant Draconith"
+     },
+     {
+      "unit": "Fell Bats"
+     }
+    ],
+    "noRoR": true,
+    "generalIf": "Prince Vhordrai",
+    "noTerrain": true
+   },
+   "Legions of Nagash": {
+    "allow": [
+     {
+      "unit": "Nagash, Supreme Lord of the Undead"
+     },
+     {
+      "kw": [
+       "DEATH"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Nagash, Supreme Lord of the Undead"
+    ],
+    "general": "Nagash, Supreme Lord of the Undead"
+   },
+   "Scions of Nulahmia": {
+    "allow": [
+     {
+      "unit": "Sekhar, Fang of Nulahmia"
+     },
+     {
+      "unit": "Vampire Lord"
+     },
+     {
+      "unit": "Coven Throne"
+     },
+     {
+      "unit": "Bloodseeker Palanquin"
+     },
+     {
+      "unit": "Dire Wolves"
+     },
+     {
+      "unit": "Fell Bats"
+     },
+     {
+      "unit": "Vampire Lord on Nightmare Steed"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Sekhar, Fang of Nulahmia"
+    ],
+    "general": "Sekhar, Fang of Nulahmia",
+    "notes": [
+     "Vampire Lords can join regiments led by any of its Heroes."
+    ]
+   }
+  },
+  "SN": {
+   "Envoys of Tepok": {
+    "allow": [
+     {
+      "unit": "Blessed Tetaxi, Prophet of Tepok"
+     },
+     {
+      "kw": [
+       "SKINK",
+       "HERO"
+      ]
+     },
+     {
+      "kw": [
+       "SKINK"
+      ],
+      "not": [
+       "MONSTER"
+      ]
+     },
+     {
+      "kw": [
+       "KROXIGOR"
+      ],
+      "max": 1
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Blessed Tetaxi, Prophet of Tepok"
+    ],
+    "general": "Blessed Tetaxi, Prophet of Tepok"
+   },
+   "Starborne Warhost": {
+    "allow": [
+     {
+      "unit": "Slann Starmaster"
+     },
+     {
+      "kw": [
+       "SAURUS"
+      ]
+     },
+     {
+      "kw": [
+       "KROXIGOR"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Slann Starmaster"
+    ]
+   }
+  },
+  "ST": {
+   "The Great-Grand Gnawhorde": {
+    "allow": [
+     {
+      "unit": "Vizzik Skour, Prophet of the Horned Rat"
+     },
+     {
+      "kw": [
+       "MASTERCLAN"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "VERMINUS"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "SKRYRE"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "MOULDER"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true
+   },
+   "Thanquol’s Mutated Menagerie": {
+    "allow": [
+     {
+      "unit": "Thanquol on Boneripper"
+     },
+     {
+      "unit": "Master Moulder"
+     },
+     {
+      "unit": "Hell Pit Abomination"
+     },
+     {
+      "unit": "Brood Terror"
+     },
+     {
+      "unit": "Rat Ogors"
+     },
+     {
+      "unit": "Stormfiends"
+     }
+    ],
+    "noRoR": true,
+    "noTerrain": true
+   }
+  },
+  "SY": {
+   "Lords of the Clan": {
+    "allow": [
+     {
+      "unit": "The Lady of Vines"
+     },
+     {
+      "kw": [
+       "FOREST ELDER"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     },
+     {
+      "kw": [
+       "KURNOTHI",
+       "INFANTRY"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "Soulpod Guardians": {
+    "allow": [
+     {
+      "unit": "Grove Guardian"
+     },
+     {
+      "unit": "Branchwych"
+     },
+     {
+      "kw": [
+       "REVENANT"
+      ]
+     }
+    ],
+    "noRoR": true
+   },
+   "The Evergreen Hunt": {
+    "allow": [
+     {
+      "unit": "Belthanos, First Thorn of Kurnoth"
+     },
+     {
+      "unit": "Kurnoth Hunters with Greatbows"
+     },
+     {
+      "unit": "Arch-Revenant"
+     },
+     {
+      "unit": "Revenant Seekers"
+     },
+     {
+      "unit": "Kurnoth Hunters with Greatscythes"
+     },
+     {
+      "unit": "Spiterider Lancers"
+     },
+     {
+      "unit": "Kurnoth Hunters with Greatswords"
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Belthanos, First Thorn of Kurnoth"
+    ],
+    "general": "Belthanos, First Thorn of Kurnoth"
+   }
+  },
+  "SoB": {
+   "King Brodd’s Stomp": {
+    "allow": [
+     {
+      "unit": "King Brodd"
+     },
+     {
+      "kw": [
+       "BIG"
+      ]
+     },
+     {
+      "kw": [
+       "LITTLE"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "King Brodd"
+    ],
+    "general": "King Brodd"
+   },
+   "Matriarch’s Mob": {
+    "allow": [
+     {
+      "unit": "Ma Maegran, Chooser Of The Mighty"
+     },
+     {
+      "unit": "Ancient Ghyrochs"
+     },
+     {
+      "kw": [
+       "LITTLE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Ma Maegran, Chooser Of The Mighty"
+    ],
+    "general": "Ma Maegran, Chooser Of The Mighty",
+    "notes": [
+     "Mancrusher Gargants can lead regiments of Little units."
+    ]
+   },
+   "Stomper Tribe": {
+    "allow": [
+     {
+      "unit": "Warstomper Mega-Gargant",
+      "max": 1
+     },
+     {
+      "kw": [
+       "LITTLE"
+      ],
+      "not": [
+       "UNIQUE"
+      ]
+     }
+    ],
+    "noRoR": true,
+    "must": [
+     "Warstomper Mega-Gargant"
+    ],
+    "general": "Warstomper Mega-Gargant",
+    "notes": [
+     "Mancrusher Gargants can lead regiments of Little units."
+    ]
+   }
+  },
+  "StD": {
+   "Legion of the First Prince": {
+    "allow": [
+     {
+      "unit": "Be’lakor, the Dark Master"
+     },
+     {
+      "unit": "Daemon Prince"
+     },
+     {
+      "unit": "Eternus, Blade of the First Prince"
+     },
+     {
+      "unit": "Varanguard"
+     },
+     {
+      "unit": "Chaos Sorcerer Lord"
+     },
+     {
+      "unit": "Chaos Legionnaires"
+     },
+     {
+      "unit": "Chaos Furies"
+     },
+     {
+      "unit": "Centaurion Marshal"
+     },
+     {
+      "kw": [
+       "LEGION OF THE FIRST PRINCE",
+       "DAEMON"
+      ]
+     }
+    ],
+    "noRoR": false,
+    "notes": [
+     "Regiments of Renown are allowed; their units don't gain the army's keyword."
+    ]
+   },
+   "Tribes of the Snow Peaks": {
+    "allow": [
+     {
+      "kw": [
+       "DARKOATH"
+      ]
+     }
+    ],
+    "noRoR": true
+   }
+  }
+ }
+}

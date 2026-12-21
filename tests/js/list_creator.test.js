@@ -152,4 +152,42 @@ for (let seed = 1; seed <= 10; seed++) {
   const r = d40[0], kinds = new Set(r.used.map(i => i.kind)).size;
   assert.equal(r.fun, +(r.used.reduce((a, i) => a + 1 + i.niche, 0) + 0.5 * kinds).toFixed(2));
 }
+// ---- themes from the background the rules name: keywords, named characters, Armies of Renown
+{
+  const RN = require("../../web/aos_renown.js");
+  assert.deepEqual(LC.loreKeywords(F.forty, "40k"), ["WILD HUNT"], "unit types, wargear and the faction keyword are not themes");
+  const ts = LC.themes(F.forty, "40k");
+  assert.deepEqual(ts.map(t => t.id), ["kw:WILD HUNT", "ch:Grand Herald"], "keyword themes before named characters");
+  const ch = ts[1];
+  assert.equal(ch.lead, "Grand Herald");
+  assert.deepEqual(ch.core.slice().sort(), ["Grand Herald", "Hunter Pack", "Iron Sentinels"], "the units its rules name and its keyword's units");
+  for (const t of ts) for (let seed = 1; seed <= 4; seed++) {
+    const r = LC.build(F.forty, "40k", {freq: F.freq40, theme: t, seed});
+    assert.ok(r.ok && r.theme.id === t.id);
+    assert.deepEqual(r.issues, []);
+    if (t.lead) assert.equal(r.picks[0].unit.name, t.lead, "the named character is placed first");
+    if (t.lead) assert.equal(r.general, t.lead, "a named character's force is led by them");
+    const core = r.picks.filter(p => t.core.includes(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0);
+    assert.equal(r.themeShare, +(core / r.total).toFixed(2));
+    assert.ok(r.picks.filter(p => t.core.includes(p.unit.name)).length >= 2, "the theme's own units are in the list");
+    assert.equal(LC.funScore(r), LC.funScore({...r, used: r.used.filter(it => it.kind !== "theme")}), "a theme doesn't add to the fun score");
+  }
+  const strict = LC.build(F.forty, "40k", {freq: F.freq40, theme: ts[0], themeStrict: true, friendly: false, seed: 1});
+  assert.ok(strict.picks.every(p => ts[0].core.includes(p.unit.name)), "strict: theme units only");
+  // a unit with another background keyword never fills a theme
+  const two = {...F.forty, units: [...F.forty.units, {...F.forty.units[6], name: "Moon Cult", keywords: ["Infantry", "Moon Cult", "Testers"]}, {...F.forty.units[6], name: "Moon Cult Elders", keywords: ["Infantry", "Moon Cult", "Testers"]}]};
+  for (let seed = 1; seed <= 4; seed++) assert.ok(!LC.build(two, "40k", {freq: F.freq40, theme: LC.themes(two, "40k").find(t => t.id === "kw:WILD HUNT"), seed}).picks.some(p => /Moon Cult/.test(p.unit.name)));
+  // AoS: an Army of Renown theme with roster data uses its scope and roster, and comes first
+  const ta = LC.themes(F.aos, "aos", {renown: F.renown, renownLib: RN});
+  assert.deepEqual(ta.map(t => t.id), ["aor:Grand Host", "kw:VAMPIRE"]);
+  const ra = LC.build(F.aos, "aos", {freq: F.freqAos, theme: ta[0], seed: 2, aosList: AL, renown: F.renown, renownLib: RN});
+  assert.equal(ra.scope, LC.AOR + "Grand Host"); assert.equal(ra.roster, "Grand Host"); assert.equal(ra.themeShare, 1);
+  const rv = LC.build(F.aos, "aos", {freq: F.freqAos, theme: ta[1], seed: 2, aosList: AL});
+  assert.ok(rv.ok && !rv.scope.startsWith(LC.AOR), "a keyword theme keeps to the faction's own formations");
+  assert.ok(rv.picks.some(p => p.unit.name === "Blood Lord"));
+  // a list per theme, most on-theme first, each at least half theme units
+  const d = LC.themeDive(F.aos, "aos", {freq: F.freqAos, aosList: AL, renown: F.renown, renownLib: RN});
+  assert.ok(d.length >= 1 && d.every(r => r.themeShare >= 0.5));
+  for (let i = 1; i < d.length; i++) assert.ok(d[i - 1].themeShare >= d[i].themeShare);
+}
 console.log("list_creator ok");
