@@ -1,0 +1,64 @@
+// List creator panel (WHListCreator.mount) in jsdom: lists interactions, builds a list, hands it to Matchup.
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path");
+const {JSDOM} = require("jsdom");
+const read = name => fs.readFileSync(path.join(__dirname, "../../web", name), "utf8");
+const F = require("./fixtures/list_creator_rosters.js");
+const LP = require("../../web/listparse.js");
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+(async () => {
+  // the page wires the tab: a nav link, a section the router knows, the script and its init
+  const html = read("index.html");
+  assert.match(html, /<a href="#lists" data-view="lists">List creator<\/a>/);
+  assert.match(html, /<section id="v-lists" hidden>/);
+  assert.match(html, /"reminders", "lists", "units"/);
+  assert.match(html, /<script src="list_creator.js"><\/script>/);
+  assert.ok(!/know thy enemy/i.test(read("list_creator.js")));
+
+  const {window: w} = new JSDOM(`<!doctype html><div id="host"></div>`, {url: "https://example.org/#lists", runScripts: "outside-only"});
+  w.eval(read("aos_listcheck.js")); w.eval(read("list_creator.js"));
+  let game = "40k", used = null;
+  const rules = {"40k": {Testers: F.forty}, aos: {Testers: F.aos}}, freq = {"40k": F.freq40, aos: F.freqAos};
+  const panel = w.WHListCreator.mount(w.document.getElementById("host"), {
+    game: () => game, armies: () => ["Testers"], rulesFor: async a => rules[game][a], parse: (r, t, g) => LP.parse(r, t, g),
+    fetch: async url => ({ok: true, json: async () => freq[/aos/.test(url) ? "aos" : "40k"]}),
+    use: (side, res) => { used = {side, res}; }
+  });
+  const q = id => w.document.getElementById(id);
+  panel.refresh(); await tick(); await tick();
+  assert.match(q("lc-st").textContent, /\d+ interactions found in the Testers rules\. How uncommon a unit is comes from 100 event lists\./);
+  const items = [...w.document.querySelectorAll(".lc-it")];
+  assert.ok(items.length >= 5);
+  assert.ok(items.every(d => d.querySelector("blockquote.lc-q")), "every interaction quotes its rule");
+  // filter by kind
+  q("lc-kind").value = "leader"; q("lc-kind").dispatchEvent(new w.Event("change"));
+  assert.ok([...w.document.querySelectorAll(".lc-it summary b")].every(b => /leading/.test(b.textContent)));
+  q("lc-kind").value = ""; q("lc-kind").dispatchEvent(new w.Event("change"));
+  // build around a chosen interaction
+  const btn = w.document.querySelector('[data-lc-seed^="grant"]');
+  btn.click();
+  const text = q("lc-text").value;
+  assert.match(text, /^Testers\nTest Host\nStrike Force \(\d+ Points\)/);
+  assert.match(w.document.querySelector(".lc-why li").textContent, /^Murder Engine/);
+  assert.equal(w.document.querySelector(".lc-res h4").textContent, "Built around");
+  assert.match(q("lc-out").textContent, /recognised every line/);
+  assert.match(q("lc-out").textContent, /not a win-rate forecast/);
+  // another list changes the seed
+  q("lc-go").click(); q("lc-again").click();
+  assert.equal(panel.state.seedNo, 3, "Another list moves to the next seed");
+  // hand to Matchup
+  q("lc-use-b").click();
+  assert.equal(used.side, "b"); assert.equal(used.res.army, "Testers"); assert.equal(used.res.text, q("lc-text").value);
+  // AoS: the regiment check runs on the built list; Leader filter hidden
+  game = "aos"; panel.refresh(); await tick(); await tick();
+  assert.equal(q("lc-kind").querySelector('option[value="leader"]').hidden, true);
+  q("lc-go").click();
+  assert.match(q("lc-text").value, /General's Regiment/);
+  assert.match(q("lc-out").textContent, /regiment check found no problems/);
+  // kind to the opponent off: never fewer interactions listed
+  const on = w.document.querySelectorAll(".lc-it").length;
+  q("lc-friendly").checked = false; q("lc-friendly").dispatchEvent(new w.Event("change"));
+  assert.ok(w.document.querySelectorAll(".lc-it").length >= on);
+  console.log("list_creator_ui ok");
+})().catch(e => { console.error(e); process.exit(1); });
