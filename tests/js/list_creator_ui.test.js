@@ -27,7 +27,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   });
   const q = id => w.document.getElementById(id);
   panel.refresh(); await tick(); await tick();
-  assert.match(q("lc-st").textContent, /\d+ interactions found in Testers's rules\. How uncommon a unit is comes from 100 event lists\./);
+  assert.match(q("lc-st").textContent, /\d+ interactions found in the Testers rules\. How uncommon a unit is comes from 100 event lists\./);
   const items = [...w.document.querySelectorAll(".lc-it")];
   assert.ok(items.length >= 5);
   assert.ok(items.every(d => d.querySelector("blockquote.lc-q")), "every interaction quotes its rule");
@@ -40,7 +40,8 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   btn.click();
   const text = q("lc-text").value;
   assert.match(text, /^Testers\nTest Host\nStrike Force \(\d+ Points\)/);
-  assert.match(w.document.querySelector(".lc-why li").textContent, /^Built around: Murder Engine/);
+  assert.match(w.document.querySelector(".lc-why li").textContent, /^Murder Engine/);
+  assert.equal(w.document.querySelector(".lc-res h4").textContent, "Built around");
   assert.match(q("lc-out").textContent, /recognised every line/);
   assert.match(q("lc-out").textContent, /not a win-rate forecast/);
   // another list changes the seed

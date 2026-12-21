@@ -556,7 +556,7 @@
       if (!rules) { q("lc-st").textContent = "This army's rules file did not load."; q("lc-list").innerHTML = ""; return; }
       st.its = interactions(rules, g, {freq: f});
       const S = shareFn(f, rules.faction);
-      q("lc-st").textContent = `${st.its.length} interaction${st.its.length === 1 ? "" : "s"} found in ${rules.faction}'s rules.` + (S.known ? ` How uncommon a unit is comes from ${S.lists} event lists.` : " No event-list counts for this army, so every unit counts as equally common.");
+      q("lc-st").textContent = `${st.its.length} interaction${st.its.length === 1 ? "" : "s"} found in the ${rules.faction} rules.` + (S.known ? ` How uncommon a unit is comes from ${S.lists} event lists.` : " No event-list counts for this army, so every unit counts as equally common.");
       st.res = null; q("lc-out").innerHTML = ""; renderList();
     }
     const quotes = it => it.quotes.map(x => `<blockquote class="lc-q"><b>${esc(x.source)}</b> “${esc(x.text)}”</blockquote>`).join("");
@@ -578,14 +578,16 @@
       let issues = res.issues.slice();
       if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(st.rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, st.rules).issues); }
       const missed = ctx.parse ? ctx.parse(st.rules, res.text, g).missed : [];
-      const pieces = res.used.map((it, i) => `<li><b>${i === 0 ? "Built around: " : ""}${esc(it.title)}</b> ${tagNiche(it)}<br>${esc(it.why)}${quotes(it)}</li>`).join("");
+      const item = it => `<li><b>${esc(it.title)}</b> ${tagNiche(it)}<br>${esc(it.why)}${quotes(it)}</li>`;
+      const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
         <h3>${esc(res.faction)} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
         <p class="note">Fun score is a stated heuristic (more interactions, more kinds, less common units), not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
-        <ol class="lc-why">${pieces}</ol>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
         <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div>
+        <h4>Built around</h4><ol class="lc-why">${item(res.used[0])}</ol>
+        ${more.length ? `<details class="lc-more"><summary>${more.length} more interaction${more.length === 1 ? "" : "s"} in this list</summary><ol class="lc-why" start="2">${more.map(item).join("")}</ol></details>` : ""}
       </div>`;
     }
     host.addEventListener("click", e => {
