@@ -49,4 +49,11 @@ assert.deepStrictEqual(LP.parse(AR, "Test Host (2000 points)\nGeneral's Regiment
   assert.deepStrictEqual(loose.loose, [{line: "Bossrokk Boyz (280)", unit: "Bossrokk Tower"}], "a one-word read is reported");
   assert.deepStrictEqual(LP.parse(IJ, "Ardboyz (150)", "aos").loose, [], "an exact name is not");
 }
+// a unit whose name holds a detachment's name ("Terminator Assault Squad" / "Terminator Assault") is still a unit
+{
+  const TA = {faction: "Testers", units: [{name: "Terminator Assault Squad", keywords: ["Infantry"], points: [{models: "5 models", cost: "170"}]}], detachments: [{name: "Terminator Assault"}]};
+  const m = LP.parse(TA, "Testers\nTerminator Assault\nStrike Force (2000 Points)\n\nTerminator Assault Squad (170 Points)\n  • 5x Terminator Assault Squad", "40k");
+  assert.deepStrictEqual(m.found.map(e => [e.unit.name, e.models]), [["Terminator Assault Squad", 5]], "unit read");
+  assert.deepStrictEqual(m.dets, ["Terminator Assault"], "detachment still read from its own line");
+}
 console.log("list reader: all checks passed");

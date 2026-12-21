@@ -10,9 +10,9 @@ const forty = {
     u40("Cryptek Lord", ["Character", "Cryptek", "Infantry"], 80, 1, {leads: ["Bone Warriors"], abilities: [{name: "Phase Ward", type: "Datasheet", text: "While this model is leading a unit, models in that unit have a 4+ invulnerable save."}]}),
     u40("Bone Warriors", ["Battleline", "Infantry"], 100, 10, {weapons: [W40("Bone Rifle", "sustained hits 1")]}),
     u40("Gate Engine", ["Vehicle", "Gate"], 150, 1, {abilities: [{name: "Eternity Portal", type: "Datasheet", text: "In your Movement phase, one friendly Infantry unit can be set up within 6\" of this model."}]}),
-    u40("Hunter Pack", ["Mounted", "Hunter"], 90, 3, {weapons: [W40("Claws", "lethal hits")]}),
-    u40("Iron Sentinels", ["Infantry", "Sentinel"], 120, 5, {abilities: [{name: "Shield of Spite", type: "Datasheet", text: "Each time an attack targets this unit, subtract 1 from the Hit roll."}]}),
-    u40("Grand Herald", ["Character", "Epic Hero", "Infantry"], 100, 1, {abilities: [{name: "Herald's Call", type: "Datasheet", text: "Each time a friendly Hunter Pack unit within 6\" of this model makes an attack, add 1 to the Hit roll."}]}),
+    u40("Hunter Pack", ["Mounted", "Hunter", "Wild Hunt"], 90, 3, {weapons: [W40("Claws", "lethal hits")]}),
+    u40("Iron Sentinels", ["Infantry", "Sentinel", "Wild Hunt"], 120, 5, {abilities: [{name: "Shield of Spite", type: "Datasheet", text: "Each time an attack targets this unit, subtract 1 from the Hit roll."}]}),
+    u40("Grand Herald", ["Character", "Epic Hero", "Infantry", "Wild Hunt"], 100, 1, {abilities: [{name: "Herald's Call", type: "Datasheet", text: "Each time a friendly Hunter Pack unit within 6\" of this model makes an attack, add 1 to the Hit roll."}]}),
     u40("Scouts", ["Infantry"], 60, 5),
     u40("Old Fort", ["Fortification"], 50, 1),
     u40("Shared Rule", ["Infantry"], 70, 5, {abilities: [{name: "Reanimate", type: "Faction", text: "Each friendly Hunter Pack unit heals."}]})
@@ -57,4 +57,6 @@ const aos = {
   ]
 };
 const freqAos = {factions: {Testers: {lists: 40, units: {"Grave Archers": 36, "Night Knights": 2}}}};
-module.exports = {forty, freq40, aos, freqAos};
+// Army of Renown roster options in the aos_renown.json shape: the Grave King leads, only foot soldiers and 1 Night Knights
+const renown = {armies: {TSA: {"Grand Host": {allow: [{unit: "Grave King"}, {kw: ["INFANTRY"], not: ["HERO"]}, {unit: "Night Knights", max: 1}], must: ["Grave King"], general: "Grave King", noRoR: true, noTerrain: true}}}};
+module.exports = {forty, freq40, aos, freqAos, renown};

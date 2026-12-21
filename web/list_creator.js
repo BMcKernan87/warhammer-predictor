@@ -340,6 +340,75 @@
     return out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
   }
 
+  // ---------- themes from the background: groups the rules themselves name ----------
+  // The rules data has no background text, so a theme is a group of units that the rules tie together:
+  //   keyword:   a sub-faction or order keyword (DEATHRATTLE, Deathwing, Speed Freeks), not a unit type or wargear;
+  //   character: a named character (UNIQUE / EPIC HERO) with the units it can lead, the units its rules name, the
+  //              units whose rules name it, and the units of its narrowest background keyword;
+  //   renown:    an AoS Army of Renown, with the units its roster options allow (aos_renown.json).
+  // Units outside the theme may fill points only when they carry no background keyword the theme's units lack.
+  const GENERIC = new Set(["INFANTRY", "CHARACTER", "VEHICLE", "MONSTER", "HERO", "CAVALRY", "FLY", "BEAST", "BEASTS", "WIZARD", "PRIEST",
+    "BATTLELINE", "GRENADES", "SMOKE", "EXPLOSIVES", "FRAME", "IMPERIUM", "CHAOS", "ORDER", "DEATH", "DESTRUCTION", "EPIC HERO", "UNIQUE",
+    "WARMASTER", "WARD", "CHAMPION", "MUSICIAN", "STANDARD BEARER", "WALKER", "TRANSPORT", "DEDICATED TRANSPORT", "MOUNTED", "SWARM",
+    "AIRCRAFT", "TITANIC", "TOWERING", "PSYKER", "FORTIFICATION", "WAR MACHINE", "BATTLESUIT", "TERMINATOR", "JUMP PACK", "JUMP PACKS",
+    "GRAV-TANK", "ARTILLERY", "BIKE", "FACTION TERRAIN", "MANIFESTATION", "ENDLESS SPELL", "TACTICUS", "GRAVIS", "PHOBOS", "CENTURION",
+    "MEGA ARMOUR", "ANTI-GRAV", "POWER ARMOUR", "PRIMARCH", "DAEMON", "CAPTAIN", "LIEUTENANT", "CHAPLAIN", "LIBRARIAN", "TECHMARINE",
+    "APOTHECARY", "ANCIENT", "CHAPTER MASTER", "WARBOSS", "BIG MEK", "OVERLORD", "CHAOS LORD", "SORCERER", "NOBLE", "CRYPTEK",
+    "CHRONOMANCER", "DREADNOUGHT", "SPEEDER", "MOBILE", "SERVITOR", "OFFICER", "COMMISSAR", "TANK", "SQUADRON", "LAND RAIDER", "WAGON",
+    "MARKERLIGHT", "SYNAPSE", "HARVESTER", "TECH-PRIEST", "SUMMONED", "TRANSPORT", "GHOST ARK"]);
+  function loreKeywords(rules, game) {
+    const units = fieldable(rules, game), c = new Map(), fw = new Set(factionWide(rules));
+    for (const u of units) for (const k of new Set(kws(u))) c.set(k, (c.get(k) || 0) + 1);
+    return [...c.entries()].filter(([k, n]) => !GENERIC.has(k) && !fw.has(k) && n >= 2 && n < units.length * 0.6).map(([k]) => k);
+  }
+  // keywords every (or nearly every) unit in the faction carries
+  function factionWide(rules) {
+    const units = rules.units || [], c = new Map();
+    for (const u of units) for (const k of new Set(kws(u))) c.set(k, (c.get(k) || 0) + 1);
+    return [...c.entries()].filter(([, n]) => n >= units.length * 0.6).map(([k]) => k).concat([up(rules.faction)]);
+  }
+  const titleCase = k => k.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  function themes(rules, game, opts = {}) {
+    const units = fieldable(rules, game), lore = loreKeywords(rules, game), L = new Set(lore), out = [];
+    const loreOf = u => kws(u).filter(k => L.has(k));
+    const count = k => units.filter(u => has(u, k)).length;
+    // AoS Armies of Renown with roster data
+    const RN = opts.renownLib || root.WHRenown;
+    if (game === "aos" && RN && opts.renown) for (const a of armiesOfRenown(rules)) {
+      const R = RN.rosterFor(opts.renown, rules.id, a); if (!R) continue;
+      const core = units.filter(u => RN.allowed(R, u)).map(u => u.name);
+      if (core.length) out.push({id: "aor:" + a, kind: "renown", title: a, scope: AOR + a, core, lead: R.general || null,
+        why: `${a} is an Army of Renown: only the ${core.length} warscrolls its roster options allow${R.general ? `, led by ${R.general}` : ""}.`});
+    }
+    for (const k of lore) {
+      const core = units.filter(u => has(u, k));
+      if (!core.some(u => !isChar(u, game)) || (game === "aos" && !core.some(u => has(u, "HERO")))) continue;
+      // a character to lead it: from the theme, or one that brings no other background keyword
+      const cl = new Set(core.flatMap(loreOf));
+      if (!core.some(u => isChar(u, game)) && !units.some(u => isChar(u, game) && loreOf(u).every(x => cl.has(x)))) continue;
+      out.push({id: "kw:" + k, kind: "keyword", title: titleCase(k), keyword: k, core: core.map(u => u.name),
+        why: `Every key unit has the ${k} keyword (${core.length} warscroll${core.length === 1 ? "" : "s"} in the rules data).`});
+    }
+    const names = units.map(u => u.name).filter(n => n.length >= 6).sort((a, b) => b.length - a.length);
+    const named = t => { const c = clean(t); return names.filter(n => c.includes(n)); };
+    for (const u of units.filter(u => isChar(u, game) && isEpic(u))) {
+      // a seasonal variant of a named character ("Scourge of Ghyran X") is the same character
+      const base = u.name.replace(/^Scourge of \w+ /, ""); if (base !== u.name && units.some(x => x.name === base)) continue;
+      const own = (u.abilities || []).map(a => a.text).join(" ");
+      const tie = new Set([...(u.leads || []), ...named(own)]);
+      for (const v of units) if (v !== u && (v.abilities || []).some(a => clean(a.text).includes(u.name))) tie.add(v.name);
+      const narrow = loreOf(u).sort((a, b) => count(a) - count(b))[0];
+      if (narrow) for (const v of units) if (has(v, narrow)) tie.add(v.name);
+      tie.delete(u.name);
+      const core = [u.name, ...[...tie].filter(n => units.some(x => x.name === n))];
+      if (core.length < 3) continue;
+      out.push({id: "ch:" + u.name, kind: "character", title: `${u.name}'s force`, lead: u.name, keyword: narrow || null, core,
+        why: `${u.name} leads, with ${core.length - 1} units the rules tie to them: ${[(u.leads || []).length ? "units they can lead" : "", named(own).length ? "units their rules name" : "", narrow ? `${narrow} units` : ""].filter(Boolean).join(", ") || "units whose rules name them"}.`});
+    }
+    const order = {renown: 0, keyword: 1, character: 2};
+    return out.sort((a, b) => order[a.kind] - order[b.kind] || b.core.length - a.core.length || a.title.localeCompare(b.title));
+  }
+
   // ---------- building a list ----------
   function scopesOf(rules, game) {
     if (game === "40k") return (rules.detachments || []).map(d => d.name);
@@ -352,23 +421,55 @@
 
   function build(rules, game, opts = {}) {
     const R = rng(opts.seed || 1), points = opts.points || 2000, friendly = opts.friendly !== false, rare = opts.rare == null ? 1 : opts.rare;
-    const units = fieldable(rules, game), byName = new Map(units.map(u => [u.name, u]));
+    let units = fieldable(rules, game), byName = new Map(units.map(u => [u.name, u]));
     const S = shareFn(opts.freq, rules.faction);
     let all = opts.interactions || interactions(rules, game, opts);
     if (friendly) all = all.filter(it => !it.feelbad.length);
+    // a theme: its units, plus fill units that bring no other background keyword
+    const theme = opts.theme || null, core = theme ? new Set(theme.core) : null;
+    let themeSeed = null;
+    if (theme) {
+      const LK = new Set(loreKeywords(rules, game)), coreLore = new Set(units.filter(u => core.has(u.name)).flatMap(u => kws(u).filter(k => LK.has(k))));
+      units = units.filter(u => core.has(u.name) || (!opts.themeStrict && kws(u).filter(k => LK.has(k)).every(k => coreLore.has(k))));
+      byName = new Map(units.map(u => [u.name, u]));
+      all = all.filter(it => it.units.every(n => byName.has(n)) && it.units.some(n => core.has(n)))
+        .sort((a, b) => (b.units.every(n => core.has(n)) - a.units.every(n => core.has(n))) || b.score - a.score);
+      if (!all.length || theme.lead) {
+        const lead = theme.lead || theme.core.map(n => byName.get(n)).filter(u => u && isChar(u, game)).sort((a, b) => nicheOf(S, b.name) - nicheOf(S, a.name)).map(u => u.name)[0] || theme.core[0];
+        const ts = {id: "theme:" + theme.id, kind: "theme", title: theme.title, why: theme.why, quotes: [], units: [lead], niche: nicheOf(S, lead), score: 0, feelbad: [], scope: theme.scope};
+        themeSeed = ts; if (!all.length) all = [ts];
+      }
+    }
     if (!all.length) return {ok: false, reason: "No interactions were found in this army's rules text" + (friendly ? " once rules that take choices away from the opponent are left out" : "") + "."};
-    const seed = (opts.seedId && all.find(x => x.id === opts.seedId)) || (() => {
-      const top = all.slice(0, Math.min(all.length, 30)), w = top.map(x => Math.max(0.05, x.score) ** 2), sum = w.reduce((a, b) => a + b, 0);
+    const pickSeed = pool => (opts.seedId && pool.find(x => x.id === opts.seedId)) || (() => {
+      const top = pool.slice(0, Math.min(pool.length, 30)), w = top.map(x => Math.max(0.05, x.score) ** 2), sum = w.reduce((a, b) => a + b, 0);
       let r = R() * sum; for (let i = 0; i < top.length; i++) { r -= w[i]; if (r <= 0) return top[i]; } return top[0];
     })();
+    let seed = pickSeed(all);
+    if (themeSeed && !(opts.seedId && all.some(x => x.id === opts.seedId)) && (theme.lead || all[0] === themeSeed)) seed = themeSeed;
 
     // detachment (40K) or battle formation (AoS): the seed's own, else the one whose rules touch the seed's units most
     const scopes = scopesOf(rules, game);
-    const seedScope = opts.scope && scopes.includes(opts.scope) ? opts.scope : [seed.scope, ...(seed.scopes || [])].find(x => scopes.includes(x));
-    const scopeScore = sc => all.filter(it => it.scope === sc && it.units.some(n => seed.units.includes(n))).length + R() * 0.5;
-    const scope = seedScope || scopes.slice().sort((a, b) => scopeScore(b) - scopeScore(a))[0] || null;
+    const wantScope = opts.scope || (theme && theme.scope);
+    const seedScope = wantScope && scopes.includes(wantScope) ? wantScope : [seed.scope, ...(seed.scopes || [])].find(x => scopes.includes(x) && !(x.startsWith(AOR) && theme && !theme.scope));
+    const ref = core ? [...core] : seed.units;
+    const scopeScore = sc => all.filter(it => it.scope === sc && it.units.some(n => ref.includes(n))).length + R() * 0.5;
+    // a theme that isn't an Army of Renown keeps to the faction's own formations
+    const scope = seedScope || scopes.filter(x => !(theme && !theme.scope && x.startsWith(AOR))).sort((a, b) => scopeScore(b) - scopeScore(a))[0] || null;
     const lore = {};
     const isAor = String(scope || "").startsWith(AOR);
+    // an Army of Renown's roster options (aos_renown.json): only the units it allows, and the ones it requires
+    const RN = opts.renownLib || root.WHRenown;
+    const roster = isAor && RN && opts.renown ? RN.rosterFor(opts.renown, rules.id, scope.slice(AOR.length)) : null;
+    if (roster) {
+      units = units.filter(u => RN.allowed(roster, u)); byName = new Map(units.map(u => [u.name, u]));
+      all = all.filter(it => it.units.every(n => byName.has(n)));
+      if (!seed.units.every(n => byName.has(n))) {
+        const pool = all.filter(it => scopeOK(it, scope));
+        if (!pool.length) return {ok: false, scope, reason: `None of the interactions found is among the units ${scope.slice(AOR.length)} allows.`};
+        seed = pickSeed(pool);
+      }
+    }
     if (!isAor) for (const it of [seed, ...all]) if (scopeOK(it, scope)) for (const s of [it.source, it.partner].filter(Boolean)) if (s.kind === "lore" && !lore[s.lore]) lore[s.lore] = s.scope;
 
     // "kind to the opponent": no unit whose own rules match a feel-bad pattern, unless the chosen interaction needs it
@@ -377,7 +478,7 @@
     const picks = [], why = [];
     const spent = () => picks.reduce((a, p) => a + p.pts + (p.enhCost || 0), 0);
     const count = n => picks.filter(p => p.unit.name === n).length;
-    const canAdd = u => u && count(u.name) < maxCopies(u, game) && spent() + cost(u, game) <= points;
+    const canAdd = u => u && count(u.name) < maxCopies(u, game) && spent() + cost(u, game) <= points && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
     const addUnit = (u, reason) => { if (!canAdd(u)) return null; const p = {unit: u, pts: cost(u, game), models: models(u, game), reason}; picks.push(p); return p; };
 
     // AoS regiments: each HERO leads one; units join a HERO whose options take them
@@ -397,12 +498,37 @@
       const joins = has(u, "HERO") && AL && AL.joinsAs(u);
       const reg = (!has(u, "HERO") || joins) ? regs.find(r => regFits(r, u)) : null;
       if (reg) { const p = addUnit(u, reason); p.reg = reg; return p; }
-      if (leads(u) && regs.length < 5) { const p = addUnit(u, reason); const r = {hero: p}; p.reg = r; regs.push(r); return p; }
+      if (leads(u) && regs.length < 5) {
+        const p = addUnit(u, reason); const r = {hero: p}; p.reg = r; regs.push(r);
+        // units its battle profile says the regiment must have ("X (required)") come with it, or the hero stays out
+        for (const o of AL ? AL.options(u).filter(o => o.required) : []) {
+          const z = byName.get(o.label) || (rules.units || []).find(x => x.name === o.label && !cost(x, game) && (!roster || RN.allowed(roster, x)));
+          const q = z && !cost(z, game) ? (picks.push({unit: z, pts: 0, models: models(z, game), reason: "comes with " + u.name, reg: r}), picks[picks.length - 1]) : z ? addUnit(z, "comes with " + u.name) : null;
+          if (q) { q.reg = r; continue; }
+          for (let i = picks.length - 1; i >= 0; i--) if (picks[i].reg === r) picks.splice(i, 1);
+          regs.splice(regs.indexOf(r), 1); return null;
+        }
+        return p;
+      }
       return null;
     };
     const place = game === "aos" ? placeAoS : addUnit;
     const leaderFor = n => units.filter(u => leads(u) && AL && AL.assign([byName.get(n)], AL.options(u), rules.faction).ok);
 
+    // 0. the units an Army of Renown requires (its general first)
+    if (roster) for (const n of [roster.general, ...(roster.must || [])].filter((x, i, a) => x && a.indexOf(x) === i)) {
+      if (picks.some(p => p.unit.name.toUpperCase() === n.toUpperCase())) continue;
+      const u = units.find(x => x.name.toUpperCase() === n.toUpperCase());
+      if (u) { if (!picks.some(p => p.unit === u) && !place(u, "required by " + roster.name)) return {ok: false, scope, reason: `${roster.name} must include ${n}, and it doesn't fit in ${points} points.`}; continue; }
+      // a 0-point unit that comes in another unit's regiment (The Shadow Queen with Morathi-Khaine)
+      const z = (rules.units || []).find(x => x.name.toUpperCase() === n.toUpperCase());
+      const host = z && String(z.notes || "").match(/only be taken in (.+?)[’']s regiment/i);
+      const hp = host && picks.find(p => p.unit.name.replace(/\W/g, "") === host[1].replace(/\W/g, "") && p.reg);
+      if (z && hp && !cost(z, game)) { picks.push({unit: z, pts: 0, models: models(z, game), reason: "comes with " + hp.unit.name, reg: hp.reg, rider: true}); continue; }
+      return {ok: false, scope, reason: `${roster.name} must include ${n}, which has no points in the rules data, so the creator can't build it.`};
+    }
+    if (theme && theme.lead && byName.get(theme.lead) && !picks.some(p => p.unit.name === theme.lead)) place(byName.get(theme.lead), "leads the theme");
+    for (const g of roster && roster.mustOne || []) if (!picks.some(p => g.includes(p.unit.name))) { const u = units.find(x => g.includes(x.name)); if (u) place(u, "required by " + roster.name); }
     // 1. the seed's units (AoS: a HERO first, so the others have a regiment to join)
     const seedUnits = seed.units.map(n => byName.get(n)).filter(Boolean);
     if (game === "aos") {
@@ -433,18 +559,19 @@
     const fill = () => { for (let guard = 0; guard < 60; guard++) {
       const have = new Set(picks.map(p => p.unit.name));
       const nChar = picks.filter(p => isChar(p.unit, game)).length, nLine = picks.filter(p => has(p.unit, "BATTLELINE") || (game === "aos" && !has(p.unit, "HERO") && models(p.unit, game) >= 10)).length;
-      const cands = units.filter(u => canAdd(u) && !(friendly && unkind(u)) && (game !== "aos" || (leads(u) && regs.length < 5) || (!has(u, "HERO") || AL && AL.joinsAs(u)) && regs.some(r => regFits(r, u))));
+      // a named character's force: no other WARMASTER, which would have to be the general instead (AoS)
+      const cands = units.filter(u => canAdd(u) && !(friendly && unkind(u)) && !(game === "aos" && theme && theme.lead && !roster && has(u, "WARMASTER") && u.name !== theme.lead) && (game !== "aos" || (leads(u) && regs.length < 5) || (!has(u, "HERO") || AL && AL.joinsAs(u)) && regs.some(r => regFits(r, u))));
       if (!cands.length) break;
       let best = null, bestScore = -1e9, bestIt = null;
       for (const u of cands) {
-        let sc = rare * nicheOf(S, u.name) + R() * 0.35, itHit = null;
+        let sc = rare * nicheOf(S, u.name) + R() * 0.35 + (core && core.has(u.name) ? 2.5 : 0), itHit = null;
         for (const it of all) {
           if (!active(it) || !it.units.includes(u.name) || used.includes(it)) continue;
           const others = it.units.filter(n => n !== u.name);
           if (!others.length || others.every(n => have.has(n))) { sc += 1.2; itHit = itHit || it; }
         }
         if (have.has(u.name)) sc -= 0.6 * count(u.name); // variety: a second copy has to earn its place
-        if (!nChar && isChar(u, game)) sc += 1.5;
+        if (!nChar && isChar(u, game)) sc += core ? 3 : 1.5; // a theme's own units score 2.5, and the list still needs a leader
         if (nLine < 2 && points >= 1000 && (has(u, "BATTLELINE") || game === "aos" && !has(u, "HERO") && models(u, game) >= 10)) sc += 0.8;
         if (game === "aos" && leads(u) && !regs.some(r => (!AL || AL.joinsAs(u)) && regFits(r, u)) && regs.length && regs.some(r => cands.some(c => !has(c, "HERO") && regFits(r, c)))) sc -= 1.5; // fill regiments before opening another
         if (sc > bestScore) { bestScore = sc; best = u; bestIt = itHit; }
@@ -469,7 +596,8 @@
     // a Leader interaction only counts if that pairing was made
     for (let i = used.length - 1; i > 0; i--) { const it = used[i]; if (it.kind === "leader" && !picks.some(p => p.unit.name === it.units[0] && p.leading && p.leading.unit.name === it.units[1])) used.splice(i, 1); }
     // general / warlord: a character from the key pieces, else the first character
-    const general = picks.find(p => has(p.unit, "WARMASTER") && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && p.reason === "key piece" && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && (game !== "aos" || p.reg && p.reg.hero === p));
+    const mustGen = (roster || (theme && theme.lead)) && [roster && roster.general, roster && roster.generalIf, ...(roster && roster.warmaster || []), theme && theme.lead].filter(Boolean);
+    const general = (mustGen && picks.find(p => mustGen.includes(p.unit.name) && p.reg && p.reg.hero === p)) || picks.find(p => has(p.unit, "WARMASTER") && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && p.reason === "key piece" && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && (game !== "aos" || p.reg && p.reg.hero === p));
     if (general) general.warlord = true;
     if (game === "aos" && general) { const i = regs.indexOf(general.reg); if (i > 0) { regs.splice(i, 1); regs.unshift(general.reg); } general.reg.general = true; fill(); }
     // lores (AoS): the ones an interaction uses, else the least used one in the army's rules
@@ -481,9 +609,11 @@
       if (!lore[k]) { const g = [...new Set((rules.faction_rules || []).filter(r => r.kind === k && !r.universal).map(r => r.group))]; if (g.length) lore[k] = g[Math.floor(R() * g.length)]; }
     }
     const res = {ok: true, version: VERSION, game, faction: rules.faction, points, seed, scope, lore, picks, enhs, regs, used, why,
-      total: spent(), general: general ? general.unit.name : null};
+      total: spent(), general: general ? general.unit.name : null, roster: roster ? roster.name : null};
+    if (theme) { const cp = picks.filter(p => core.has(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0); res.theme = {id: theme.id, kind: theme.kind, title: theme.title, why: theme.why}; res.themeShare = res.total ? +(cp / res.total).toFixed(2) : 0; }
     res.text = listText(res);
     res.issues = game === "40k" ? check40k(res) : [];
+    if (roster) res.issues.push(...RN.check(roster, picks.map(p => ({unit: p.unit, warlord: !!p.warlord, regiment: p.reg ? regs.indexOf(p.reg) + 1 : null}))).issues);
     return res;
   }
 
@@ -492,8 +622,9 @@
   // interaction adds 0.5. More interactions, more kinds and rarer units score higher.
   function funScore(res) {
     if (!res || !res.ok) return 0;
-    const kinds = new Set(res.used.map(it => it.kind));
-    return +(res.used.reduce((a, it) => a + 1 + it.niche, 0) + 0.5 * kinds.size).toFixed(2);
+    // a theme is the list's starting point, not an interaction: it doesn't score
+    const used = res.used.filter(it => it.kind !== "theme"), kinds = new Set(used.map(it => it.kind));
+    return +(used.reduce((a, it) => a + 1 + it.niche, 0) + 0.5 * kinds.size).toFixed(2);
   }
 
   // ---------- deep dive: every detachment / battle formation / Army of Renown, a list for each ----------
@@ -525,6 +656,20 @@
       best.own = own.length; out.push(best);
     }
     return out.sort((a, b) => b.fun - a.fun);
+  }
+
+  // a list for each theme: mostly theme units first, then the fun score
+  function themeDive(rules, game, opts = {}) {
+    const ts = (opts.themes || themes(rules, game, opts)).slice(0, opts.max || 30), out = [], seen = new Set();
+    let n = opts.seed || 1;
+    for (const t of ts) {
+      const r = build(rules, game, {...opts, theme: t, scope: t.scope, seed: n++});
+      if (!r.ok || r.themeShare < 0.5) continue;
+      r.fun = funScore(r);
+      const sig = r.picks.map(p => p.unit.name).sort().join("|");
+      if (seen.has(sig)) continue; seen.add(sig); out.push(r);
+    }
+    return out.sort((a, b) => b.themeShare - a.themeShare || b.fun - a.fun);
   }
 
   // ---------- list text in the layout the page's own parser reads ----------
@@ -584,11 +729,14 @@
     const st = {game: null, army: null, rules: null, its: [], seedNo: 1, kind: "", res: null, freq: {}};
     const doc = host.ownerDocument, q = id => doc.getElementById(id);
     const freq = g => st.freq[g] || (st.freq[g] = (ctx.fetch || root.fetch)("unitfreq_" + g + ".json").then(r => r.ok ? r.json() : null).catch(() => null));
+    // which units each Army of Renown allows (our own summary, aos_renown.json)
+    const renown = () => st.renownP || (st.renownP = (ctx.fetch || root.fetch)("aos_renown.json").then(r => r.ok ? r.json() : null).catch(() => null).then(d => (st.renown = d)));
     host.innerHTML = `
       <div class="card" id="lc-tools">
         <div class="rm-top">
           <label for="lc-f">Army<select id="lc-f"></select></label>
           <label for="lc-pts">Points<select id="lc-pts"><option>1000</option><option>1500</option><option selected>2000</option><option>2500</option></select></label>
+          <label for="lc-theme">Theme<select id="lc-theme"><option value="">No theme</option></select></label>
           <label for="lc-kind">Interaction type<select id="lc-kind"><option value="">Any</option><option value="names">Rules that name another unit</option><option value="gate">Rules for a rare keyword</option><option value="grant">Keyword hand-offs</option><option value="leader">Leader gifts (40K)</option><option value="crit">Critical-hit engines</option></select></label>
         </div>
         <div class="rm-bar">
@@ -598,7 +746,9 @@
           <button type="button" class="lnk" id="lc-again">Another list</button>
           <button type="button" class="go sm" id="lc-dive">Deep dive this army</button>
           <button type="button" class="lnk" id="lc-dive-all">Deep dive every army</button>
+          <button type="button" class="go sm" id="lc-themes">Thematic lists</button>
         </div>
+        <p class="note">A theme keeps the list to one part of the army's background as its rules name it: a sub-faction or order keyword, a named character with the units their rules tie to them, or an Army of Renown's roster. The rules data has no background text, so themes come from those names alone.</p>
         <p class="note" id="lc-st" role="status" aria-live="polite"></p>
       </div>
       <div id="lc-gallery"></div>
@@ -618,11 +768,14 @@
       const g = ctx.game(), army = q("lc-f").value;
       if (st.army === g + "|" + army) return;
       st.army = g + "|" + army; q("lc-st").textContent = "Reading the rules…";
-      const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(army)).catch(() => null), freq(g)]);
+      const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(army)).catch(() => null), freq(g), g === "aos" ? renown() : null]);
       if (st.army !== g + "|" + army) return;
       st.rules = rules; st.freqData = f;
       if (!rules) { q("lc-st").textContent = "This army's rules file did not load."; q("lc-list").innerHTML = ""; return; }
       st.its = interactions(rules, g, {freq: f});
+      st.themes = themes(rules, g, {renown: st.renown});
+      const grp = (k, label) => { const ts = st.themes.filter(t => t.kind === k); return ts.length ? `<optgroup label="${label}">${ts.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join("")}</optgroup>` : ""; };
+      q("lc-theme").innerHTML = `<option value="">No theme</option>${grp("renown", "Armies of Renown")}${grp("keyword", "Sub-factions and orders")}${grp("character", "Named characters")}`;
       const S = shareFn(f, rules.faction);
       q("lc-st").textContent = `${st.its.length} interaction${st.its.length === 1 ? "" : "s"} found in the ${rules.faction} rules.` + (S.known ? ` How uncommon a unit is comes from ${S.lists} event lists.` : " No event-list counts for this army, so every unit counts as equally common.");
       st.res = null; q("lc-out").innerHTML = ""; renderList();
@@ -640,7 +793,8 @@
       if (!st.rules) return;
       const g = ctx.game(), k = q("lc-kind").value;
       const pool = st.its.filter(it => !k || it.kind === k);
-      const res = build(st.rules, g, {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, interactions: pool});
+      const theme = (st.themes || []).find(t => t.id === q("lc-theme").value) || null;
+      const res = build(st.rules, g, {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, interactions: pool, renown: st.renown, theme, scope: theme && theme.scope});
       res.army = q("lc-f").value; res.rules = st.rules;
       show(res);
     }
@@ -650,31 +804,40 @@
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
       let issues = res.issues.slice();
       if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, rules).issues); }
-      if (String(res.scope || "").startsWith(AOR)) issues.push("Which units an Army of Renown allows is not in the rules data: check this list against its own rules.");
+      const RNs = root.WHRenown, rosterS = String(res.scope || "").startsWith(AOR) && RNs ? RNs.rosterFor(st.renown, rules.id, res.scope.slice(AOR.length)) : null;
+      if (rosterS && ctx.parse) issues = RNs.waive(rosterS, issues, ctx.parse(rules, res.text, g).found);
       const parsed = ctx.parse ? ctx.parse(rules, res.text, g) : null, missed = parsed ? parsed.missed : [];
+      const notes = [];
+      if (String(res.scope || "").startsWith(AOR)) {
+        const RN = root.WHRenown, roster = RN && RN.rosterFor(st.renown, rules.id, res.scope.slice(AOR.length));
+        if (!roster) issues.push("Which units this Army of Renown allows is not in the page's roster data: check this list against its own rules.");
+        else if (parsed) { const c = RN.check(roster, parsed.found); issues = issues.concat(c.issues.filter(x => !issues.includes(x))); notes.push(...c.notes); }
+      }
       if (parsed && parsed.found.length !== res.picks.length) issues.push(`The page's list reader found ${parsed.found.length} units; the list has ${res.picks.length}.`);
       const item = it => `<li><b>${esc(it.title)}</b> ${tagNiche(it)}<br>${esc(it.why)}${quotes(it)}</li>`;
       const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
-        <h3>${esc(res.army || res.faction)} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
+        <h3>${esc(res.army || res.faction)}${res.theme ? " · " + esc(res.theme.title) : ""} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
+        ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${res.themeShare >= 1 ? "Every point is spent on theme units." : `${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.`}</p>` : ""}
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
-        ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
+        ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
+        ${notes.length ? `<p class="note">${esc(notes.join(" "))}</p>` : ""}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
         <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div>
-        <h4>Built around</h4><ol class="lc-why">${item(res.used[0])}</ol>
+        <h4>${res.used[0].kind === "theme" ? "Theme" : "Built around"}</h4><ol class="lc-why">${item(res.used[0])}</ol>
         ${more.length ? `<details class="lc-more"><summary>${more.length} more interaction${more.length === 1 ? "" : "s"} in this list</summary><ol class="lc-why" start="2">${more.map(item).join("")}</ol></details>` : ""}
       </div>`;
     }
     // deep dive: a list for every detachment / formation / Army of Renown, best first
-    const card = (r, i) => `<li class="card lc-card"><b>${esc(r.army)} · ${esc(r.scope)}</b> <span class="tag">fun ${r.fun}</span>
-      <br><span class="note">Built around ${esc(r.seed.title)}.${r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.</span>
+    const card = (r, i) => `<li class="card lc-card"><b>${esc(r.army)} · ${r.theme ? esc(r.theme.title) + " · " : ""}${esc(r.scope)}</b> <span class="tag">fun ${r.fun}</span>
+      ${r.theme ? `<span class="tag">${Math.round(100 * r.themeShare)}% theme</span>` : ""}<br><span class="note">${r.theme ? esc(r.theme.why) + " " : ""}${r.seed.kind === "theme" ? "" : `Built around ${esc(r.seed.title)}.`}${r.theme || r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.filter(it => it.kind !== "theme").length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.</span>
       <br><button type="button" class="lnk" data-lc-open="${i}">Open this list</button></li>`;
     const avgNiche = r => r.used.length ? r.used.reduce((a, it) => a + it.niche, 0) / r.used.length : 0;
     function gallery(title, lists, note) {
       st.gallery = lists;
       q("lc-gallery").innerHTML = `<h3>${esc(title)}</h3><p class="note">${esc(note)}</p>${lists.length ? `<ol class="lc-gal">${lists.map(card).join("")}</ol>` : ""}`;
     }
-    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo});
+    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
     async function dive() {
       if (!st.rules) return;
       const g = ctx.game(), army = q("lc-f").value;
@@ -687,8 +850,20 @@
       q("lc-st").textContent = `Deep dive done: ${lists.length} lists.`;
       if (lists[0]) show(lists[0]);
     }
+    async function themeAll() {
+      if (!st.rules) return;
+      const g = ctx.game(), army = q("lc-f").value;
+      q("lc-st").textContent = "Thematic lists: building a list for each theme…";
+      await new Promise(r => setTimeout(r, 0));
+      const lists = themeDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its, themes: st.themes});
+      lists.forEach(r => { r.army = army; r.rules = st.rules; });
+      gallery(`Thematic lists: ${army}`, lists, `${lists.length} lists from ${st.themes.length} themes in the rules data: Armies of Renown, sub-faction and order keywords, and named characters. A list is shown when theme units make up at least half its points; lists with the same units are shown once. Most on-theme first.`);
+      q("lc-st").textContent = `Thematic lists done: ${lists.length} lists.`;
+      if (lists[0]) show(lists[0]);
+    }
     async function diveAll() {
       const g = ctx.game(), armies = ctx.armies(), lists = [];
+      if (g === "aos") await renown();
       for (let i = 0; i < armies.length; i++) {
         if (ctx.game() !== g) break;
         q("lc-st").textContent = `Deep dive every army: ${armies[i]} (${i + 1} of ${armies.length})…`;
@@ -708,6 +883,7 @@
       if (t.id === "lc-go") { run(null); }
       else if (t.id === "lc-dive") { st.seedNo += 1; dive(); }
       else if (t.id === "lc-dive-all") { st.seedNo += 1; diveAll(); }
+      else if (t.id === "lc-themes") { st.seedNo += 1; themeAll(); }
       else if (t.dataset.lcOpen) { const r = st.gallery && st.gallery[+t.dataset.lcOpen]; if (r) { show(r); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); } }
       else if (t.id === "lc-again") { st.seedNo += 1; run(null); }
       else if (t.dataset.lcSeed) { st.seedNo += 1; run(t.dataset.lcSeed); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
@@ -720,6 +896,6 @@
     return {refresh: fill, state: st};
   }
 
-  const api = {VERSION, AOR, sources, interactions, build, deepDive, funScore, armiesOfRenown, scopesOf, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
+  const api = {VERSION, AOR, sources, interactions, build, deepDive, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHListCreator = api;
 })(typeof window !== "undefined" ? window : globalThis);

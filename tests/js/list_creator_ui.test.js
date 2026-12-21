@@ -17,12 +17,12 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.ok(!/know thy enemy/i.test(read("list_creator.js")));
 
   const {window: w} = new JSDOM(`<!doctype html><div id="host"></div>`, {url: "https://example.org/#lists", runScripts: "outside-only"});
-  w.eval(read("aos_listcheck.js")); w.eval(read("list_creator.js"));
+  w.eval(read("aos_listcheck.js")); w.eval(read("aos_renown.js")); w.eval(read("list_creator.js"));
   let game = "40k", used = null;
   const rules = {"40k": {Testers: F.forty}, aos: {Testers: F.aos}}, freq = {"40k": F.freq40, aos: F.freqAos};
   const panel = w.WHListCreator.mount(w.document.getElementById("host"), {
     game: () => game, armies: () => ["Testers"], rulesFor: async a => rules[game][a], parse: (r, t, g) => LP.parse(r, t, g),
-    fetch: async url => ({ok: true, json: async () => freq[/aos/.test(url) ? "aos" : "40k"]}),
+    fetch: async url => ({ok: true, json: async () => /renown/.test(url) ? F.renown : freq[/aos/.test(url) ? "aos" : "40k"]}),
     use: (side, res) => { used = {side, res}; }
   });
   const q = id => w.document.getElementById(id);
@@ -68,7 +68,24 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   const aorCard = cards.findIndex(c => /Army of Renown: Grand Host/.test(c.textContent));
   w.document.querySelector(`[data-lc-open="${aorCard}"]`).click();
   assert.match(q("lc-text").value, /Army of Renown - Grand Host/);
-  assert.match(q("lc-out").textContent, /Which units an Army of Renown allows is not in the rules data/);
+  // the Army of Renown's roster options are checked: only its units, its general leads
+  assert.ok(!/Blood Lord|Bat Swarm/.test(q("lc-text").value), "units the Army of Renown doesn't allow stay out");
+  assert.match(q("lc-text").value, /Grave King \(General\)/);
+  assert.match(q("lc-out").textContent, /nor did the Army of Renown roster check/);
+  assert.ok(!/not in the page's roster data/.test(q("lc-out").textContent));
+  assert.match(html, /<script src="aos_renown.js"><\/script>/);
+  assert.match(html, /WHRenown\.check\(roster, m\.found\)/, "Matchup's list check runs the roster check too");
+  // themes: the select lists them by kind; a themed list says so; Thematic lists builds one per theme
+  assert.deepEqual([...q("lc-theme").querySelectorAll("optgroup")].map(g => g.label), ["Armies of Renown", "Sub-factions and orders"]);
+  q("lc-theme").value = "kw:VAMPIRE"; q("lc-go").click();
+  assert.match(q("lc-out").querySelector("h3").textContent, /Testers · Vampire · /);
+  assert.match(q("lc-out").textContent, /Theme: Every key unit has the VAMPIRE keyword/);
+  q("lc-theme").value = "";
+  q("lc-themes").click(); await tick(); await tick();
+  assert.match(q("lc-gallery").textContent, /^Thematic lists: Testers/);
+  assert.ok(w.document.querySelectorAll(".lc-card").length >= 1);
+  assert.match(q("lc-st").textContent, /Thematic lists done: \d+ lists\./);
+  assert.match(w.document.querySelector(".lc-card").textContent, /% theme/);
   // deep dive every army: one best list per army
   q("lc-dive-all").click(); for (let i = 0; i < 6; i++) await tick();
   assert.match(q("lc-gallery").textContent, /^Deep dive: every army/);

@@ -879,6 +879,7 @@ fieldset.ot-pick{display:block}
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script src="reminders.js"></script>
+<script src="aos_renown.js"></script>
 <script src="list_creator.js"></script>
 <script src="builds.js"></script>
 <script src="delivery.js"></script>
@@ -948,6 +949,9 @@ const RULES = {};
 const AOS_COMBINED = {"Orruk Warclans": ["IJ", "KB"]};
 // the Army of Renown that lets those factions be fielded together: offered instead of single-faction battle formations
 const AOS_RENOWN = {"Orruk Warclans": "Big Waaagh!"};
+// which units each Army of Renown allows: our own summary of the roster options (aos_renown.json), loaded when first needed
+let AOS_RENOWN_DATA = null, AOS_RENOWN_P = null;
+function aosRenownData() { return AOS_RENOWN_P || (AOS_RENOWN_P = fetch("aos_renown.json").then(r => r.ok ? r.json() : null).catch(() => null).then(d => (AOS_RENOWN_DATA = d))); }
 // Universal manifestation lores and their warscrolls (the export's "Endless Spells" file): any AoS army may take one.
 // Added to each army's rules as Manifestation Lore rows (universal: true) and rules.manifestations, never as units.
 let AOS_UNIVERSAL = null;
@@ -1136,6 +1140,12 @@ function listCheck(m, side, s = state()) {
     const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
     if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
     if (L) { issues.push(...L.issues); notes.push(...L.notes); }
+    // an Army of Renown's roster options (aos_renown.js / aos_renown.json), named in the list or chosen for the army
+    const aor = typeof WHRenown !== "undefined" ? (WHRenown.aorInText(text) || AOS_RENOWN[s["f" + side]]) : null;
+    if (aor && !AOS_RENOWN_DATA) aosRenownData().then(d => { if (d) render(); });
+    const roster = aor && AOS_RENOWN_DATA ? WHRenown.rosterFor(AOS_RENOWN_DATA, rs && rs.id, aor) : null;
+    if (roster) { const c = WHRenown.check(roster, m.found); const kept = WHRenown.waive(roster, issues, m.found); issues.length = 0; issues.push(...kept, ...c.issues); notes.push(...c.notes); }
+    else if (aor && AOS_RENOWN_DATA) notes.push(`Which units ${aor} allows is not in the page's roster data, so its units were not checked.`);
     if (!L || !L.marked) {
       if (heroes > 5) issues.push(`${heroes} Heroes: at most 5 regiments`);
       if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);

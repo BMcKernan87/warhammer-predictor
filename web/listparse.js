@@ -130,7 +130,8 @@
       const dhits = [...new Set([...dn.filter(d => norm(body).includes(norm(d))),
         ...Object.entries(rules.detAliases || {}).filter(([o, n]) => dn.includes(n) && norm(body).includes(norm(o))).map(([, n]) => n)])];
       const bodyNoPts = norm(body.replace(PTS, "").replace(/\d+$/, ""));
-      if (!isBullet && dhits.length && (/detachment|points\)|,| and /i.test(body) || dhits.some(d => norm(d) === bodyNoPts))) { for (const d of dhits) if (!res.dets.includes(d)) res.dets.push(d); if (!/^\s*\d/.test(body)) continue; }
+      // a unit line whose name holds a detachment's ("Terminator Assault Squad" holds "Terminator Assault") stays a unit
+      if (!isBullet && dhits.length && !(dhits.every(d => norm(d) !== bodyNoPts) && exactUnit(idx, body.replace(PTS, ""))) && (/detachment|points\)|,| and /i.test(body) || dhits.some(d => norm(d) === bodyNoPts))) { for (const d of dhits) if (!res.dets.includes(d)) res.dets.push(d); if (!/^\s*\d/.test(body)) continue; }
       if (!isBullet && dispo.some(m => norm(m) === norm(body))) { res.disposition = dispo.find(m => norm(m) === norm(body)); continue; }
       if (!isBullet && (norm(body) === fac || norm(body).startsWith(fac + " ") && !/\d/.test(body))) { res.faction = rules.faction; continue; }
       if (/^attached unit\b/i.test(body)) { finish(); group++; inGroup = true; continue; }
