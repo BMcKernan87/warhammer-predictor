@@ -349,7 +349,8 @@
     for (const it of [seed, ...all]) for (const s of [it.source, it.partner].filter(Boolean)) if (s.kind === "lore" && !lore[s.lore]) lore[s.lore] = s.scope;
 
     // "kind to the opponent": no unit whose own rules match a feel-bad pattern, unless the chosen interaction needs it
-    const unkind = u => (u.abilities || []).some(a => feelbad(a.text).length);
+    // (a 40K Faction ability is the army rule every unit shares, so it is not held against one unit)
+    const unkind = u => (u.abilities || []).some(a => !(game === "40k" && a.type && a.type !== "Datasheet") && feelbad(a.text).length);
     const picks = [], why = [];
     const spent = () => picks.reduce((a, p) => a + p.pts + (p.enhCost || 0), 0);
     const count = n => picks.filter(p => p.unit.name === n).length;
@@ -577,7 +578,8 @@
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
       let issues = res.issues.slice();
       if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(st.rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, st.rules).issues); }
-      const missed = ctx.parse ? ctx.parse(st.rules, res.text, g).missed : [];
+      const parsed = ctx.parse ? ctx.parse(st.rules, res.text, g) : null, missed = parsed ? parsed.missed : [];
+      if (parsed && parsed.found.length !== res.picks.length) issues.push(`The page's list reader found ${parsed.found.length} units; the list has ${res.picks.length}.`);
       const item = it => `<li><b>${esc(it.title)}</b> ${tagNiche(it)}<br>${esc(it.why)}${quotes(it)}</li>`;
       const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
