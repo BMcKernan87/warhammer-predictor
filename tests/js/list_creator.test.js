@@ -208,4 +208,25 @@ for (let seed = 1; seed <= 10; seed++) {
   assert.equal(LC.choose(its, ts, {seed: 3, kind: "", theme: ""}).theme, null, "rules mode: no theme");
   assert.ok(!["leader"].includes(LC.choose(LC.interactions(F.aos, "aos", {freq: F.freqAos}), [], {seed: 1, kind: "", theme: "", game: "aos"}).kind), "no Leader gifts in AoS");
 }
+// ---- AoS: spare points go to reinforcing units (double size, double cost), never heroes or 1-model units
+{
+  const RN = require("../../web/aos_renown.js");
+  const base = {freq: F.freqAos, seed: 2, aosList: AL, renown: F.renown, renownLib: RN, scope: LC.AOR + "Grand Host"};
+  const off = LC.build(F.aos, "aos", {...base, reinforce: false}), on = LC.build(F.aos, "aos", base);
+  assert.ok(off.ok && on.ok);
+  assert.ok(!off.picks.some(p => p.reinforced));
+  const rf = on.picks.filter(p => p.reinforced);
+  assert.ok(rf.length >= 1, "the Grand Host roster runs out of units, so it reinforces");
+  assert.ok(on.total > off.total && on.total <= 2000);
+  for (const p of rf) {
+    const size = +p.unit.stats.UnitSize, cost = +p.unit.stats.Cost;
+    assert.ok(size > 1 && !p.unit.keywords.includes("HERO"));
+    assert.equal(p.models, size * 2); assert.equal(p.pts, cost * 2);
+  }
+  assert.match(on.text, /• 20 Grave Archers \(200\)\n  ◦ Reinforced|• 10 Night Knights \(400\)\n  ◦ Reinforced/);
+  const m = LP.parse(F.aos, on.text, "aos");
+  assert.deepEqual(m.found.map(e => [e.unit.name, e.models, !!e.reinforced]), on.picks.map(p => [p.unit.name, p.models, !!p.reinforced]), "read back with the same sizes");
+  assert.deepEqual(AL.check(m.found, F.aos).issues, [], "reinforcements pass the list check");
+  assert.deepEqual(on.issues, []);
+}
 console.log("list_creator ok");
