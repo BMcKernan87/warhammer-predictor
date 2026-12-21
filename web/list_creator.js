@@ -97,15 +97,31 @@
       for (const s of rules.stratagems || []) if (s.text && s.detachment) out.push({kind: "stratagem", name: s.name, scope: s.detachment, cp: s.cp, text: s.text});
     } else {
       for (const r of rules.faction_rules || []) {
-        const kind = AOS_KIND[r.kind]; if (!kind || !r.text || r.universal) continue;
-        out.push({kind, name: r.name, scope: kind === "formation" || kind === "lore" ? r.group : null, lore: kind === "lore" ? r.kind : undefined, table: r.kind, text: r.text});
+        if (!r.text || r.universal) continue;
+        const kind = AOS_KIND[r.kind];
+        if (kind) { out.push({kind, name: r.name, scope: kind === "formation" || kind === "lore" ? r.group : null, lore: kind === "lore" ? r.kind : undefined, table: r.kind, text: r.text}); continue; }
+        // an Army of Renown: its own battle traits, enhancements and lores (kind = its name, group = the table)
+        const aor = aorOf(rules, r.kind), table = String(r.group || "").match(/(Battle Traits|Heroic Traits|Artefacts of Power|Monstrous Traits|Spell Lore|Prayer Lore|Manifestation Lore)$/);
+        if (!aor || !table) continue;
+        const k2 = AOS_KIND[table[1]];
+        out.push({kind: k2, name: r.name, scope: AOR + aor, aor, lore: k2 === "lore" ? table[1] : undefined, table: table[1], text: r.text});
       }
     }
     return out;
   }
+  // Armies of Renown in the AoS data: a rule kind that is not a core table and has battle traits or enhancement
+  // tables of its own. Spearhead armies (with "Regiment Abilities") and Path to Glory tables are left out.
+  const AOR = "Army of Renown: ";
+  function armiesOfRenown(rules) {
+    const by = {};
+    for (const r of rules && rules.faction_rules || []) { if (AOS_KIND[r.kind]) continue; (by[r.kind] ||= new Set()).add(r.group); }
+    return Object.keys(by).filter(k => !by[k].has("Regiment Abilities") && [...by[k]].some(g => /Battle Traits$/.test(g)) && [...by[k]].some(g => /(Heroic Traits|Artefacts of Power|Lore)$/.test(g))).sort();
+  }
+  const AOR_CACHE = new WeakMap();
+  const aorOf = (rules, kind) => { if (!AOR_CACHE.has(rules)) AOR_CACHE.set(rules, new Set(armiesOfRenown(rules))); return AOR_CACHE.get(rules).has(kind) ? kind : null; };
   const KIND_WORD = {ability: "ability", detachment: "detachment rule", enhancement: "enhancement", stratagem: "stratagem", trait: "battle trait",
     formation: "battle formation", heroic: "heroic trait", artefact: "artefact", monstrous: "monstrous trait", lore: "lore"};
-  const srcLabel = s => s.kind === "ability" ? `${s.owner}: ${s.name}` : s.kind === "lore" ? `${s.scope}: ${s.name}` : `${s.name} (${KIND_WORD[s.kind]}${s.scope && s.kind !== "lore" ? ", " + s.scope : ""})`;
+  const srcLabel = s => s.kind === "ability" ? `${s.owner}: ${s.name}` : s.aor ? `${s.name} (${s.aor} ${KIND_WORD[s.kind]})` : s.kind === "lore" ? `${s.scope}: ${s.name}` : `${s.name} (${KIND_WORD[s.kind]}${s.scope && s.kind !== "lore" ? ", " + s.scope : ""})`;
 
   // ---------- keywords: which units each keyword picks out ----------
   const NOT_KW = new Set(["WHEN", "TARGET", "EFFECT", "RESTRICTIONS", "DECLARE", "CP", "OC", "AND", "OR", "THE", "OF", "A", "IN", "TO", "D", "D3", "D6", "2D6", "I", "II", "WARD", "STRIKE-FIRST", "STRIKE-LAST", "UNIQUE", "WARMASTER", "EPIC HERO", "EPIC"]);
@@ -325,8 +341,14 @@
   }
 
   // ---------- building a list ----------
-  const scopeOK = (it, scope) => !it.scope && !(it.scopes || []).length || (it.scopes && it.scopes.length ? it.scopes.every(x => x === scope || isLoreScope(it, x)) : it.scope === scope || it.source.kind === "lore");
-  const isLoreScope = (it, x) => it.source.kind === "lore" && it.source.scope === x || it.partner && it.partner.kind === "lore" && it.partner.scope === x;
+  function scopesOf(rules, game) {
+    if (game === "40k") return (rules.detachments || []).map(d => d.name);
+    return [...new Set((rules.faction_rules || []).filter(r => r.kind === "Battle Formations").map(r => r.group)), ...armiesOfRenown(rules).map(a => AOR + a)];
+  }
+  // is a rule in force under this detachment / battle formation / Army of Renown? Unit rules always are; an Army
+  // of Renown replaces the faction's own battle traits, formations and enhancement tables with its own.
+  const inScope = (s, scope) => !s || s.kind === "ability" || (String(scope || "").startsWith(AOR) ? s.aor === scope.slice(AOR.length) : !s.aor && (!s.scope || s.scope === scope || s.kind === "lore"));
+  const scopeOK = (it, scope) => inScope(it.source, scope) && inScope(it.partner, scope);
 
   function build(rules, game, opts = {}) {
     const R = rng(opts.seed || 1), points = opts.points || 2000, friendly = opts.friendly !== false, rare = opts.rare == null ? 1 : opts.rare;
@@ -341,12 +363,13 @@
     })();
 
     // detachment (40K) or battle formation (AoS): the seed's own, else the one whose rules touch the seed's units most
-    const scopes = game === "40k" ? (rules.detachments || []).map(d => d.name) : [...new Set((rules.faction_rules || []).filter(r => r.kind === "Battle Formations").map(r => r.group))];
-    const seedScope = [seed.scope, ...(seed.scopes || [])].find(x => scopes.includes(x));
+    const scopes = scopesOf(rules, game);
+    const seedScope = opts.scope && scopes.includes(opts.scope) ? opts.scope : [seed.scope, ...(seed.scopes || [])].find(x => scopes.includes(x));
     const scopeScore = sc => all.filter(it => it.scope === sc && it.units.some(n => seed.units.includes(n))).length + R() * 0.5;
     const scope = seedScope || scopes.slice().sort((a, b) => scopeScore(b) - scopeScore(a))[0] || null;
     const lore = {};
-    for (const it of [seed, ...all]) for (const s of [it.source, it.partner].filter(Boolean)) if (s.kind === "lore" && !lore[s.lore]) lore[s.lore] = s.scope;
+    const isAor = String(scope || "").startsWith(AOR);
+    if (!isAor) for (const it of [seed, ...all]) if (scopeOK(it, scope)) for (const s of [it.source, it.partner].filter(Boolean)) if (s.kind === "lore" && !lore[s.lore]) lore[s.lore] = s.scope;
 
     // "kind to the opponent": no unit whose own rules match a feel-bad pattern, unless the chosen interaction needs it
     // (a 40K Faction ability is the army rule every unit shares, so it is not held against one unit)
@@ -450,7 +473,8 @@
     if (general) general.warlord = true;
     if (game === "aos" && general) { const i = regs.indexOf(general.reg); if (i > 0) { regs.splice(i, 1); regs.unshift(general.reg); } general.reg.general = true; fill(); }
     // lores (AoS): the ones an interaction uses, else the least used one in the army's rules
-    if (game === "aos") for (const k of ["Spell Lore", "Prayer Lore", "Manifestation Lore"]) {
+    // an Army of Renown's lores come with it, so none is picked
+    if (game === "aos" && !isAor) for (const k of ["Spell Lore", "Prayer Lore", "Manifestation Lore"]) {
       const needs = k === "Prayer Lore" ? "PRIEST" : "WIZARD";
       const gives = enhs.some(e => { const r = (rules.faction_rules || []).find(x => x.name === e.name); return r && granted(r.text).has(needs); });
       if (!picks.some(p => kws(p.unit).some(x => x.startsWith(needs))) && !gives) continue;
@@ -461,6 +485,46 @@
     res.text = listText(res);
     res.issues = game === "40k" ? check40k(res) : [];
     return res;
+  }
+
+  // ---------- fun score: a stated heuristic, not a forecast ----------
+  // each interaction in the list counts 1 plus how uncommon its units are (0-1); each different kind of
+  // interaction adds 0.5. More interactions, more kinds and rarer units score higher.
+  function funScore(res) {
+    if (!res || !res.ok) return 0;
+    const kinds = new Set(res.used.map(it => it.kind));
+    return +(res.used.reduce((a, it) => a + 1 + it.niche, 0) + 0.5 * kinds.size).toFixed(2);
+  }
+
+  // ---------- deep dive: every detachment / battle formation / Army of Renown, a list for each ----------
+  // For each one, builds lists around up to `tries` of the interactions in force there (its own rules first,
+  // then unit rules), keeps the best by fun score, and drops lists with the same units as a better one.
+  function deepDive(rules, game, opts = {}) {
+    const friendly = opts.friendly !== false;
+    let its = opts.interactions || interactions(rules, game, opts);
+    if (friendly) its = its.filter(it => !it.feelbad.length);
+    const scopes = scopesOf(rules, game), out = [], seen = new Set(), tries = opts.tries || 3;
+    let n = opts.seed || 1;
+    for (const scope of scopes) {
+      // its own rules: the detachment's / formation's / Army of Renown's, not the faction's shared tables
+      const own = its.filter(it => scopeOK(it, scope) && [it.source, it.partner].some(x => x && x.scope === scope));
+      const rest = its.filter(it => scopeOK(it, scope) && !own.includes(it));
+      // a detachment whose own rules link to nothing still gets a list, from unit rules (a different one per detachment)
+      const k = out.length % Math.max(1, rest.length);
+      const seeds = own.length ? [...own.slice(0, tries), ...rest.slice(0, 1)].slice(0, tries) : [...rest.slice(k), ...rest.slice(0, k)].slice(0, Math.min(2, tries));
+      let best = null;
+      for (const seed of seeds) {
+        const r = build(rules, game, {...opts, interactions: its, seedId: seed.id, scope, seed: n++});
+        if (!r.ok || r.scope !== scope) continue;
+        r.fun = funScore(r);
+        if (!best || r.fun > best.fun) best = r;
+      }
+      if (!best) continue;
+      const sig = best.picks.map(p => p.unit.name + (p.enh ? "+" + p.enh : "")).sort().join("|");
+      if (seen.has(sig)) continue; seen.add(sig);
+      best.own = own.length; out.push(best);
+    }
+    return out.sort((a, b) => b.fun - a.fun);
   }
 
   // ---------- list text in the layout the page's own parser reads ----------
@@ -484,7 +548,7 @@
       for (const [h, f] of sec) { const ps = rest.filter(p => !done.has(p) && f(p)); if (!ps.length) continue; L.push(h, ""); for (const p of ps) { done.add(p); L.push(line(p), ""); } }
     } else {
       L.push(res.faction);
-      if (res.scope) L.push(`Battle Formation: ${res.scope}`);
+      if (res.scope) L.push(String(res.scope).startsWith(AOR) ? `Army of Renown - ${res.scope.slice(AOR.length)}` : `Battle Formation: ${res.scope}`);
       for (const [k, v] of Object.entries(res.lore || {})) if (v) L.push(`${k} - ${v}`);
       res.regs.forEach((reg, i) => {
         L.push(i === 0 ? "General's Regiment" : `Regiment ${i + 1}`);
@@ -532,9 +596,12 @@
           <label class="chk"><input type="checkbox" id="lc-rare" checked> Prefer units rarely seen at events</label>
           <button type="button" class="go sm" id="lc-go">Build a list</button>
           <button type="button" class="lnk" id="lc-again">Another list</button>
+          <button type="button" class="go sm" id="lc-dive">Deep dive this army</button>
+          <button type="button" class="lnk" id="lc-dive-all">Deep dive every army</button>
         </div>
         <p class="note" id="lc-st" role="status" aria-live="polite"></p>
       </div>
+      <div id="lc-gallery"></div>
       <div id="lc-out"></div>
       <h3>Interactions in this army's rules</h3>
       <p class="note">Found by reading the rules text for five stated patterns. Pick one to build a list around it. Check the quoted wording before you rely on it: a text match is not a rules ruling.</p>
@@ -574,17 +641,23 @@
       const g = ctx.game(), k = q("lc-kind").value;
       const pool = st.its.filter(it => !k || it.kind === k);
       const res = build(st.rules, g, {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, interactions: pool});
-      st.res = res; res.army = q("lc-f").value;
+      res.army = q("lc-f").value; res.rules = st.rules;
+      show(res);
+    }
+    function show(res) {
+      const g = ctx.game(), rules = res.rules || st.rules;
+      st.res = res;
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
       let issues = res.issues.slice();
-      if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(st.rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, st.rules).issues); }
-      const parsed = ctx.parse ? ctx.parse(st.rules, res.text, g) : null, missed = parsed ? parsed.missed : [];
+      if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, rules).issues); }
+      if (String(res.scope || "").startsWith(AOR)) issues.push("Which units an Army of Renown allows is not in the rules data: check this list against its own rules.");
+      const parsed = ctx.parse ? ctx.parse(rules, res.text, g) : null, missed = parsed ? parsed.missed : [];
       if (parsed && parsed.found.length !== res.picks.length) issues.push(`The page's list reader found ${parsed.found.length} units; the list has ${res.picks.length}.`);
       const item = it => `<li><b>${esc(it.title)}</b> ${tagNiche(it)}<br>${esc(it.why)}${quotes(it)}</li>`;
       const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
-        <h3>${esc(res.faction)} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
-        <p class="note">Fun score is a stated heuristic (more interactions, more kinds, less common units), not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
+        <h3>${esc(res.army || res.faction)} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
+        <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
         <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div>
@@ -592,9 +665,50 @@
         ${more.length ? `<details class="lc-more"><summary>${more.length} more interaction${more.length === 1 ? "" : "s"} in this list</summary><ol class="lc-why" start="2">${more.map(item).join("")}</ol></details>` : ""}
       </div>`;
     }
+    // deep dive: a list for every detachment / formation / Army of Renown, best first
+    const card = (r, i) => `<li class="card lc-card"><b>${esc(r.army)} · ${esc(r.scope)}</b> <span class="tag">fun ${r.fun}</span>
+      <br><span class="note">Built around ${esc(r.seed.title)}.${r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.</span>
+      <br><button type="button" class="lnk" data-lc-open="${i}">Open this list</button></li>`;
+    const avgNiche = r => r.used.length ? r.used.reduce((a, it) => a + it.niche, 0) / r.used.length : 0;
+    function gallery(title, lists, note) {
+      st.gallery = lists;
+      q("lc-gallery").innerHTML = `<h3>${esc(title)}</h3><p class="note">${esc(note)}</p>${lists.length ? `<ol class="lc-gal">${lists.map(card).join("")}</ol>` : ""}`;
+    }
+    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo});
+    async function dive() {
+      if (!st.rules) return;
+      const g = ctx.game(), army = q("lc-f").value;
+      q("lc-st").textContent = "Deep dive: building a list for each " + (g === "aos" ? "battle formation and Army of Renown" : "detachment") + "…";
+      await new Promise(r => setTimeout(r, 0));
+      const lists = deepDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its});
+      lists.forEach(r => { r.army = army; r.rules = st.rules; });
+      const all = scopesOf(st.rules, g).length;
+      gallery(`Deep dive: ${army}`, lists, `${lists.length} lists from ${all} ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}: each is built around the best interactions its own rules allow, and lists with the same units are shown once. Best fun score first.`);
+      q("lc-st").textContent = `Deep dive done: ${lists.length} lists.`;
+      if (lists[0]) show(lists[0]);
+    }
+    async function diveAll() {
+      const g = ctx.game(), armies = ctx.armies(), lists = [];
+      for (let i = 0; i < armies.length; i++) {
+        if (ctx.game() !== g) break;
+        q("lc-st").textContent = `Deep dive every army: ${armies[i]} (${i + 1} of ${armies.length})…`;
+        await new Promise(r => setTimeout(r, 0));
+        const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(armies[i])).catch(() => null), freq(g)]);
+        if (!rules) continue;
+        const its = interactions(rules, g, {freq: f});
+        const best = deepDive(rules, g, {...diveOpts(), freq: f, interactions: its, tries: 2})[0];
+        if (best) { best.army = armies[i]; best.rules = rules; lists.push(best); }
+      }
+      lists.sort((a, b) => b.fun - a.fun);
+      gallery("Deep dive: every army", lists, `The best list found for each of ${lists.length} armies, each from a deep dive through all its ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}. Best fun score first.`);
+      q("lc-st").textContent = `Deep dive done: ${lists.length} ${lists.length === 1 ? "army" : "armies"}.`;
+    }
     host.addEventListener("click", e => {
       const t = e.target.closest("button"); if (!t) return;
       if (t.id === "lc-go") { run(null); }
+      else if (t.id === "lc-dive") { st.seedNo += 1; dive(); }
+      else if (t.id === "lc-dive-all") { st.seedNo += 1; diveAll(); }
+      else if (t.dataset.lcOpen) { const r = st.gallery && st.gallery[+t.dataset.lcOpen]; if (r) { show(r); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); } }
       else if (t.id === "lc-again") { st.seedNo += 1; run(null); }
       else if (t.dataset.lcSeed) { st.seedNo += 1; run(t.dataset.lcSeed); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
       else if (t.id === "lc-copy") { const ta = q("lc-text"); ta.select(); (root.navigator && root.navigator.clipboard ? root.navigator.clipboard.writeText(ta.value) : Promise.reject()).then(() => { q("lc-st").textContent = "List copied."; }).catch(() => { q("lc-st").textContent = "Select the list text and copy it."; }); }
@@ -606,6 +720,6 @@
     return {refresh: fill, state: st};
   }
 
-  const api = {VERSION, sources, interactions, build, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
+  const api = {VERSION, AOR, sources, interactions, build, deepDive, funScore, armiesOfRenown, scopesOf, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHListCreator = api;
 })(typeof window !== "undefined" ? window : globalThis);

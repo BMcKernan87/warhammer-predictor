@@ -56,6 +56,24 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-go").click();
   assert.match(q("lc-text").value, /General's Regiment/);
   assert.match(q("lc-out").textContent, /regiment check found no problems/);
+  // deep dive this army: a card per formation / Army of Renown, best first; the best one opens
+  q("lc-dive").click(); await tick(); await tick();
+  const cards = [...w.document.querySelectorAll(".lc-card")];
+  assert.equal(cards.length, 3, "two formations and the Grand Host Army of Renown");
+  assert.match(q("lc-gallery").textContent, /3 lists from 3 battle formations and Armies of Renown/);
+  const funs = cards.map(c => +c.querySelector(".tag").textContent.replace("fun ", ""));
+  assert.ok(funs[0] >= funs[1] && funs[1] >= funs[2]);
+  assert.ok(cards.some(c => /own rules name no unit or narrow keyword/.test(c.textContent)));
+  assert.match(q("lc-out").textContent, /Fun score [\d.]+: each interaction counts 1/);
+  const aorCard = cards.findIndex(c => /Army of Renown: Grand Host/.test(c.textContent));
+  w.document.querySelector(`[data-lc-open="${aorCard}"]`).click();
+  assert.match(q("lc-text").value, /Army of Renown - Grand Host/);
+  assert.match(q("lc-out").textContent, /Which units an Army of Renown allows is not in the rules data/);
+  // deep dive every army: one best list per army
+  q("lc-dive-all").click(); for (let i = 0; i < 6; i++) await tick();
+  assert.match(q("lc-gallery").textContent, /^Deep dive: every army/);
+  assert.equal(w.document.querySelectorAll(".lc-card").length, 1, "one army in this test");
+  assert.match(q("lc-st").textContent, /Deep dive done: 1 army\./);
   // kind to the opponent off: never fewer interactions listed
   const on = w.document.querySelectorAll(".lc-it").length;
   q("lc-friendly").checked = false; q("lc-friendly").dispatchEvent(new w.Event("change"));
