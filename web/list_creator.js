@@ -164,10 +164,10 @@
   const restrict = s => { const m = String(s && s.text || "").replace(/[’‘`]/g, "'").match(/^([A-Z][A-Za-z' \-]+?) models? only/); return m ? up(m[1]) : null; };
   const fitsRestrict = (u, need) => !need || need.split(/\s+or\s+|\s*\/\s*/).some(alt => alt.split(" ").every(w => kws(u).some(k => k.split(" ").includes(w))));
   // the first sentence of a rule that mentions the thing we matched, so the page can quote it
-  function quote(text, needle) {
+  function quote(text, needle, grant) {
     const t = clean(text).replace(/\s+/g, " ").trim(), parts = t.split(/(?<=[.!?])\s+(?=[A-Z(])/);
     const n = norm(needle);
-    const hit = n ? parts.find(p => norm(p).includes(n)) : null;
+    const hit = n ? parts.find(p => norm(p).includes(n) && (!grant || /keyword|as if it/i.test(p))) || parts.find(p => norm(p).includes(n)) : null;
     const s = hit || parts.find(p => !/^(when|target|declare):?$/i.test(p)) || t;
     return s.length > 260 ? s.slice(0, 257) + "…" : s;
   }
@@ -190,7 +190,7 @@
       it.score = +(it.niche * 2 + (it.kind === "grant" || it.kind === "names" ? 0.6 : it.kind === "crit" || it.kind === "leader" ? 0.4 : 0.2)).toFixed(3);
       out.push(it);
     };
-    const Q = (s, needle) => ({source: srcLabel(s), text: quote(s.text, needle), full: s.text});
+    const Q = (s, needle, grant) => ({source: srcLabel(s), text: quote(s.text, needle, grant), full: s.text});
     // where a unit rule applies: "while this model is leading a unit" -> the units it can lead
     const leadScope = s => s.kind === "ability" && /while this model is leading a unit|models in that unit|the unit it is leading/i.test(s.text) ? (byName.get(s.owner)?.leads || []).filter(n => byName.has(n)) : null;
 
@@ -267,7 +267,7 @@
           add({kind: "grant", source: s, partner: u, units: us, scope: s.scope || u.scope, scopes: [s.scope, u.scope].filter(Boolean), keyword: k,
             title: `${srcLabel(s)} gives ${k}, which ${srcLabel(u)} needs`,
             why: `${recv[recv.length - 1] || "The bearer"} does not normally have ${k}. This rule gives it ${k}, and ${srcLabel(u)} asks for a ${k} unit, so the first rule opens up the second.`,
-            quotes: [Q(s, k), Q(u, k)]});
+            quotes: [Q(s, k, true), Q(u, k)]});
         }
       }
     }
