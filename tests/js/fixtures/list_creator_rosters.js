@@ -48,7 +48,12 @@ const aos = {
     {name: "Night Bolt", kind: "Spell Lore", group: "Lore of Night", text: "Declare: Pick a friendly WIZARD to cast this spell, pick a visible enemy unit within 18\" of it to be the target, then make a casting roll of 2D6. Effect: Inflict D3 mortal damage on the target."},
     {name: "Veil", kind: "Heroic Traits", group: "Heroic Traits", text: "Effect: Subtract 1 from hit rolls for shooting attacks that target this unit."},
     {name: "Undying", kind: "Battle Traits", group: "Battle Traits", text: "Effect: Heal (1) each friendly unit."},
-    {name: "Renown Rule", kind: "Grand Host", group: "Battle Traits", text: "Effect: Friendly Night Knights units have WARD (5+)."}
+    {name: "Renown Rule", kind: "Grand Host", group: "Battle Traits", text: "Effect: Friendly Night Knights units have WARD (5+)."},
+    {name: "Moonlit Charge", kind: "Grand Host", group: "Heroic Traits", text: "Effect: While a friendly Grave Archers unit is wholly within 12\" of this unit, add 1 to its run rolls."},
+    {name: "Court Hymn", kind: "Grand Host", group: "Grand Host Prayer Lore", text: "Declare: Pick a friendly PRIEST to chant this prayer. Effect: Heal (D3) a friendly unit."},
+    {name: "Spear Drill", kind: "Spear Host", group: "Battle Traits", text: "Effect: Friendly Grave Archers units can run and still shoot."},
+    {name: "Spear Order", kind: "Spear Host", group: "Regiment Abilities", text: "Effect: Friendly Night Knights units add 1 to charge rolls."},
+    {name: "Old Scars", kind: "Old Scars", group: "Old Scars", text: "Effect: Friendly Night Knights units add 1 to wound rolls."}
   ]
 };
 const freqAos = {factions: {Testers: {lists: 40, units: {"Grave Archers": 36, "Night Knights": 2}}}};

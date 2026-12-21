@@ -97,7 +97,8 @@ assert.equal(LC.build({game: "40k", faction: "Empty", units: [], detachments: []
   assert.ok(find(its, "crit", /Thirst .* with Night Knights/), "5+ crits meet a Crit (Mortal) weapon");
   assert.ok(find(its, "gate", /Thirst .* for CAVALRY/));
   const veil = its.find(i => i.source.name === "Veil"); if (veil) assert.ok(veil.feelbad.length);
-  assert.ok(!its.some(i => i.source.name === "Renown Rule"), "Army of Renown rule tables are not read");
+  const rr = its.find(i => i.source.name === "Renown Rule");
+  assert.ok(rr && rr.source.aor === "Grand Host", "Army of Renown rules are read, scoped to that Army of Renown");
   assert.ok(!its.some(i => i.units.includes("Wandering Band") || i.units.includes("Grave Wall")), "Regiments of Renown and faction terrain are left out");
 }
 // ---- AoS build: regiments pass the page's own regiment check
@@ -113,6 +114,42 @@ for (let seed = 1; seed <= 10; seed++) {
   assert.ok(r.picks.every(p => !p.enh || !p.unit.keywords.includes("UNIQUE")), "no enhancement on a UNIQUE hero");
   if (r.picks.some(p => p.enh === "Moon Lantern")) assert.equal(r.lore["Spell Lore"], "Lore of Night", "the lore the artefact opens up is picked");
   assert.ok(!r.picks.some(p => p.enh === "Veil"), "no feel-bad heroic trait");
-  assert.match(r.text, /^Testers\nBattle Formation: /);
+  assert.match(r.text, /^Testers\n(Battle Formation: |Army of Renown - )/);
+}
+// ---- Armies of Renown (AoS): their own rules, no battle formation, no extra lore; Spearhead and Path to Glory tables are not armies
+{
+  assert.deepEqual(LC.armiesOfRenown(F.aos), ["Grand Host"], "Spear Host has Regiment Abilities (Spearhead); Old Scars has no battle traits");
+  assert.deepEqual(LC.scopesOf(F.aos, "aos"), ["Night Riders", "Shield Line", LC.AOR + "Grand Host"]);
+  const its = LC.interactions(F.aos, "aos", {freq: F.freqAos});
+  const aor = its.find(i => /Moonlit Charge \(Grand Host heroic trait\) names Grave Archers/.test(i.title));
+  assert.ok(aor, "an Army of Renown heroic trait is read"); assert.equal(aor.scope, LC.AOR + "Grand Host");
+  assert.ok(!its.some(i => /Spear|Old Scars/.test(i.source.name)));
+  const r = LC.build(F.aos, "aos", {freq: F.freqAos, seed: 2, seedId: aor.id, aosList: AL});
+  assert.equal(r.scope, LC.AOR + "Grand Host");
+  assert.match(r.text, /^Testers\nArmy of Renown - Grand Host\nGeneral's Regiment/, "no battle formation and no lore lines");
+  assert.ok(r.picks.some(p => p.enh === "Moonlit Charge"));
+  assert.ok(r.used.every(it => !it.source.aor || it.source.aor === "Grand Host") && !r.used.some(it => /Thirst/.test(it.title)), "the faction's own formations don't apply in an Army of Renown");
+  const m = LP.parse(F.aos, r.text, "aos"); assert.deepEqual(m.missed, []); assert.deepEqual(AL.check(m.found, F.aos).issues, []);
+  // and a formation build never uses Army of Renown rules
+  for (let seed = 1; seed <= 6; seed++) { const b = LC.build(F.aos, "aos", {freq: F.freqAos, seed, aosList: AL}); if (!b.scope.startsWith(LC.AOR)) assert.ok(!b.used.some(it => it.source.aor) && !b.picks.some(p => p.enh === "Moonlit Charge")); }
+}
+
+// ---- deep dive: one list per detachment / formation / Army of Renown whose own rules link to units, best first
+{
+  const d = LC.deepDive(F.aos, "aos", {freq: F.freqAos, aosList: AL});
+  assert.deepEqual(d.map(r => r.scope).sort(), ["Army of Renown: Grand Host", "Night Riders", "Shield Line"], "a list for every formation and Army of Renown");
+  assert.equal(d.find(r => r.scope === "Shield Line").own, 0, "Shield Line's rule names no unit or keyword, so its list comes from unit rules");
+  assert.ok(d.find(r => r.scope === "Night Riders").own > 0);
+  for (let i = 1; i < d.length; i++) assert.ok(d[i - 1].fun >= d[i].fun, "sorted by fun score");
+  assert.equal(new Set(d.map(r => r.picks.map(p => p.unit.name + (p.enh ? "+" + p.enh : "")).sort().join("|"))).size, d.length, "no two lists with the same units and enhancements");
+  for (const r of d) { assert.equal(r.fun, LC.funScore(r)); const m = LP.parse(F.aos, r.text, "aos"); assert.deepEqual(AL.check(m.found, F.aos).issues, []); }
+  const d40 = LC.deepDive(F.forty, "40k", {freq: F.freq40});
+  assert.deepEqual(d40.map(r => r.scope).sort(), ["Other Host", "Test Host"]);
+  assert.equal(d40.find(r => r.scope === "Other Host").own, 0, "Other Host's rule links to nothing");
+  assert.equal(d40[0].scope, "Test Host", "the detachment whose rules link up scores higher");
+  assert.deepEqual(d40[0].issues, []);
+  // fun score as stated: sum of (1 + uncommon) per interaction, plus 0.5 per kind
+  const r = d40[0], kinds = new Set(r.used.map(i => i.kind)).size;
+  assert.equal(r.fun, +(r.used.reduce((a, i) => a + 1 + i.niche, 0) + 0.5 * kinds).toFixed(2));
 }
 console.log("list_creator ok");
