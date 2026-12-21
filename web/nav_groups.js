@@ -35,8 +35,17 @@
     const ver = doc.createElement("span");
     ver.className = "nav-version src"; ver.dataset.navVersion = "";
     nav.append(ver);
-    // Choosing a section closes the menu.
-    more.addEventListener("click", e => { if (e.target.closest("a")) more.open = false; });
+    // On phones the list opens as a sheet over a dimmed page; a Close button ends it.
+    const close = doc.createElement("button");
+    close.type = "button"; close.className = "nav-more-close"; close.textContent = "Close";
+    more.querySelector(".nav-more-list").append(close);
+    // Choosing a section, Close, a tap outside the list or Escape closes the menu.
+    more.addEventListener("click", e => {
+      if (e.target.closest("a") || e.target === close) { more.open = false; return; }
+      if (more.open && !e.target.closest(".nav-more-list, summary")) { e.preventDefault(); more.open = false; }
+    });
+    doc.addEventListener("click", e => { if (more.open && !more.contains(e.target)) more.open = false; });
+    doc.addEventListener("keydown", e => { if (e.key === "Escape" && more.open) { more.open = false; more.querySelector("summary").focus(); } });
     return true;
   }
   function mark(nav, hash) {
