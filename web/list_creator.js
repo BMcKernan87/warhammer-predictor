@@ -600,6 +600,17 @@
     const general = (mustGen && picks.find(p => mustGen.includes(p.unit.name) && p.reg && p.reg.hero === p)) || picks.find(p => has(p.unit, "WARMASTER") && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && p.reason === "key piece" && (game !== "aos" || p.reg && p.reg.hero === p)) || picks.find(p => isChar(p.unit, game) && (game !== "aos" || p.reg && p.reg.hero === p));
     if (general) general.warlord = true;
     if (game === "aos" && general) { const i = regs.indexOf(general.reg); if (i > 0) { regs.splice(i, 1); regs.unshift(general.reg); } general.reg.general = true; fill(); }
+    // AoS: points left over once no unit fits are spent reinforcing units (double size, double cost): not a 1-model,
+    // UNIQUE or HERO unit, nor one whose battle profile says it cannot be reinforced; theme and interaction units first
+    if (game === "aos" && opts.reinforce !== false) {
+      const inUse = new Set(used.flatMap(it => it.units));
+      const can = p => !p.reinforced && !p.rider && !has(p.unit, "HERO") && !has(p.unit, "UNIQUE") && models(p.unit, game) > 1 && !/cannot be reinforced/i.test(p.unit.notes || "") && spent() + p.pts <= points;
+      for (let guard = 0; guard < 20; guard++) {
+        const c = picks.filter(can).sort((a, b) => ((core && core.has(b.unit.name)) - (core && core.has(a.unit.name))) || (inUse.has(b.unit.name) - inUse.has(a.unit.name)) || b.pts - a.pts)[0];
+        if (!c) break;
+        c.reinforced = true; c.pts *= 2; c.models *= 2;
+      }
+    }
     // lores (AoS): the ones an interaction uses, else the least used one in the army's rules
     // an Army of Renown's lores come with it, so none is picked
     if (game === "aos" && !isAor) for (const k of ["Spell Lore", "Prayer Lore", "Manifestation Lore"]) {
@@ -701,6 +712,7 @@
         for (const p of ps) {
           // the page's list reader takes "(General)" or "(points)" on a line, not both, so the general's line has no points
           L.push(`• ${p.models > 1 ? p.models + " " : ""}${p.unit.name}${p.warlord ? " (General)" : ` (${p.pts})`}`);
+          if (p.reinforced) L.push("  ◦ Reinforced");
           if (p.enh) { const e = res.enhs.find(x => x.name === p.enh); L.push(`  • ${e && /Heroic/.test(e.table) ? "Heroic Trait" : e && /Monstrous/.test(e.table) ? "Monstrous Trait" : "Artefact"}: ${p.enh}`); }
         }
       });

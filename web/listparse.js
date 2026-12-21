@@ -195,7 +195,9 @@
       let enhParen = false;
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
       let isGeneral = false;
-      for (let k = 0, pm2; k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
+      // a warscroll whose own name ends in brackets ("Pusgoyle Blightlords (1 model)") keeps them
+      const bracketName = idx.units.some(x => /\)\s*$/.test(x.name) && norm(x.name) === norm(name));
+      for (let k = 0, pm2; !bracketName && k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
         if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true;
         // AoS: "(Headstompa)" names the role a HERO joins a regiment as; only a known enhancement name is an enhancement
         else if (game === "aos" && !aosEnh.has(norm(pm2[2])) && !joinAs) joinAs = pm2[2].trim();

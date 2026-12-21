@@ -56,4 +56,10 @@ assert.deepStrictEqual(LP.parse(AR, "Test Host (2000 points)\nGeneral's Regiment
   assert.deepStrictEqual(m.found.map(e => [e.unit.name, e.models]), [["Terminator Assault Squad", 5]], "unit read");
   assert.deepStrictEqual(m.dets, ["Terminator Assault"], "detachment still read from its own line");
 }
+// a warscroll named with brackets is not read as its bracket-less twin plus a role, and reinforced is read
+{
+  const PB = {faction: "Rot", units: [{name: "Pusgoyle Blightlords", keywords: ["CAVALRY"], stats: {UnitSize: "2", Cost: "180"}}, {name: "Pusgoyle Blightlords (1 model)", keywords: ["CAVALRY"], stats: {UnitSize: "1", Cost: "110"}}, {name: "Nurglings", keywords: ["INFANTRY"], stats: {UnitSize: "3", Cost: "100"}}]};
+  const m = LP.parse(PB, "Rot\nGeneral's Regiment\n• Pusgoyle Blightlords (1 model) (110)\n• Pusgoyle Blightlords (180)\n• 6 Nurglings (200)\n  ◦ Reinforced", "aos");
+  assert.deepStrictEqual(m.found.map(e => [e.unit.name, e.models, !!e.reinforced]), [["Pusgoyle Blightlords (1 model)", 1, false], ["Pusgoyle Blightlords", 2, false], ["Nurglings", 6, true]]);
+}
 console.log("list reader: all checks passed");
