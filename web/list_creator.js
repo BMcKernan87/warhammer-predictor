@@ -818,7 +818,7 @@
       const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
         <h3>${esc(res.army || res.faction)}${res.theme ? " · " + esc(res.theme.title) : ""} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
-        ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.</p>` : ""}
+        ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${res.themeShare >= 1 ? "Every point is spent on theme units." : `${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.`}</p>` : ""}
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
         ${notes.length ? `<p class="note">${esc(notes.join(" "))}</p>` : ""}
