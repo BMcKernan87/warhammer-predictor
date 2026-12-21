@@ -77,10 +77,21 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.match(html, /WHRenown\.check\(roster, m\.found\)/, "Matchup's list check runs the roster check too");
   // themes: the select lists them by kind; a themed list says so; Thematic lists builds one per theme
   assert.deepEqual([...q("lc-theme").querySelectorAll("optgroup")].map(g => g.label), ["Armies of Renown", "Sub-factions and orders"]);
-  q("lc-theme").value = "kw:VAMPIRE"; q("lc-go").click();
+  // Build by: rules (theme picker hidden) or theme; an unset interaction type or theme is picked by the tool, which says so
+  assert.equal(q("lc-theme-l").hidden, true, "rules mode hides the theme picker");
+  assert.equal(q("lc-kind").value, ""); assert.equal(q("lc-kind").options[0].textContent, "Let the tool choose");
+  q("lc-go").click();
+  assert.match(q("lc-out").querySelector(".lc-picked").textContent, /^Chosen for you: interaction type (rules that name another unit|rules for a rare keyword|keyword hand-offs|critical-hit engines|any)\. Set them yourself to choose\.$/);
+  assert.ok(!/· Vampire ·/.test(q("lc-out").querySelector("h3").textContent), "rules mode: no theme");
+  q("lc-mode").value = "theme"; q("lc-mode").dispatchEvent(new w.Event("change"));
+  assert.equal(q("lc-theme-l").hidden, false);
+  q("lc-go").click();
+  assert.match(q("lc-out").querySelector(".lc-picked").textContent, /^Chosen for you: theme (Grand Host|Vampire), interaction type /);
+  q("lc-theme").value = "kw:VAMPIRE"; q("lc-kind").value = "crit"; q("lc-go").click();
   assert.match(q("lc-out").querySelector("h3").textContent, /Testers · Vampire · /);
   assert.match(q("lc-out").textContent, /Theme: Every key unit has the VAMPIRE keyword/);
-  q("lc-theme").value = "";
+  assert.equal(q("lc-out").querySelector(".lc-picked"), null, "nothing left for the tool to choose");
+  q("lc-theme").value = ""; q("lc-kind").value = ""; q("lc-mode").value = "rules"; q("lc-mode").dispatchEvent(new w.Event("change"));
   q("lc-themes").click(); await tick(); await tick();
   assert.match(q("lc-gallery").textContent, /^Thematic lists: Testers/);
   assert.ok(w.document.querySelectorAll(".lc-card").length >= 1);

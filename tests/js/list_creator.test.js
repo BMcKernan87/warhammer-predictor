@@ -190,4 +190,22 @@ for (let seed = 1; seed <= 10; seed++) {
   assert.ok(d.length >= 1 && d.every(r => r.themeShare >= 0.5));
   for (let i = 1; i < d.length; i++) assert.ok(d[i - 1].themeShare >= d[i].themeShare);
 }
+// ---- the tool's own picks for an unset interaction type or theme
+{
+  const its = LC.interactions(F.forty, "40k", {freq: F.freq40}), ts = LC.themes(F.forty, "40k");
+  const kinds = new Set(), picked = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const c = LC.choose(its, ts, {seed, kind: "", theme: "auto", friendly: true, game: "40k"});
+    assert.ok(c.auto.kind && c.auto.theme && ts.includes(c.theme));
+    assert.ok(its.some(it => it.kind === c.kind && !it.feelbad.length && it.units.some(n => c.theme.core.includes(n))), "a type with a usable interaction in the theme");
+    kinds.add(c.kind); picked.add(c.theme.id);
+    assert.deepEqual(LC.choose(its, ts, {seed, kind: "", theme: "auto", friendly: true}).kind, c.kind, "same seed, same pick");
+  }
+  assert.ok(picked.size === ts.length, "every theme gets picked over the seeds");
+  assert.ok(kinds.size >= 2, "more than one type gets picked");
+  const set = LC.choose(its, ts, {seed: 3, kind: "crit", theme: "ch:Grand Herald"});
+  assert.deepEqual([set.kind, set.theme.id, set.auto.kind, set.auto.theme], ["crit", "ch:Grand Herald", false, false], "what the user set is kept");
+  assert.equal(LC.choose(its, ts, {seed: 3, kind: "", theme: ""}).theme, null, "rules mode: no theme");
+  assert.ok(!["leader"].includes(LC.choose(LC.interactions(F.aos, "aos", {freq: F.freqAos}), [], {seed: 1, kind: "", theme: "", game: "aos"}).kind), "no Leader gifts in AoS");
+}
 console.log("list_creator ok");
