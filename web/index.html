@@ -299,6 +299,10 @@ fieldset.ot-pick{display:block}
 @media (max-width:700px){.ot-thumbs{grid-template-columns:1fr}}
 .rm-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end}
 .rm-top textarea{min-height:110px}
+#lc-text{min-height:260px;width:100%;font-family:"IBM Plex Mono",monospace;font-size:.85rem}
+.lc-q{margin:6px 0 6px 2px;padding:4px 10px;border-left:3px solid var(--brass);font-size:.9rem}
+.lc-why li{margin:0 0 10px}
+.lc-it summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .rm-from{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;min-height:44px}
 .rm-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0 4px}
 .rm-bar label.chk{display:flex;flex-direction:row;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--ink);font-weight:400;min-height:44px}
@@ -355,6 +359,7 @@ fieldset.ot-pick{display:block}
   <a href="#predict" data-view="predict">Matchup</a>
   <a href="#tactics" data-view="tactics">Tactics</a>
   <a href="#reminders" data-view="reminders">Reminders</a>
+  <a href="#lists" data-view="lists">List creator</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
   <a href="#units" data-view="units">Unit review</a>
@@ -632,6 +637,12 @@ fieldset.ot-pick{display:block}
   <div id="rm-out"></div>
 </section>
 
+<section id="v-lists" hidden>
+  <h2>List creator</h2>
+  <p class="note" style="margin-top:-4px">Builds a list around an uncommon interaction in the army's rules: a rule that names another unit, a rule for a rare keyword, a keyword hand-off, a Leader gift or a critical-hit engine. It aims for lists that are fun to play and fun to play against, not for win rate. Uncommon means rarely seen in event lists.</p>
+  <div id="lc-host"></div>
+</section>
+
 <section id="v-factions" hidden>
   <h2>Faction win rates</h2>
   <p class="note" style="margin-top:-4px">Raw rate counts draws as half a win; mirror matches excluded. Skill-adjusted is the expected rate against an average army once the strength of each faction's players is accounted for. The bar shows the 95% range around the raw rate; the line marks 50%.</p>
@@ -866,6 +877,7 @@ fieldset.ot-pick{display:block}
 <script src="aos_play.js"></script>
 <script src="tactics_ui.js"></script>
 <script src="reminders.js"></script>
+<script src="list_creator.js"></script>
 <script src="builds.js"></script>
 <script src="delivery.js"></script>
 <script src="decision_critique.js"></script>
@@ -1275,7 +1287,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "tactics", "reminders", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "tactics", "reminders", "lists", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   if(typeof WHLearning!=="undefined") WHLearning.route(view);
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
@@ -2125,6 +2137,26 @@ async function boot() {
   document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); renderMetaPanel(); }); $("#gp-go").addEventListener("click", askPlans);
   await setGame("40k");
   if (typeof initReminders === "function") initReminders();
+  initListCreator();
+}
+// List creator tab (web/list_creator.js): its lists go into Army A or B through the same steps as choosing an army by hand
+function initListCreator() {
+  if (typeof WHListCreator === "undefined" || !$("#lc-host")) return;
+  const panel = WHListCreator.mount($("#lc-host"), {
+    game: () => GAME, armies: armyList, rulesFor, parse: (r, t, g) => ListParse.parse(r, t, g),
+    preferred: () => $("#fa").value,
+    use: async (side, res) => {
+      clearTimeout(mt); ATTACH[side] = {};
+      $("#f" + side).value = res.army || res.faction;
+      await fillDets($("#d" + side), res.army || res.faction, res.scope || "");
+      $("#l" + side).value = res.text;
+      await refreshMatches(); render();
+      location.hash = "#predict";
+    }
+  });
+  const show = () => { if (location.hash === "#lists") panel.refresh(); };
+  window.addEventListener("hashchange", show); show();
+  $("#g40k").addEventListener("click", () => setTimeout(show)); $("#gaos").addEventListener("click", () => setTimeout(show));
 }
 window.addEventListener("hashchange", route);
 boot().catch(e => { document.querySelector("main").innerHTML = `<p class="warn">The page data failed to load (${esc(e.message)}). Reload the page; if it persists, ask Claude to republish it.</p>`; });
