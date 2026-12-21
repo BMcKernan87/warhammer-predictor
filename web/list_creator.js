@@ -724,6 +724,22 @@
     return issues;
   }
 
+  // ---------- the tool's own picks for what the user left unset ----------
+  const KIND_NAME = {names: "rules that name another unit", gate: "rules for a rare keyword", grant: "keyword hand-offs", leader: "Leader gifts", crit: "critical-hit engines", any: "any"};
+  // opts.kind "" = the tool picks one of the types that have an interaction it can use (in the theme, when there is one);
+  // opts.theme "auto" = the tool picks one of the army's themes; "" = no theme. Seeded, so "Another list" moves on.
+  function choose(its, ts, opts = {}) {
+    const R = rng((opts.seed || 1) * 7919 + 13), auto = {kind: !opts.kind, theme: opts.theme === "auto"};
+    const theme = auto.theme ? (ts && ts.length ? ts[Math.floor(R() * ts.length)] : null) : (ts || []).find(t => t.id === opts.theme) || null;
+    let kind = opts.kind || "";
+    if (auto.kind) {
+      const usable = (its || []).filter(it => !(opts.friendly !== false && it.feelbad.length) && (!theme || it.units.some(n => theme.core.includes(n))) && !(opts.game === "aos" && it.kind === "leader"));
+      const kinds = [...new Set(usable.map(it => it.kind))].sort();
+      kind = kinds.length ? kinds[Math.floor(R() * kinds.length)] : "";
+    }
+    return {theme, kind, auto};
+  }
+
   // ---------- page panel ----------
   function mount(host, ctx) {
     const st = {game: null, army: null, rules: null, its: [], seedNo: 1, kind: "", res: null, freq: {}};
@@ -736,8 +752,9 @@
         <div class="rm-top">
           <label for="lc-f">Army<select id="lc-f"></select></label>
           <label for="lc-pts">Points<select id="lc-pts"><option>1000</option><option>1500</option><option selected>2000</option><option>2500</option></select></label>
-          <label for="lc-theme">Theme<select id="lc-theme"><option value="">No theme</option></select></label>
-          <label for="lc-kind">Interaction type<select id="lc-kind"><option value="">Any</option><option value="names">Rules that name another unit</option><option value="gate">Rules for a rare keyword</option><option value="grant">Keyword hand-offs</option><option value="leader">Leader gifts (40K)</option><option value="crit">Critical-hit engines</option></select></label>
+          <label for="lc-mode">Build by<select id="lc-mode"><option value="rules">Rules interactions</option><option value="theme">Theme</option></select></label>
+          <label for="lc-theme" id="lc-theme-l" hidden>Theme<select id="lc-theme"><option value="">Let the tool choose</option></select></label>
+          <label for="lc-kind">Interaction type<select id="lc-kind"><option value="">Let the tool choose</option><option value="names">Rules that name another unit</option><option value="gate">Rules for a rare keyword</option><option value="grant">Keyword hand-offs</option><option value="leader">Leader gifts (40K)</option><option value="crit">Critical-hit engines</option></select></label>
         </div>
         <div class="rm-bar">
           <label class="chk"><input type="checkbox" id="lc-friendly" checked> Kind to the opponent</label>
@@ -775,7 +792,7 @@
       st.its = interactions(rules, g, {freq: f});
       st.themes = themes(rules, g, {renown: st.renown});
       const grp = (k, label) => { const ts = st.themes.filter(t => t.kind === k); return ts.length ? `<optgroup label="${label}">${ts.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join("")}</optgroup>` : ""; };
-      q("lc-theme").innerHTML = `<option value="">No theme</option>${grp("renown", "Armies of Renown")}${grp("keyword", "Sub-factions and orders")}${grp("character", "Named characters")}`;
+      q("lc-theme").innerHTML = `<option value="">Let the tool choose</option>${grp("renown", "Armies of Renown")}${grp("keyword", "Sub-factions and orders")}${grp("character", "Named characters")}`;
       const S = shareFn(f, rules.faction);
       q("lc-st").textContent = `${st.its.length} interaction${st.its.length === 1 ? "" : "s"} found in the ${rules.faction} rules.` + (S.known ? ` How uncommon a unit is comes from ${S.lists} event lists.` : " No event-list counts for this army, so every unit counts as equally common.");
       st.res = null; q("lc-out").innerHTML = ""; renderList();
@@ -791,11 +808,15 @@
     }
     function run(seedId) {
       if (!st.rules) return;
-      const g = ctx.game(), k = q("lc-kind").value;
-      const pool = st.its.filter(it => !k || it.kind === k);
-      const theme = (st.themes || []).find(t => t.id === q("lc-theme").value) || null;
-      const res = build(st.rules, g, {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, interactions: pool, renown: st.renown, theme, scope: theme && theme.scope});
+      const g = ctx.game(), byTheme = !seedId && q("lc-mode").value === "theme";
+      // an unset theme or interaction type is picked by the tool, from this list's seed, and the list says what it picked
+      const pick = choose(st.its, st.themes, {seed: st.seedNo, kind: seedId ? "" : q("lc-kind").value, theme: byTheme ? q("lc-theme").value || "auto" : "", friendly: q("lc-friendly").checked, game: g});
+      const opts = {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, renown: st.renown, theme: pick.theme, scope: pick.theme && pick.theme.scope};
+      let res = build(st.rules, g, {...opts, interactions: pick.kind ? st.its.filter(it => it.kind === pick.kind) : st.its});
+      // a picked interaction type that can't make a list here gives way to every type
+      if (!res.ok && pick.kind && pick.auto.kind) { res = build(st.rules, g, {...opts, interactions: st.its}); pick.kind = ""; }
       res.army = q("lc-f").value; res.rules = st.rules;
+      res.picked = {theme: pick.auto.theme && pick.theme ? pick.theme.title : null, kind: pick.auto.kind ? pick.kind || "any" : null};
       show(res);
     }
     function show(res) {
@@ -818,6 +839,7 @@
       const more = res.used.slice(1);
       q("lc-out").innerHTML = `<div class="card lc-res">
         <h3>${esc(res.army || res.faction)}${res.theme ? " · " + esc(res.theme.title) : ""} · ${esc(res.scope || (g === "aos" ? "no battle formation" : "no detachment"))} · ${res.total} / ${res.points} points</h3>
+        ${res.picked && (res.picked.theme || res.picked.kind) ? `<p class="note lc-picked">Chosen for you: ${esc([res.picked.theme ? "theme " + res.picked.theme : "", res.picked.kind ? "interaction type " + (KIND_NAME[res.picked.kind] || res.picked.kind) : ""].filter(Boolean).join(", "))}. Set them yourself to choose.</p>` : ""}
         ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${res.themeShare >= 1 ? "Every point is spent on theme units." : `${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.`}</p>` : ""}
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
@@ -892,10 +914,11 @@
     });
     q("lc-f").addEventListener("change", load);
     q("lc-kind").addEventListener("change", renderList);
+    q("lc-mode").addEventListener("change", () => { q("lc-theme-l").hidden = q("lc-mode").value !== "theme"; });
     q("lc-friendly").addEventListener("change", renderList);
     return {refresh: fill, state: st};
   }
 
-  const api = {VERSION, AOR, sources, interactions, build, deepDive, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
+  const api = {VERSION, AOR, sources, interactions, build, deepDive, choose, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, rng};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHListCreator = api;
 })(typeof window !== "undefined" ? window : globalThis);
