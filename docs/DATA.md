@@ -1696,3 +1696,28 @@ Only keywords used for our own units count: "friendly X", "X units from your arm
 **Kind to the opponent** (on by default) leaves out interactions and units whose rules match a feel-bad pattern: can't be targeted, −1 to hit against it, denying the opponent's stratagems or commands, and stopping the opponent charging, shooting or fighting. The page names the pattern on each interaction it would leave out.
 
 **Not modelled.** Two Leaders in one unit, reinforced AoS units, wargear choices, Regiments of Renown, 40K fortifications and allied units. A rule that creates units (rather than needing them) can still show as "names". Checked on the 2026-12-20 rules bundle: every 40K and AoS army builds lists at 8 seeds that the page's list reader reads in full and, for AoS, that pass the regiment check (Titan Legions has no interactions). `tests/js/list_creator.test.js`, `tests/js/list_creator_ui.test.js`.
+
+## Weekly refresh (2026-12-20): collected, waiting for download
+
+Unattended run. Herald results and lists and one transcript were collected in the built-in browser and are held in
+its localStorage. Nothing was downloaded, because no one was there to approve a download, and `data/private/` is not in
+the cloud workspace, so `data.json`, `data_aos.json`, the Herald unit-frequency files and the `meta_*` extras are
+unchanged. Listhammer was not read (its robots.txt still disallows Claude; see 2026-12-08).
+
+- **Herald results** (`__refresh_20261220_40k`, `__refresh_20261220_aos` on tabletop-herald.com), singles events with
+  8+ ranked players finished 13-20 Dec: 40K 12 events (18-20 Dec), 192 players, 249 games; AoS 2 events (19-20 Dec),
+  34 players, 51 games. W/L/D agreed for every AoS pairing and for all but two 40K games, where one player shows no
+  result for that round (Games Island 4. Weihnachtsevent round 2, XX. Schwerter Klingenkreuzen round 3); the importer's
+  checks decide those. Wormshammer 40K XXXVIII has 4 pairings with a player missing from the rankings, which were
+  not stored. Miniturnier Finale Season 3 has no round-3 pairings. Left out: FFO Battle (4 players), team and 2 vs 2
+  events. 26 40K players and no AoS players show no army.
+- **Army lists** (`__refresh_20261220_lists`): 212 40K lists from the 12 events (one dialog in Miniturnier Finale did
+  not open) and 37 AoS lists from the 2 events, from the public Lists tab.
+- **Worldwide unit counts** (`web/unitfreq_world_40k.json`): GrimSlate archived one new event outside Germany,
+  Everwinter 2026 (Danvers, MA, 11-14 Dec, 144 players). Its 6 top lists were added to the counts, which now cover
+  117 lists from 12 events and 28 armies (World Eaters is new). Only unit names, army and placing were read.
+- **Tabletop Titans** (`__tt_20261220` on youtube.com): one new 11th-edition battle report, World Eaters v White
+  Scars (published 19 Dec, 447 transcript segments). Not in the frozen fresh-game set. No new AoS battle reports.
+- **Checks:** 55 Python tests and 168 JS test scripts pass, and the staged page passes `tools/smoke.js` at 400px and
+  1280px. `tools/a11y.js` fails on 3 target-size findings: the per-unit selects in the 40K table view (Orks example)
+  are 23px tall. The page published from fe1169b has the same 3, so this refresh did not cause them; not fixed here.
