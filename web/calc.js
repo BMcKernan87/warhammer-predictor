@@ -651,6 +651,7 @@
    * opts: {woundsRemaining} on the first model, {models} alive.
    */
   function resolve(volley, target, game, mods = {}, opts = {}) {
+    if (precisionApplies(volley, target, game, mods, opts)) return resolvePrecision(volley, target, game, mods, opts);
     const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, opts.woundsRemaining && opts.woundsRemaining < (target.modelWounds || [target.wounds])[0]) : null;
     if (!A) { const r = resolveFixed(volley, target, game, mods, opts); if (target.perModel) r.allocation = {order: orderSummary(target), chosen: "only one allocation order"}; return r; }
     let best = null;
@@ -660,6 +661,63 @@
     }
     best.r.allocation = {order: orderSummary(best.t), chosen: A.limited ? "listed order (too many groups to compare)" : A.orders.length > 1 ? "defender's order with the least expected damage, of " + A.orders.length : "only one allocation order"};
     return best.r;
+  }
+  // Precision (40K, 2026-12-22): a weapon with Precision (or mods.precision on its volley entry, Epic Challenge) may
+  // allocate its attacks to a CHARACTER model in the target. Exact: the Precision weapons are resolved first, with the
+  // CHARACTER models at the front of the allocation order; then, for every (models destroyed, wounds left) outcome,
+  // the other weapons are resolved against what is left (defender's order, CHARACTER models still last). Resolving the
+  // Precision weapons first is the attacker's choice of order. Assumes the CHARACTER is visible to every firer.
+  const isPrecise = (v, mods) => !!(v.weapon.precision || (v.mods && v.mods.precision) || mods.precision);
+  function precisionApplies(volley, target, game, mods, opts) {
+    const pm = target.perModel;
+    return game !== "aos" && !opts.noPrecision && !opts.woundsRemaining && Array.isArray(pm) && pm.some(p => p.character) && pm.some(p => !p.character) &&
+      volley.some(v => isPrecise(v, mods));
+  }
+  function resolvePrecision(volley, target, game, mods, opts) {
+    const pm = target.perModel, ch = [], bg = [];
+    pm.forEach((p, i) => (p.character ? ch : bg).push(i));
+    const P = volley.filter(v => isPrecise(v, mods)), R = volley.filter(v => !isPrecise(v, mods));
+    const tP = reorderTarget(target, [...ch, ...bg]), caps = tP.modelWounds, M = caps.length, nC = ch.length;
+    const prefix = [0]; for (const w of caps) prefix.push(prefix[prefix.length - 1] + w);
+    const total = prefix[M], noP = {...mods}; delete noP.precision;
+    const a = resolveFixed(P, tP, game, noP, {...opts, keepState: true});
+    const lost = new Array(total + 1).fill(0), dead = new Array(M + 1).fill(0);
+    let pChar = 0, mass = 0;
+    const rest = [];
+    for (let d = 0; d <= M; d++) for (let l = 0; l < a.state[d].length; l++) {
+      const p = a.state[d][l]; if (!(p > 1e-15)) continue;
+      const lostA = d === M ? total : prefix[d] + (caps[d] - l);
+      if (d === M || !R.length) { lost[lostA] += p; dead[d] += p; if (d >= nC) pChar += p; continue; }
+      let t, o = {...opts, noPrecision: true};
+      if (d < nC) {
+        // the bodyguard is untouched; CHARACTER model d has l wounds left, the ones before it are destroyed
+        const left = [...bg.map(i => pm[i]), {...pm[ch[d]], W: l}, ...ch.slice(d + 1).map(i => pm[i])];
+        t = {...target, perModel: left, modelWounds: left.map(x => x.W), models: left.length};
+      } else {
+        // every CHARACTER model is destroyed: the bodyguard from model d - nC on, that one with l wounds left
+        const left = bg.slice(d - nC).map(i => pm[i]);
+        t = {...target, perModel: left, modelWounds: left.map(x => x.W), models: left.length};
+        if (l < left[0].W) o.woundsRemaining = l;
+      }
+      const r = resolve(R, t, game, noP, o);
+      rest.push({p, r});mass += p;
+      r.woundsLost.forEach((q, k) => { if (q) lost[Math.min(total, lostA + k)] += p * q; });
+      r.modelsDestroyed.forEach((q, k) => { if (q) dead[Math.min(M, d + k)] += p * q; });
+      pChar += d >= nC ? p : p * r.pDestroy;
+    }
+    const note = "Precision: attacks allocated to the CHARACTER first (assumed visible)";
+    const steps = a.steps.map(x => ({...x, probs: {...x.probs, applied: [...(x.probs.applied || []), note]}}));
+    if (rest.length) {
+      // the other weapons: expected values averaged over the Precision outcomes
+      R.forEach((_, i) => {
+        const avg = k => rest.reduce((t, x) => t + x.p * (x.r.steps[i][k] || 0), 0) / mass;
+        steps.push({...rest[0].r.steps[i], attacks: avg("attacks"), hits: avg("hits"), wounds: avg("wounds"), unsaved: avg("unsaved"), mortal: avg("mortal")});
+      });
+    }
+    return {modelsDestroyed: dead, woundsLost: lost, pDestroy: dead[M], expectedDamage: mean(lost), expectedModels: mean(dead), steps,
+      pAtLeastDamage: k => lost.slice(k).reduce((x, y) => x + y, 0), pAtLeastModels: k => dead.slice(k).reduce((x, y) => x + y, 0),
+      precision: {weapons: P.map(v => v.weapon.name), pCharacterDestroyed: pChar},
+      allocation: {order: orderSummary(tP), chosen: "Precision weapons first, CHARACTER models first for them; then the defender's order for the rest"}};
   }
   function resolveFixed(volley, target, game, mods = {}, opts = {}) {
     const M=target.models||1,caps=target.modelWounds||Array(M).fill(target.wounds);
@@ -732,7 +790,7 @@
       lost[Math.max(0, L)] += p;
     }
     return {modelsDestroyed: dead, woundsLost: lost, pDestroy: dead[M], expectedDamage: mean(lost),
-            expectedModels: mean(dead), steps,
+            expectedModels: mean(dead), steps, ...(opts.keepState ? {state} : {}),
             pAtLeastDamage: k => lost.slice(k).reduce((a, b) => a + b, 0),
             pAtLeastModels: k => dead.slice(k).reduce((a, b) => a + b, 0)};
   }

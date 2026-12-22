@@ -40,10 +40,11 @@
     if(g(game)==="aos"){const U=AOS(deps).unitFacts(m,side,deps)[0];return U?{...U,side}:null;}
     return AC(deps).units(m,deps)[0]||null;
   }
-  // one activation; the "with buffs" column of the calculators is used, with only the buffs set here
+  // one activation; the "with buffs" column of the calculators is used, with only the buffs set here.
+  // 40K Precision is resolved without its choice: the reply is worked out from survivors removed bodyguard first.
   function strike(game,U,T,mode,buffs,deps,debuffs){
     const melee=mode==="melee";
-    const R=g(game)==="aos"?AOS(deps).attack.compute(U,T,{mode:melee?"melee":"ranged",buffs},deps):AC(deps).compute(U,T,{mode:melee?"melee":"ranged",buffs,...(debuffs?{debuffs}:{})},deps);
+    const R=g(game)==="aos"?AOS(deps).attack.compute(U,T,{mode:melee?"melee":"ranged",buffs},deps):AC(deps).compute(U,T,{mode:melee?"melee":"ranged",buffs,noPrecision:true,...(debuffs?{debuffs}:{})},deps);
     if(R.status!=="ok")return {status:R.status,reason:R.reason};
     const s=debuffs&&R.full?R.full:R.withBuffs; // "full" = with buffs and the defender's debuffs
     return {status:"ok",mode:melee?"melee":"ranged",volley:R.volley,expectedDamage:s.expectedDamage,expectedModels:s.expectedModels,pDestroy:s.pDestroy,
