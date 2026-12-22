@@ -121,3 +121,26 @@ test("Awakened requires a leader and the Plasmancer affects ranged attacks only"
     assert.equal(r.urLeaderBuffs(l).find(b=>b.key==="c5").scope,"ranged");
   }
 });
+
+test("a rule that excludes Epic Heroes, or belongs to the other phase, is not applied", () => {
+  const u=review();
+  const wrath={key:"ap",re:/\+1 AP/,mods:{ap:1}};
+  const b={...wrath,cond:u.urCond("When a friendly WORLD EATERS CHARACTER unit (excluding EPIC HERO units) is selected to fight, that unit's CHARACTER models' melee attacks can have:\n[CLEAVE 1].Or: +1 AP.",wrath)};
+  assert.equal(u.urApplies(b,vehicle,true,unit("Angron",{kw:["World Eaters","Character","Epic Hero"]})),false);
+  assert.equal(u.urApplies(b,vehicle,true,unit("Slaughterbound",{kw:["World Eaters","Character"]})),true);
+  const D=(phase,text)=>{const c=review(undefined,[{name:"S",detachment:"Bully Boyz",cp:1,turn:"Either player's turn",phase,text}]);return c.urDefStrats("a");};
+  const less="TARGET: One World Eaters unit. EFFECT: subtract 1 from the Damage characteristic of that attack.";
+  assert.equal(D("Fight phase",less)[0].scope,"melee"); assert.equal(D("Shooting phase",less)[0].scope,"ranged"); assert.equal(D("Shooting or Fight phase",less)[0].scope,"");
+  assert.equal(D("Any phase","EFFECT: Your unit has Feel No Pain 4+ against mortal wounds.").length,0);
+  assert.equal(D("Any phase","EFFECT: Your unit has Feel No Pain 5+.")[0].d.fnp,5);
+});
+
+test("a unit's own plain attack rule is in its figures, a conditional one is not", () => {
+  const u=review(), rule=text=>unit("Ex",{abilities:[{name:"Rend and Tear",text}]});
+  const T1="Each time a model in this unit makes a melee attack that targets a MONSTER or VEHICLE unit, until the end of the phase, improve the Damage characteristic of that attack by 1.";
+  const keys=(text,tgt,melee)=>Array.from(u.urOwnAlways({...rule(text),abilities:[{name:"Rend and Tear",text}]},3,tgt,melee),b=>b.key);
+  assert.deepEqual(keys(T1,vehicle,true),["dmg"]); assert.deepEqual(keys(T1,infantry,true),[]); assert.deepEqual(keys(T1,vehicle,false),[]);
+  assert.deepEqual(keys("Each time a model in this unit makes an attack that targets an Afflicted unit, add 1 to the Wound roll.",vehicle,true),[]);
+  assert.deepEqual(keys("Each time a model in this unit makes an attack, if it is within 12\", add 1 to the Hit roll.",vehicle,true),[]);
+  assert.deepEqual(keys("Each time this model makes an attack, you can re-roll the Wound roll.",vehicle,true),[]);
+});

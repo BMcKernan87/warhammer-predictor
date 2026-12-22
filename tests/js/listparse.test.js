@@ -62,4 +62,13 @@ assert.deepStrictEqual(LP.parse(AR, "Test Host (2000 points)\nGeneral's Regiment
   const m = LP.parse(PB, "Rot\nGeneral's Regiment\n• Pusgoyle Blightlords (1 model) (110)\n• Pusgoyle Blightlords (180)\n• 6 Nurglings (200)\n  ◦ Reinforced", "aos");
   assert.deepStrictEqual(m.found.map(e => [e.unit.name, e.models, !!e.reinforced]), [["Pusgoyle Blightlords (1 model)", 1, false], ["Pusgoyle Blightlords", 2, false], ["Nurglings", 6, true]]);
 }
+// an enhancement written after "leading 10 X" is the led unit's own (found grading a White Scars game, 2026-12-22)
+{
+  const R = {faction: "Marines", enhancements: [{name: "Furious Assault", text: "Infantry unit only."}], units: [
+    {name: "Khan", keywords: ["CHARACTER"], models: [{}], weapons: [], composition: ["1 Khan"], points: []},
+    {name: "Sternguard Squad", keywords: ["INFANTRY"], models: [{}], weapons: [], composition: ["5-10 Sternguard"], points: []}]};
+  const enh = t => LP.parse(R, t, "40k").found.map(e => [e.unit.name, e.models, e.enh || null]);
+  assert.deepStrictEqual(enh("Khan (Warlord) leading 10x Sternguard Squad (Furious Assault enhancement)"), [["Khan", 1, null], ["Sternguard Squad", 10, "Furious Assault"]]);
+  assert.deepStrictEqual(enh("Khan leading 10x Sternguard Squad").map(x => x[2]), [null, null]);
+}
 console.log("list reader: all checks passed");

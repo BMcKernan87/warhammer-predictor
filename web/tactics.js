@@ -63,17 +63,34 @@
     return result(missing?"Arrival geometry, phase, faction exception or stratagem eligibility still needs checking.":"Base ingress checks passed for supplied observations.",
       missing?"conditional":"eligible",{chargeProbability:method==="deep-strike"&&finite(enemyDistance)?chargeChance(enemyDistance):null,cost:rapid?1:0,source:CORE});
   }
+  // Can this unit ride in this transport? Reads "a transport capacity of N KEYWORDS models" and "cannot transport X or Y
+  // models". Only a clear no is a no: wording it can't read, or space (capacity), is left for the player to check.
+  function transportAllows(unit,transport){
+    const text=String(transport?.transport||""),up=k=>String(k).toUpperCase().replace(/[’`]/g,"'"),kws=[...(unit?.keywords||[]),unit?.name||""].map(up).filter(Boolean).sort((a,b)=>b.length-a.length);
+    const holds=phrase=>{let rest=" "+up(phrase).replace(/\b(?:MODELS?|UNITS?)\b/g," ").replace(/\s+/g," ").trim()+" ";for(const k of kws)for(const f of [k+"S",k,k.replace(/S$/,"")])rest=rest.replace(" "+f+" ","  ");return !rest.trim();};
+    const any=phrase=>phrase.split(/\s*(?:,|\/|\bor\b|\band\b)\s*/i).filter(Boolean).some(holds);
+    if(/transport capacity of 1 [^.]*units?\b|from the following|all of the following/i.test(text))return true;
+    // "12 ADEPTUS CUSTODES INFANTRY models. Or 1 DREADNOUGHT model", "10 Necron Warrior models and 1 ... model", "up to 6 Battlesuit models"
+    const caps=[...text.matchAll(/(?:transport capacity of|\bor|\band|\bup to) \d+ ([^.(]+?) models?\b/gi)].map(m=>m[1]);
+    if(!caps.length)return true;
+    if(!/[,/]| or | and |\d/i.test(caps.join(""))&&!caps.some(holds))return false;
+    const ex=text.match(/^[^.]*?models? \(excluding ([^)]+?)(?: models?)?\)/i);if(ex&&any(ex[1]))return false;
+    for(const m of text.matchAll(/cannot transport ([^.(]+?) models?\b(?!\s*\(excluding)/gi))if(any(m[1]))return false;
+    return true;
+  }
   function branchPlan(setup={},matches={}){
     const arms={};
     for(const side of ["a","b"]){
       const found=matches[side]?.found||[],upper=side.toUpperCase();
-      const transports=found.filter(e=>e.unit?.transport).map(e=>e.unit.name);
+      const carriers=found.filter(e=>e.unit?.transport).map(e=>e.unit);
       const units=found.map((e,i)=>{
         const u=e.unit||{},abilities=(u.abilities||[]).map(a=>String(a.name||"")).join(" | ");
         const branches=["on table: protected position","on table: forward pressure if access and retaliation permit"];
         if(/\bdeep strike\b/i.test(abilities))branches.push("reserve via Deep Strike if every attached model qualifies and timing is legal");
         if(/\binfiltrators\b/i.test(abilities))branches.push("forward infiltrating setup if all requirements hold");
         if(/\bscouts\b/i.test(abilities))branches.push("Scout move after deployment if eligible");
+        // an attached unit rides together, so every member has to be allowed aboard
+        const party=e.group==null?[u]:found.filter(x=>x.group===e.group).map(x=>x.unit||{}),transports=carriers.filter(t=>t!==u&&party.every(x=>transportAllows(x,t))).map(t=>t.name);
         if(transports.length&&(u.keywords||[]).some(k=>/^infantry$/i.test(k)))branches.push("possible transport passenger; capacity, keywords and placement require verification");
         return {ref:upper+":U"+(i+1),name:u.name||"Unknown",attachment:e.role||null,branches,transportCandidates:branches.some(b=>b.includes("passenger"))?transports:[]};
       });
@@ -104,6 +121,6 @@
     }
     return {differences,status:!complete?"conditional":betterA&&betterB?"tradeoff":betterA?"A-dominates":betterB?"B-dominates":"equal",scope:"Only supplied dimensions; no prediction of opponent behavior or future VP."};
   }
-  const api={CORE,HI_OFFICIAL,CHARGE_OFFICIAL,chargeChance,heroic,precision,reserves,branchPlan,promptBlock,compareDecisions};
+  const api={transportAllows,CORE,HI_OFFICIAL,CHARGE_OFFICIAL,chargeChance,heroic,precision,reserves,branchPlan,promptBlock,compareDecisions};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHTactics=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

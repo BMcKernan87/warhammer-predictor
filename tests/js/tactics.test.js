@@ -37,6 +37,20 @@ assert.equal(T.reserves({...ri,aircraft:true}).status,"ineligible");
 assert.equal(T.reserves({...ri,alreadyTargeted:true}).status,"ineligible");
 assert.equal(T.reserves({...ri,aircraft:null}).status,"conditional");
 assert.equal(T.reserves({...ri,round:1,exceptionSource:"unknown ability"}).status,"ineligible");
+// transports: only units the capacity line allows are offered as passengers, and an attached unit rides together
+{
+  const u=(name,kw,x={})=>({unit:{name,keywords:kw,abilities:[],...x}}),rhino=u("Rhino",["Vehicle","Transport"],{transport:"This model has a transport capacity of 12 World Eaters Infantry models. It cannot transport Possessed or Terminator models."});
+  const zerk=u("Berzerkers",["Infantry","World Eaters"]),eight=u("Eightbound",["Infantry","Possessed","World Eaters"]),lord=u("Invocatus",["Mounted","World Eaters"]);
+  const ride=(...f)=>T.branchPlan({},{a:{found:[...f,rhino]}}).armies.A.units.slice(0,f.length).map(x=>x.transportCandidates.length>0);
+  assert.deepEqual(ride(zerk,eight),[true,false]);
+  assert.deepEqual(ride({...lord,group:1,role:"leader"},{...zerk,group:1,role:"bodyguard"}),[false,false]);
+  const ok=(kw,transport,name="X")=>T.transportAllows({name,keywords:kw},{transport});
+  assert.equal(ok(["Infantry","Necrons"],"This model has a transport capacity of 10 Necron Warrior models and 1 Necrons Infantry Character model.","Necron Warriors"),true);
+  assert.equal(ok(["Infantry","Orks"],"This model has a transport capacity of 12 Beast Snaggas Infantry models."),false);
+  assert.equal(ok(["Infantry","Orks","Beast Snagga"],"This model has a transport capacity of 12 Beast Snaggas Infantry models."),true);
+  assert.equal(ok(["Infantry","Drukhari","Jump Pack"],"This model has a transport capacity of 11 Drukhari Infantry models (excluding Jump Pack models)."),false);
+  assert.equal(ok(["Infantry"],"Some wording this page can't read."),true);
+}
 const b=T.branchPlan({}, {a:{found:[{unit:{name:"Terminators",abilities:[{name:"Deep Strike"}]}},{unit:{name:"Terminator Captain",abilities:[]},role:"leader"}]}});
 assert.deepEqual(b.firstTurns,["A","B"]);
 assert.match(b.armies.A.units[0].branches[2],/every attached model/);
