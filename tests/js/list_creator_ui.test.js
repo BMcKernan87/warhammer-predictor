@@ -19,9 +19,10 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   const {window: w} = new JSDOM(`<!doctype html><div id="host"></div>`, {url: "https://example.org/#lists", runScripts: "outside-only"});
   w.eval(read("aos_listcheck.js")); w.eval(read("aos_renown.js")); w.eval(read("list_creator.js"));
   let game = "40k", used = null;
-  const rules = {"40k": {Testers: F.forty}, aos: {Testers: F.aos}}, freq = {"40k": F.freq40, aos: F.freqAos};
+  let armyNames = ["Testers"];
+  const rules = {"40k": {Testers: F.forty, Rivals: {...F.forty, faction: "Rivals"}}, aos: {Testers: F.aos}}, freq = {"40k": F.freq40, aos: F.freqAos};
   const panel = w.WHListCreator.mount(w.document.getElementById("host"), {
-    game: () => game, armies: () => ["Testers"], rulesFor: async a => rules[game][a], parse: (r, t, g) => LP.parse(r, t, g),
+    game: () => game, armies: () => armyNames, rulesFor: async a => rules[game][a], parse: (r, t, g) => LP.parse(r, t, g),
     fetch: async url => ({ok: true, json: async () => /renown/.test(url) ? F.renown : freq[/aos/.test(url) ? "aos" : "40k"]}),
     use: (side, res) => { used = {side, res}; }
   });
@@ -63,6 +64,15 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   w.document.querySelector("[data-lc-saved-del]").click();
   assert.equal(q("lc-saved").textContent, ""); assert.equal(JSON.parse(w.localStorage.getItem("wh-lc-saved-v1")).length, 0);
   q("lc-go").click();
+  // a fun opponent from another army, then both into Matchup (A = this list, B = the opponent)
+  armyNames = ["Testers", "Rivals"];
+  q("lc-vs").click(); for (let i = 0; i < 4; i++) await tick();
+  assert.match(q("lc-opp").textContent, /Opponent: Rivals/);
+  const theirs = q("lc-opp-text").value;
+  q("lc-play").click(); for (let i = 0; i < 4; i++) await tick();
+  assert.equal(used.side, "b"); assert.equal(used.res.army, "Rivals"); assert.equal(used.res.text, theirs);
+  q("lc-go").click(); assert.equal(q("lc-opp").innerHTML, "", "a new list clears the old opponent");
+  armyNames = ["Testers"];
   // AoS: the regiment check runs on the built list; Leader filter hidden
   game = "aos"; panel.refresh(); await tick(); await tick();
   assert.equal(q("lc-kind").querySelector('option[value="leader"]').hidden, true);

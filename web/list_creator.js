@@ -892,6 +892,7 @@
       </div>
       <div id="lc-gallery"></div>
       <div id="lc-out"></div>
+      <div id="lc-opp"></div>
       <div id="lc-saved"></div>
       <h3>Interactions in this army's rules</h3>
       <p class="note">Found by reading the rules text for five stated patterns. Pick one to build a list around it. Check the quoted wording before you rely on it: a text match is not a rules ruling.</p>
@@ -945,6 +946,29 @@
       res.picked = {theme: pick.auto.theme && pick.theme ? pick.theme.title : null, kind: pick.auto.kind ? pick.kind || "any" : null};
       show(res);
     }
+    // ---- a fun opponent: a list built the same way for another army (seeded), and both into Matchup ----
+    async function opponent() {
+      const me = st.res; if (!me || !me.ok) return;
+      const g = ctx.game(), others = ctx.armies().filter(a => a !== (me.army || me.faction)), R = rng(st.seedNo * 7919 + 1);
+      q("lc-st").textContent = "Finding a fun opponent…";
+      for (let tries = 0; tries < 6 && others.length; tries++) {
+        const army = others.splice(Math.floor(R() * others.length), 1)[0];
+        const rules = await Promise.resolve(ctx.rulesFor(army)).catch(() => null); if (!rules) continue;
+        const its = interactions(rules, g, {freq: st.freqData});
+        const r = build(rules, g, {points: me.points, seed: st.seedNo, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, renown: st.renown, interactions: its});
+        if (!r.ok) continue;
+        r.army = army; r.rules = rules; r.fun = funScore(r); st.opp = r;
+        const issues = r.issues.concat(g === "aos" && ctx.parse && root.WHAoSList ? root.WHAoSList.check(ctx.parse(rules, r.text, g).found, rules).issues : []);
+        q("lc-opp").innerHTML = `<div class="card lc-res"><h3>Opponent: ${esc(army)} · ${esc(r.scope || "")} · ${r.total} / ${r.points} points</h3>
+          <p class="note">Built the same way for a random army: around ${esc(r.used[0].title)}. Fun score ${r.fun}.${issues.length ? "" : " The list check found no problems."}</p>
+          ${issues.length ? `<p class="warn">Check before playing: ${esc(issues.join(" "))}</p>` : ""}
+          <textarea id="lc-opp-text" readonly spellcheck="false" aria-label="Opponent list">${esc(r.text)}</textarea>
+          <div class="rm-bar"><button type="button" class="go sm" id="lc-play">Play these two in Matchup</button><button type="button" class="lnk" id="lc-vs-again">Another opponent</button></div></div>`;
+        q("lc-st").textContent = `Opponent found: ${army}.`;
+        return;
+      }
+      q("lc-st").textContent = "No other army built a list this time; try again.";
+    }
     // ---- saved lists: kept in this browser only (localStorage), never sent anywhere ----
     const store = () => { try { const S = ctx.storage || root.localStorage; S.getItem(SAVE_KEY); return S; } catch (e) { return null; } };
     const savedAll = () => { try { return JSON.parse((store() || {getItem: () => null}).getItem(SAVE_KEY) || "[]"); } catch (e) { return []; } };
@@ -975,7 +999,7 @@
     }
     function show(res) {
       const g = ctx.game(), rules = res.rules || st.rules;
-      st.res = res;
+      st.res = res; st.opp = null; q("lc-opp").innerHTML = "";
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
       let issues = res.issues.slice();
       if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, rules).issues); }
@@ -1002,7 +1026,7 @@
         ${res.rorNote ? `<p class="note">${esc(res.rorNote)}</p>` : ""}
         ${res.picks.some(p => p.wargear) ? `<p class="note lc-gear">Wargear picks: ${esc(res.picks.filter(p => p.wargear).map(p => p.wargear.map(w => `${w.weapon} on ${p.unit.name} (named by ${w.by})`).join("; ")).join("; "))}. The list names the option; the datasheet says how many models can take it.</p>` : ""}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
-        <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button><button type="button" class="lnk" id="lc-save">Save list</button></div>
+        <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button><button type="button" class="lnk" id="lc-save">Save list</button><button type="button" class="lnk" id="lc-vs">Find a fun opponent</button></div>
         <h4>${res.used[0].kind === "theme" ? "Theme" : "Built around"}</h4><ol class="lc-why">${item(res.used[0])}</ol>
         ${more.length ? `<details class="lc-more"><summary>${more.length} more interaction${more.length === 1 ? "" : "s"} in this list</summary><ol class="lc-why" start="2">${more.map(item).join("")}</ol></details>` : ""}
       </div>`;
@@ -1076,6 +1100,8 @@
       else if (t.id === "lc-themes") { st.seedNo += 1; themeAll(); }
       else if (t.id === "lc-rors") { st.seedNo += 1; rorAll(); }
       else if (t.id === "lc-save") { saveCurrent(); }
+      else if (t.id === "lc-vs" || t.id === "lc-vs-again") { st.seedNo += 1; opponent(); }
+      else if (t.id === "lc-play" && st.res && st.opp && ctx.use) { (async () => { await ctx.use("a", st.res); await ctx.use("b", st.opp); })(); }
       else if (t.dataset.lcSavedOpen) { openSaved(+t.dataset.lcSavedOpen); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
       else if (t.dataset.lcSavedDel) { const xs = savedAll(); const [gone] = xs.splice(+t.dataset.lcSavedDel, 1); savedPut(xs); renderSaved(); if (gone) q("lc-st").textContent = `Deleted: ${gone.title}.`; }
       else if (t.dataset.lcOpen) { const r = st.gallery && st.gallery[+t.dataset.lcOpen]; if (r) { show(r); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); } }
