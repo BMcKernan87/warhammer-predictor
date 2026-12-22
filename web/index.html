@@ -122,6 +122,9 @@ textarea.deptxt{min-height:0;height:auto}
 .coach{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--brass);border-radius:6px;padding:18px 20px;min-width:0}
 .coach h2{margin-top:18px} .coach h2:first-child{margin-top:0}
 .coach table{margin:8px 0 12px} .coach p,.coach li{max-width:78ch}
+.saved-toast{position:fixed;left:12px;right:12px;bottom:12px;max-width:520px;margin:0 auto;z-index:40;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.saved-ask{white-space:normal}
+[data-saved-name] input{width:min(320px,100%)}
 .coach-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
 .seg button{font-family:var(--f-display);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:1rem;background:var(--panel);color:var(--muted);border:0;padding:8px 16px;cursor:pointer}
@@ -496,6 +499,7 @@ fieldset.ot-pick{display:block}
       <details id="pip-sheet-b" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ub"></div></details>
     </div>
   </div>
+  <details class="mdet" id="saved-lists" hidden><summary><b>Saved lists</b> <span class="src">(<span id="saved-lists-n">0</span>) load, rename or remove</span></summary><div id="saved-lists-body"></div></details>
   <datalist id="mlist"></datalist>
   <div class="row2" style="margin-top:10px;max-width:520px">
     <label for="ska">Player A skill<select id="ska"><option value="">Unknown</option><option value="low">Developing (bottom quarter)</option><option value="typ">Typical club player</option><option value="strong">Strong (top quarter)</option><option value="vstrong">Very strong (top 10%)</option><option value="elite">Elite (top 3%)</option></select></label>
@@ -576,6 +580,7 @@ fieldset.ot-pick{display:block}
       <button class="go sm" id="sim-save" type="button" hidden>Save simulation</button>
       <select id="sim-open" hidden aria-label="Open a saved simulation" style="width:auto"></select>
     </div>
+    <details id="saved-sims" hidden><summary class="src">Remove saved simulations</summary><div id="saved-sims-body"></div></details>
     <p class="note" id="sim-status" aria-live="polite" style="margin:0"></p>
     <div id="simbox" hidden tabindex="0" aria-label="Simulated game. Use left and right arrow keys.">
       <div class="st-top" style="margin-top:12px"><div class="st-rounds" id="sim-rounds" role="group" aria-label="Jump to round" style="margin:0"></div>
@@ -839,6 +844,8 @@ fieldset.ot-pick{display:block}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.8/purify.min.js"></script>
+<script src="markdown.js"></script>
+<script src="saved_items.js"></script>
 <script src="calc.js"></script>
 <script src="listparse.js"></script>
 <script src="free_wargear.js"></script>
@@ -1397,22 +1404,30 @@ function entryFor(fac) {
 let LISTS = [];
 async function initLists() {
   for (const side of ["a", "b"]) {
-    $("#p" + side).addEventListener("change", async e => {
-      const x = LISTS.find(l => l.id === e.target.value); e.target.value = ""; if (!x) return;
-      if (x.game && x.game !== GAME) await setGame(x.game);
-      $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-      ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = "";
-      if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
-      await refreshMatches(); render();
-    });
+    $("#p" + side).addEventListener("change", e => { const id = e.target.value; e.target.value = ""; loadSavedList(side, id); });
     $("#s" + side).addEventListener("click", () => saveList(side));
   }
   const db = await DBP; if (!db) { document.querySelectorAll(".listbar").forEach(b => b.hidden = true); return; }
   db.collection("lists").onSnapshot(s => {
     LISTS = s.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    const opts = `<option value="">Load a saved list…</option>` + LISTS.filter(l => (l.game || "40k") === GAME).map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-    $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
+    fillListPickers();
   });
+}
+async function loadSavedList(side, id) {
+  const x = LISTS.find(l => l.id === id); if (!x) return;
+  if (x.game && x.game !== GAME) await setGame(x.game);
+  $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
+  ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = "";
+  if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
+  await refreshMatches(); render();
+}
+// Saved lists of the game on screen: the two pickers and the manage panel. Called on every change of data or game.
+function fillListPickers() {
+  const mine = LISTS.filter(l => (l.game || "40k") === GAME);
+  const opts = `<option value="">Load a saved list…</option>` + mine.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
+  $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
+  const box = $("#saved-lists"); if (!box || typeof WHSavedItems === "undefined") return;
+  box.hidden = !LISTS.length; $("#saved-lists-n").textContent = mine.length; $("#saved-lists-body").innerHTML = WHSavedItems.listsHtml(mine);
 }
 async function saveList(side) {
   const db = await DBP, st = $("#s" + side + "-st"), text = $("#l" + side).value.trim(), fac = $("#f" + side).value;
@@ -2102,7 +2117,7 @@ async function runCoach() {
   if (!sample) { out.hidden = false; out.textContent = "Claude isn't available in this view. Open the page in claude.ai while signed in to use the analysis."; return; }
   PLAN = null; renderStepper(); $("#lock").hidden = true; $("#plan-status").hidden = true;
   btn.disabled = true; btn.textContent = "Analysing…"; out.hidden = false; out.innerHTML = '<p class="empty">Reading both lists against the datasheets…</p>';
-  const show = (t, final) => { out.innerHTML = pipSay("Here's how I'd play this one, and why.", "Pip's analysis") + DOMPurify.sanitize(marked.parse(t)) + (final && UR.both ? urPanelsHtml(UR.both, UR.keys) : ""); renderBattleCards(out); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
+  const show = (t, final) => { out.innerHTML = pipSay("Here's how I'd play this one, and why.", "Pip's analysis") + WHMarkdown.html(t) + (final && UR.both ? urPanelsHtml(UR.both, UR.keys) : ""); renderBattleCards(out); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
   try {
     await refreshMatches();
     const s=state(), key=matchKey(s), prompt=await coachPrompt(s, t => { if (key===matchKey(state())) out.innerHTML = '<p class="empty" role="status">' + esc(t) + '</p>'; });
@@ -2146,7 +2161,7 @@ function clearMatchAdvice(){
 async function setGame(g) {
   if (activeGame===g) return;
   if(activeGame) gameForms.set(activeGame,{setup:state(),attach:ATTACH});
-  activeGame = GAME = g;
+  activeGame = GAME = g; fillListPickers();
   LASTLIST = {a:null,b:null}; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
   const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
@@ -2220,6 +2235,12 @@ async function boot() {
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
+  if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
+    local: {
+      remove: id => { const g = mapReviews.records().find(x => WHGameRecord.identity(x).revisionId === id); if (!g) throw {message: "it is no longer here"}; mapReviews.forget(g); renderGames(); return g; },
+      restore: g => { mapReviews.remember(g); renderGames(); }},
+    removed: (col, id) => { if (col === "missions") { delete MRULES[id]; missionStatus(); missionList(); } },
+    restored: (col, id, data) => { if (col === "missions") { MRULES[id] = data; missionStatus(); missionList(); } }});
   initLists();
   if(typeof WHLearning!=="undefined") WHLearning.init();
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));

@@ -48,7 +48,7 @@ test("only one side's stratagems with ownStrats, and the replay lists the policy
   const sim=play({seed:1,first:"enemy",ownStrats:true});
   const sides=new Set(evs(sim).filter(e=>e.stratagem).map(e=>sim.frames[0].units.find(u=>u.id===e.id).side));
   assert.deepEqual([...sides],["own"]);
-  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Epic Challenge is not played/.test(c)));
+  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Epic Challenge is spent when/.test(c)));
 });
 
 // Second pass: Fire Overwatch, Rapid Ingress and Smokescreen
@@ -113,10 +113,9 @@ test("snap shots in the attack maths: only unmodified 6s hit, no critical hits, 
 });
 
 // Epic Challenge in the attack calculator (buff "epic"): the first selected CHARACTER entry's melee weapons gain Precision
-test("Epic Challenge: a calculator buff, not played in the replay",()=>{
-  const AC=require("../../web/attack_calc.js"),{A:rA}=require("./fixtures/ab_roster.js");
+test("Epic Challenge: a calculator buff, and no spend in a replay without attached CHARACTERs",()=>{
+  const AC=require("../../web/attack_calc.js");
   const sim=G.create(setup(),{layout:"Tipping Point",terrain:[],shock:true,seed:2,first:"enemy",strats:true},"before");while(sim.next());
   assert.ok(!sim.frames.some(f=>f.events.some(e=>e.stratagem==="Epic Challenge")));
-  assert.ok(sim.frames.at(-1).checks.some(c=>/Epic Challenge is not played: the replay removes a unit's models in a fixed order/.test(c)));
   assert.ok(AC.BUFFS.some(b=>b.key==="epic"));
 });

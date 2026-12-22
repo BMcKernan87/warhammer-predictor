@@ -263,7 +263,7 @@
       const fort=units.some(u=>hasKw(u,"FORTIFICATION"));
       const ds=hasDeepStrike(g,match),grant=dsGrant(g,match),partialGrant=!ds&&dsGrantPartial(g,match);
       const someDs=!ds&&(!!partialGrant||units.some(u=>/\bdeep strike\b/i.test(abilityText(u))));
-      const scouts=(text.match(/scouts (\d+)/i)||[])[1],infil=/\binfiltrators\b/i.test(text);
+      const pre=preBattle(g),scouts=pre.scouts,infil=pre.infiltrators;
       const roundOne=/(first battle round|battle round 1\b|round one)[^|]{0,160}(set (?:it |this unit )?up|arrive|deep strike|reserves)|(set (?:it |this unit )?up|arrive|deep strike|reserves)[^|]{0,160}(first battle round|battle round 1\b)/i.test(text);
       const chargeMod=/add 1 to (?:the )?charge rolls?/i.test(text)?1:0;
       const overLimit=total!=null&&groupPts!=null&&groupPts>total/2;
@@ -279,6 +279,7 @@
       if(someDs)row.notes.push("Deep Strike unverified for the whole unit. Check any conditional grant.");
       if(grant)row.notes.push(`Deep Strike from ${grant.source}${grant.max?` (up to ${grant.max} ${grant.keyword} units, chosen at Declare Battle Formations)`:""}`);
       if(partialGrant)row.notes.push(`${partialGrant.source} gives ${partialGrant.keyword} units Deep Strike; not every model here is ${partialGrant.keyword}`);
+      if(pre.partial.length)row.notes.push(pre.partial.join(" and ")+" on some models only: the whole unit needs it");
       if(roundOne)row.notes.push("ability text mentions round-one arrival: exception unverified");
       if(chargeMod)row.notes.push("ability text mentions +1 to charge: conditions unverified");
       if(overLimit){
@@ -364,23 +365,78 @@
     }
     return {status:"computed",primary,branches,scope:"Primary VP from objective control only, rounds 1-2, per first-turn branch. lo: you hold only objectives the enemy cannot reach first; hi: you hold every objective you can reach. Event clauses (kills, actions) are listed, not scored; unknown territory stays unknown. Caps: 15 per round, 45 per game."};
   }
-  // Movement phases each side needs to put a unit in range of each objective (normal moves, open ground, no Advance).
+  /* Scouts and Infiltrators for one unit on the table (2026-12-22). Every model needs the ability, so an attached group
+   * has it only when each member does: its own core ability, a "this unit has" or "the bearer's unit has" grant, or a grant
+   * to the leader that names the unit it joined. Scouts takes the shortest distance in the group. partial: some models
+   * have it and others don't, so the unit can't use it. */
+  function preBattle(G){
+    const list=e=>(e.unit?.abilities||[]).filter(a=>!/wargear/i.test(a.type||"")||typeof urHasGear!=="function"||urHasGear(e.unit,e,a.name));
+    const words=t=>String(t||"").toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/s\b/g,"").replace(/\s+/g," ").trim();
+    const read=t=>({scouts:+(String(t).match(/\bscouts (\d+)/i)||[])[1]||null,infiltrators:/\binfiltrators\b/i.test(t)});
+    const got=G.members.map(()=>({scouts:null,infiltrators:false}));
+    const give=(i,r)=>{if(r.scouts)got[i].scouts=Math.max(got[i].scouts||0,r.scouts);if(r.infiltrators)got[i].infiltrators=true;};
+    const body=G.bodyguard,sentences=t=>String(t||"").split(/(?<=[.])\s*/);
+    G.members.forEach((e,i)=>{for(const a of list(e)){
+      if(/^\s*(scouts \d|infiltrators)/i.test(a.name||""))give(i,read(a.name));
+      for(const s of sentences(a.text)){
+        const r=read(s);if(!r.scouts&&!r.infiltrators)continue;
+        if(/^\W*this unit has\b/i.test(s)||/\bbearer['’]s unit has\b/i.test(s))G.members.forEach((_,j)=>give(j,r));
+        // "If this model is attached to a X unit ..., this model has ..." and "While this model is leading a X unit, it has ..."
+        else if(body&&e!==body&&/\b(?:attached to|leading) an? /i.test(s)&&/\b(?:this model|it) (?:has|gains)\b/i.test(s)&&words(s).includes(words(body.unit?.name)))give(i,r);
+        // "If this unit has a Leader unit attached to it ..., that Leader unit gains ..."
+        else if(e===body&&/\bthat leader unit gains\b/i.test(s)&&(!/\bembarked\b/i.test(s)||e.deploy?.kind==="embarked"))G.members.forEach((m,j)=>{if(m!==body)give(j,r);});
+      }
+    }});
+    const all=got.every(g=>g.scouts),inf=got.every(g=>g.infiltrators);
+    return {scouts:all?Math.min(...got.map(g=>g.scouts)):null,infiltrators:inf,
+      partial:[!all&&got.some(g=>g.scouts)?"Scouts":null,!inf&&got.some(g=>g.infiltrators)?"Infiltrators":null].filter(Boolean)};
+  }
+  const slowest=G=>{const v=G.members.flatMap(e=>(e.unit?.models||[]).slice(0,1).map(m=>parseInt(m.M)));return v.length&&v.every(x=>x>0)?Math.min(...v):null;};
+  // What a unit can do before and during its first moves: {move, scouts, infiltrators, embarked, ride:{name, move}}.
+  function openingMoves(G,match){
+    const d=G.members.map(e=>e.deploy).find(x=>x?.kind==="embarked"),pre=preBattle(G);
+    const carrier=d?.t?(match?.found||[]).find(e=>e.unit?.name===d.t&&e.deploy?.kind!=="reserves"):null,speed=carrier?slowest({members:[carrier]}):null;
+    return {move:slowest(G),...pre,embarked:!!d,ride:speed?{name:carrier.unit.name,move:speed}:null};
+  }
+  /* Movement phases a unit needs before it can stand within 3" of (x, y), over open ground from the edge of its zone.
+   * Infiltrators set up anywhere more than 8" from the enemy zone. Scouts moves before round 1, ending more than 8" from
+   * the enemy zone. A passenger rides, then gets out within 3" of the carrier (rapid exit: no further move that turn) and
+   * walks after that. rounds: null when the unit's start isn't known. */
+  function openingReach(f,zone,enemyZone,x,y){
+    const d=Math.max(0,zoneDist(zone,x,y)-CONTROL),none={rounds:null,via:null};
+    if(d===0&&(!f.embarked||f.ride))return {rounds:0,via:"deployment"};
+    if(!f.move)return none;
+    const limit=Math.max(0,GAP+0.01-zoneDist(enemyZone,x,y)-CONTROL),steps=v=>v<=1e-9?0:Math.ceil(v/f.move-1e-9);
+    if(f.embarked){
+      if(!f.ride)return none;
+      for(let r=1;r<=20;r++)for(let k=0;k<=r;k++)
+        if(k*f.ride.move+3+(r-k)*f.move>=d-1e-9)return {rounds:r,via:k?"transport":"move"};
+      return none;
+    }
+    let best={rounds:steps(d),via:"move"};
+    const take=(v,via)=>{const n=steps(v);if(n<best.rounds)best={rounds:n,via};};
+    if(f.scouts)take(Math.max(d-f.scouts,Math.min(d,limit)),"Scouts");
+    if(f.infiltrators)take(Math.min(d,limit),"Infiltrators");
+    return best;
+  }
+  // Movement phases each side needs to put a unit in range of each objective (normal moves over
+  // open ground, no Advance; Infiltrators, Scouts and stated transports included, see openingMoves).
   function reachFromBoard(setup,matchA,matchB,deps={}){
     const c=cardOf(setup?.lay,deps);if(!c)return null;
     const objectives=c.card.obj.map(([n,x,y],i)=>{
       const kind=/attacker home/i.test(n)?"homeA":/defender home/i.test(n)?"homeB":/centre/i.test(n)?"central":"expansion";
       return {id:"O"+(i+1),name:n,x,y,kind,territory:kind==="homeA"?"A":kind==="homeB"?"B":kind==="central"?"neutral":null};
     });
-    const speeds=m=>groups(m).filter(G=>!G.members.some(e=>e.deploy&&["reserves","embarked"].includes(e.deploy.kind)))
-      .map(G=>Math.min(...G.members.map(e=>parseInt((e.unit?.models||[])[0]?.M)||0))).filter(v=>v>0);
     const reach={};
-    for(const [side,m,zone] of [["A",matchA,c.card.A],["B",matchB,c.card.D]]){
-      const v=speeds(m),fast=v.length?Math.max(...v):0;reach[side]={};
+    for(const [side,m,zone,other] of [["A",matchA,c.card.A,c.card.D],["B",matchB,c.card.D,c.card.A]]){
+      const units=groups(m).filter(G=>!G.members.some(e=>e.deploy?.kind==="reserves"))
+        .map(G=>openingMoves(G,m)).filter(f=>f.move>0&&(!f.embarked||f.ride));
+      reach[side]={};
       for(const o of objectives){
-        const d=Math.max(0,zoneDist(zone,o.x,o.y)-CONTROL);
-        reach[side][o.id]=d===0?0:fast?Math.ceil(d/fast):null;
+        const n=units.map(f=>openingReach(f,zone,other,o.x,o.y).rounds).filter(v=>v!=null);
+        reach[side][o.id]=Math.max(0,zoneDist(zone,o.x,o.y)-CONTROL)===0?0:n.length?Math.min(...n):null;
       }
-      reach[side].fastest=fast;
+      reach[side].fastest=units.length?Math.max(...units.map(f=>f.move)):0;
     }
     return {deployment:c.name,objectives,reach};
   }
@@ -438,7 +494,7 @@
       const big=found.filter(e=>wOf(e)>=10);
       const strength13=G.filter(x=>x.members.reduce((n,e)=>n+(e.models||0),0)>=13);
       const ds=G.filter(g=>hasDeepStrike(g,m));
-      const fwd=G.filter(x=>x.members.some(e=>/\b(scouts \d+|infiltrators)\b/i.test(abilityText(e.unit))));
+      const fwd=G.filter(x=>{const p=preBattle(x);return p.scouts||p.infiltrators;});
       const fast=G.filter(x=>Math.min(...x.members.map(e=>parseInt(models(e)[0]?.M)||0))>=10);
       return {units:G.length,chars:chars.map(e=>({name:e.unit.name,w4:wOf(e)>=4})),big:big.map(e=>e.unit.name),strength13:strength13.map(x=>x.name),ds:ds.map(x=>x.name),fwd:fwd.map(x=>x.name),fast:fast.map(x=>x.name)};
     };
@@ -608,7 +664,7 @@
     return `<div class="warn"><b>Rules-in-play check: ${flags.length} claim${flags.length>1?"s":""} contradict the computed facts</b><ul class="plan">${flags.map(f=>`<li>“${esc(f.text)}” <span class="src">(${esc(f.path)})</span><br>${esc(f.fact)}</li>`).join("")}</ul></div>`;
   }
 
-  const api={VERSION,groups,hasDeepStrike,precisionExposure,precisionTable,reactionMap,zoneDist,arrivalArea,chargeOdds,reserveTable,tempo,reachFromBoard,
+  const api={VERSION,groups,hasDeepStrike,precisionExposure,precisionTable,reactionMap,zoneDist,arrivalArea,chargeOdds,preBattle,openingMoves,openingReach,reserveTable,tempo,reachFromBoard,
     SECONDARIES,scoreSecondary,secondaryTable,compute,factsBlock,checkClaims,html,claimsHtml};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHRulesInPlay=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

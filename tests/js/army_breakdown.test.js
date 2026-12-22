@@ -223,3 +223,40 @@ close(F.A.armyOutput,425/108,"army output: (125 + 300)/108");
   close(v.melee,C.resolve([{weapon:bc,firers:5},{weapon:sq,firers:5}],def.target,"40k").expectedDamage,"one melee weapon per model");
 }
 console.log("Army breakdown: all seven metrics match their hand-computed fixtures");
+
+// ---------------------------------------------------------------- 7b Scouts, Infiltrators and stated transports (2026-12-22)
+{
+  const {unit}=X,scoutsAb=n=>({name:"Scouts "+n+'"',text:""}),inf={name:"Infiltrators",text:""};
+  const reach=(found,name)=>AB.compute(setup,{found},X.B,deps).A.threats.rows.find(r=>r.name===name);
+  const foot=(name,ab,o={})=>unit(name,{n:5,M:6,ab,...o});
+  // Hammer and Anvil: the centre is 9" from zone A to control range; Move 6 alone is round 2.
+  // Scouts 6" leaves 3" to walk: round 1. The centre is 12" from the enemy zone, so the 8" gap doesn't bind.
+  const sc=reach([{unit:foot("Scout Squad",[scoutsAb(6)]),models:5}],"Scout Squad").objectives.O1;
+  assert.deepEqual([sc.walk,sc.firstRound,sc.via],[1,1,"Scouts"]);
+  assert.equal(reach([{unit:foot("Fast Scouts",[scoutsAb(9)]),models:5}],"Fast Scouts").objectives.O1.walk,0,"9\" of Scouts is enough before round 1");
+  const inft=reach([{unit:foot("Lurkers",[inf]),models:5}],"Lurkers");
+  assert.deepEqual([inft.objectives.O1.walk,inft.objectives.O1.via],[0,"Infiltrators"]);
+  // the enemy home is inside their zone: stand more than 8" from the zone, so 5.01" short of control range: one move of 6
+  assert.deepEqual([inft.objectives.O3.walk,inft.objectives.O3.firstRound],[1,1]);
+  // every model needs it: a leader without Scouts stops the unit; one that gains it by attaching doesn't
+  const lead=ab=>[{unit:foot("Scout Squad",[scoutsAb(6)]),models:5,group:1,role:"bodyguard"},{unit:foot("Captain",ab,{kw:["Infantry","Character"],n:1}),models:1,group:1,role:"leader"}];
+  const no=reach(lead([]),"Scout Squad + Captain");
+  assert.equal(no.objectives.O1.firstRound,2);assert.ok(no.notes.some(n=>/Scouts on some models only/.test(n)));
+  const P=ab=>R.preBattle(R.groups({found:lead(ab)})[0]);
+  assert.equal(P([scoutsAb(8)]).scouts,6,"the shorter distance");
+  assert.equal(P([{name:"Pathfinder",text:'If this model is attached to a Scout Squad unit during the Declare Battle Formations step, this model has the Scouts 6" ability.'}]).scouts,6);
+  assert.equal(P([{name:"Pathfinder",text:'If this model is attached to a Heavy Squad unit during the Declare Battle Formations step, this model has the Scouts 6" ability.'}]).scouts,null);
+  assert.equal(P([{name:"Array",text:'This unit has Scouts 7".'}]).scouts,7,"a grant to the whole unit");
+  // a stated transport (Move 10): out within 3" after its move is 13" of the 9" needed; getting out first gives only 3" + 5"
+  const ride={unit:unit("Carrier",{n:1,M:10,kw:["Vehicle","Transport"]}),models:1};
+  const inside=t=>[ride,{unit:foot("Riders",[],{M:5}),models:5,deploy:{kind:"embarked",text:"embarked in Carrier",t}}];
+  const rd=reach(inside("Carrier"),"Riders");
+  assert.deepEqual([rd.objectives.O1.firstRound,rd.objectives.O1.via],[1,"transport"]);
+  assert.equal(rd.objectives.O3.firstRound,3,"25\": two rides and 3\" is 23\", so round 3");
+  assert.equal(rd.charge50,3+5+7,"out before it moves, then move and charge");
+  const lost=reach(inside(undefined),"Riders");
+  assert.equal(lost.objectives.O1.firstRound,null);assert.equal(lost.charge50,null);assert.ok(lost.notes.some(n=>/name the transport/.test(n)));
+  // the opening tempo uses the same reach
+  const rb=R.reachFromBoard(setup,{found:[{unit:foot("Scout Squad",[scoutsAb(6)]),models:5}]},X.B,deps);
+  assert.equal(rb.reach.A.O1,1);
+}

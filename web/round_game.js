@@ -80,7 +80,7 @@
     const markers=board.markers.map(m=>({...m,owner:"neutral",previous:"neutral"}));
     const reach=aos?3:board.er,contact=board.er;
     const teams=B.roster(o),rules={own:o[which],enemy:o.enemy};
-    const pieces=new Map(),units=[],checks=new Set(),frames=[],order={...cfg.order};
+    const pieces=new Map(),listed=new Map(),layouts=[],units=[],checks=new Set(),frames=[],order={...cfg.order};
     const commandRules=lib("WHRoundCommand","./round_command.js");
     const transport=lib("WHRoundTransport","./round_transport.js");
     const response=lib("WHRoundResponse","./round_response.js");
@@ -89,8 +89,8 @@
     // 4 CP each round plus 1 for the underdog (fewer VP), unspent CP lost; each command once per army per phase.
     // Spent greedily: Forward to Victory on a failed charge, then Power Through at the end of the turn.
     const aosCommands=aos&&cfg.commands!==false,usedCommand=new Set();
-    // M13: AoS run moves (cfg.runs:false = the replay before 2026-12-20)
-    const runsOn=aos&&cfg.runs!==false;
+    // M13: AoS run moves (cfg.runs:false = the replay before 2026-12-20); 40K Advance moves by the same rule since 2026-12-22
+    const runsOn=cfg.runs!==false;
     // N5: battle tactics (aos_tactics.js) for the cards each army names (o.cards {own,enemy}); cfg.tactics:false or no
     // cards leaves the replay as before (battle tactics unresolved in the scoring).
     const tacticsLib=aos&&cfg.tactics!==false?lib("WHAoSTactics","./aos_tactics.js"):null;
@@ -103,7 +103,8 @@
     if(aosCommands)checks.add("AoS commands are spent automatically by fixed rules: Rally, Redeploy, Covering Fire, Counter-charge, Forward to Victory, All-out Attack, All-out Defence and Power Through"+
       (cfg.spells===true?", and Magical Intervention (1 CP in the enemy hero phase: one WIZARD or PRIEST casts, chants or banishes at \u22121 to the casting or chanting roll, when its best attempt has at least a 40% chance at \u22121 or an enemy manifestation can be banished)"+(runsOn?", and At the Double (1 CP) on a run that needs a 4 or more.":". At the Double (run moves are off) is not played."):
         (runsOn?", and At the Double (1 CP) on a run that needs a 4 or more. Magical Intervention (the replay casts no spells unless spells are switched on) is not played.":". At the Double (run moves are off) and Magical Intervention (the replay casts no spells unless spells are switched on) are not played.")));
-    if(runsOn)checks.add("Run moves (AoS core rules: Move + D6, never into combat; a unit that ran cannot shoot or charge that turn): a group without ranged weapons runs when its normal move leaves it short of control range of a marker its army does not hold, Move + 6 would reach it, and no enemy unit is within 12\u2033 after a normal move. Fixed rule, not a recommendation.");
+    if(runsOn&&!aos)checks.add("Advance moves (Move + D6; no charge that turn): a group without ranged weapons Advances when its normal move leaves it short of control range of a marker its army does not hold, Move + 6 would reach it, and no enemy unit is within 12\u2033 after a normal move. Units with ranged weapons never Advance here, and abilities that let a unit charge after Advancing are not applied. Fixed rule, not a recommendation.");
+    if(runsOn&&aos)checks.add("Run moves (AoS core rules: Move + D6, never into combat; a unit that ran cannot shoot or charge that turn): a group without ranged weapons runs when its normal move leaves it short of control range of a marker its army does not hold, Move + 6 would reach it, and no enemy unit is within 12\u2033 after a normal move. Fixed rule, not a recommendation.");
     if(aosCommands)for(const k of sides)aux[k]=(k==="own"?teams[which]:teams.enemy).reduce((n,g)=>n+g.members.filter(m=>m.regiment==="aux").length,0);
     // Optional commands (Rally, Redeploy, Covering Fire, All-out Attack/Defence) are used only while the side
     // keeps at least 1 CP afterwards; Forward to Victory and Power Through may spend the last CP.
@@ -134,7 +135,8 @@
       if(!stratsOn(k)||cp[k]<price||stratUsed.has(key)||u&&u.shocked===true)return false;
       stratUsed.add(key);cp[k]-=price;return true;
     };
-    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Rapid Ingress is spent only while the side keeps 1 CP, Fire Overwatch and Smokescreen only while it keeps 2: Overwatch snap shoots (unmodified 6s hit) at an enemy that moved or arrived within 24″, on a marker first; Rapid Ingress brings one waiting reserve in rounds 2-3 when reserve arrivals are on; Smokescreen covers the SMOKE unit only, not units behind it. Advance is not modelled, so Explosives' 'did not Advance' always holds. Epic Challenge is not played: the replay removes a unit's models in a fixed order (bodyguard first), so it can't remove a CHARACTER that Precision attacks killed. The attack calculator has it as a buff.");
+    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Rapid Ingress is spent only while the side keeps 1 CP, Fire Overwatch and Smokescreen only while it keeps 2: Overwatch snap shoots (unmodified 6s hit) at an enemy that moved or arrived within 24″, on a marker first; Rapid Ingress brings one waiting reserve in rounds 2-3 when reserve arrivals are on; Smokescreen covers the SMOKE unit only, not units behind it. Epic Challenge is spent when a CHARACTER's melee weapons (with any other Precision weapons in the unit) have at least a 1 in 4 chance to destroy the CHARACTER in the target.");
+    if(!aos&&cfg.precision!==false)checks.add("Precision attacks always go to a CHARACTER in an attached unit first, with every CHARACTER assumed visible. At the table the attacker may choose the bodyguard instead.");
     const ingress=!aos&&cfg.ingress===true;
     // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
@@ -216,7 +218,7 @@
         const count=1+(byName.get(g.name)||0);byName.set(g.name,count);
         const token={id,side:k,name:g.name,key:[army,g.name,count],models:g.models,oc:g.oc,move:g.move,
           shocked:false,rapid:false,melee:g.melee,ranged:g.ranged,range:g.maxRange,points:g.points??0,wounds,max:wounds,pos:null,goal:null};
-        pieces.set(id,g);
+        pieces.set(id,g);listed.set(id,g);
         if(aos){
           const M=lib("WHMagic","./aos_magic.js"),po=[];
           for(const a of (g.members||[]).flatMap(e=>e.unit?.abilities||[])){
@@ -238,6 +240,10 @@
             const bd=[];
             for(const a of g.members[0].unit?.abilities||[])if(/damage points/i.test(a.text||"")&&!/Declare:/i.test(a.text||""))
               for(const c of M.readEffect(a.text).clauses)if(c.kind==="battleDamaged"&&!c.cond?.length)bd.push({name:a.name,weapon:c.weapon,attacks:c.attacks,at:c.damagedAt,control:c.control});
+            const dp=[];
+            for(const a of g.members[0].unit?.abilities||[])if(/damage points/i.test(a.text||"")&&!/Declare:/i.test(a.text||""))
+              for(const c of M.readEffect(a.text).clauses)if(c.kind==="damagedPower"&&!c.cond?.length)dp.push({at:c.damagedAt,value:c.value});
+            if(dp.length){token.damagedPower=dp;checks.add("Battle Damaged: "+g.name+"'s power level changes by "+dp.map(d=>d.value+" from "+d.at+" damage points").join(", ")+" (fewer spells, prayers and unbinds).");}
             if(bd.length){token.battleDamaged=bd;checks.add("Battle Damaged tables are applied to single-model units ("+bd.map(b=>b.weapon+" Attacks "+b.attacks+" from "+b.at+" damage points").join("; ")+" on "+g.name+"). A Control characteristic in the same table replaces the unit's from that point.");}
           }
         }
@@ -403,8 +409,8 @@
         shift(u,t,"move",run?{run:run.roll}:null);
         const why=requested?"Your order":m.owner===other(active)?"Contest their marker":
           m.owner===active?"Reinforce the holder":"Claim an open marker";
-        const runText=run?(run.double?" · At the Double (1 CP): runs Move "+places(u.move)+"″ + 6″":" · Runs: Move "+places(u.move)+"″ + D6, rolled "+run.roll+" (needed "+run.need+" to reach control range)")+
-          (run.reached?", in control range":", short of control range")+"; no shooting or charging this turn":"";
+        const runText=run?(!aos?" · Advances: Move "+places(u.move)+"″ + D6, rolled "+run.roll+" (needed "+run.need+" to reach control range)":run.double?" · At the Double (1 CP): runs Move "+places(u.move)+"″ + 6″":" · Runs: Move "+places(u.move)+"″ + D6, rolled "+run.roll+" (needed "+run.need+" to reach control range)")+
+          (run.reached?", in control range":", short of control range")+"; no "+(aos?"shooting or charging":"charge")+" this turn":"";
         describe("move",u,why+" · "+m.id+" "+m.name+" · "+places(t.distance)+"″ of "+places(path.distance)+"″"+
           (detour>.01?" including a "+places(detour)+"″ detour":"")+runText+(t.blocker?". Screened by "+t.blocker+".":"."),
           {distance:t.distance,route:path.distance,goal:m.id,blocker:t.blocker,...(run?{run:true,runRoll:run.roll,atTheDouble:run.double,runNeed:run.need,reached:run.reached}:{}),...(requested?{order:"followed"}:{})});
@@ -615,11 +621,12 @@
       const plan={effects:cfg.effects!==false&&!u.manifestation,distance,[k+"Stationary"]:active===k?!u.moved:null,
         [k+"Turn"]:active===k?"Your turn":"Opponent's turn"};
       const actorLeft=remainingEntries(u);
+      // An attached unit that has lost its bodyguard, or a leader to Precision: check its rules on who is left.
       const solo=actor.G?.bodyguard&&!actorLeft.has(actor.members.indexOf(actor.G.bodyguard));
       let data=rules[k],recipient=actor;
-      if(solo){
+      if(actor.G?.bodyguard&&actorLeft.size<actor.members.length){
         const members=actor.members.filter((_,i)=>actorLeft.has(i));
-        data={...data,match:{found:members},survivingLeaders:true};
+        data={...data,match:{found:members},...(solo?{survivingLeaders:true}:{})};
         recipient={...actor,id:"G1",members,weapons:actor.weapons.filter((_,i)=>actorLeft.has(i))};
       }
       const buff=B.profile(data,recipient,{...target,members:targetMembers(v)},mode,!!u.charged,plan,k,notes);
@@ -634,8 +641,6 @@
       }
       const mod0=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
       // Fire Overwatch snap shots (extra.snap); Smokescreen gives the SMOKE target the benefit of cover this phase
-      // Epic Challenge is not played: the replay keeps each unit as one wound pool removed in a fixed order (bodyguard
-      // first), so it cannot remove a CHARACTER that Precision attacks killed. The attack calculator has it as a buff.
       const mod=b=>extra.snap?{...mod0(b),snap:true}:mod0(b);
       const smoke=!aos&&mode==="ranged"&&v.smoke===turn;
       // AoS Battle Damaged: damage points on a single model = its Health minus the wounds it has left
@@ -643,11 +648,22 @@
         mods:{attacksSet:b.attacks},weaponName:b.weapon,scope:null})):[];
       if(damaged.length)notes.add(u.id+" is battle damaged ("+(u.max-u.wounds)+" damage points): "+damaged.map(d=>d.label).join("; ")+".");
       if(smoke)notes.add(v.id+" used Smokescreen: benefit of cover against this shooting (Ignores Cover removes it).");
-      const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
+      const ctx={game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
         distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:mod(buff.buffs)},ledBuffs:{[k]:buff.led},
         soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,extra.snap?"overwatch":mode),...(smoke?{debuffs:{[z]:{cover:true}}}:{}),
         ...(spellsOn||damaged.length?{magic:{[k]:[...damaged,...(spellsOn?[...(u.magic||[]).filter(e=>e.role==="attack"),...(v.magic||[]).filter(e=>e.role==="defence"),
-          ...(mansOn?manRules.auraEntries(liveMans(),u,v,fitsU):[])]:[])]}}:{})});
+          ...(mansOn?manRules.auraEntries(liveMans(),u,v,fitsU):[])]:[])]}}:{})};
+      // Precision (40K): its attacks go to a CHARACTER in the target first. Epic Challenge (1 CP) gives it to one
+      // CHARACTER model's melee weapons, bought when they have at least a 1 in 4 chance to destroy that CHARACTER.
+      let epic=null;
+      if(!aos&&cfg.precision!==false){
+        ctx.precisionRoll=draw(seed,turn,u.key,extra.snap?"overwatch":mode,"precision");
+        if(mode==="melee"&&stratsOn(k)&&cp[k]>=1){
+          const odds=E.epicOdds(ctx);
+          if(odds&&odds.chance>=.25&&strat(k,"Epic Challenge","fight",1,u)){epic=odds;ctx.epic=odds.member;}
+        }
+      }
+      const hit=E.activate(ctx);
       const verb=extra.verb||(mode==="ranged"?"Shoot":"Fight");
       if(hit.status!=="ok"){
         const why=u.id+" vs "+v.id+" · "+hit.reason;
@@ -656,6 +672,7 @@
         return;
       }
       const previous=v.models;
+      if(hit.group){pieces.set(v.id,hit.group);v.layout=layouts.push(hit.group)-1;}
       v.wounds-=hit.wounds;
       sync(v);
       const destroyed=before.size-remainingEntries(v).size;
@@ -670,8 +687,10 @@
       for(const n of hit.notes)notes.add(n);
       describe(mode,u,verb+" → "+v.id+" "+v.name+" · "+hit.wounds+" damage, "+
         (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+
+        (hit.precision?" "+(epic?"Epic Challenge (1 CP, "+epic.name+", "+Math.round(epic.chance*100)+"% to destroy "+hit.precision.target+"): ":"Precision: ")+
+          hit.precision.damage+" of it on the CHARACTER"+(hit.precision.destroyed.length?", "+hit.precision.destroyed.join(" and ")+" destroyed.":"."):"")+
         (used.length?" "+used.join("; ")+".":""),
-        {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes],
+        {target:v.id,...(hit.precision?{precision:hit.precision}:{}),...(epic?{stratagem:"Epic Challenge",cost:1,chance:epic.chance}:{}),damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes],
           ...(extra.stratagem?{stratagem:extra.stratagem,cost:extra.cost||1}:{}),...(smoke?{smokescreen:true}:{}),
           ...(used.length||extra.command?{commands:[...(extra.command?[extra.command]:[]),...used.map(x=>x.split(" (")[0])]}:{})});
       if(!v.models&&v===ride?.vehicle&&ride.group.waiting==="embarked")emergency();
@@ -786,7 +805,7 @@
       const k=active;if(!stratsOn(k)||cp[k]<1)return;
       const opts=[];
       for(const u of live(k)){
-        const K=kws(u);if(!(K.has("GRENADES")||K.has("EXPLOSIVES"))||engaged(u).length||u.shocked===true)continue;
+        const K=kws(u);if(!(K.has("GRENADES")||K.has("EXPLOSIVES"))||engaged(u).length||u.shocked===true||u.ran===turn)continue;
         for(const v of live(other(k)))if(!engaged(v).length&&rangedTo(u,v)<=8+1e-8&&graph.visible(u.pos,v.pos))
           opts.push({u,v,on:markers.some(m=>cost(v,m)<=3)?1:0});
       }
@@ -961,7 +980,7 @@
     const powerOf=(u,t)=>{for(const e of (pieces.get(u.id)?.members||[])){const pm=e.unit?.params?.[t];if(pm!=null&&/^\d+$/.test(String(pm).trim()))return +String(pm).trim();
       for(const x of e.unit?.keywords||[]){const m=String(x).toUpperCase().match(new RegExp("^"+t+" \\((\\d+)\\)$"));if(m)return +m[1];}}return 1;};
     // N10: spells and prayers that add to or subtract from a power level (to a minimum of 0)
-    const powerNow=(u,t)=>Math.max(0,powerOf(u,t)+(u.magic||[]).filter(e=>e.role==="power").reduce((a,e)=>a+(e.value||0),0));
+    const powerNow=(u,t)=>Math.max(0,powerOf(u,t)+(u.magic||[]).filter(e=>e.role==="power").reduce((a,e)=>a+(e.value||0),0)+(u.damagedPower||[]).filter(d=>u.max-u.wounds>=d.at).reduce((a,d)=>a+d.value,0));
     // Mortal damage from a spell: ward rolls per point (as Power Through), kills credited to the casting side.
     function inflict(k,u,v,amount,tag){
       // M10: ward-roll modifiers in force on the target (spells, prayers, manifestation auras) move its ward
@@ -1180,7 +1199,7 @@
       const g=g0&&{...g0,static:false,move:m.man.move,allocation:g0.allocation.map(x=>({...x,oc:0})),oc:0};
       const wounds=g&&E.health(g);
       if(!wounds){checks.add(m.id+" "+m.name+" · its profile could not be read, so its weapons are not played.");return;}
-      pieces.set(m.id,g);
+      pieces.set(m.id,g);listed.set(m.id,g);
       const t={id:m.id,side:k,name:m.name,key:[letter,"manifestation",m.id],models:1,oc:0,move:m.man.move,shocked:false,rapid:false,
         melee:g.melee,ranged:g.ranged,range:g.maxRange,points:0,wounds,max:wounds,pos:copy(m.pos),goal:null,manifestation:true,moved:true};
       units.push(t);available.push(t);m.token=t;
@@ -1485,8 +1504,9 @@
       losses={own:witnessed.enemy.kills,enemy:witnessed.own.kills};
       return record();
     }
-    function models(id,wounds){
-      const g=pieces.get(id),left=g&&E.alive(g,wounds);
+    // layout: the casualty order at that point in the battle (a unit keeps its listed order until Precision changes it)
+    function models(id,wounds,layout){
+      const g=layout==null?listed.get(id):layouts[layout],left=g&&E.alive(g,wounds);
       return left?g.allocation.slice(g.models-left.models).map(s=>({name:s.name||g.members[s.index].unit.name,oc:s.oc})):[];
     }
     return {board,terrain,seed,first,priority:aos?{1:first,2:leadOf(2),3:leadOf(3),4:leadOf(4),5:leadOf(5)}:null,frames,next,deck:o.deck,models};

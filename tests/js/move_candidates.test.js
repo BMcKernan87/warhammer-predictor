@@ -172,4 +172,26 @@ assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
   const F2=MC.compute({ft:"B"},{game:"aos",ab,rip:{...rip,magic:{A:{spells:[{name:"Summon Gnasher",kind:"spell",cv:6,casters:["Caster X"],odds:{cast:0.72},vsUnbind:null,mortal:null,inCalc:[],summon:true}]},B:{spells:[]}}}});
   assert.ok(byLabel(F2,"r1","A",/^Summon Gnasher$/),"no doubled verb");assert.ok(!byLabel(F2,"r2","A",/Gnasher/),"summoned once, in round 1");
 }
+// Reach (2026-12-22): 14" between the zones. Spells are cast before the move; attacks come after it.
+{
+  const Z=require("./fixtures/aos_roster.js");
+  const ab=AOS.ab.compute({},Z.A,Z.B,{deployGap:14}),rip=AOS.rip.compute({ft:"B"},Z.A,Z.B,{deployGap:14});
+  const bolt=(range,ft)=>MC.compute({ft},{game:"aos",ab,rip:{...rip,magic:{B:{spells:[]},A:{spells:[{name:"Bolt",kind:"spell",cv:7,casters:["Blood Lord"],odds:{cast:0.58},vsUnbind:null,
+    target:{side:"enemy",range},mortal:{unit:"Shield Spearmen",v:4},inCalc:[]}]}}}});
+  const at=(F,w)=>byLabel(F,w,"A",/Cast Bolt/);
+  // 18" covers the gap at once
+  assert.match(at(bolt(18,"A"),"r1").reason,/Range 18": in reach \(14" between the zones\)/);
+  // 12" does not when you go first; if the enemy (Move 5) goes first it can come within 12"
+  assert.equal(at(bolt(12,"A"),"r1"),undefined,"first turn, nobody has moved: out of range");
+  const late=at(bolt(12,"B"),"r1");assert.match(late.reason,/works only if Shield Spearmen comes forward/);
+  assert.ok(late.factors.some(f=>f.pts===-MC.WEIGHTS.needsEnemy&&/comes within 12"/.test(f.label)));
+  // by round 2 the caster (Move 6) has closed to 8"
+  assert.match(at(bolt(12,"A"),"r2").reason,/in reach \(14" between the zones, 6" of it covered/);
+  // 1": 14 - 6 = 8", the Spearmen's two moves of 5 make 11
+  assert.match(at(bolt(1,"A"),"r2").reason,/only if/);
+  // attacks: 60" apart, the Night Knights (19.5" and one more move of 12") and any target (two moves of up to 8") never meet in round 2
+  const far=AOS.ab.compute({},Z.A,Z.B,{deployGap:60}),near=AOS.ab.compute({},Z.A,Z.B,{deployGap:14});
+  const trades=(ab,w)=>MC.compute({ft:"A"},{game:"aos",ab,rip:null}).windows.find(x=>x.key===w).A.filter(c=>c.kind==="trade").map(c=>c.label);
+  assert.ok([...trades(near,"r2"),...trades(near,"r3")].some(l=>/^Night Knights/.test(l)));assert.ok(!trades(far,"r2").some(l=>/^Night Knights/.test(l)),"left out: "+trades(far,"r2"));
+}
 console.log("move candidates: page options, Pip ranking checks and top-k scoring pass");

@@ -339,7 +339,11 @@
     const coverBenefit = game !== "aos" && !w.melee && w.skill != null && (d.stealth || terrainCover);
     if (coverBenefit) { skillAdj += 1; applied.push(d.stealth && !terrainCover ? (w.ignoresCover ? "Stealth: benefit of cover, BS worsened by 1 (Ignores Cover no longer removes it)" : "Stealth: benefit of cover, BS worsened by 1") : "benefit of cover: BS worsened by 1"); }
     if (game !== "aos" && !w.melee && mods.plunging && w.skill != null) { skillAdj -= 1; applied.push("Plunging Fire: BS improved by 1"); }
-    if (game === "aos" && mods.cover) applied.push("cover not modelled for Age of Sigmar");
+    // Age of Sigmar cover: -1 to hit rolls for attacks that target the unit, unless it charged this turn or has FLY
+    if (game === "aos" && mods.cover) {
+      if (mods.targetCharged || (t.keywords || []).includes("FLY")) applied.push("no cover (target " + (mods.targetCharged ? "charged this turn" : "has FLY") + ")");
+      else { hm -= 1; applied.push("cover: −1 to hit"); }
+    }
     if (!w.melee && d.hitRanged) { hm += d.hitRanged; applied.push(`target ${d.hitRanged} to be hit`); }
     if (w.melee && d.hitMelee) { hm += d.hitMelee; applied.push(`target ${d.hitMelee} to be hit in melee`); }
     if (d.wound) { wm += d.wound; applied.push(`target ${d.wound} to be wounded`); }
@@ -648,11 +652,12 @@
   /**
    * Resolve a volley: weapons [{weapon (parsed), firers}] against target.
    * mods: {hit, wound, rerollHits, rerollWounds, critHitOn, extraDamage, halfRange}
-   * opts: {woundsRemaining} on the first model, {models} alive.
+   * opts: {woundsRemaining} on the first model, {models} alive. {firstWounded}: the first model already carries its
+   * remaining wounds in perModel, so its group keeps the front place in the allocation order.
    */
   function resolve(volley, target, game, mods = {}, opts = {}) {
     if (precisionApplies(volley, target, game, mods, opts)) return resolvePrecision(volley, target, game, mods, opts);
-    const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, opts.woundsRemaining && opts.woundsRemaining < (target.modelWounds || [target.wounds])[0]) : null;
+    const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, opts.firstWounded || opts.woundsRemaining && opts.woundsRemaining < (target.modelWounds || [target.wounds])[0]) : null;
     if (!A) { const r = resolveFixed(volley, target, game, mods, opts); if (target.perModel) r.allocation = {order: orderSummary(target), chosen: "only one allocation order"}; return r; }
     let best = null;
     for (const o of A.orders) {
@@ -682,13 +687,14 @@
     const total = prefix[M], noP = {...mods}; delete noP.precision;
     const a = resolveFixed(P, tP, game, noP, {...opts, keepState: true});
     const lost = new Array(total + 1).fill(0), dead = new Array(M + 1).fill(0);
-    let pChar = 0, mass = 0;
+    let pChar = 0, pFirst = 0, pBody = 0, mass = 0;
     const rest = [];
     for (let d = 0; d <= M; d++) for (let l = 0; l < a.state[d].length; l++) {
       const p = a.state[d][l]; if (!(p > 1e-15)) continue;
       const lostA = d === M ? total : prefix[d] + (caps[d] - l);
-      if (d === M || !R.length) { lost[lostA] += p; dead[d] += p; if (d >= nC) pChar += p; continue; }
+      if (d === M || !R.length) { lost[lostA] += p; dead[d] += p; if (d >= nC) pChar += p; if (d >= 1) pFirst += p; if (d === M) pBody += p; continue; }
       let t, o = {...opts, noPrecision: true};
+      if (d > nC) delete o.firstWounded;
       if (d < nC) {
         // the bodyguard is untouched; CHARACTER model d has l wounds left, the ones before it are destroyed
         const left = [...bg.map(i => pm[i]), {...pm[ch[d]], W: l}, ...ch.slice(d + 1).map(i => pm[i])];
@@ -704,6 +710,8 @@
       r.woundsLost.forEach((q, k) => { if (q) lost[Math.min(total, lostA + k)] += p * q; });
       r.modelsDestroyed.forEach((q, k) => { if (q) dead[Math.min(M, d + k)] += p * q; });
       pChar += d >= nC ? p : p * r.pDestroy;
+      pFirst += d >= 1 ? p : p * r.pDestroy;
+      pBody += p * (d >= nC ? r.pDestroy : r.pAtLeastModels(bg.length));
     }
     const note = "Precision: attacks allocated to the CHARACTER first (assumed visible)";
     const steps = a.steps.map(x => ({...x, probs: {...x.probs, applied: [...(x.probs.applied || []), note]}}));
@@ -716,7 +724,7 @@
     }
     return {modelsDestroyed: dead, woundsLost: lost, pDestroy: dead[M], expectedDamage: mean(lost), expectedModels: mean(dead), steps,
       pAtLeastDamage: k => lost.slice(k).reduce((x, y) => x + y, 0), pAtLeastModels: k => dead.slice(k).reduce((x, y) => x + y, 0),
-      precision: {weapons: P.map(v => v.weapon.name), pCharacterDestroyed: pChar},
+      precision: {weapons: P.map(v => v.weapon.name), pCharacterDestroyed: pChar, pFirstCharacterDestroyed: pFirst, pBodyguardDestroyed: pBody},
       allocation: {order: orderSummary(tP), chosen: "Precision weapons first, CHARACTER models first for them; then the defender's order for the rest"}};
   }
   function resolveFixed(volley, target, game, mods = {}, opts = {}) {

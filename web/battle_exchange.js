@@ -95,8 +95,9 @@
   function leaderDefence(unit,t,slots,calc){
     const indices=[...new Set(slots.map(s=>s.index))];
     const members=indices.map(i=>unit.members[i]);
-    const leaders=members.map(e=>e.enhRule?{...e.unit,abilities:[...(e.unit.abilities||[]),e.enhRule]}:e.unit);
-    const byMember=new Map(indices.map((i,j)=>[i,calc.parseDefence(leaders[j],{leaders})]));
+    const cards=members.map(e=>e.enhRule?{...e.unit,abilities:[...(e.unit.abilities||[]),e.enhRule]}:e.unit);
+    const leaders=cards.filter((_,j)=>members[j]!==unit.G.bodyguard);
+    const byMember=new Map(indices.map((i,j)=>[i,calc.parseDefence(cards[j],{leaders})]));
     const perModel=t.perModel.map((p,i)=>{
       const {fnp,fnpMortal,dr,halve}=byMember.get(slots[i].index);
       return {...p,fnp,fnpMortal,dr,halve};
@@ -107,6 +108,7 @@
     return {...t,perModel,def,keywords:keywords(members),
       notModelled:[...new Set([...byMember.values()].flatMap(d=>d.notModelled))]};
   }
+  const leading=p=>({wounds:p.W,save:p.save,invuln:p.invuln,fnp:p.fnp,fnpMortal:p.fnpMortal,dr:p.dr,halve:p.halve});
   function targetAt(unit,r,calc,notes){
     if(!r.lost)return unit;
     let t=unit.defence.target;
@@ -120,11 +122,15 @@
         if(unit.G.bodyguard&&!slots.some(s=>unit.members[s.index]===unit.G.bodyguard)){
           t=leaderDefence(unit,t,slots,calc);
           notes.add(unit.name+" · surviving leaders remain one unit. Use their highest Toughness.");
+        }else if(unit.G.bodyguard&&unit.members.some((_,i)=>!slots.some(s=>s.index===i))){
+          // Precision can destroy a leader while its bodyguard still stands
+          t=leaderDefence(unit,t,slots,calc);
+          notes.add(unit.name+" · a leader is destroyed. Its abilities no longer protect the unit.");
         }
         // The kernel can collapse identical survivors to a uniform profile.
         // Its scalar fields must describe the new leading model as well.
-        const p=t.perModel[0],bg=t.perModel.filter(x=>x.bodyguard!==false);
-        Object.assign(t,{wounds:p.W,save:p.save,invuln:p.invuln,fnp:p.fnp,fnpMortal:p.fnpMortal,dr:p.dr,halve:p.halve,
+        const bg=t.perModel.filter(x=>x.bodyguard!==false);
+        Object.assign(t,leading(t.perModel[0]),{
           toughness:Math.max(...(bg.length?bg:t.perModel).map(x=>x.T))});
       }
     }
@@ -146,10 +152,13 @@
     if(!T.allocation)throw Error(T.name+" · "+(T.defence?.reason||"model allocation unresolved"));
     const ranges=new Map(),target=T.defence.target;
     const max=sample?sample.wounds:T.models;
+    // A staged activation chooses its weapons once, against the whole unit, before the Precision attacks land.
+    const chosenFor=sample?.chosenFor||T;
+    let first=sample?.chosenFor?sample.chosenFirst:sample?.first;
     let unknownRange=false;
     function eligible(w){
       if(w.melee!==melee)return false;
-      if(!calc.profileEligible(w.weapon,target,game)){
+      if(!calc.profileEligible(w.weapon,chosenFor.defence.target,game)){
         notes.add(w.name+" excluded for this target.");
         return false;
       }
@@ -178,11 +187,12 @@
     const memo=new Map();
     const local={...deps,calc:{...calc,resolve(volley,t,g,mods,options){
       const payload=(!aos&&!melee)?volley.map(x=>({...x,mods:{...x.mods,halfRange:distance<=ranges.get(x.weapon)/2}})):volley;
-      const key=JSON.stringify([payload,t,g,mods,options]);
-      if(!memo.has(key))memo.set(key,calc.resolve(payload,t,g,mods,{...options,fixedOrder:true,woundsRemaining:sample?.first}));
+      const key=JSON.stringify([payload,t,g,mods,options,first]);
+      if(!memo.has(key))memo.set(key,calc.resolve(payload,t,g,mods,{...options,fixedOrder:true,woundsRemaining:first}));
       return memo.get(key);
     }}};
-    const base=attack.defaultSelection(source,T,mode,local);
+    const base=attack.defaultSelection(source,chosenFor,mode,local);
+    first=sample?.first;
     const active=profiles.filter(p=>base[p.key]>0);
     if(!active.length)throw Error(U.name+" · profile counts unresolved.");
     if(active.some(p=>!Number.isSafeInteger(base[p.key])||base[p.key]>100))throw Error(U.name+" · check model and attack counts.");
@@ -212,6 +222,9 @@
           }
         }
       }
+      // Precision stage: only the weapons that may pick out a CHARACTER; then the others.
+      if(sample?.stage)for(const p of active)
+        if((!!p.weapon.precision||p.member===sample.epic)!==(sample.stage==="precision"))sel[p.key]=0;
       if(!Object.values(sel).some(n=>n>0))return noLoss(max);
       // An isolated sample computes one volley. The paired odds calculator
       // may need a mixed defence for every casualty branch in the reply.
@@ -241,8 +254,8 @@
       const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null,noPrecision:!aos,...(magic?.length?{magic}:{})},local);
       if(result.status!=="ok")throw Error(result.reason||"Attack unresolved.");
       if(result.overMelee?.length)throw Error(U.name+" · too many fighting models.");
-      // the exchange removes models from one wound pool, bodyguard first, so Precision is resolved without its choice
-      if(result.precision)notes.add("Precision allocation excluded.");
+      // resolve() removes models in the listed order, bodyguard first. activate() stages Precision itself.
+      if(result.precision&&!sample?.stage)notes.add("Precision allocation excluded.");
       for(const item of [...Object.values(result.notModelled||{}).flat(),...(result.leader?.unquantified||[]),...(result.formation?.unquantified||[])])
         notes.add("Excluded · "+item);
       for(const item of result.full.applied||[])notes.add(U.name+" · "+item);
@@ -265,27 +278,105 @@
     }
     if(game==="40k")notes.add("Listed allocation order, bodyguard first. Ignore changes to profiles from partial damage.");
   }
+  function pick(pmf,roll){
+    let cumulative=0,wounds=0;
+    for(let i=0;i<pmf.length;i++){
+      if(!pmf[i])continue;
+      wounds=i;cumulative+=pmf[i];
+      if(roll<cumulative)break;
+    }
+    return wounds;
+  }
+  // The states one activation starts from: attacker and target at their current wounds.
+  function opening(ctx,notes){
+    const {first="own"}=ctx,other=sideOf(first);
+    const actor=remaining(ctx[first],ctx[first+"Wounds"]),victim=remaining(ctx[other],ctx[other+"Wounds"]);
+    if(!actor?.models||!victim?.models)throw Error("Both groups need valid remaining wounds and a surviving model.");
+    const {calc}=libs(ctx.game,ctx.deps);
+    return {first,other,actor,victim,target:targetAt(ctx[other],victim,calc,notes)};
+  }
+  const isCharacter=e=>(e?.unit?.keywords||[]).some(k=>String(k).toUpperCase()==="CHARACTER");
+  // Precision (40K, 2026-12-22). A group is one wound pool in a fixed order, bodyguard first. Precision attacks are
+  // resolved first with the CHARACTER models at the front; the other weapons then meet what is left. Returns null when
+  // there is nothing to choose (no surviving CHARACTER beside other models, or no surviving Precision weapon).
+  function precisionStage(ctx,o,epic){
+    const {game,mode}=ctx,pm=o.target.defence.target.perModel;
+    if(game!=="40k"||ctx.precision===false||!pm?.some(p=>p.character)||!pm.some(p=>!p.character))return null;
+    const U=ctx[o.first],alive=new Set(U.allocation.slice(o.actor.lost).map(s=>s.index)),melee=mode==="melee";
+    const list=i=>U.weapons[i]?.list?.filter(w=>w.melee===melee)||[];
+    if(epic!=null&&!(alive.has(epic)&&list(epic).length))epic=null;
+    if(epic==null&&![...alive].some(i=>list(i).some(w=>w.weapon?.precision)))return null;
+    const models=pm.map((p,i)=>i?p:{...p,W:o.victim.first});
+    const order=[...pm.keys()].filter(i=>pm[i].character).concat([...pm.keys()].filter(i=>!pm[i].character));
+    const as=(ids,w)=>{
+      const perModel=ids.map(i=>({...models[i],W:w[i]}));
+      const t={...o.target.defence.target,...leading(perModel[0]),models:perModel.length,perModel,modelWounds:perModel.map(p=>p.W)};
+      return {...o.target,models:t.models,defence:{...o.target.defence,target:t}};
+    };
+    const full=models.map(p=>p.W);
+    return {epic,order,full,as,sample:{stage:"precision",epic,first:full[order[0]],lost:o.actor.lost,wounds:total(full),
+      chosenFor:o.target,chosenFirst:o.victim.first}};
+  }
+  // The same group after Precision damage: a destroyed CHARACTER moves to the front of the casualty order, a wounded one
+  // keeps its lower wound total. The pool then still describes one exact state (and healing can't revive a CHARACTER).
+  function reordered(unit,lost,left){
+    const t=unit.defence.target,at=i=>left[i-lost];
+    const ids=[...unit.allocation.keys()],live=ids.slice(lost),hero=i=>t.perModel[i].character;
+    const order=[...live.filter(i=>hero(i)&&!at(i)),...ids.slice(0,lost),...live.filter(i=>!hero(i)),...live.filter(i=>hero(i)&&at(i))];
+    const W=i=>i>=lost&&hero(i)&&at(i)?at(i):t.modelWounds[i];
+    return {...unit,allocation:order.map(i=>({...unit.allocation[i],wounds:W(i)})),
+      defence:{...unit.defence,target:{...t,perModel:order.map(i=>({...t.perModel[i],W:W(i)})),modelWounds:order.map(W)}}};
+  }
+  // Epic Challenge odds before paying for it: the CHARACTER model that would use it and the chance that its attacks
+  // (with any other Precision weapons) destroy the first CHARACTER in the target. null when it would change nothing.
+  function epicOdds(ctx={}){
+    const notes=new Set();
+    try{
+      validate(ctx,notes);
+      if(ctx.mode!=="melee")return null;
+      const o=opening(ctx,notes),U=ctx[o.first],alive=new Set(U.allocation.slice(o.actor.lost).map(s=>s.index));
+      let best=null;
+      for(const i of alive){
+        if(!isCharacter(U.members[i])||!U.weapons[i]?.list?.some(w=>w.melee&&!w.weapon?.precision))continue;
+        const s=precisionStage(ctx,o,i);
+        if(!s)continue;
+        const pmf=prepare({...ctx,[o.other]:s.as(s.order,s.full)},o.first,notes,s.sample)(o.actor.lost);
+        const chance=total(pmf.slice(s.full[s.order[0]]));
+        if(!best||chance>best.chance)best={member:i,name:U.members[i].unit.name,chance};
+      }
+      return best;
+    }catch(error){return null;}
+  }
   // roll is a caller-supplied uniform variate in [0,1). No hidden randomness
   // or mutation of either roster, so the campaign can replay every decision.
+  // precisionRoll samples the Precision attacks when there are any; group is then the target's new casualty order.
   function activate(ctx={}){
     const notes=new Set();
     try{
       validate(ctx,notes);
-      const {first="own",roll}=ctx,other=sideOf(first);
-      if(!Number.isFinite(roll)||roll<0||roll>=1)throw Error("Supply a sample from zero up to, but excluding, one.");
-      const actor=remaining(ctx[first],ctx[first+"Wounds"]),victim=remaining(ctx[other],ctx[other+"Wounds"]);
-      if(!actor?.models||!victim?.models)throw Error("Both groups need valid remaining wounds and a surviving model.");
-      const {calc}=libs(ctx.game,ctx.deps);
-      const target=targetAt(ctx[other],victim,calc,notes);
-      const sample={first:victim.first,lost:actor.lost,wounds:ctx[other+"Wounds"]};
-      const pmf=prepare({...ctx,[other]:target},first,notes,sample)(actor.lost);
-      let cumulative=0,wounds=0;
-      for(let i=0;i<pmf.length;i++){
-        if(!pmf[i])continue;
-        wounds=i;cumulative+=pmf[i];
-        if(roll<cumulative)break;
+      const {roll,precisionRoll}=ctx,uniform=x=>Number.isFinite(x)&&x>=0&&x<1;
+      if(!uniform(roll))throw Error("Supply a sample from zero up to, but excluding, one.");
+      const o=opening(ctx,notes),{first,other,actor,victim,target}=o;
+      const s=precisionRoll==null?null:precisionStage(ctx,o,ctx.epic);
+      if(!s){
+        const sample={first:victim.first,lost:actor.lost,wounds:ctx[other+"Wounds"]};
+        return {status:"ok",wounds:pick(prepare({...ctx,[other]:target},first,notes,sample)(actor.lost),roll),notes:[...notes]};
       }
-      return {status:"ok",wounds,notes:[...notes]};
+      if(!uniform(precisionRoll))throw Error("Supply a Precision sample from zero up to, but excluding, one.");
+      const dealt=pick(prepare({...ctx,[other]:s.as(s.order,s.full)},first,notes,s.sample)(actor.lost),precisionRoll);
+      const left=s.full.slice();
+      let damage=dealt;
+      for(const i of s.order){const n=Math.min(damage,left[i]);left[i]-=n;damage-=n;}
+      const rest=[...left.keys()].filter(i=>left[i]);
+      const more=rest.length?pick(prepare({...ctx,[other]:s.as(rest,left)},first,notes,
+        {...s.sample,stage:"rest",first:left[rest[0]],wounds:total(left)})(actor.lost),roll):0;
+      const pm=target.defence.target.perModel,slots=ctx[other].allocation.slice(victim.lost);
+      const heroes=s.order.filter(i=>pm[i].character),fallen=heroes.filter(i=>!left[i]);
+      const nameAt=i=>slots[i].name||ctx[other].members[slots[i].index].unit.name;
+      const hurt=total(heroes.map(i=>s.full[i]-left[i]));
+      notes.add("Precision attacks go to a CHARACTER first (assumed visible), then the other weapons.");
+      return {status:"ok",wounds:dealt+more,precision:{damage:hurt,destroyed:fallen.map(nameAt),target:nameAt(heroes[0])},
+        ...(hurt?{group:reordered(ctx[other],victim.lost,left)}:{}),notes:[...notes]};
     }catch(error){return {status:"unknown",reason:error.message||"Activation unresolved.",notes:[...notes]};}
   }
   function resolve(ctx={}){
@@ -310,7 +401,7 @@
       return {status:"ok",notes:[...notes],branches};
     }catch(error){return failure(error.message||"Exchange unresolved.");}
   }
-  const api={units,resolve,health,alive,activate};
+  const api={units,resolve,health,alive,activate,epicOdds};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHBattleExchange=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -72,7 +72,7 @@
           section.append(node("p","A manifestation changes this group’s control score by "+u.ocCut+" here (never below 0); the marker totals include it, so the per-model check is not shown.","src"));
           continue;
         }
-        const rows=run.models?.(id,u.wounds);
+        const rows=run.models?.(id,u.wounds,u.layout);
         const key=u.side+"OC";
         if(u.shocked===null||u.battleShocked===null||!Array.isArray(rows)||rows.length!==u.models||!rows.every(r=>integer(r?.oc))||
            !integer(m.ownOC)||!integer(m.enemyOC)||m.owner!==holder(m.ownOC,m.enemyOC,m,game)||

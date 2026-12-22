@@ -36,7 +36,7 @@ test("runs follow the core rules and the stated policy",()=>{
   }
   assert.ok(runs>0&&reached>0&&doubles>0,JSON.stringify({runs,reached,doubles}));
 });
-test("runs:false and 40K leave the replay without runs",()=>{
+test("runs:false leaves the replay without runs",()=>{
   for(let seed=1;seed<=5;seed++){
     const sim=play({seed,runs:false});
     for(const f of sim.frames)assert.ok(!f.events.some(e=>e.run)&&!(f.spent||[]).some(x=>x.command==="At the Double"));

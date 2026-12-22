@@ -147,7 +147,7 @@
       return {id:"G"+(i+1),name:G.name,G,members:G.members,refs:G.refs,points:known?pts.reduce((a,b)=>a+b,0):null,models,oc,
         move:moves.every(v=>v!=null)?Math.min(...moves):null,deploy,
         deepStrike:RIP.hasDeepStrike(G,match),
-        scouts:/\bscouts \d+/i.test(text),infiltrators:/\binfiltrators\b/i.test(text),
+        ...(p=>({scouts:!!p.scouts,scoutsMove:p.scouts,infiltrators:p.infiltrators,preBattlePartial:p.partial}))(RIP.preBattle(G)),
         vehicleOrMonster:G.members.some(e=>hasKw(e.unit,"VEHICLE")||hasKw(e.unit,"MONSTER")),
         character:G.members.some(e=>hasKw(e.unit,"CHARACTER")),lone:!G.bodyguard&&G.members.length===1,
         maxW:Math.max(...G.members.map(wOf)),actionUnit:!kws(lead.unit).some(k=>NO_ACTION.test(k)),
@@ -332,10 +332,10 @@
   }
 
   // ---------------------------------------------------------------- 7 threat ranges by round
-  function threats(own,side,setup,deps,reserveRows){
+  function threats(own,side,setup,deps,reserveRows,match){
     const RIP=dep(deps,"rip","WHRulesInPlay"),T=dep(deps,"tactics","WHTactics"),D=dep(deps,"deployments","DEPLOY40K");
     const key=(D&&setup?.lay?Object.keys(D).find(n=>String(setup.lay).toLowerCase().includes(n.toLowerCase())):null)||null;
-    const card=key?D[key]:null,zone=card?(side==="A"?card.A:card.D):null;
+    const card=key?D[key]:null,zone=card?(side==="A"?card.A:card.D):null,enemyZone=card?(side==="A"?card.D:card.A):null;
     let charge50=0;for(let d=1;d<=12;d++)if(T.chargeChance(d)>=0.5)charge50=d;
     const objs=card?card.obj.map(([n,x,y],i)=>({id:"O"+(i+1),name:n,x,y,dist:Math.max(0,RIP.zoneDist(zone,x,y)-3)})):[];
     const rows=own.map(U=>{
@@ -343,21 +343,30 @@
       const rng=ranges.length?Math.max(...ranges):null;
       const row={id:U.id,name:U.name,move:U.move,range:rng,shoot:U.move!=null&&rng!=null?U.move+rng:null,
         charge50:U.move!=null?U.move+charge50:null,chargeMax:U.move!=null?U.move+12:null,deploy:U.deploy,objectives:{},notes:[]};
-      if(U.scouts||U.infiltrators)row.notes.push("Scouts/Infiltrators pre-battle placement not modelled");
+      const f={...RIP.openingMoves(U.G,match),move:U.move};
+      if(U.infiltrators)row.notes.push("Infiltrators: can start more than 8\" from the enemy zone");
+      if(U.scoutsMove)row.notes.push("Scouts: up to "+U.scoutsMove+"\" before round 1, ending more than 8\" from enemies");
+      if(U.preBattlePartial.length)row.notes.push(U.preBattlePartial.join(" and ")+" on some models only, so the unit can't use it");
       if(U.deploy==="reserves")row.notes.push("starts in reserves (stated)");
-      if(U.deploy==="embarked")row.notes.push("starts embarked (stated; transport path not modelled)");
-      const onTable=U.deploy!=="reserves"&&U.deploy!=="embarked";
+      if(U.deploy==="embarked"){
+        if(f.ride&&U.move!=null){
+          // Before the carrier moves: out within 3", then a normal move and charge. After it has moved: out within 3", no move or charge.
+          row.notes.push("starts in "+f.ride.name+" (stated): threat ranges are from the transport, getting out before it moves (move and charge) or after (shoot only)");
+          row.shoot=rng!=null?Math.max(U.move+3,f.ride.move+3)+rng:null;row.charge50=3+U.move+charge50;row.chargeMax=3+U.move+12;
+        }else{row.notes.push("starts embarked (stated); name the transport from the list to see its reach");row.shoot=row.charge50=row.chargeMax=null;}
+      }
+      const onTable=U.deploy!=="reserves";
       const ds=(reserveRows||[]).find(r=>r.unit===U.name&&r.earliest==="round 2"&&r.objectives);
       for(const o of objs){
-        const walk=onTable&&U.move?(o.dist===0?0:Math.ceil(o.dist/U.move)):null;
+        const go=onTable&&U.move?RIP.openingReach(f,zone,enemyZone,o.x,o.y):{rounds:null,via:null},walk=go.rounds;
         const r=[1,2,3].filter(k=>(walk!=null&&walk<=k)||(k>=2&&ds&&ds.objectives.includes(o.name)));
-        row.objectives[o.id]={walk,firstRound:r.length?r[0]:null,via:walk!=null&&r.length&&walk<=r[0]?"move":r.length?"Deep Strike":null};
+        row.objectives[o.id]={walk,firstRound:r.length?r[0]:null,via:walk!=null&&r.length&&walk<=r[0]?(go.via==="deployment"?"move":go.via):r.length?"Deep Strike":null};
       }
       return row;
     });
     const byRound=[1,2,3].map(k=>({round:k,objectives:objs.filter(o=>rows.some(r=>r.objectives[o.id].firstRound!=null&&r.objectives[o.id].firstRound<=k)).map(o=>o.id)}));
     return {deployment:key,objectives:objs.map(({id,name,x,y,dist})=>({id,name,x,y,dist})),rows,byRound,charge50,
-      scope:"Normal moves only (no Advance, Fall Back or terrain), measured from the deployment-zone edge to 3\" of the objective; contest by round r = in range after r of the unit's own Movement phases. Deep Strike adds objectives in range of the round-2 arrival area (enemy still in its zone, Rules in play). Shooting threat = Move + longest range; charge = Move + 2D6 (the 50%+ distance and the 12\" maximum). Scouts, Infiltrators and transports are not modelled."};
+      scope:"Normal moves (no Advance, Fall Back or terrain), measured from the deployment-zone edge to 3\" of the objective. Infiltrators start more than 8\" from the enemy zone, Scouts move before round 1, and a unit stated to start in a transport from the list rides, then gets out within 3\"; contest by round r = in range after r of the unit's own Movement phases. Deep Strike adds objectives in range of the round-2 arrival area (enemy still in its zone, Rules in play). Shooting threat = Move + longest range; charge = Move + 2D6 (the 50%+ distance and the 12\" maximum). Scouts, Infiltrators and transports are not modelled."};
   }
 
   // ---------------------------------------------------------------- one side, and 1 swap impact
@@ -369,7 +378,7 @@
     const reserves=RIP.reserveTable(matchOwn,side,setup,deps);
     const precision=(()=>{try{const t=side==="A"?RIP.precisionTable(matchOwn,matchOpp,deps):RIP.precisionTable(matchOpp,matchOwn,deps);return t.rows;}catch(e){return [];}})();
     const fit=secondaryFit(own,opp,out,roles,precision,side,deps.deck||null);
-    const thr=threats(own,side,setup,deps,reserves.rows);
+    const thr=threats(own,side,setup,deps,reserves.rows,matchOwn);
     // 3 points efficiency
     const eff=own.map(U=>{const o=out.find(x=>x.id===U.id),d=dur.find(x=>x.id===U.id);
       return {id:U.id,name:U.name,points:U.points,dealt:o.mean,absorbed:d.absorbed,absorbedLowerBound:!!d.lowerBound,
@@ -541,7 +550,7 @@
           const ob=T.objectives.find(o=>centre?/^centre/i.test(o.name):side==="A"?/defender home/i.test(o.name):/attacker home/i.test(o.name));
           const row=T.rows.find(r=>r.id===U.id);if(!ob||!row)continue;
           const fr=row.objectives[ob.id].firstRound;
-          if(row.notes.some(n=>/Scouts|transport/.test(n)))continue;
+          if(row.notes.some(n=>/name the transport|on some models only/.test(n)))continue;
           if(fr==null||fr>round){flags.push({kind:"reach",path,text:s,fact:`${U.name} is not in range of ${ob.name} by round ${round} on ${T.deployment}: ${fr?"earliest round "+fr:"not within three rounds"} (Move ${row.move}", ${f1(T.objectives.find(o=>o.id===ob.id).dist)}" from its zone to control range; no Advance).`});break;}
         }
       }

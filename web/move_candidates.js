@@ -40,6 +40,7 @@
     holder:0.25,          // per point of Objective Control (40K) / Control (AoS) on the holding units
     holderCap:5,          // most points any Control factor can add
     durable:0.1,          // per effective wound the holding units soak
+    needsEnemy:1,         // taken off a round-2 or round-3 option that works only if its target comes forward
     spellShare:5,         // AoS: x share of the target's wounds a spell's mortal damage removes, times its chance to go off
     spellRead:2,          // AoS: x chance to go off, for a spell or prayer whose effect the attack calculator reads
     summon:2,             // AoS: x chance to go off, for a manifestation summoned
@@ -83,6 +84,8 @@
       const units=U.map(u=>{const t=thr[u.id]||{},g=tags[u.id]||{};
         return {id:u.id,ref:(u.refs||[]).map(r=>s+":U"+r).join("+")||null,name:u.name,points:u.points??null,move:u.move??t.move??null,
           shoot:t.shoot??null,charge50:t.charge50??null,turn1Charge:null,deepStrike:!!u.deepStrike,forward:!!(u.scouts||u.infiltrators),reserve:false,
+          // Infiltrators start, and Scouts move before round 1, up to just over 8" from the enemy zone
+          head:gap==null?0:u.infiltrators?Math.max(0,gap-8.01):u.scoutsMove?Math.max(0,Math.min(u.scoutsMove,gap-8.01)):0,
           character:!!(u.character&&u.lone),holder:!!g.holder,actionDoer:!!g.actionDoer,screen:!!g.screen,control:u.oc??null,
           absorbed:eff[u.id]?.absorbed??null,keyShare:key[u.id]??null,melee:t.charge50!=null};});
       const kills=[];
@@ -142,7 +145,7 @@
       const p=sp.kind==="prayer"?sp.odds.thisTurn:(sp.vsUnbind!=null?sp.vsUnbind:sp.odds.cast);
       const m=sp.mortal&&sp.mortal.v>0?{target:sp.mortal.unit,v:sp.mortal.v,share:hp[sp.mortal.unit]?Math.min(1,sp.mortal.v/hp[sp.mortal.unit]):null}:null;
       return {name:sp.name,kind:sp.kind,cv:sp.cv??null,p:p??null,unbind:sp.kind==="spell"&&sp.vsUnbind!=null,casters:sp.casters.slice(0,3),
-        mortal:m,read:(sp.inCalc||[]).slice(0,2),summon:!!sp.summon};
+        range:sp.target&&sp.target.range!=null?sp.target.range:null,side:sp.target?sp.target.side||null:null,mortal:m,read:(sp.inCalc||[]).slice(0,2),summon:!!sp.summon};
     }).filter(x=>x.p!=null&&(x.mortal||x.read.length||x.summon));
   }
 
@@ -153,7 +156,18 @@
     return {side,window:win.key,round:win.round,kind:o.kind,label:o.label,units:o.units||[],refs:o.refs||[],target:o.target||null,objectives:o.objectives||null,
       score,factors,reason:o.reason,tag:o.tag||"Maths"};
   }
-  const reachesZone=(u,gap)=>gap!=null&&((u.shoot!=null&&u.shoot>=gap)||(u.charge50!=null&&u.charge50>=gap));
+  const reachesZone=(u,gap)=>gap!=null&&((u.shoot!=null&&u.shoot+(u.head||0)>=gap)||(u.charge50!=null&&u.charge50+(u.head||0)>=gap));
+  /* Can u attack target by this round, both starting at the near edges of their zones on open ground? before: normal moves u
+   * has already made. "yes" on its own moves, "meets" only if the target comes forward too, "no" even then, null when a
+   * number is missing. shootOnly leaves charges out. */
+  function inReach(M,u,target,before,shootOnly=false){
+    const far=Math.max(u.shoot??-1,shootOnly?-1:u.charge50??-1);
+    if(M.gap==null||u.move==null||far<0||u.reserve||u.deepStrike)return null;
+    const own=far+(u.head||0)+before*u.move;
+    return own>=M.gap?"yes":target&&target.move==null?null:own+(before+1)*((target&&target.move)||0)>=M.gap?"meets":"no";
+  }
+  const meets=(r,name)=>r==="meets"?{label:`only if ${name} comes forward`,pts:-W.needsEnemy}:null;
+  const meetsText=(r,u,name,M)=>r==="meets"?` ${u.name} can't cross the ${M.gap}" gap alone by then, so this needs ${name} to come forward.`:"";
   const refsOf=(M,s,names)=>names.map(n=>(M[s].units.find(u=>u.name===n)||{}).ref).filter(Boolean);
   const fmtVP=r=>r?(r.lo===r.hi?String(r.lo):r.lo+"-"+r.hi):"?";
   // which tempo branch applies: the known first turn, else the better of the two (stated)
@@ -254,17 +268,19 @@
     if(M.game==="aos"&&(win.key==="r1"||win.key==="r2"))for(const c of magicCands(M,s,win))L.push(c);
     if(win.key==="r2"||win.key==="r3"){
       const usedTarget=new Set();
-      const kills=bestKillsBy(M,s);
+      const before=win.key==="r2"?1:2,reach=k=>inReach(M,me.units.find(x=>x.id===k.attackerId)||{},them.units.find(x=>x.id===k.targetId),before);
+      const kills=bestKillsBy(M,s,k=>reach(k)!=="no");
       for(const k of kills.slice(0,win.key==="r2"?3:4)){
         if(usedTarget.has(k.target)&&win.key==="r2")continue;usedTarget.add(k.target);
-        const u=me.units.find(x=>x.id===k.attackerId)||{};
+        const u=me.units.find(x=>x.id===k.attackerId)||{},rc=reach(k);
         L.push(cand(s,win,{kind:"trade",label:`${k.attacker} kills ${k.target}`,units:[k.attacker],refs:u.ref?[u.ref]:[],target:k.target,
           factors:[{label:`${pct(k.share)} of its wounds per activation`,pts:k.share*W.killShare},k.targetKey>=0.05?{label:`${k.target} carries ${pct(k.targetKey)} of its army's damage`,pts:k.targetKey*W.targetKey}:null,
-            k.targetHolder&&win.key==="r3"?{label:`${k.target} holds objectives`,pts:2}:null],
-          reason:`${k.attacker} removes ${pct(k.share)} of ${k.target} in one activation on average`+(k.targetKey>=0.05?`; ${k.target} is ${pct(k.targetKey)} of the enemy's damage.`:".")}));
+            k.targetHolder&&win.key==="r3"?{label:`${k.target} holds objectives`,pts:2}:null,meets(rc,k.target)],
+          reason:`${k.attacker} removes ${pct(k.share)} of ${k.target} in one activation on average`+(k.targetKey>=0.05?`; ${k.target} is ${pct(k.targetKey)} of the enemy's damage.`:".")+meetsText(rc,u,k.target,M)}));
       }
       if(win.key==="r2"){
-        for(const p of me.precision.slice().sort((a,b)=>b.p-a.p).slice(0,2))L.push(cand(s,win,{kind:"precision",label:`Snipe ${p.character} with ${p.attacker}`,units:[p.attacker],refs:refsOf(M,s,[p.attacker]),target:p.character,
+        const snipe=p=>inReach(M,me.units.find(x=>x.name===p.attacker)||{},null,1);
+        for(const p of me.precision.filter(p=>snipe(p)!=="no"||M.gap==null).sort((a,b)=>b.p-a.p).slice(0,2))L.push(cand(s,win,{kind:"precision",label:`Snipe ${p.character} with ${p.attacker}`,units:[p.attacker],refs:refsOf(M,s,[p.attacker]),target:p.character,
           factors:[{label:`${pct(p.p)} to kill it in one activation (Precision)`,pts:p.p*W.precisionP},{label:"removes a CHARACTER (Assassination, leader buffs)",pts:2}],
           reason:`${p.attacker}'s ${p.weapon} picks ${p.character} out of its bodyguard: ${pct(p.p)} to kill it in one activation.`,tag:"Maths"}));
         const tp=tempoFor(M,s);
@@ -314,15 +330,33 @@
     return {version:VERSION,game,gap:M.gap,firstTurn:M.firstTurn,windows,weights:{...W},
       scope:"Options the page can name from Army breakdown and Rules in play: kills that remove 25%+ of a unit's wounds in one activation, round-1 reach across the gap between the deployment zones, "
         +(game==="40k"?"opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision kill chances, secondary fit":"turn-1 charge odds, reserve rules, Control, spells and prayers whose effect the page reads (chance to go off, mortal damage or calculator modifiers, summons)")
-        +". Page order is a stated points heuristic (each factor shown), not a prediction and not validated against real games. Positions, terrain, line of sight, earlier dice and the opponent's choices are not simulated."};
+        +". Page order is a stated points heuristic (each factor shown), not a prediction and not validated against real games. Reach is measured between the near edges of the deployment zones over open ground: an attack or spell that could not reach its target even if the target came forward is left out. Positions, terrain, line of sight, earlier dice and the opponent's choices are not simulated."};
   }
 
+  /* AoS spells and prayers happen in the hero phase, before that turn's move. From the near edges of the zones: in round 1 the
+   * caster hasn't moved, in round 2 it has moved once. The enemy may have moved too, unless you have the first turn of round 1.
+   * Only spells aimed at an enemy unit with a printed range are measured; null otherwise. */
+  function magicReach(M,s,win,x,targetName){
+    if(M.gap==null||x.range==null||x.side==="friendly"||x.summon&&!x.mortal)return null;
+    const me=M[s].units.filter(u=>x.casters.includes(u.name)&&u.move!=null),foe=M[other(s)].units.filter(u=>u.move!=null&&(!targetName||u.name===targetName));
+    const r2=win.key==="r2",own=r2?Math.max(0,...me.map(u=>u.move)):0;
+    if(r2&&!me.length)return null;
+    const left=Math.max(0,M.gap-own),who=targetName||"an enemy unit",from=`${M.gap}" between the zones${r2?`, ${own}" of it covered by the caster's round-1 move`:""}`;
+    if(x.range>=left)return {reach:"yes",who,text:` Range ${x.range}": in reach (${from}).`};
+    const still=!r2&&M.firstTurn===s;
+    if(!still&&!foe.length)return null;
+    const theirs=still?0:(r2?2:1)*Math.max(...foe.map(u=>u.move));
+    if(x.range+theirs<left)return {reach:"no",who};
+    return {reach:"meets",who,text:` Range ${x.range}": works only if ${who} comes forward (${from}).`};
+  }
   // AoS hero phase: the two spells or prayers with the most points, each with its chance to go off
   function magicCands(M,s,win){
     const me=M[s],out=[];
     const ref=n=>(me.units.find(u=>u.name===n)||{}).ref;
     for(const x of me.magic||[]){
       if(x.summon&&!x.mortal&&win.key!=="r1")continue; // a manifestation stays on the table once summoned
+      const at=x.mortal?x.mortal.target:null,spot=magicReach(M,s,win,x,at);
+      if(spot&&spot.reach==="no")continue;
       const odds=`${x.kind==="prayer"?"answered this turn":"goes off"} ${pct(x.p)}${x.unbind?" against the enemy unbind":""}${x.cv!=null?" ("+(x.kind==="prayer"?"chanting":"casting")+" value "+x.cv+")":""}`;
       const verb=x.kind==="prayer"?"Chant":x.summon?"Summon":"Cast";
       let o;
@@ -330,16 +364,17 @@
         o={kind:"spell",label:`${verb} ${x.name} at ${x.mortal.target}`,target:x.mortal.target,
           factors:[x.mortal.share!=null?{label:`${odds}, then ${r1(x.mortal.v)} mortal damage expected (${pct(x.mortal.share)} of ${x.mortal.target})`,pts:x.p*x.mortal.share*W.spellShare}
             :{label:`${odds}, then ${r1(x.mortal.v)} mortal damage expected (wounds of ${x.mortal.target} unknown: counted against 10)`,pts:x.p*Math.min(1,x.mortal.v/10)*W.spellShare}],
-          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name}: ${pct(x.p)} to ${x.kind==="prayer"?"be answered":"go off"}, then about ${r1(x.mortal.v)} mortal damage on ${x.mortal.target}, its best target. Check range and visibility on the table.`};
+          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name}: ${pct(x.p)} to ${x.kind==="prayer"?"be answered":"go off"}, then about ${r1(x.mortal.v)} mortal damage on ${x.mortal.target}, its best target.${spot?spot.text:" Check its range on the table."} Check that the caster can see it.`};
       }else if(x.read.length&&!x.summon){
         o={kind:"spell",label:`${verb} ${x.name} before the key fight`,
           factors:[{label:`${odds}; the attack calculator reads its effect: ${x.read.join("; ")}`,pts:x.p*W.spellRead}],
-          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name} (${x.read.join("; ")}). Tick it in Tactics → Attack calc to see what it changes.`};
+          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name} (${x.read.join("; ")}). Tick it in Tactics → Attack calc to see what it changes.${spot?spot.text:""}`};
       }else{
         o={kind:"summon",label:/^summon\b/i.test(x.name)?x.name:`Summon ${x.name}`,
           factors:[{label:`${odds}: a manifestation on the table`,pts:x.p*W.summon}],
           reason:`${x.casters.join(" or ")} casts ${x.name}: ${pct(x.p)} to go off. The enemy can banish it later.`};
       }
+      if(spot&&spot.reach==="meets")o.factors.push({label:`only if ${spot.who} comes within ${x.range}"`,pts:-W.needsEnemy});
       out.push(cand(s,win,{...o,units:x.casters.slice(0,1),refs:[ref(x.casters[0])].filter(Boolean),tag:"Rule"}));
     }
     return out.sort((a,b)=>b.score-a.score).slice(0,2);

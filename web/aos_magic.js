@@ -203,7 +203,7 @@
     if((m=RS(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (?:the target|this unit|that unit|it)$`)))return {kind:"charge",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
     // power level (Magic 1.1): N10, 2026-12-20
-    if((m=R(`^(add|subtract) (\\d+) (?:to|from) (the target|this unit|that unit|it|the caster)['’]s (?:casting )?power level(?:, to a (?:minimum|maximum) of \\d+)?$`)))return {kind:"power",who:who(m[3])||{ref:"target"},value:SIGN(m[1])*+m[2]};
+    if((m=R(`^(add|subtract) (\\d+) (?:to|from) (?:(the target|this unit|that unit|it|the caster)['’]s|its) (?:casting )?power level(?:, to a (?:minimum|maximum) of \\d+)?$`)))return {kind:"power",who:m[3]?who(m[3])||{ref:"target"}:{ref:"it"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) the power level of (?:each target|the target)$`)))return {kind:"power",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^heal \\((\\d+|D3|D6)\\) each target$`)))return {kind:"heal",who:{ref:"target"},amount:m[1].toUpperCase()};
     // listed for Pip and Rules in play, not in the attack calculator (2026-12-22): survive on a roll, fight twice,
@@ -235,7 +235,9 @@
   }
   // splits an Effect into sentences and reads each one
   function readEffect(text){
-    const D=readDeclare(text),body=D.effect||"";
+    const D=readDeclare(text),body=(D.effect||"").replace(/\bo f\b/g,"of")
+      // the Cogforts' tables: "While this unit has 10 or more damage points: The Attacks ... is 3. It has a Control characteristic of 5."
+      .replace(/(While this unit has \d+ or more damage points):\s*The (Attacks characteristic of its [^.:]+? is \d+)\.\s*It has (a Control characteristic of \d+)\./gi,"$1, the $2 and this unit has $3.");
     // "Until the start of your next turn: A.B." lists carry the lead-in to each item; "X and subtract 1 ..." is two clauses
     let lead="";const parts=[];
     for(let s of body.replace(/\.(?=[A-Z])/g,". ").split(/(?<=[.!])\s+(?=[A-Z'])/).map(s=>s.trim()).filter(Boolean)){
@@ -260,7 +262,9 @@
           pend=null;
         }
       }
-      if(c&&(c.kind==="battleDamaged")!==(S.damagedAt!=null))c=null;
+      // "subtract 1 from its power level" beside a damage threshold is the same table for a WIZARD or PRIEST
+      if(c&&c.kind==="power"&&S.damagedAt!=null&&["self","it"].includes(c.who?.ref))c={...c,kind:"damagedPower",who:{ref:"self"}};
+      if(c&&(c.kind==="battleDamaged"||c.kind==="damagedPower")!==(S.damagedAt!=null))c=null;
       if(!c){unread.push(raw);pend=null;continue;}
       if(c.kind==="dice"){pend={...c,cond:S.cond};continue;}
       if(c.kind==="each"){
@@ -294,6 +298,7 @@
     else if(c.kind==="heal")s="Heal ("+c.amount+") "+tgt;
     else if(c.kind==="control")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the control scores of "+(c.who.ref==="target"?"the target":c.who.ref+" units");
     else if(c.kind==="charge")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to charge rolls for "+(c.who.ref==="target"?"the target":c.who.ref+" units");
+    else if(c.kind==="damagedPower")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to its power level with "+c.damagedAt+" or more damage points";
     else if(c.kind==="power")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the power level of "+tgt;
     else if(c.kind==="extra")s=c.what;
     else if(c.kind==="return")s="return "+(c.upTo?"up to ":"")+c.amount+" slain model"+(c.amount==="1"?"":"s")+" to "+tgt+(c.health?" (Health "+c.health+")":"");

@@ -37,7 +37,7 @@ async function test(width) {
     state:()=>({...Object.fromEntries(Object.keys(setup).filter(x=>x!=="benchmark").map(k=>[k,$("#"+k).value])),benchmark:w.benchmarkMode()}),
     benchmarkMode:()=>$("#benchmark-mode").checked,fillDets:async(el,army,val)=>{el.value=val;},setMission:(el,val)=>{el.value=val;},
     refreshMatches:async()=>{},render:()=>w.syncReplayPractice(),matchKey:s=>JSON.stringify(s),missionStatus:()=>missionCalls++,
-    DOMPurify:{sanitize:x=>x},marked:{parse:x=>x}
+    WHMarkdown:{html:x=>x},DOMPurify:{sanitize:x=>x},marked:{parse:x=>x}
   });
   for(const f of ["move_candidates.js","engagement.js","replay_practice.js","practice.js"])w.eval(read(f));
   w.eval(read("app2.js")+`

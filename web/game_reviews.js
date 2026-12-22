@@ -130,6 +130,12 @@
       sources.set(row.id,row); cache(row);
       return status();
     }
+    // Take an imported archive off this device. Its map corrections and practice history stay, and match again if it returns.
+    function forget(g) {
+      const id = "source-" + R.identity(g).revisionId;
+      sources.delete(id);
+      try { storage.removeItem(scope + id); } catch { /* session only */ }
+    }
     function records() {
       const games = [];
       for (const row of sources.values()) {
@@ -158,7 +164,7 @@
       if (unresolved.length) message += " " + unresolved.length + " unmatched edits remain on the earlier revision.";
       return message;
     }
-    return {session,connect,refresh,heads,records,remember,restore,carry};
+    return {session,connect,refresh,heads,records,remember,forget,restore,carry};
   }
   const api = {create};
   if (node) module.exports = api; else root.WHGameReviews = api;

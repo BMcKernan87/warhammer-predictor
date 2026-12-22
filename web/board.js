@@ -125,7 +125,8 @@ function bdMoveBonus(unit, detachments) {
 // what each unit can reach: turn-1 charge and shooting from deployment, Scouts/Infiltrators/Deep Strike, objective timing
 function bdUnitFacts(e, gap, name, group = null, dets = null) {
   const u = e.unit, m = (u.models || [])[0] || {}, base = parseInt(m.M) || 0, up = base ? bdMoveBonus(u, dets) : {n: 0, why: []}, M = base + up.n, ab = (typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : (u.abilities || [])).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
-  const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = group && typeof WHRulesInPlay !== "undefined" ? WHRulesInPlay.hasDeepStrike(group) : /deep strike/i.test(ab);
+  const pre = group && typeof WHRulesInPlay !== "undefined" && WHRulesInPlay.preBattle ? WHRulesInPlay.preBattle(group) : null;
+  const scouts = pre ? pre.scouts : (ab.match(/scouts (\d+)/i) || [])[1], infil = pre ? pre.infiltrators : /infiltrators/i.test(ab), ds = group && typeof WHRulesInPlay !== "undefined" ? WHRulesInPlay.hasDeepStrike(group) : /deep strike/i.test(ab);
   const ranges = (u.weapons || []).filter(w => w.type !== "Melee").map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
   let start = gap, how = "from its deployment zone";
   if (infil) { start = Math.min(start, BOARD.dsGap + 0.01); how = "if legally deployed as Infiltrators"; }
