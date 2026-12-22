@@ -50,3 +50,22 @@ def test_casting_values_and_keyword_parameters(tmp_path: Path) -> None:
     assert (shout["cost"], shout["cost_type"]) == ("1", "Command") and "cv" not in shout
     assert "cv" not in stand and "cost_type" not in stand
     assert out["faction_rules"][0]["points"] == "4" and out["faction_rules"][0]["cost_type"] == "Prayer"
+
+
+def test_regiment_of_renown_points_come_from_its_home_row(tmp_path: Path) -> None:
+    """A Regiment of Renown's points and abilities sit on its home faction's virtual row (2026-12-20 export shape; names made up)."""
+    write(tmp_path, "Factions", ["id", "name"], [["TS", "Testers"], ["OT", "Others"]])
+    write(tmp_path, "Warscrolls", ["id", "faction_id", "name", "role", "Move", "Save", "Control", "Health", "Ward", "UnitSize", "Cost", "virtual"],
+          [["r1", "TS", "Test Riders", "Regiment of Renown", "", "", "", "", "", "", "300", "true"],
+           ["r2", "OT", "Test Riders", "Regiment of Renown", "", "", "", "", "", "", "", "false"],
+           ["w1", "OT", "Other Unit", "Infantry", '5"', "4+", "1", "1", "", "10", "100", "false"]])
+    write(tmp_path, "Warscrolls_weapons", ["warscroll_id", "name", "type", "Rng", "Atk", "Hit", "Wnd", "Rnd", "Dmg", "abilities"], [])
+    write(tmp_path, "Warscrolls_keywords", ["warscroll_id", "keyword"], [])
+    write(tmp_path, "Warscrolls_abilities", ["warscroll_id", "line", "name", "ability_phase", "ability_type", "description"],
+          [["r1", "1", "Ride Hard", "Charge Phase", "Offensive", "Effect: Charge."]])
+    write(tmp_path, "Faction_abilities", ["faction_id", "name", "type_name", "subtype_name", "ability_phase", "points", "description"], [])
+    out = build_aos(tmp_path)
+    for fid in ("TS", "OT"):
+        r = next(u for u in out[fid]["units"] if u["name"] == "Test Riders")
+        assert r["stats"]["Cost"] == "300" and r["home"] == "Testers" and r["abilities"][0]["name"] == "Ride Hard"
+    assert next(u for u in out["OT"]["units"] if u["name"] == "Other Unit")["stats"]["Cost"] == "100"

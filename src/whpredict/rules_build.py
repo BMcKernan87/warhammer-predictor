@@ -141,10 +141,21 @@ def build_aos(src: Path) -> dict[str, dict]:
     weapons, abil = group(R("Warscrolls_weapons"), "warscroll_id"), group(R("Warscrolls_abilities"), "warscroll_id")
     kws = group(R("Warscrolls_keywords"), "warscroll_id")
     out = defaultdict(lambda: {"units": [], "faction_rules": []})
-    for w in R("Warscrolls"):
-        if w.get("virtual") == "true":
+    rows = R("Warscrolls")
+    # A Regiment of Renown's points and abilities sit on one "virtual" row in its home faction; every other army that
+    # may take it has an empty row with the same name. Each army's row gets the home row's points, abilities and home.
+    ror = {w["name"]: w for w in rows if w.get("virtual") == "true" and w.get("role") == "Regiment of Renown"}
+    have = {(w["faction_id"], w["name"]) for w in rows if w.get("virtual") != "true"}
+    for w in list(rows):
+        if w.get("virtual") == "true" and w.get("role") == "Regiment of Renown" and (w["faction_id"], w["name"]) not in have:
+            rows.append({**w, "virtual": "false"})
+    for w0 in rows:
+        if w0.get("virtual") == "true":
             continue
-        out[w["faction_id"]]["units"].append({
+        home = ror.get(w0["name"]) if w0.get("role") == "Regiment of Renown" else None
+        w = {**w0, "id": home["id"], "Cost": home.get("Cost", "")} if home else w0
+        out[w0["faction_id"]]["units"].append({
+            **({"home": factions.get(home["faction_id"], home["faction_id"])} if home else {}),
             "name": w["name"], "role": w.get("role", ""),
             "keywords": sorted({k.get("keyword", "") for k in kws.get(w["id"], [])} - {""}),
             **({"params": p} if (p := {k["keyword"]: k["parameter"] for k in kws.get(w["id"], []) if k.get("keyword") and k.get("parameter")}) else {}),
@@ -156,6 +167,8 @@ def build_aos(src: Path) -> dict[str, dict]:
             "abilities": [{"name": a["name"], "phase": a.get("ability_phase", ""), "type": a.get("ability_type", ""),
                            "text": clean(a.get("description")), **cost(a), **({"more": m} if (m := more(a)) else {})} for a in abil.get(w["id"], [])],
         })
+        if home:  # its own row keeps its own faction and keywords
+            out[w0["faction_id"]]["units"][-1]["keywords"] = sorted({k.get("keyword", "") for k in kws.get(w0["id"], [])} - {""})
     for a in R("Faction_abilities"):
         if a.get("faction_id"):
             out[a["faction_id"]]["faction_rules"].append({
