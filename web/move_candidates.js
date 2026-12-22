@@ -40,6 +40,9 @@
     holder:0.25,          // per point of Objective Control (40K) / Control (AoS) on the holding units
     holderCap:5,          // most points any Control factor can add
     durable:0.1,          // per effective wound the holding units soak
+    spellShare:5,         // AoS: x share of the target's wounds a spell's mortal damage removes, times its chance to go off
+    spellRead:2,          // AoS: x chance to go off, for a spell or prayer whose effect the attack calculator reads
+    summon:2,             // AoS: x chance to go off, for a manifestation summoned
     base:1};
   const r1=v=>Math.round(v*10)/10;
   const pct=v=>v==null?"?":Math.round(v*100)+"%";
@@ -120,9 +123,26 @@
         const t=(AB.units[o]||[]).find(y=>y.id===v.target);
         kills.push({attacker:x.name,attackerId:x.id,target:t?t.name:v.target,targetId:v.target,share:Math.min(1,v.share),targetKey:oShare[v.target]??0,targetHolder:oHold.has(v.target)});
       }
-      out[s]={units,kills,precision:[],tempo:null,reserveRows:units.filter(u=>u.reserve).map(u=>({unit:u.name,id:u.id,objectives:null,charge:null})),strategic:null,fit:[]};
+      out[s]={units,kills,precision:[],tempo:null,reserveRows:units.filter(u=>u.reserve).map(u=>({unit:u.name,id:u.id,objectives:null,charge:null})),strategic:null,fit:[],
+        magic:magicRows(RIP,s,AB)};
     }
     return out;
+  }
+  /* AoS spells and prayers from Rules in play (aos_magic.js WHMagic.compute): the chance each goes off (a spell
+   * against the enemy's unbind when it has a WIZARD, a prayer chanted this turn with no banked points), and what
+   * the page reads of its effect: mortal damage on the best enemy target, modifiers the attack calculator applies,
+   * or a manifestation summoned. Spells whose effect the page cannot read are left out. */
+  function magicRows(RIP,s,AB){
+    const G=RIP&&RIP.magic&&RIP.magic[s];if(!G||!Array.isArray(G.spells))return [];
+    const o=other(s),hp={};
+    for(const u of (RIP.units&&RIP.units[o])||[])hp[u.name]=(u.models||1)*(u.health||0)||null;
+    for(const u of (AB&&AB[o]&&AB[o].units)||[])if(hp[u.name]==null&&u.wounds)hp[u.name]=u.wounds;
+    return G.spells.filter(sp=>sp.odds&&(sp.casters||[]).length).map(sp=>{
+      const p=sp.kind==="prayer"?sp.odds.thisTurn:(sp.vsUnbind!=null?sp.vsUnbind:sp.odds.cast);
+      const m=sp.mortal&&sp.mortal.v>0?{target:sp.mortal.unit,v:sp.mortal.v,share:hp[sp.mortal.unit]?Math.min(1,sp.mortal.v/hp[sp.mortal.unit]):null}:null;
+      return {name:sp.name,kind:sp.kind,cv:sp.cv??null,p:p??null,unbind:sp.kind==="spell"&&sp.vsUnbind!=null,casters:sp.casters.slice(0,3),
+        mortal:m,read:(sp.inCalc||[]).slice(0,2),summon:!!sp.summon};
+    }).filter(x=>x.p!=null&&(x.mortal||x.read.length||x.summon));
   }
 
   // ---------------------------------------------------------------- candidates
@@ -230,6 +250,7 @@
         factors:[{label:`${enemyReach.length} enemy kill piece${enemyReach.length===1?"":"s"} threaten your zone in round 1`,pts:reachPts(0.7)},second===false?{label:"you go first: holding gives the opponent the first real strike",pts:-1}:null,{label:"base",pts:W.base*0.5}],
         reason:enemyReach.length?`Denies ${reachTxt} an easy round-1 target and sets up the counter-punch.`:M.gap==null?"Keeps your units safe while the enemy commits; round-1 reach is not counted because the deployment card is not given.":"Cheap if the enemy cannot reach you yet, but gives up early tempo."}));
     }
+    if(M.game==="aos"&&(win.key==="r1"||win.key==="r2"))for(const c of magicCands(M,s,win))L.push(c);
     if(win.key==="r2"||win.key==="r3"){
       const usedTarget=new Set();
       const kills=bestKillsBy(M,s);
@@ -291,8 +312,35 @@
     const windows=WINDOWS.map(w=>({...w,A:windowCandidates(M,"A",w),B:windowCandidates(M,"B",w)}));
     return {version:VERSION,game,gap:M.gap,firstTurn:M.firstTurn,windows,weights:{...W},
       scope:"Options the page can name from Army breakdown and Rules in play: kills that remove 25%+ of a unit's wounds in one activation, round-1 reach across the gap between the deployment zones, "
-        +(game==="40k"?"opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision kill chances, secondary fit":"turn-1 charge odds, reserve rules, Control")
+        +(game==="40k"?"opening-tempo VP, Deep Strike and strategic-reserve arrivals, Precision kill chances, secondary fit":"turn-1 charge odds, reserve rules, Control, spells and prayers whose effect the page reads (chance to go off, mortal damage or calculator modifiers, summons)")
         +". Page order is a stated points heuristic (each factor shown), not a prediction and not validated against real games. Positions, terrain, line of sight, earlier dice and the opponent's choices are not simulated."};
+  }
+
+  // AoS hero phase: the two spells or prayers with the most points, each with its chance to go off
+  function magicCands(M,s,win){
+    const me=M[s],out=[];
+    const ref=n=>(me.units.find(u=>u.name===n)||{}).ref;
+    for(const x of me.magic||[]){
+      const odds=`${x.kind==="prayer"?"answered this turn":"goes off"} ${pct(x.p)}${x.unbind?" against the enemy unbind":""}${x.cv!=null?" ("+(x.kind==="prayer"?"chanting":"casting")+" value "+x.cv+")":""}`;
+      const verb=x.kind==="prayer"?"Chant":x.summon?"Summon":"Cast";
+      let o;
+      if(x.mortal){
+        o={kind:"spell",label:`${verb} ${x.name} at ${x.mortal.target}`,target:x.mortal.target,
+          factors:[x.mortal.share!=null?{label:`${odds}, then ${r1(x.mortal.v)} mortal damage expected (${pct(x.mortal.share)} of ${x.mortal.target})`,pts:x.p*x.mortal.share*W.spellShare}
+            :{label:`${odds}, then ${r1(x.mortal.v)} mortal damage expected (wounds of ${x.mortal.target} unknown: counted against 10)`,pts:x.p*Math.min(1,x.mortal.v/10)*W.spellShare}],
+          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name}: ${pct(x.p)} to ${x.kind==="prayer"?"be answered":"go off"}, then about ${r1(x.mortal.v)} mortal damage on ${x.mortal.target}, its best target. Check range and visibility on the table.`};
+      }else if(x.read.length&&!x.summon){
+        o={kind:"spell",label:`${verb} ${x.name} before the key fight`,
+          factors:[{label:`${odds}; the attack calculator reads its effect: ${x.read.join("; ")}`,pts:x.p*W.spellRead}],
+          reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name} (${x.read.join("; ")}). Tick it in Tactics → Attack calc to see what it changes.`};
+      }else{
+        o={kind:"summon",label:`Summon ${x.name}`,
+          factors:[{label:`${odds}: a manifestation on the table`,pts:x.p*W.summon}],
+          reason:`${x.casters.join(" or ")} summons ${x.name}: ${pct(x.p)} to go off. The enemy can banish it later.`};
+      }
+      out.push(cand(s,win,{...o,units:x.casters.slice(0,1),refs:[ref(x.casters[0])].filter(Boolean),tag:"Rule"}));
+    }
+    return out.sort((a,b)=>b.score-a.score).slice(0,2);
   }
 
   // ---------------------------------------------------------------- Pip prompt block
