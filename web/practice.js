@@ -10,7 +10,7 @@
   const pct = p => (100 * p).toFixed(1) + "%";
   const clean = (x, n=300) => (typeof x === "string" ? x.trim().slice(0,n) : "");
   const validGame = g => g === "40k" || g === "aos";
-  const contract = () => root.WHScenario || (node && require("./scenario_contract.js"));
+  const contract = () => root.WHScenarioContract || (node && require("./scenario_contract.js"));
   const blocked = c => c?.benchmark || c?.setup?.benchmark || (typeof benchmarkMode === "function" && benchmarkMode());
   // Fingerprint identical positions across revisits without saving an army or a prompt.
   function fingerprint(s) {

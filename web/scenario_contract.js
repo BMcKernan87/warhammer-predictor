@@ -81,5 +81,5 @@
   }
   const api = {GRADES, BY_SKILL, DISPUTE_REASONS, gradeFor, check, valid, accepted, isRight, normalise, filter};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.WHScenario = api;
+  else root.WHScenarioContract = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

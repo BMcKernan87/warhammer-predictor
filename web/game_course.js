@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
-  const contract = () => node ? require("./scenario_contract.js") : root.WHScenario;
+  const contract = () => node ? require("./scenario_contract.js") : root.WHScenarioContract;
   const armies = {
     necrons:{game:"40k",faction:"Necrons"},
     orks:{game:"40k",faction:"Orks"},

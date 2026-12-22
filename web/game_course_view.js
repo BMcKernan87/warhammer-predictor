@@ -193,7 +193,7 @@
   }
 
   function play(host,q,finish,inToday=false) {
-    const S = store(), C = ui(), scenario = root.WHScenario, key = "pack-"+(++serial);
+    const S = store(), C = ui(), scenario = root.WHScenarioContract, key = "pack-"+(++serial);
     const opening = C.open(S,q), saved = C.active(S,q);
     const army = C.deck(q.army).filter(x => !x.transfer);
     const slot = army.findIndex(x => x.id === q.id);
@@ -306,7 +306,7 @@
   }
 
   function mount(host,game=null) {
-    if (!host || !ui() || !store() || !root.WHScenario) return;
+    if (!host || !ui() || !store() || !root.WHScenarioContract) return;
     if (find(host,"home")?.dataset.courseHome === (game || "all")) return;
     const C = ui(), S = store();
     const options = Object.keys(C.armies).filter(k => !game || C.armies[k].game === game);
@@ -334,7 +334,7 @@
 
   function followUp(el,game) {
     const C = ui(), S = store();
-    if (!C || !S || !root.WHScenario) return;
+    if (!C || !S || !root.WHScenarioContract) return;
     const panel = el.querySelector(".pip-today");
     if (!panel) return;
     const area = el.ownerDocument.createElement("div");
