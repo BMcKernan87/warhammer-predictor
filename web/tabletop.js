@@ -84,6 +84,7 @@
         (mu?.notes || []).filter(n => !/^No playbook/.test(n)).map(n => '<p class="src">' + esc(n) + '</p>').join("") + '</section>' : '') +
       (g && root.WHMatchupPractice?.summaryText(root.WHMatchupPractice.summary(R, g.id)) ? '<section><h3>From your practice</h3><p>' + esc(root.WHMatchupPractice.summaryText(root.WHMatchupPractice.summary(R, g.id))) + '</p></section>' : '') +
       '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
+      '<section><h3>What should I move?</h3><p><a href="#predict" data-open-live>Put in where things stand and rank the moves</a></p></section>' +
       '<section><h3>Reminders</h3><p><a href="#reminders">All reminders, with always-on rules</a></p></section></div>';
   }
   // "What you can do now" fills in after the rules load; a newer tap wins.

@@ -33,9 +33,29 @@ def norm_combo(c):
     return fac, form
 
 
-lines = Path(raw).read_text(encoding="utf-8").splitlines()
-DICT = json.loads(lines[0][5:])
+def round_count(players, rounds):
+    """Rounds played: more than the pairings seen when every player's results agree on a longer event."""
+    n = {len(p[2]) for p in players}
+    return max(max(rounds), n.pop() if len(n) == 1 else 0)
+
+
+text = Path(raw).read_text(encoding="utf-8")
 events, cur = [], None
+if text.lstrip().startswith("["):  # heraldEvent() output (tools/herald_collect.js, since December 2026)
+    for e in json.loads(text):
+        if e.get("skip") or not e.get("players") or not any(e.get("rounds", {}).values()):
+            continue
+        rows = []
+        for i, (h, info, res) in enumerate(e["players"]):
+            fac, form = norm_combo("~".join((info.split("~") + ["", ""])[1:3]).rstrip("~") or "Unknown")
+            rows.append(f"{i}|{h}|No Team~{fac}~{form}|{res}" if form else f"{i}|{h}|No Team~{fac}|{res}")
+        rounds = {int(r): v for r, v in e["rounds"].items() if v}
+        events.append({"eid": e["id"], "name": e["name"], "date": e["date"], "R": round_count(e["players"], rounds), "players": rows,
+                       "rounds": [f"{r} " + " ".join(rounds[r]) for r in sorted(rounds)]})
+    lines, DICT = [""], []
+else:
+    lines = text.splitlines()
+    DICT = json.loads(lines[0][5:])
 for ln in lines[1:]:
     if ln.startswith("#E "):
         eid, name, date = ln[3:].split("|")

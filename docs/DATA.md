@@ -1786,3 +1786,45 @@ unchanged. Listhammer was not read (its robots.txt still disallows Claude; see 2
   enhanced unit, or a transport), for a unit of the same army within the spare points. A swap is shown only if the edited text reads
   back as exactly that swap, `listCheck` raises nothing new, and no role held by one unit alone is lost. Upgrades and special
   abilities are not weighed. "Only models I own" uses the List creator's collection when one is saved. `tests/js/gauntlet.test.js`.
+
+## December results and lists added (2026-12-22)
+
+Bryan approved the download of the three collections waiting in the laptop browser (6, 13 and 20 December). They hold results and
+public lists only, players as SHA-256 prefixes. The private files stay out of git.
+
+- **Added:** 40K 21 events, 470 games (5,333 games from 146 events, through 20 Dec) and 364 lists (2,911); AoS 7 events, 150
+  games (1,556 from 33) and 118 lists (879). Left out: 8 + 5 games against a stand-in player, two 40K events marked `skip` and
+  games whose result the importer can't place.
+- **How:** the earlier raw events are not in the cloud workspace, so `tools/merge_results.py` adds the new games to the published
+  counts, which is exact (`tests/test_merge_results.py` compares it with counting everything): faction, detachment and
+  head-to-head win rates and the shrunk logits. The model's coefficients, the skill-adjusted strengths and the walk-forward table
+  are not refitted; `meta.model_through` gives their date. `tools/merge_unitfreq.py` adds the unit, attachment and regiment counts;
+  gear counts stay as of 29 November, because only the commonest were kept.
+- **The forecasts on these games** (`tools/forecast_check.py`: as published on 29 November, nothing refitted, mirrors and armies the
+  worldwide data doesn't name left out). Not preregistered, so a check and not an accuracy claim. The page shows it under "Accuracy by model".
+
+  | Decided games | Worldwide forecast (used on the page) | German army model | Brier, worldwide v even guess |
+  |---|---|---|---|
+  | 40K, 29 Nov to 20 Dec | 187 of 335, 55.8% (50.5 to 61.1) | 164 of 337, 48.7% | 0.520 v 0.530 (difference -0.023 to +0.003) |
+  | 40K, since the 9 Dec update | 110 of 211, 52.1% (45.4 to 58.9) | 105 of 213, 49.3% | 0.518 v 0.522 |
+  | AoS, 28 Nov to 20 Dec | 56 of 104, 53.8% (44.3 to 63.4) | 41 of 104, 39.4% | 0.512 v 0.519 |
+
+- **Worldwide win rates are still from 29 November** (before both December updates). Listhammer's robots.txt disallows Claude, so
+  they were not read again, and the page already says that they predate the update. The winning lists (`meta_40k.json`,
+  `meta_aos.json`) are from the same collection and unchanged.
+- **AoS regiments of the 2026-12 lists** went through `aosEncode`; 5 of 123 lists could not be read.
+
+## Moves from the board as it stands (2026-12-22)
+
+`web/live_board.js` (WHLive), both games: "Moves from where the game stands" under Move candidates on Matchup, also linked from table mode.
+The player taps each group's place on the deployment card, enters models (or a single model's wounds) left, round, score and
+whose turn it is. The page then ranks moves for that player: onto a marker, shoot, charge, get out of reach, arrive from reserve.
+
+- **Facts used:** `volleyDamage` for the full group, times the share of models left, over the share of the target left; only ranged
+  weapons that reach after a normal move; 2D6 charge odds; Move, plus a D6 to run or advance; Control or OC within 3" of a marker.
+- **Order:** a stated points heuristic (`WEIGHTS`), every factor shown. Late in the game being behind raises markers by half,
+  being ahead raises keeping units by half. It is not fitted to games and has not been checked against real ones.
+- **Not modelled, and said on the page:** groups are single points, straight lines, no terrain, line of sight, coherency or
+  engagement; losses spread evenly over a group's weapons; a wounded single model attacks in full (no damaged profile); no
+  abilities, stratagems or commands. Arriving from reserve only checks the distance from enemy groups.
+- The position stays in this browser (`wh-live-v1`), one per game, and is not part of the backup. `tests/js/live_board.test.js`.
