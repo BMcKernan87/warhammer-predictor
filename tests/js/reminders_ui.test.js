@@ -56,6 +56,13 @@ async function run(width) {
   const before=ui.state();ui.w.close();
   const {w,q,fire,check,state}=await start(before,width);
   check(orks);
+  // every phase jump lands on its section (2026-12-22: the "Always on" section shared the id rm-aura with the
+  // "Always-on rules" checkbox, so the jump scrolled to the checkbox)
+  const jumpsOk=()=>{const jumps=[...q("rm-out").querySelectorAll("[data-jump]")];assert.ok(jumps.length>0);
+   for(const a of jumps){const all=w.document.querySelectorAll(`[id="${a.dataset.jump}"]`);assert.equal(all.length,1,a.dataset.jump);assert.ok(all[0].matches("#rm-out section.rm-ph"),a.dataset.jump);}
+   const ids=[...w.document.querySelectorAll("[id]")].map(e=>e.id);assert.equal(new Set(ids).size,ids.length,"element ids are unique");
+   return jumps.map(a=>a.dataset.jump);}; // the always-on case: tests/js/page_ids.test.js
+  jumpsOk();
   q("rm-b").click();await tick();check(necrons);
   assert.ok(!q("rm-out").textContent.includes("Green Tide"));
   q("rm-a").click();await tick();check(orks);
@@ -66,6 +73,7 @@ async function run(width) {
   q("rm-turn").querySelector('[data-turn="both"]').click();await tick();check(orks);
   q("rm-dets").querySelector('[data-rm-remove="2"]').click();await tick();
   q("rm-aura").click();await tick();check(orks.slice(0,2));
+  jumpsOk();
   q("rm-list").value="Detachments: Missing detachment, Green Tide\nRunners";
   fire("rm-list","input");
   await new Promise(r=>setTimeout(r,360));
