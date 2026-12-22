@@ -122,7 +122,7 @@
   }
   // Ordinary initial reserves only. Evaluate one point per group under the
   // existing reserve rules. "placementLegal" refers only to this proxy.
-  function ingress(b,unit,liveUnits,paths,round,deps={}){
+  function ingress(b,unit,liveUnits,paths,round,deps={},opt={}){
     const side=unit?.side;
     const waiting=unit?.waiting??unit?.deploy?.kind??unit?.deploy;
     if(b?.game!=="40k"||![2,3].includes(round)||!["own","enemy"].includes(side)||
@@ -141,7 +141,9 @@
       // Beyond the diagonal is a finite bound for the empty enemy set.
       let enemyDistance=Math.hypot(b.width,b.height)+1;
       for(const u of foes)enemyDistance=Math.min(enemyDistance,distance(u.pos,pos));
-      const result=T.reserves({round,method:"ingress",phase:"own-movement",onReserve:true,embarked:false,
+      // opt.rapid: Rapid Ingress at the end of the opponent's Movement phase (the caller has checked AIRCRAFT, battle-shock and CP)
+      const result=T.reserves({round,method:opt.rapid?"rapid-ingress":"ingress",phase:opt.rapid?"opponent-movement-end":"own-movement",onReserve:true,embarked:false,
+        ...(opt.rapid?{aircraft:false,battleShocked:false,alreadyUsed:false,alreadyTargeted:false,cp:1}:{}),
         enemyDistance,edgeDistance,inEnemyDeployment:inside(opposing,x,y),placementLegal:true});
       if(result.status==="eligible")candidates.push({pos,edgeDistance,enemyDistance});
     }
@@ -160,7 +162,7 @@
     }
     if(!pick)return null;
     const {pos,m,edgeDistance,length}=pick;
-    return {pos,goal:m.id,reason:"Strategic reserves · "+edgeDistance+"″ from the edge"+
+    return {pos,goal:m.id,reason:(opt.rapid?"Rapid Ingress (1 CP) · strategic reserves · ":"Strategic reserves · ")+edgeDistance+"″ from the edge"+
       (foes.length?", over 8″ from enemies":"")+". Next route to "+m.id+" · "+length.toFixed(1)+
       "″. Check the whole unit’s placement at the table."};
   }

@@ -91,7 +91,7 @@
     const mark=key==="order"?choices.find(e=>e.order)?.order:null;
     return {seed:a.seed,first:a.first,partial,skipped,checked:final.some(f=>f.checks.length),
       own:partial?null:delta("own"),enemy:partial?null:delta("enemy"),
-      spent:spent.length,success:spent.filter(e=>e.success||e.bravery||key==="strats"&&(e.damage>0||e.stratagem==="Counteroffensive")).length,mark,
+      spent:spent.length,success:spent.filter(e=>e.success||e.bravery||key==="strats"&&(e.damage>0||["Counteroffensive","Rapid Ingress","Smokescreen"].includes(e.stratagem))).length,mark,
       emergencies:runs.map(r=>events(r).some(e=>e.kind==="emergency"))};
   }
   function counts(rows,first){
