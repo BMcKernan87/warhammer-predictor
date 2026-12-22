@@ -8,6 +8,32 @@ const d4={calc:C,rip:R,ab:AB,ac:AC,loadout:X.loadout},da={calc:C,aos:AOS};
 const close=(a,b,msg,eps=1e-9)=>assert.ok(Math.abs(a-b)<=eps*Math.max(1,Math.abs(b)),`${msg}: got ${a}, expected ${b}`);
 const binTail=(n,p,k)=>{let t=0,c=1;for(let i=0;i<=n;i++){if(i>=k)t+=c*p**i*(1-p)**(n-i);c=c*(n-i)/(i+1);}return t;};
 
+// optional buffs per side (the attack calculator's list): +1 to hit for the Boyz makes each attack 5/6 x 2/3 x 1/2;
+// the charge flags stay the scenario's own (a ticked "charged" on a fight is ignored)
+{
+  const r=S.run({game:"40k",attacker:{unit:X.boyz,models:20},target:{unit:X.leader,models:1},attack:"fight",reply:"none",buffs:{A:{hit:true,charged:true,wound:false}}},d4);
+  close(r.first.pDestroy,binTail(60,5/18,4),"chance the Leader dies with +1 to hit");
+  assert.equal(r.buffed,X.boyz.name+": +1 to hit");
+  const plain=S.run({game:"40k",attacker:{unit:X.boyz,models:20},target:{unit:X.leader,models:1},attack:"fight",reply:"none"},d4);
+  close(plain.first.pDestroy,binTail(60,2/9,4),"without buffs"); assert.equal(plain.buffed,"");
+}
+// 40K damaged profile: the reply of a single model is split by the wounds the first strike left it
+// (healthy reply weighted by P(more than 4 wounds left), the -1 to hit reply by P(1-4 left), over every game)
+{
+  const dam={...X.tank,damaged:"While this model has 1-4 wounds remaining, each time this model makes an attack, subtract 1 from the Hit roll."};
+  const spec={game:"40k",attacker:{unit:X.boyz,models:20},target:{unit:dam,models:1},attack:"charge",reply:"ranged"};
+  const r=S.run(spec,d4),plain=S.run({...spec,target:{unit:X.tank,models:1}},d4);
+  const lost=r.first.woundsLost,W=lost.length-1,alive=lost.slice(0,W).reduce((a,b)=>a+b,0);
+  let pd=0;for(let L=0;L<W;L++)if(W-L>=1&&W-L<=4)pd+=lost[L];
+  assert.ok(pd>0.001&&pd<alive,"the strike leaves it damaged in some games");
+  const UB=S.unitOf("40k",dam,1,"B",d4),UA=S.unitOf("40k",X.boyz,20,"A",d4);
+  const hurt=S.strike("40k",UB,UA,"ranged",{},d4,{hit:true}),ok=S.strike("40k",UB,UA,"ranged",{},d4);
+  close(r.second.expectedDamage,(alive-pd)*ok.expectedDamage+pd*hurt.expectedDamage,"mixed reply (counting every game)");
+  assert.ok(hurt.expectedDamage<ok.expectedDamage);
+  assert.ok(r.second.expectedDamage<plain.second.expectedDamage,"lower than without the damaged profile");
+  assert.ok(r.notes.some(n=>/damaged profile is applied: with 1-4 wounds left/.test(n)));
+  assert.ok(plain.notes.every(n=>!/damaged/.test(n)));
+}
 // datasheet sizes: 40K from the points rows, AoS the unit size and reinforced (not for a HERO or MONSTER)
 assert.deepEqual(S.sizes("40k",X.boyz),[20]);
 assert.deepEqual(S.sizes("aos",Y.spearmen),[10,20]);
