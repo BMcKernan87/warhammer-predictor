@@ -942,6 +942,7 @@ fieldset.ot-pick{display:block}
 <script src="tabletop.js"></script>
 <script src="portfolio.js"></script>
 <script src="prep_session.js"></script>
+<script src="gauntlet.js"></script>
 <script src="prep.js"></script>
 <script src="detachment_audit.js"></script>
 <script src="detachment_ui.js"></script>
@@ -1210,6 +1211,20 @@ function listCheck(m, side, s = state()) {
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
   if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
   return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp} DP · ${enhs.length} / ${B.enh} enhancements`};
+}
+// One list against the eight practice opponents, and legal swaps (gauntlet.js); mounted by prep.js
+function gauntletCtx(h = {}) {
+  const S = x => state()[x], up = x => x === "b" ? "b" : "a";
+  const chk = (side, m, text) => listCheck(m, side, {...state(), ["l" + side]: text});
+  return {esc, game: () => GAME, text: x => S("l" + up(x)), faction: x => S("f" + up(x)), match: x => MATCH[up(x)], rules: x => RS[up(x)],
+    deps: () => ({loadout: typeof urLoadout === "function" ? urLoadout : null}),
+    limit: x => chk(up(x), MATCH[up(x)], S("l" + up(x)))?.limit || 2000, total: x => chk(up(x), MATCH[up(x)], S("l" + up(x)))?.tot || 0,
+    // the List creator's "models you own" for this army, when it has been filled in
+    owned(x) { try { const o = JSON.parse(localStorage.getItem("wh-collection-v1") || "null")?.armies?.[GAME + "|" + S("f" + up(x))]; return o && Object.keys(o).length ? o : null; } catch (e) { return null; } },
+    parse: (x, t) => matchUnits(RS[up(x)], t, [], up(x)), check: (x, m, t) => chk(up(x), m, t)?.issues || [],
+    async opponents() { const g = GAME; return Promise.all(WHPortfolio.list(g).map(async p => ({id: p.id, plan: p.plan, faction: p.faction, match: matchUnits(await rulesFor(p.faction), p.list, await alliesFor(p.faction))}))); },
+    async load(id, side) { const p = WHPortfolio.byId(id); if (p) await h.loadArmy?.(up(side) === "a" ? "b" : "a", WHPortfolio.asArmy(p, GAME)); },
+    tryText(side, text) { location.hash = "#predict"; setTimeout(() => { wiOpen(side); $("#wi-text").value = text; WI.edited = true; wiCompare(); }, 0); }};
 }
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
