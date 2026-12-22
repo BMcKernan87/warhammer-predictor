@@ -145,4 +145,31 @@ assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
   assert.match(MC.rankedHtml(N,3),/no ranked options for round 3/);
   assert.match(MC.flagsHtml([]),/consistent/);assert.match(MC.flagsHtml([{where:"Round 1, Army A",text:"t"}]),/1 thing/);
 }
+
+// AoS spells and prayers (Rules in play magic facts): chance to go off x what the page reads of the effect
+{
+  const Z=require("./fixtures/aos_roster.js");
+  const ab=AOS.ab.compute({},Z.A,Z.B,{deployGap:14}),rip=AOS.rip.compute({ft:"B"},Z.A,Z.B,{deployGap:14});
+  const bb=rip.units.B.find(u=>u.name==="Bone Beast");assert.ok(bb&&bb.health);
+  const hp=(bb.models||1)*bb.health;
+  rip.magic={A:{spells:[
+    {name:"Bolt",kind:"spell",cv:7,casters:["Caster X"],odds:{cast:0.58,miscast:0.03},vsUnbind:0.4,mortal:{unit:"Bone Beast",v:8},inCalc:[]},
+    {name:"Ward Song",kind:"prayer",cv:4,casters:["Priest Y"],odds:{thisTurn:0.5,within3:0.9},vsUnbind:null,mortal:null,inCalc:["+1 to save rolls"]},
+    {name:"Unreadable",kind:"spell",cv:6,casters:["Caster X"],odds:{cast:0.72},vsUnbind:null,mortal:null,inCalc:[]},
+    {name:"Bolt",kind:"spell",cv:7,casters:["Caster X"],odds:{cast:0.58},vsUnbind:0.4,mortal:{unit:"Bone Beast",v:8},inCalc:[]},
+    {name:"No Caster",kind:"spell",cv:6,casters:[],odds:{cast:0.72},mortal:{unit:"Bone Beast",v:9},inCalc:[]}]},B:{spells:[]}};
+  const F=MC.compute({ft:"B"},{game:"aos",ab,rip});
+  const bolt=byLabel(F,"r1","A",/Cast Bolt at Bone Beast/);assert.ok(bolt,"mortal spell is a round-1 option");
+  assert.equal(bolt.tag,"Rule");assert.match(bolt.factors[0].label,/goes off 40% against the enemy unbind \(casting value 7\)/);
+  close(bolt.factors[0].pts,Math.round(0.4*Math.min(1,8/hp)*MC.WEIGHTS.spellShare*10)/10,"p x share x weight");
+  const song=byLabel(F,"r2","A",/Chant Ward Song before the key fight/);assert.ok(song);
+  close(song.score,Math.round(0.5*MC.WEIGHTS.spellRead*10)/10,"prayer: p x weight");assert.match(song.factors[0].label,/answered this turn 50%/);
+  assert.ok(!all(F).some(c=>/Unreadable|No Caster/.test(c.label)),"unread effects and spells with no caster are left out");
+  assert.ok(!F.windows.find(w=>w.key==="r1").B.some(c=>c.kind==="spell"),"no spells for a side without any");
+  assert.ok(!F.windows.find(w=>w.key==="r3").A.some(c=>c.kind==="spell"),"spells are hero-phase options in rounds 1 and 2 only");
+  assert.match(F.scope,/spells and prayers/);
+  assert.equal(F.windows.find(w=>w.key==="r1").A.filter(c=>/Bolt/.test(c.label)).length,1,"a spell listed twice in the facts is one option");
+  const F2=MC.compute({ft:"B"},{game:"aos",ab,rip:{...rip,magic:{A:{spells:[{name:"Summon Gnasher",kind:"spell",cv:6,casters:["Caster X"],odds:{cast:0.72},vsUnbind:null,mortal:null,inCalc:[],summon:true}]},B:{spells:[]}}}});
+  assert.ok(byLabel(F2,"r1","A",/^Summon Gnasher$/),"no doubled verb");assert.ok(!byLabel(F2,"r2","A",/Gnasher/),"summoned once, in round 1");
+}
 console.log("move candidates: page options, Pip ranking checks and top-k scoring pass");
