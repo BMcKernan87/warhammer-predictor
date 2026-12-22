@@ -1644,6 +1644,9 @@ In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent
 
 - **Run** (core rules: Move + D6; a unit that ran cannot shoot or charge that turn unless an ability says so): every non-static unit's reach shows Move + 4″ (a D6 of 4 or more, 50%) and Move + 6″ with At the Double (1 CP: the run roll is 6). A unit whose warscroll lets it run and still charge (`traits.runCharge`) also shows Move + 11.5″ run and charge (D6 + 2D6 of 11 or more is 50%, ending within ½″), and its turn-1 charge odds across the deployment gap add "running first" (D6 + 2D6) and "with At the Double" (2D6 after 6″). A unit that can run and shoot (`traits.runShoot`) gets `runShoot` = Move + 4″ + its longest range.
 - **Rule checks** (Tactics, AoS): the charge odds take "Run first" (charge only, run D6 then charge, At the Double then charge), and a "Run odds" box gives the chance a run covers N inches past the Move, with and without At the Double.
+- **Charge rules (2026-12-22).** A warscroll ability is listed as a "charge rule" only when it helps that side's charge rolls; one that hinders an enemy's charge or counts the dice of the charge roll is not. An unconditional extra die ("add 1 to the number of dice rolled when making charge rolls for this unit, to a maximum of 3") is applied to the turn-1 charge chance as 3D6; seven warscrolls have it, and where it is once per turn for the army the line says so. An extra die behind a declaration or condition is only listed. The "within reach" distances still use 2D6.
+- **A caster's own bonus (2026-12-22).** `WHMagic.selfBonus` reads a passive "Add N to casting (chanting) rolls for this unit." and applies it to the spell odds, the attack calculator's weighting and the replay's rolls. Bonuses with a condition, a target, a range or a SUMMON limit are not applied. `(reinforced)` after a warscroll name in a list doubles the unit, like the "Reinforced" bullet.
+- **Battle traits that change a charge.** Rules in play names battle traits that let a unit run and still charge (Seraphon's Rays of Chotec) with each unit's turn-1 odds when used, and those that can give STRIKE-FIRST or set a unit up again elsewhere. The page never assumes their conditions are met.
 - `WHAoS.tactics.runChance(beyond, double)` and `runChargeChance(distance, dice, mod, double)`; `tests/js/aos_run_reach.test.js` checks them against brute-force dice and the threat lines; `tests/js/aos_ui.test.js` drives the Rule checks.
 
 ## One new game, AI-graded (2026-12-20)
@@ -1653,6 +1656,10 @@ In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent
 ## AoS army commands with a CP cost in Rules in play (2026-12-20, N8)
 
 Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` "Command", CP in `cost` on warscroll abilities and `points` on faction rules). Rules in play and Pip's block list, per army, each listed unit's warscroll commands, the battle traits' commands and the chosen battle formation's and, since N11, the heroic traits and artefacts the list gives a unit (read by `WHMagic.enhancementsOf`) that are commands, labelled with their bearer, with CP and phase, and note that they share the round's command points with the core commands. 20 warscroll commands and 26 faction-rule commands carry a cost in that export. `tests/js/aos_army_commands.test.js`.
+
+## Pip prompt version pip-tactical-18 (2026-12-22)
+
+The AoS Rules in play and Army breakdown blocks apply an unconditional third charge die, drop false charge rules, and name battle traits that let a unit charge after running or strike first. It also counts a caster's own casting bonus. Found while grading Pip on its first AoS game (`reports/new_games_2026-12-22`).
 
 ## Pip prompt version pip-tactical-17 (2026-12-20)
 

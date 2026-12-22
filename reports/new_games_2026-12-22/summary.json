@@ -1,0 +1,26 @@
+{
+ "games": 1,
+ "development_material": true,
+ "game_system": "aos",
+ "pip_pA": 0.46,
+ "data_pA": null,
+ "actual": "A",
+ "predictions": {
+  "hit": 2,
+  "resolved": 5,
+  "unresolved": 1
+ },
+ "decisive": {
+  "anticipated": 3,
+  "partly": 4,
+  "missed": 0
+ },
+ "moves": {
+  "n": 10,
+  "first": 4,
+  "first_or_listed": 9
+ },
+ "rules_errors": 0,
+ "list_errors": 0,
+ "usefulness": 4
+}

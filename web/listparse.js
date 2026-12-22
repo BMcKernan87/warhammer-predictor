@@ -194,11 +194,12 @@
       let em = name.match(/^(.+?)[,(]\s*(?:with\s+)?enhancement[s]?\s*[:–\-]?\s*(.+?)\)?$/i); if (em) { name = em[1].trim(); enh = em[2].trim(); }
       let enhParen = false;
       name = name.replace(/\s*\[[^\]]*\]\s*$/, "").replace(/\s*\(\d+\)\s*$/, "").trim();
-      let isGeneral = false;
+      let isGeneral = false, lineReinforced = false;
       // a warscroll whose own name ends in brackets ("Pusgoyle Blightlords (1 model)") keeps them
       const bracketName = idx.units.some(x => /\)\s*$/.test(x.name) && norm(x.name) === norm(name));
       for (let k = 0, pm2; !bracketName && k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
         if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true;
+        else if (game === "aos" && /^reinforced$/i.test(pm2[2].trim())) lineReinforced = true;
         // AoS: "(Headstompa)" names the role a HERO joins a regiment as; only a known enhancement name is an enhancement
         else if (game === "aos" && !aosEnh.has(norm(pm2[2])) && !joinAs) joinAs = pm2[2].trim();
         else if (!enh) { enh = pm2[2].trim(); enhParen = true; } else break;
@@ -215,7 +216,7 @@
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;

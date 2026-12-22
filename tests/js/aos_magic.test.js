@@ -174,3 +174,18 @@ console.log("aos_magic: ok");
   assert.equal(k.spells.find(s=>s.name==="Glow").cv,7);
   assert.equal(k.casters[0].power,2);
 }
+// ---- a caster's own always-on bonus is in its odds; a conditional or limited one is not
+{
+  const spell={name:"Glow",phase:"Hero Phase",type:"Offensive",cv:"7",cost_type:"Spell",text:"Declare: Pick a visible enemy unit within 18\" of this unit to be the target, then make a casting roll of 2D6.\nEffect: Inflict D3 mortal damage on the target."};
+  const mage=(...abs)=>({name:"Glow Mage",keywords:["HERO","WIZARD"],params:{WIZARD:"2"},abilities:[spell,...abs]});
+  const ab=(text,condition="Passive")=>({name:"Old Mastery",phase:"Hero Phase",type:"Special",text,more:{condition}});
+  const of=u=>M.known({faction_rules:[]},{found:[{unit:u,models:1}]}).spells[0];
+  const plus=mage(ab("Effect: Add 2 to casting rolls for this unit. In addition, add 1 to casting rolls for other friendly WIZARDS while they are wholly within 12\" of this unit."));
+  assert.equal(of(plus).mod,2);assert.equal(of(plus).modFrom,"Glow Mage, Old Mastery");
+  for(const u of [mage(),mage(ab("Effect: Add 1 to casting rolls for this unit when it uses a SUMMON ability.")),
+    mage(ab("Effect: Add 2 to casting rolls for this unit while it has not miscast any spells this turn.")),
+    mage(ab("Effect: Add 1 to casting rolls for this unit.","Once Per Turn (Army), Your Hero Phase")),mage(ab("Effect: Add 1 to chanting rolls for this unit."))])assert.equal(of(u).mod,0);
+  const m=M.compute({A:{rules:{faction_rules:[]},match:{found:[{unit:plus,models:1}]}},B:{rules:{faction_rules:[]},match:{found:[]}}});
+  assert.ok(Math.abs(m.A.spells[0].odds.cast-30/36)<1e-12,"7 on 2D6 + 2 is 5 or more");
+  assert.match(M.lines(m).join(" "),/cast 83%.*with \+2 from Glow Mage, Old Mastery/);
+}
