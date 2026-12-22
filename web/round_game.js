@@ -134,7 +134,7 @@
       if(!stratsOn(k)||cp[k]<price||stratUsed.has(key)||u&&u.shocked===true)return false;
       stratUsed.add(key);cp[k]-=price;return true;
     };
-    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Advance is not modelled, so Explosives' 'did not Advance' always holds. Fire Overwatch, Rapid Ingress, Smokescreen and Epic Challenge are not played.");
+    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Advance is not modelled, so Explosives' 'did not Advance' always holds. Fire Overwatch, Rapid Ingress, Smokescreen and Epic Challenge are not played.");
     const ingress=!aos&&cfg.ingress===true;
     // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
@@ -715,9 +715,9 @@
         reroll=[...Array(nd).keys()].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
         success=sum(reroll)+cm.value>=required;
       }
-      // 40K Command Re-roll (1 CP): all the dice of a failed charge roll
+      // 40K Command Re-roll (1 CP): all the dice of a failed charge roll that needed 9 or less (at least a 10-in-36 chance)
       let crr=false;
-      if(!success&&!aos&&strat(k,"Command Re-roll","charge",1,u)){
+      if(!success&&!aos&&required<=9&&strat(k,"Command Re-roll","charge",1,u)){
         crr=true;reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-crr",i)*6));
         success=sum(reroll)>=required;
       }
@@ -745,7 +745,7 @@
       }
       return {damage,saved,fnp,lost:previous-v.models,destroyed:!v.models};
     }
-    const mwText=(v,r)=>r.damage+" mortal wound"+(r.damage===1?"":"s")+(r.fnp?" (Feel No Pain "+r.fnp+"+ saved "+r.saved+")":"")+" on "+v.id+", "+r.lost+" model"+(r.lost===1?"":"s")+" lost"+(r.destroyed?" · group destroyed":"");
+    const mwText=(v,r)=>r.damage+" mortal wound"+(r.damage===1?"":"s")+(r.fnp?" after Feel No Pain "+r.fnp+"+ saved "+r.saved:"")+" on "+v.id+", "+r.lost+" model"+(r.lost===1?"":"s")+" lost"+(r.destroyed?" · group destroyed":"");
     // Crushing Impact (1 CP): just after a MONSTER or VEHICLE (not AIRCRAFT or FORTIFICATION) ends a charge move:
     // dice equal to one model's Toughness; each 1 is a mortal wound on the charger, each 5+ one on the enemy (max 6 each)
     function crushingImpact(u,k,v){

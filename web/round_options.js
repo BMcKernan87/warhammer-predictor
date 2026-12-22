@@ -59,7 +59,7 @@
       checkbox("bravery","Insane Bravery · 1 CP once per side")+
       checkbox("strats","More core stratagems · Command Re-roll, Explosives, Crushing Impact, Counteroffensive")+
       '<label>Heroic Intervention<select data-round="intervention"><option value="off">Off</option><option value="leap">Leap to Defend · 1 CP · chargers within 12″</option><option value="fray">Into the Fray · 2 CP · enemies within 6″</option></select></label>'+
-      '<p class="src">Each side spends its own core CP. Insane Bravery is declared before the first eligible test where losing OC would cost a held marker. Interventions favour defenders of held markers, then the easiest eligible charge. Core stratagems follow fixed rules: Command Re-roll on a failed charge, Explosives at the closest marker holder within 8″, Crushing Impact after a MONSTER or VEHICLE charge, Counteroffensive while the enemy has another charger to fight.</p>'+
+      '<p class="src">Each side spends its own core CP. Insane Bravery is declared before the first eligible test where losing OC would cost a held marker. Interventions favour defenders of held markers, then the easiest eligible charge. Core stratagems follow fixed rules: Command Re-roll on a failed charge that needed 9 or less, Explosives at the closest marker holder within 8″, Crushing Impact after a MONSTER or VEHICLE charge, Counteroffensive while the enemy has another charger to fight.</p>'+
       rides+'</details>';
   }
   function config(panel){

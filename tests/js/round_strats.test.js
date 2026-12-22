@@ -35,7 +35,7 @@ test("each stratagem follows its rule, costs CP and is used once per phase per a
       const key=side+"|"+e.stratagem+"|"+e.turn;assert.ok(!used.has(key),"once per phase: "+key);used.set(key,1);
       if(e.stratagem==="Explosives"){assert.equal(e.dice.length,6);assert.ok(e.damage<=e.dice.filter(d=>d>=4).length);assert.equal(e.cost,1);assert.match(e.text,/^Explosives \(1 CP\)/);}
       if(e.stratagem==="Crushing Impact"){assert.equal(e.dice.length,9,"dice equal to Toughness 9");assert.ok(e.toEnemy<=Math.min(6,e.dice.filter(d=>d>=5).length));assert.ok(e.toSelf<=Math.min(6,e.dice.filter(d=>d===1).length));}
-      if(e.stratagem==="Command Re-roll"){assert.equal(e.kind,"charge");assert.equal(e.reroll.length,2);assert.ok(e.dice[0]+e.dice[1]<e.required,"only after a failed roll");assert.equal(e.success,e.reroll[0]+e.reroll[1]>=e.required);}
+      if(e.stratagem==="Command Re-roll"){assert.equal(e.kind,"charge");assert.equal(e.reroll.length,2);assert.ok(e.dice[0]+e.dice[1]<e.required,"only after a failed roll");assert.ok(e.required<=9,"only when 9 or less was needed");assert.equal(e.success,e.reroll[0]+e.reroll[1]>=e.required);}
       if(e.stratagem==="Counteroffensive")assert.equal(e.cost,2);
     }
     // CP never goes below zero
