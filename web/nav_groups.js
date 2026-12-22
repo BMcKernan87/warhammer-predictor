@@ -67,6 +67,12 @@
       if (card) { card.tabIndex = -1; card.focus({preventScroll: true}); card.scrollIntoView?.({block: "start"}); }
     });
   }
+  // Same hash, new content: a tap on the link you are already on, or a game switch, fires no hashchange.
+  function reopen() {
+    const hash = root.location.hash;
+    if (activity(hash)) open(hash);
+    root.WHTabletop?.route?.(hash);
+  }
   function init() {
     const doc = root.document, nav = doc?.querySelector('nav[aria-label="Sections"]');
     if (!nav) return;
@@ -77,6 +83,10 @@
       root.WHTabletop?.route?.(root.location.hash);
     };
     root.addEventListener("hashchange", onHash);
+    nav.addEventListener("click", e => {
+      const a = e.target.closest?.("[data-activity]");
+      if (a && a.getAttribute("href") === root.location.hash) { e.preventDefault(); reopen(); }
+    });
     onHash();
     let n = 0;
     const ver = () => {
@@ -87,7 +97,7 @@
     };
     ver();
   }
-  const api = {ACTIVITIES, HASHES, activity, versionText, build, mark, init};
+  const api = {ACTIVITIES, HASHES, activity, versionText, build, mark, init, reopen};
   if (node) module.exports = api;
   else {
     root.WHNav = api;

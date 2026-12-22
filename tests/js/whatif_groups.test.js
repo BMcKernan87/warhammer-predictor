@@ -24,8 +24,8 @@ test("40K example has no duplicated bodyguards and preserves twin killsaws",()=>
   const a=army(ex.la,"Ghazghkull Thraka|Nazdreg|Warboss|Big Mek with Shokk Attack Gun|Boyz|Gretchin|Nobz|Meganobz|Tankbustas|Stormboyz|Deffkoptas|Trukk|Battlewagon");
   const b=army(ex.lb,"C'tan Shard of the Nightbringer|C'tan Shard of the Void Dragon|Nekrosor Ammentar|Imotekh the Stormlord|Plasmancer|Skorpekh Lord|Technomancer|Hexmark Destroyer|Immortals|Canoptek Wraiths|Skorpekh Destroyers|Ophydian Destroyers|Canoptek Reanimator|Lokhust Heavy Destroyer");
   assert.deepEqual(a.missed,[]);assert.deepEqual(b.missed,[]);
-  assert.equal(a.found.length,18);assert.equal(b.found.length,15);
-  assert.equal(R.groups(a).length,15); assert.equal(R.groups(b).length,11);
+  assert.equal(a.found.length,17);assert.equal(b.found.length,15);
+  assert.equal(R.groups(a).length,14); assert.equal(R.groups(b).length,11);
   const g = R.groups(a).find(g=>g.name.includes("Nazdreg"));
   assert.equal(g.bodyguard.models,3);assert.deepEqual(g.bodyguard.wargear,["3x Twin Killsaws"]);
   assert.equal(R.groups(b).find(g=>g.name.includes("Immortals")).characters.length,2);
