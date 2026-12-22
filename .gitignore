@@ -11,3 +11,4 @@ data/rules/wahapedia/
 # compiled rules bundle (rules_build output) stays local
 /rules/
 web/rules/
+data/holdout_rank/

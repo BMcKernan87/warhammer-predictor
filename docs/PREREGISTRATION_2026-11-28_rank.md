@@ -67,3 +67,16 @@ excluded and counted.
 Likely 150–250 games: intervals will be wide. LOEO fitting uses test-period
 data for one coefficient (documented above). Ranks of unranked players are
 imputed. The rank's own formula is unknown to us.
+
+## Result (run 2026-12-22)
+
+All ten test events were played and recorded. Results were read on 2026-12-22 from the public rankings and pairings pages with `tools/herald_collect.js` (the pairings reader was updated that day for the site's new card layout, "@A … Table N … @B"; the analysis code is unchanged from the pre-registration commit). The snapshot's SHA-256 matched the registered value. Event folders are in `data/holdout_rank/tabletop_herald/` (not in git: they contain player handles).
+
+- Test games: 244 across 10 events; 208 had both players in the snapshot (36 excluded for late registrations). History: 5,026 games dated before 2026-11-29.
+- Brier on the 208 games (lower is better): base rate 0.536, elo_only 0.463, full 0.444, rank_only 0.476, full_plus_rank 0.432.
+- **Primary (rank_only − elo_only): +0.013 (95% CI −0.036 to +0.061). Rank did not beat Elo**; on these games it was slightly worse, within noise.
+- **Secondary (full_plus_rank − full): −0.012 (95% CI −0.033 to +0.010).** Adding rank to the full model helped a little on average, but the interval includes zero, so this is not evidence that it helps.
+- The better-ranked player won 68% of decisive games (126 of 184).
+- Accuracy (for reference, not pre-registered): elo_only 67%, rank_only 67%, full 69%, full_plus_rank 76%.
+
+Conclusion: the displayed Herald rank carries real skill signal (about two in three decisive games go to the better-ranked player), but on this sample it was not a better skill measure than our own time-forward Elo, and adding it to the full model did not give a reliable improvement. Full output: `reports/rank_test_2026-12.json`.

@@ -1,0 +1,52 @@
+{
+ "n_test_games": 244,
+ "n_with_snapshot": 208,
+ "n_events": 10,
+ "models": {
+  "base_rate": {
+   "brier": 0.5364580682562643,
+   "logloss": 0.8319619661044786,
+   "accuracy": 0.5
+  },
+  "elo_only": {
+   "brier": 0.46290773587441925,
+   "logloss": 0.7521395317866346,
+   "accuracy": 0.67
+  },
+  "full": {
+   "brier": 0.4440756407327313,
+   "logloss": 0.7312073399457942,
+   "accuracy": 0.69
+  },
+  "rank_only": {
+   "brier": 0.47629704720457017,
+   "logloss": 0.7627673871154113,
+   "accuracy": 0.665
+  },
+  "full_plus_rank": {
+   "brier": 0.432130180944104,
+   "logloss": 0.7287557628757981,
+   "accuracy": 0.755
+  }
+ },
+ "primary_rank_vs_elo": {
+  "brier_diff": {
+   "mean": 0.013389311330150996,
+   "lo": -0.035954042574346576,
+   "hi": 0.06113744044158702,
+   "n": 208
+  }
+ },
+ "secondary_full_plus_rank_vs_full": {
+  "brier_diff": {
+   "mean": -0.011945459788627346,
+   "lo": -0.033066237980999856,
+   "hi": 0.010216451514957613,
+   "n": 208
+  }
+ },
+ "better_ranked_player_won": {
+  "rate": 0.6847826086956522,
+  "n": 184
+ }
+}

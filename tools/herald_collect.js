@@ -28,22 +28,20 @@ async function rankings() {
 }
 
 // ---- PAIRINGS page (/tournaments/<id>/pairings/<round>) -----------------------
-// Finds each game card (smallest element holding exactly two @handles and "VS")
-// and returns "<round> a-b a-b ..." using indices from rankings(); '?handle'
-// marks players missing from the rankings.
+// Layout since December 2026: each game reads "@A ... Table N ... @B" (no "VS").
+// Returns "<round> a-b a-b ..." using indices from rankings(); '?handle' marks
+// players missing from the rankings; a bye (no second handle) is skipped.
 async function pairings() {
   for (let i = 0; i < 8; i++) { window.scrollTo(0, document.body.scrollHeight); await new Promise(r => setTimeout(r, 250)); }
   const idx = Object.fromEntries(JSON.parse(localStorage.getItem('__wh_players')).map((h, i) => [h, i]));
-  const hs = e => (e.innerText || '').split('\n').map(s => s.trim()).filter(s => /^@\S/.test(s));
-  const cards = [...document.querySelectorAll('main *')].filter(e => {
-    const h = hs(e);
-    return h.length === 2 && /\bVS\b/.test(e.innerText) && ![...e.children].some(c => hs(c).length === 2);
-  });
-  const seen = new Set(), out = [];
-  for (const c of cards) {
-    const [a, b] = hs(c).map(x => x.slice(1)); const k = a + '|' + b;
-    if (seen.has(k)) continue; seen.add(k);
-    out.push((idx[a] ?? '?' + a) + '-' + (idx[b] ?? '?' + b));
+  const L = document.querySelector('main').innerText.split('\n').map(s => s.trim()).filter(s => s && s !== '\u200b');
+  const out = [];
+  for (let i = 0; i < L.length; i++) {
+    if (L[i] !== 'Table') continue;
+    let a = null, b = null;
+    for (let j = i - 1; j >= 0 && L[j] !== 'Table'; j--) if (/^@\S/.test(L[j])) { a = L[j].slice(1); break; }
+    for (let j = i + 1; j < L.length && L[j] !== 'Table'; j++) if (/^@\S/.test(L[j])) { b = L[j].slice(1); break; }
+    if (a && b) out.push((idx[a] ?? '?' + a) + '-' + (idx[b] ?? '?' + b));
   }
   return location.pathname.split('/').pop() + ' ' + out.join(' ');
 }
