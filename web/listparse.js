@@ -179,6 +179,9 @@
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
       let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i), support = false; if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
+      // 40K: "leading 10x Sternguard Veteran Squad (Furious Assault enhancement)": the enhancement is the led unit's own
+      let leadsEnh = null;
+      if (leads && game === "40k") { const le = leads.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (le && enh40k(rules, le[2])) { leads = le[1].trim(); leadsEnh = enh40k(rules, le[2]).name; } }
       // "Hospitaller (supporting Sacresants)" / "Ancient supporting 10 Crusader Squad": a Support character in that unit
       if (!lm && (lm = name.match(/^(.+?)\s*[(,]?\s*supporting\s+([^)]+?)\)?\s*$/i))) { name = lm[1].trim(); leads = lm[2].trim().replace(/^\d{1,2}\s*x?\s+/i, ""); support = true; }
       // two characters leading one unit ("Overlord and Orikan leading 20 Necron Warriors"): the second one joins the same unit
@@ -216,7 +219,7 @@
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;
@@ -238,7 +241,7 @@
         t = {unit: lu, line: e.leads, models: lcount || defaultModels(lu, game, false), wargear: [], enh: null, warlord: false, role: null, group: null, leads: null, pts: null, dup: seen.has(lu.name), ally: null};
         seen.add(lu.name); res.found.splice(res.found.indexOf(e) + 1, 0, t);
       }
-      if (t) { group++; e.group = t.group = group; e.role = e.support ? "support" : "leader"; t.role = "bodyguard"; }
+      if (t) { group++; e.group = t.group = group; e.role = e.support ? "support" : "leader"; t.role = "bodyguard"; if (e.leadsEnh && !t.enh) t.enh = e.leadsEnh; }
       // wargear written under "X leading 10 Unit" that the character can't carry belongs to the unit
       if (t && e.wargear.length && t.wargear && !t.wargear.length) {
         const own = w => (e.unit.weapons || []).some(x => norm(x.name).includes(norm(String(w).replace(/^\d+\s*x?\s+/i, "")).split(" ")[0]) || norm(String(w).replace(/^\d+\s*x?\s+/i, "")).includes(norm(x.name).split(" ")[0]));
