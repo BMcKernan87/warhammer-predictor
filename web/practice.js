@@ -680,7 +680,7 @@
       const exercise=q.focus?'<p class="src">'+(tested?"Repeat test":"New position in this history")+' · '+R.axes[q.focus][0]+'</p>':"";
       const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+(x.focus?"Separate test · "+R.axes[x.focus][0]:esc(x.skill)+" · "+(x.variant?"Changed fact":"First position"))+"</option>").join("");
       const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
-      el.innerHTML=style+'<form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
+      el.innerHTML=style+'<p class="src"><a href="#predict" data-open-live="practise">Practise a move and the opponent\'s reply with your two lists</a></p><form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
         '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p>'+(q.board&&root.WHBoardLessons?root.WHBoardLessons.svg(q.board):'')+'<p><b>'+esc(q.question)+'</b></p>'+
         '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
