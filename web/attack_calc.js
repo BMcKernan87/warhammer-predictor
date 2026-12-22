@@ -141,7 +141,8 @@
       pHalfModels:r.pAtLeastModels(Math.ceil((t.models||1)/2)),models:t.models||1,wounds:total,
       modelsDestroyed:r.modelsDestroyed,woundsLost:r.woundsLost,
       steps:r.steps.map(s=>({weapon:s.weapon,firers:s.firers,attacks:s.attacks,hits:s.hits,wounds:s.wounds,unsaved:s.unsaved+s.mortal,saveNeed:s.probs.saveNeed,applied:s.probs.applied||[]})),
-      applied:[...new Set([...extra,...r.steps.flatMap(s=>s.probs.applied||[])])],allocation:r.allocation||null};
+      applied:[...new Set([...extra,...r.steps.flatMap(s=>s.probs.applied||[])])],allocation:r.allocation||null,
+      precisionCharacter:r.precision?r.precision.pCharacterDestroyed:null};
   }
   function compute(U,T,opts={},deps={}){
     const C=dep(deps,"calc","WHCalc");
@@ -156,6 +157,14 @@
       if(n)volley.push({weapon:p.weapon,firers:n,key:p.key});
     }
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
+    // Epic Challenge (core stratagem, 2026-12-22): one CHARACTER model's melee weapons gain Precision for the phase.
+    // The first selected CHARACTER entry is that model.
+    let epic=null;
+    if(melee&&(opts.epic||(opts.buffs||{}).epic)){
+      const isChar=v=>((U.weapons[+v.key.split(":")[0]]||{}).e?.unit?.keywords||[]).some(k=>String(k).toUpperCase()==="CHARACTER");
+      const first=volley.find(isChar);
+      if(first){const mi=first.key.split(":")[0];for(const v of volley)if(v.key.split(":")[0]===mi&&!v.weapon.precision)v.weapon={...v.weapon,precision:true};epic=U.weapons[+mi].e.unit.name;}
+    }
     const over=melee?[...new Set(profiles(U).map(p=>p.member))].filter(mi=>{const ps=profiles(U).filter(p=>p.melee&&p.member===mi&&!p.extra);return ps.length&&ps.reduce((t,p)=>t+Math.max(0,Math.min(p.max,Math.floor(+sel[p.key]||0))),0)>ps[0].models;}).map(mi=>U.weapons[mi].e.unit?.name):[];
     const lb=(U.leader||[]),leaderMods=mergeBuffs(...lb.map(b=>b[mode]));
     const usesBodyguard=U.G.bodyguard&&volley.some(v=>U.weapons[+v.key.split(":")[0]].e===U.G.bodyguard);
@@ -172,7 +181,7 @@
         leader:{applied:usesBodyguard?lb.flatMap(b=>b.quantified):[],unquantified:lb.flatMap(b=>b.unquantified),idle:!usesBodyguard&&lb.some(b=>b.quantified.length)},
         buffs:buffed,debuffs,base,withBuffs,full,
         notModelled:{target:T.defence.notModelled||[],weapons:[...new Set(volley.flatMap(v=>(C.notModelled?C.notModelled(v.weapon):[]).map(x=>v.weapon.name+": "+x)))]},
-        precision:volley.some(v=>v.weapon.precision)&&(tgt.perModel||[]).some(p=>p.character)};
+        precision:volley.some(v=>v.weapon.precision)&&(tgt.perModel||[]).some(p=>p.character),epic};
     }catch(e){return {status:"error",reason:String(e.message||e)};}
   }
 
@@ -198,7 +207,7 @@ ${R.leader.idle?`<p class="src">The leader's buffs apply only to attacks by mode
 ${R.leader.unquantified.length?`<p class="src">Leader abilities not modelled (conditions the page can't check; tick the matching buff if it applies): ${esc(R.leader.unquantified.join("; "))}.</p>`:""}
 ${R.overMelee&&R.overMelee.length?`<p class="warn">More melee weapons are selected than ${esc(R.overMelee.join(", "))} has models. Each model fights with one melee weapon, unless the weapon has Extra Attacks.</p>`:""}
 ${R.full.allocation?`<p class="src">Allocation groups (core rules 05.03), in the order used: ${esc(R.full.allocation.order.join(" → "))}. Order: ${esc(R.full.allocation.chosen)}. Saves are rolled together and applied lowest first, each to the current group; wound rolls use the highest Toughness among the bodyguard models still on the table.</p>`:""}
-${R.precision?`<p class="src">Precision is not applied here: attacks go to the bodyguard first. The Rules in play panel shows the chance to reach the CHARACTER with Precision.</p>`:""}
+${R.precision?`<p class="src">Precision is applied: those weapons are resolved first, with their attacks allocated to the CHARACTER first (assumed visible), then the other weapons in the defender's order.${R.full.precisionCharacter!=null?" Chance the CHARACTER is destroyed: "+fx(100*R.full.precisionCharacter,0)+"%.":""}</p>`:""}
 ${R.notModelled.target.length?`<p class="src">Target abilities not included (a condition, a choice, an aura or wargear the page can't check; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
 ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: ${esc(R.notModelled.weapons.join("; "))}.</p>`:""}
 <p class="src">${SCOPE_NOTE}</p>`;

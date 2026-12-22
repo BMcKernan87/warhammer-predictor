@@ -80,7 +80,6 @@
     const result=r.withBuffs;
     if(!Number.isInteger(goal)||goal<1||goal>result.models)throw Error("Check the casualty goal against this group.");
     const skipped=Object.values(r.notModelled||{}).flat().concat(r.leader?.unquantified||[]);
-    if(r.precision)skipped.push("Precision allocation");
     return {chance:prob(sum(result.modelsDestroyed.slice(goal))),damage:result.expectedDamage,
       applied:[...result.applied,...(r.leader?.applied||[])],skipped};
   }

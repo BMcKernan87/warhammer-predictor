@@ -48,7 +48,7 @@ test("only one side's stratagems with ownStrats, and the replay lists the policy
   const sim=play({seed:1,first:"enemy",ownStrats:true});
   const sides=new Set(evs(sim).filter(e=>e.stratagem).map(e=>sim.frames[0].units.find(u=>u.id===e.id).side));
   assert.deepEqual([...sides],["own"]);
-  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Epic Challenge is not played, because the attack maths does not apply Precision/.test(c)));
+  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Epic Challenge \(keeps 1 CP\) gives a fighting CHARACTER Precision/.test(c)));
 });
 
 // Second pass: Fire Overwatch, Rapid Ingress and Smokescreen
@@ -110,4 +110,23 @@ test("snap shots in the attack maths: only unmodified 6s hit, no critical hits, 
   const plain=step(gun(""),{});assert.ok(plain.probs.hit>0.6);
   const torrent=step(gun("torrent"),{snap:true});assert.equal(torrent.probs.hit,1);
   assert.ok(torrent.probs.applied.some(a=>/Torrent still hits automatically/.test(a)));
+});
+
+// Epic Challenge: a fighting CHARACTER gains Precision against a CHARACTER attached to a bodyguard
+const led=(name,bodyName,n,g)=>[{...row(bodyName,n,"Infantry"),group:g,role:"bodyguard"},{models:1,group:g,role:"leader",unit:unit(name,{n:1,M:6,T:5,W:5,kw:["Orks","Infantry","Character"],
+  weapons:[wpn("Big Choppa",{melee:true,A:5,BS:2,S:7,AP:2,D:2})]})}];
+const setup4=()=>({...setup(),
+  before:orks(...led("Warboss","Boyz",10,1),row("Gretchin",10,"Infantry")),
+  enemy:orks(...led("Big Mek","Nobz",5,1),row("Grots",10,"Infantry"))});
+test("Epic Challenge: only when both units have a living CHARACTER and the target has a bodyguard; Precision noted",()=>{
+  let seen=0;
+  for(let seed=1;seed<=15;seed++){
+    const sim=G.create(setup4(),{layout:"Tipping Point",terrain:[],shock:true,seed,first:seed%2?"enemy":"own",strats:true},"before");while(sim.next());
+    for(const f of sim.frames)for(const e of f.events.filter(e=>e.stratagem==="Epic Challenge")){
+      seen++;assert.equal(e.kind,"melee");assert.equal(e.cost,1);assert.match(e.text,/^Epic Challenge \(1 CP, Precision\)/);
+      assert.ok(e.notes.some(n=>/Precision: attacks allocated to the CHARACTER first \(Epic Challenge: (Warboss|Big Mek)\)/.test(n)),e.notes.join(" | "));
+      const t=sim.frames[0].units.find(u=>u.id===e.target);assert.match(t.name,/\+/,"the target is an attached unit");
+    }
+  }
+  assert.ok(seen>0,"Epic Challenge is played at least once in 15 seeds");
 });
