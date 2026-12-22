@@ -69,3 +69,14 @@ test("split weapon profiles and a damaged Control characteristic",()=>{
   }
   assert.ok(seen>0,"the brute reaches 10 damage points in some seed");
 });
+
+test("the last table shapes: a colon list with a Control line, and a caster's power level",()=>{
+  const cog=M.readEffect("Effect: While this unit has 10 or more damage points:\nThe Attacks characteristic of its Crushing Iron Feet is 3.It has a Control characteristic of 5.");
+  assert.deepEqual(cog.clauses.map(c=>[c.kind,c.weapon,c.attacks,c.control,c.damagedAt]),[["battleDamaged","Crushing Iron Feet","3",5,10]]);assert.equal(cog.unread.length,0);
+  const seer=M.readEffect("Effect: While this unit has 10 or more damage points, subtract 3 from its power level.");
+  assert.deepEqual(seer.clauses.map(c=>[c.kind,c.value,c.damagedAt]),[["damagedPower",-3,10]]);
+  // without the threshold it stays unread as a passive: nothing says when it applies
+  assert.deepEqual(M.readEffect("Effect: Subtract 1 from the target's power level.").clauses.map(c=>c.kind),["power"]);
+  const ley=M.readEffect("Effect: While this unit has 10 or more damage points, when it uses the ‘Malfunctioning Leystone’ ability, roll 1 dice instead of 3.");
+  assert.equal(ley.clauses.length,0,"still flagged");assert.equal(ley.unread.length,1);
+});
