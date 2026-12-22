@@ -134,7 +134,7 @@
       if(!stratsOn(k)||cp[k]<price||stratUsed.has(key)||u&&u.shocked===true)return false;
       stratUsed.add(key);cp[k]-=price;return true;
     };
-    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Rapid Ingress is spent only while the side keeps 1 CP, Fire Overwatch and Smokescreen only while it keeps 2: Overwatch snap shoots (unmodified 6s hit) at an enemy that moved or arrived within 24″, on a marker first; Rapid Ingress brings one waiting reserve in rounds 2-3 when reserve arrivals are on; Smokescreen covers the SMOKE unit only, not units behind it. Advance is not modelled, so Explosives' 'did not Advance' always holds. Epic Challenge (keeps 1 CP) gives a fighting CHARACTER Precision against a CHARACTER attached to a bodyguard, assumed visible.");
+    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Rapid Ingress is spent only while the side keeps 1 CP, Fire Overwatch and Smokescreen only while it keeps 2: Overwatch snap shoots (unmodified 6s hit) at an enemy that moved or arrived within 24″, on a marker first; Rapid Ingress brings one waiting reserve in rounds 2-3 when reserve arrivals are on; Smokescreen covers the SMOKE unit only, not units behind it. Advance is not modelled, so Explosives' 'did not Advance' always holds. Epic Challenge is not played: the replay removes a unit's models in a fixed order (bodyguard first), so it can't remove a CHARACTER that Precision attacks killed. The attack calculator has it as a buff.");
     const ingress=!aos&&cfg.ingress===true;
     // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
@@ -632,12 +632,9 @@
       }
       const mod0=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
       // Fire Overwatch snap shots (extra.snap); Smokescreen gives the SMOKE target the benefit of cover this phase
-      // Epic Challenge (1 CP, a fight, keeps 1 CP): a CHARACTER in the attacking unit gains Precision, when the target is
-      // a CHARACTER attached to a bodyguard (Precision changes nothing against a lone CHARACTER or a unit without one)
-      const isChar=e=>(e.unit?.keywords||[]).some(x=>String(x).toUpperCase()==="CHARACTER");
-      const epic=!aos&&mode==="melee"&&stratsOn(k)&&cp[k]>=2&&actor.members.some((e,i)=>isChar(e)&&actorLeft.has(i))&&target.members.some((e,i)=>isChar(e)&&before.has(i))&&target.members.some((e,i)=>!isChar(e)&&before.has(i))&&
-        strat(k,"Epic Challenge","fight",1,u);
-      const mod=b=>extra.snap||epic?{...mod0(b),...(extra.snap?{snap:true}:{}),...(epic?{epic:true}:{})}:mod0(b);
+      // Epic Challenge is not played: the replay keeps each unit as one wound pool removed in a fixed order (bodyguard
+      // first), so it cannot remove a CHARACTER that Precision attacks killed. The attack calculator has it as a buff.
+      const mod=b=>extra.snap?{...mod0(b),snap:true}:mod0(b);
       const smoke=!aos&&mode==="ranged"&&v.smoke===turn;
       // AoS Battle Damaged: damage points on a single model = its Health minus the wounds it has left
       const damaged=aos&&u.battleDamaged?u.battleDamaged.filter(b=>u.max-u.wounds>=b.at).map(b=>({role:"attack",name:b.name,label:b.weapon+" Attacks "+b.attacks+" ("+b.at+"+ damage points)",
@@ -669,11 +666,11 @@
         if(v.startedOn||markers.some(m=>cost(u,m)<=3))e.objectiveKill=1;
       }
       for(const n of hit.notes)notes.add(n);
-      describe(mode,u,(epic?"Epic Challenge (1 CP, Precision) · ":"")+verb+" → "+v.id+" "+v.name+" · "+hit.wounds+" damage, "+
+      describe(mode,u,verb+" → "+v.id+" "+v.name+" · "+hit.wounds+" damage, "+
         (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+
         (used.length?" "+used.join("; ")+".":""),
         {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes],
-          ...(extra.stratagem?{stratagem:extra.stratagem,cost:extra.cost||1}:epic?{stratagem:"Epic Challenge",cost:1}:{}),...(smoke?{smokescreen:true}:{}),
+          ...(extra.stratagem?{stratagem:extra.stratagem,cost:extra.cost||1}:{}),...(smoke?{smokescreen:true}:{}),
           ...(used.length||extra.command?{commands:[...(extra.command?[extra.command]:[]),...used.map(x=>x.split(" (")[0])]}:{})});
       if(!v.models&&v===ride?.vehicle&&ride.group.waiting==="embarked")emergency();
     }

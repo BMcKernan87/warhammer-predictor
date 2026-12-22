@@ -28,7 +28,8 @@
     {key:"stationary",label:"Remained stationary (Heavy)",type:"bool"},{key:"charged",label:"Charged this turn (Lance)",type:"bool"},
     {key:"halfRange",label:"Within half range (Melta, Rapid Fire)",type:"bool"},
     {key:"indirect",label:"Indirect shooting (only 6s hit)",type:"bool"},
-    {key:"spotted",label:"…stationary, target spotted (4+)",type:"bool"}];
+    {key:"spotted",label:"…stationary, target spotted (4+)",type:"bool"},
+    {key:"epic",label:"Epic Challenge (a CHARACTER's melee weapons gain Precision)",type:"bool"}];
   const DEBUFFS=[
     {key:"hit",label:"−1 to be hit",type:"bool"},{key:"wound",label:"−1 to be wounded",type:"bool"},
     {key:"cover",label:"Benefit of cover (ranged: BS worse by 1)",type:"bool"},
@@ -117,7 +118,7 @@
     if(t.perModel)x.perModel=t.perModel.map(one);
     return x;
   }
-  function scenario(volley,target,buffs,debuffs,melee,C){
+  function scenario(volley,target,buffs,debuffs,melee,C,ro={}){
     const mods=toMods(buffs);
     if(debuffs&&debuffs.cover&&!melee)mods.cover=true;
     const ap=buffs.ap?1:0;
@@ -133,7 +134,7 @@
     if(debuffs&&debuffs.apWorse)mods.apWorse=1;
     const v=volley.map(x=>({weapon:x.weapon,firers:x.firers}));
     const t=debuffTarget(target,debuffs,melee);
-    const r=C.resolve(v,t,"40k",mods);
+    const r=C.resolve(v,t,"40k",mods,ro);
     if(t.dr&&t.dr!==(target.dr||0))extra.push("−1 Damage");if(t.halve&&!target.halve)extra.push("Halve Damage");
     if(t.fnp&&t.fnp!==target.fnp)extra.push("Feel No Pain "+t.fnp+"+");if(t.invuln&&t.invuln!==target.invuln)extra.push(t.invuln+"+ invulnerable save");
     const lost=r.woundsLost,total=lost.length-1;
@@ -159,11 +160,12 @@
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
     // Epic Challenge (core stratagem, 2026-12-22): one CHARACTER model's melee weapons gain Precision for the phase.
     // The first selected CHARACTER entry is that model.
-    let epic=null;
+    // The unbuffed column keeps the weapons as they are; "With buffs" and the last column use the Precision copy.
+    let epic=null,epicVolley=volley;
     if(melee&&(opts.epic||(opts.buffs||{}).epic)){
       const isChar=v=>((U.weapons[+v.key.split(":")[0]]||{}).e?.unit?.keywords||[]).some(k=>String(k).toUpperCase()==="CHARACTER");
       const first=volley.find(isChar);
-      if(first){const mi=first.key.split(":")[0];for(const v of volley)if(v.key.split(":")[0]===mi&&!v.weapon.precision)v.weapon={...v.weapon,precision:true};epic=U.weapons[+mi].e.unit.name;}
+      if(first){const mi=first.key.split(":")[0];epicVolley=volley.map(v=>v.key.split(":")[0]===mi&&!v.weapon.precision?{...v,weapon:{...v.weapon,precision:true}}:v);epic=U.weapons[+mi].e.unit.name;}
     }
     const over=melee?[...new Set(profiles(U).map(p=>p.member))].filter(mi=>{const ps=profiles(U).filter(p=>p.melee&&p.member===mi&&!p.extra);return ps.length&&ps.reduce((t,p)=>t+Math.max(0,Math.min(p.max,Math.floor(+sel[p.key]||0))),0)>ps[0].models;}).map(mi=>U.weapons[mi].e.unit?.name):[];
     const lb=(U.leader||[]),leaderMods=mergeBuffs(...lb.map(b=>b[mode]));
@@ -173,15 +175,17 @@
     const buffed=mergeBuffs(leaderApplied,user);
     const tgt=T.defence.target;
     try{
-      const base=scenario(volley,tgt,{},null,melee,C);
-      const withBuffs=scenario(volley,tgt,buffed,null,melee,C);
-      const full=scenario(volley,tgt,buffed,debuffs,melee,C);
+      // opts.noPrecision: allocate as if no weapon had Precision (the five-round replay, which removes the bodyguard first)
+      const ro=opts.noPrecision?{noPrecision:true}:{};
+      const base=scenario(volley,tgt,{},null,melee,C,ro);
+      const withBuffs=scenario(epicVolley,tgt,buffed,null,melee,C,ro);
+      const full=scenario(epicVolley,tgt,buffed,debuffs,melee,C,ro);
       return {status:"ok",version:VERSION,mode,attacker:U.name,target:T.name,scope:T.defence.scope,partial:T.defence.status==="partial",
         volley:volley.map(v=>({key:v.key,name:v.weapon.name,firers:v.firers})),overMelee:over,
         leader:{applied:usesBodyguard?lb.flatMap(b=>b.quantified):[],unquantified:lb.flatMap(b=>b.unquantified),idle:!usesBodyguard&&lb.some(b=>b.quantified.length)},
         buffs:buffed,debuffs,base,withBuffs,full,
         notModelled:{target:T.defence.notModelled||[],weapons:[...new Set(volley.flatMap(v=>(C.notModelled?C.notModelled(v.weapon):[]).map(x=>v.weapon.name+": "+x)))]},
-        precision:volley.some(v=>v.weapon.precision)&&(tgt.perModel||[]).some(p=>p.character),epic};
+        precision:epicVolley.some(v=>v.weapon.precision)&&(tgt.perModel||[]).some(p=>p.character),precisionApplied:!opts.noPrecision,epic};
     }catch(e){return {status:"error",reason:String(e.message||e)};}
   }
 
@@ -207,7 +211,7 @@ ${R.leader.idle?`<p class="src">The leader's buffs apply only to attacks by mode
 ${R.leader.unquantified.length?`<p class="src">Leader abilities not modelled (conditions the page can't check; tick the matching buff if it applies): ${esc(R.leader.unquantified.join("; "))}.</p>`:""}
 ${R.overMelee&&R.overMelee.length?`<p class="warn">More melee weapons are selected than ${esc(R.overMelee.join(", "))} has models. Each model fights with one melee weapon, unless the weapon has Extra Attacks.</p>`:""}
 ${R.full.allocation?`<p class="src">Allocation groups (core rules 05.03), in the order used: ${esc(R.full.allocation.order.join(" → "))}. Order: ${esc(R.full.allocation.chosen)}. Saves are rolled together and applied lowest first, each to the current group; wound rolls use the highest Toughness among the bodyguard models still on the table.</p>`:""}
-${R.precision?`<p class="src">Precision is applied: those weapons are resolved first, with their attacks allocated to the CHARACTER first (assumed visible), then the other weapons in the defender's order.${R.full.precisionCharacter!=null?" Chance the CHARACTER is destroyed: "+fx(100*R.full.precisionCharacter,0)+"%.":""}</p>`:""}
+${R.precision&&R.precisionApplied!==false?`<p class="src">Precision is applied: those weapons are resolved first, with their attacks allocated to the CHARACTER first (assumed visible), then the other weapons in the defender's order.${R.full.precisionCharacter!=null?" Chance the CHARACTER is destroyed: "+fx(100*R.full.precisionCharacter,0)+"%.":""}</p>`:""}
 ${R.notModelled.target.length?`<p class="src">Target abilities not included (a condition, a choice, an aura or wargear the page can't check; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
 ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: ${esc(R.notModelled.weapons.join("; "))}.</p>`:""}
 <p class="src">${SCOPE_NOTE}</p>`;

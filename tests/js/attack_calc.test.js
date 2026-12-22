@@ -112,4 +112,13 @@ assert.ok(gun&&boyz,"attached unit and target found");
   close(r2.withBuffs.expectedDamage,(3/6)*(3/6)*first,"spotted: unmodified 4+ and BS 4+ after cover");
   const h=AC.html(r,s=>String(s));assert.match(h,/Allocation groups/);assert.match(h,/Weapon abilities not modelled: Mortar: conversion/);
 }
+// Epic Challenge (2026-12-22): the Leader's Sword gains Precision under "With buffs" only, against an attached CHARACTER
+{
+  const target=UA.find(u=>u.name==="Gunline + Leader");
+  const r=AC.compute(gun,target,{mode:"melee",buffs:{epic:true}},deps);
+  assert.equal(r.status,"ok",r.reason);assert.equal(r.epic,"Leader");assert.equal(r.precision,true);
+  assert.equal(r.withBuffs.precisionCharacter,0,"3 Sword attacks of Damage 1 cannot kill a 4-wound CHARACTER");
+  assert.equal(r.base.precisionCharacter,null,"the unbuffed column has no Precision");
+  assert.match(AC.html(r,s=>String(s)),/Precision is applied/);
+}
 console.log("Attack calculator: base, buffed and debuffed attacks match hand-worked values");

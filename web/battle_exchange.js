@@ -238,10 +238,11 @@
       // A friendly entry is tagged with the attacker's side so Companion weapons ignore its hit modifier.
       const attSide=actor.side||"A";
       const magic=aos&&Array.isArray(ctx.magic?.[side])?ctx.magic[side].map(x=>({...x,kind:"effect",side:x.friendly?attSide:"other"})):null;
-      const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null,...(magic?.length?{magic}:{})},local);
+      const result=attack.compute(actor,T,{mode,sel,buffs,debuffs:ctx.debuffs?.[other],formation:aos?ctx.formations?.[side]:null,noPrecision:!aos,...(magic?.length?{magic}:{})},local);
       if(result.status!=="ok")throw Error(result.reason||"Attack unresolved.");
       if(result.overMelee?.length)throw Error(U.name+" · too many fighting models.");
-      if(result.precision)notes.add(U.name+" · Precision: attacks allocated to the CHARACTER first"+(result.epic?" (Epic Challenge: "+result.epic+")":"")+".");
+      // the exchange removes models from one wound pool, bodyguard first, so Precision is resolved without its choice
+      if(result.precision)notes.add("Precision allocation excluded.");
       for(const item of [...Object.values(result.notModelled||{}).flat(),...(result.leader?.unquantified||[]),...(result.formation?.unquantified||[])])
         notes.add("Excluded · "+item);
       for(const item of result.full.applied||[])notes.add(U.name+" · "+item);
