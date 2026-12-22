@@ -5,7 +5,7 @@
  * every number comes from the exact kernel in calc.js. Step 2 is exact over step 1's casualties: for each number
  * of models the first strike can destroy (0, 1, ... all), the survivors' reply against the full-strength first
  * unit is computed and weighted by that number's chance. The wounds left on a damaged survivor do not change its
- * attacks (40K damaged profiles are flagged, not applied). Survivors keep the unit's special weapons while the
+ * attacks, except a single 40K model's "subtract 1 from the Hit roll" damaged profile, which splits its reply by wounds left. Survivors keep the unit's special weapons while the
  * model count allows it (casualties are taken from the rank and file first), which is the usual choice.
  *
  * The page does not decide range, visibility, whether a charge succeeds or which rules apply at that moment:
@@ -41,13 +41,13 @@
     return AC(deps).units(m,deps)[0]||null;
   }
   // one activation; the "with buffs" column of the calculators is used, with only the buffs set here
-  function strike(game,U,T,mode,buffs,deps){
+  function strike(game,U,T,mode,buffs,deps,debuffs){
     const melee=mode==="melee";
-    const R=g(game)==="aos"?AOS(deps).attack.compute(U,T,{mode:melee?"melee":"ranged",buffs},deps):AC(deps).compute(U,T,{mode:melee?"melee":"ranged",buffs},deps);
+    const R=g(game)==="aos"?AOS(deps).attack.compute(U,T,{mode:melee?"melee":"ranged",buffs},deps):AC(deps).compute(U,T,{mode:melee?"melee":"ranged",buffs,...(debuffs?{debuffs}:{})},deps);
     if(R.status!=="ok")return {status:R.status,reason:R.reason};
-    const s=R.withBuffs;
+    const s=debuffs&&R.full?R.full:R.withBuffs; // "full" = with buffs and the defender's debuffs
     return {status:"ok",mode:melee?"melee":"ranged",volley:R.volley,expectedDamage:s.expectedDamage,expectedModels:s.expectedModels,pDestroy:s.pDestroy,
-      pHalfModels:s.pHalfModels,models:s.models,wounds:s.wounds,modelsDestroyed:s.modelsDestroyed,applied:s.applied,
+      pHalfModels:s.pHalfModels,models:s.models,wounds:s.wounds,modelsDestroyed:s.modelsDestroyed,woundsLost:s.woundsLost,applied:s.applied,
       notModelled:[...(R.notModelled.target||[]).map(x=>T.name+": "+x),...(R.notModelled.attacker||[]).map(x=>U.name+": "+x),...(R.notModelled.weapons||[]).map(x=>U.name+" "+x)],
       leader:R.leader||null,defence:defenceLine(game,T.defence&&T.defence.target)};
   }
@@ -66,6 +66,12 @@
     if(d.hitRanged)L.push((d.hitRanged>0?"+":"")+d.hitRanged+" to be hit by shooting");
     if(d.wound)L.push((d.wound>0?"+":"")+d.wound+" to be wounded");
     return L.join(", ");
+  }
+  /* 40K damaged profile, the one shape read: "While this model has X-Y wounds remaining, ... each time this model
+   * makes an attack, subtract 1 from the Hit roll" (250 of 254 damaged profiles in the 2026-12-20 export). */
+  function damagedHit(u){
+    const t=String(u&&u.damaged||"").replace(/[\u2010-\u2015]/g,"-"),m=t.match(/while this model has (\d+)-(\d+) wounds? remaining,[^.]*?\b(?:this model|it) makes an attack, subtract 1 from the hit roll/i);
+    return m?{lo:+m[1],hi:+m[2]}:null;
   }
   const damagedNote=u=>u&&u.damaged&&String(u.damaged).trim()?u.name+" has a damaged profile ("+String(u.damaged).replace(/\s+/g," ").trim().slice(0,160)+"): not applied, so its reply may be a little high once it is wounded.":null;
   function strikeFirstNames(game,unit){
@@ -100,10 +106,20 @@
     if(s1.status!=="ok")return {status:s1.status,reason:s1.reason,step:1};
     let s2=null;
     if(second.mode!=="none"){
+      var damagedUsed=null;
       const dist=s1.modelsDestroyed;let pReply=0,ed=0,em=0,pd=0,ph=0,any=null;const parts=[];const notes=new Set();
       for(let k=0;k<second.n;k++){
         const p=dist[k]||0;if(p<EPS)continue;
-        const r=strike(game,unit(second.who,second.n-k),unit(first.who,first.n),second.mode,second.buffs,deps);
+        // a single-model 40K unit with a damaged profile: its reply is split by the wounds the first strike left it
+        const dmg=game!=="aos"&&second.n===1&&k===0?damagedHit(second.who==="A"?A.unit:B.unit):null;
+        let r=strike(game,unit(second.who,second.n-k),unit(first.who,first.n),second.mode,second.buffs,deps);
+        if(dmg&&r.status==="ok"&&s1.woundsLost){
+          const W=s1.woundsLost.length-1;let pd=0;for(let L=0;L<W;L++)if(W-L>=dmg.lo&&W-L<=dmg.hi)pd+=s1.woundsLost[L]||0;
+          if(pd>EPS){
+            const rd=strike(game,unit(second.who,1),unit(first.who,first.n),second.mode,second.buffs,deps,{hit:true});
+            if(rd.status==="ok"){const a=(p-pd)/p,b=pd/p;r={...r,expectedDamage:a*r.expectedDamage+b*rd.expectedDamage,expectedModels:a*r.expectedModels+b*rd.expectedModels,pDestroy:a*r.pDestroy+b*rd.pDestroy,pHalfModels:a*r.pHalfModels+b*rd.pHalfModels};damagedUsed={p:pd,lo:dmg.lo,hi:dmg.hi};}
+          }
+        }
         if(r.status!=="ok"){if(r.status==="flagged"||!any)any=r;continue;}
         if(!any||any.status!=="ok")any=r;
         pReply+=p;ed+=p*r.expectedDamage;em+=p*r.expectedModels;pd+=p*r.pDestroy;ph+=p*r.pHalfModels;
@@ -116,7 +132,8 @@
       else s2={status:"ok",mode:second.mode,pReply,pWiped:wiped,expectedDamage:ed,expectedModels:em,pDestroy:pd,pHalfModels:ph,parts,models:first.n,wounds:any.wounds,
         notModelled:[...notes],applied:any.applied,volley:any.volley,defence:any.defence,full:parts.find(x=>x.survivors===second.n)||null};
     }
-    const notes=[damagedNote(second.mode==="none"?null:(second.who==="A"?A.unit:B.unit))].filter(Boolean);
+    const dU=second.mode==="none"?null:(second.who==="A"?A.unit:B.unit);
+    const notes=[typeof damagedUsed!=="undefined"&&damagedUsed?`${dU.name}'s damaged profile is applied: with ${damagedUsed.lo}-${damagedUsed.hi} wounds left (${pf(damagedUsed.p)} of games) its reply is at −1 to hit.`:damagedNote(dU)].filter(Boolean);
     const sf={A:strikeFirstNames(game,A.unit),B:strikeFirstNames(game,B.unit)};
     const BL=((game==="aos"?(AOS(deps)||{}).attack:AC(deps))||{}).BUFFS||[];
     const bl=w=>Object.entries(own(w)).map(([k,v])=>{const f=BL.find(x=>x.key===k);if(!f)return k;const l=f.label.replace(/\s*\(.*\)$/,"");return f.type==="pick"?l+" "+((f.opts.find(o=>o[0]===String(v))||[])[1]||v):l;});
