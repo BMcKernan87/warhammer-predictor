@@ -38,7 +38,7 @@
     const chosen=roster.find(g=>g.rows[0]?.id===focus);
     if(chosen)return chosen;
     const team=ids(pair[1]);
-    const firstUse=events(pair[1]).find(e=>team.get(e.id)==="own"&&(key==="bravery"?e.bravery:
+    const firstUse=events(pair[1]).find(e=>team.get(e.id)==="own"&&(key==="bravery"?e.bravery:key==="strats"?!!e.stratagem:
       ["leap","fray"].includes(key)&&e.kind==="reaction"));
     const actor=firstUse&&roster.find(g=>g.rows[1]?.id===firstUse.id);
     return actor||roster.find(g=>g.side==="own"&&g.rows.every(Boolean)&&
@@ -87,11 +87,11 @@
     const skipped=runs.some(r=>events(r).some(e=>e.kind==="skipped"));
     const delta=k=>final[1].vp[k]-final[0].vp[k];
     const byID=ids(b),choices=events(b).filter(e=>byID.get(e.id)==="own");
-    const spent=choices.filter(e=>key==="bravery"?e.bravery:e.kind==="reaction");
+    const spent=choices.filter(e=>key==="bravery"?e.bravery:key==="strats"?!!e.stratagem:e.kind==="reaction");
     const mark=key==="order"?choices.find(e=>e.order)?.order:null;
     return {seed:a.seed,first:a.first,partial,skipped,checked:final.some(f=>f.checks.length),
       own:partial?null:delta("own"),enemy:partial?null:delta("enemy"),
-      spent:spent.length,success:spent.filter(e=>e.success||e.bravery).length,mark,
+      spent:spent.length,success:spent.filter(e=>e.success||e.bravery||key==="strats"&&(e.damage>0||e.stratagem==="Counteroffensive")).length,mark,
       emergencies:runs.map(r=>events(r).some(e=>e.kind==="emergency"))};
   }
   function counts(rows,first){
@@ -109,6 +109,7 @@
       let label="";
       if(key==="order"&&event.order)label=event.order==="blocked"?"Blocked order":"Your order";
       else if(own&&key==="bravery"&&event.bravery)label="Insane Bravery";
+      else if(own&&key==="strats"&&event.stratagem)label=event.stratagem;
       else if(own&&["leap","fray"].includes(key)&&kind==="reaction")label="First intervention";
       else if((key==="timing"||key==="foot"||key.startsWith("carrier:"))&&["exit","emergency"].includes(kind))
         label=kind==="emergency"?"Emergency exit":event.rapid?"Rapid exit":"Tactical exit";

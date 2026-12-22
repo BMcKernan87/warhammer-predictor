@@ -19,7 +19,7 @@ const ride={carrier:"B1",passenger:"B2",round:3,mode:"tactical"};
 const cfg={seed:41,first:"enemy",layout:"Tipping Point",effects:true,terrain:[],shock:true,bravery:true,intervention:"fray",ride};
 const order={id:"B3",round:1,goal:"M1"};
 const choices=(o,c=cfg,b=order)=>P.choices(o,c,b).map(x=>x.key);
-const cp=["bravery","leap","fray"];
+const cp=["bravery","strats","leap","fray"];
 const games=(o,p)=>p.configs.map((c,i)=>G.create(o,c,p.builds[i]));
 
 test("the practice menu offers only same-side eligible carriers and keeps order separate",()=>{
@@ -108,13 +108,13 @@ test("CP tests alter only the user’s policy, preserving the opposing plan and 
   for(const c of [cfg,{...cfg,intervention:"off",bravery:false,ride:null}]){
     for(const key of cp){
       const plan=P.pair(o,c,order,key);
-      const changes=key==="bravery"?[{ownBravery:false},{ownBravery:true}]:[{ownIntervention:"off"},{ownIntervention:key}];
+      const changes=key==="bravery"?[{ownBravery:false},{ownBravery:true}]:key==="strats"?[{ownStrats:false},{ownStrats:true}]:[{ownIntervention:"off"},{ownIntervention:key}];
       assert.deepEqual(plan.configs,changes.map(x=>({...c,...x})));
       assert.match(plan.note,/opponent/);
       assert.match(plan.note,/same first player/);
     }
   }
-  assert.deepEqual(choices(o,{...cfg,ride:null,shock:false},null),["leap","fray"]);
+  assert.deepEqual(choices(o,{...cfg,ride:null,shock:false},null),["strats","leap","fray"]);
 });
 
 test("AoS only offers comparable movement or builds and benchmark mode always opts out",()=>{
