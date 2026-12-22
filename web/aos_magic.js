@@ -314,6 +314,17 @@
   const fitsKw=(u,kw,not)=>(!kw||kw.some(k=>kwPhrase(u,k)))&&(!not||!kwPhrase(u,not));
   /* Everything one army can cast or chant: warscroll spells/prayers of its WIZARDS and PRIESTS, and every spell
    * and prayer in the lores named in its list. lores: {"Spell Lore": name, ...} (from loresInList or picked). */
+  /* What a warscroll's own passive ability always adds to its casting or chanting rolls ("Effect: Add 2 to casting rolls
+   * for this unit."). A bonus with a condition, a target, a limit to SUMMON spells or a range is not applied. */
+  function selfBonus(u){
+    const out={spell:0,prayer:0,from:[]};
+    for(const a of (u&&u.abilities)||[]){
+      const cond=a.more&&a.more.condition;if(cond&&!/^passive$/i.test(String(cond).trim()))continue;
+      const m=clean(a.text).match(/^Effect: Add (\d) to (casting|chanting) rolls for this unit(?:\.|$)/i);if(!m)continue;
+      out[m[2].toLowerCase()==="casting"?"spell":"prayer"]+=+m[1];out.from.push(a.name);
+    }
+    return out;
+  }
   function known(rules,match,lores={},renown=null){
     const units=((match&&match.found)||[]).filter(e=>e&&e.unit).map(e=>e.unit);
     const casters=units.filter(u=>isWizard(u)||isPriest(u)).map(u=>({name:u.name,wizard:isWizard(u),priest:isPriest(u),power:power(u)}));
@@ -332,6 +343,9 @@
         can=(fit.length?fit:typed).map(c=>c.name); // a keyword the army gains (an Army of Renown's) is not on the warscrolls
       out.push(entry(r.name,kind,lk,aor?renown+" "+lk.toLowerCase():r.group,num(r.points),r.text,can,lk==="Manifestation Lore"));
     }
+    // the best of its casters' own bonuses (the odds shown are for that caster)
+    for(const sp of out){let b=null;for(const n of sp.casters){const x=selfBonus(units.find(u=>u.name===n)),v=x[sp.kind==="prayer"?"prayer":"spell"];if(v>0&&(!b||v>b.v))b={v,unit:n,from:x.from};}
+      sp.mod=b?b.v:0;if(b)sp.modFrom=b.unit+", "+b.from.join(" and ");}
     return {casters,spells:out,lores};
   }
   function entry(name,kind,source,from,cv,text,casters,summon=false){
@@ -426,7 +440,7 @@
       for(const sp of (X.known&&X.known.spells)||[]){
         if(sp.summon)continue;
         const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=unbinders(otherX)>0;
-        const p=sp.kind==="prayer"?chantOdds(cv,0,0,1):castOdds(cv,0,unb?{mod:0}:null);
+        const p=sp.kind==="prayer"?chantOdds(cv,sp.mod||0,0,1):castOdds(cv,sp.mod||0,unb?{mod:0}:null);
         const pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
         for(const c of sp.clauses){
           // the unit the spell lands on: a friendly target is on the caster's side, an enemy target on the other
@@ -443,7 +457,7 @@
       for(const sp of (X.known&&X.known.spells)||[]){
         const m=sp.summon&&sp.manifest;if(!m||!m.found||!(m.auras||[]).length)continue;
         const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=sp.kind==="spell"&&unbinders(otherX)>0;
-        const p=sp.kind==="prayer"?chantOdds(cv,0,0,1):castOdds(cv,0,unb?{mod:0}:null),pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
+        const p=sp.kind==="prayer"?chantOdds(cv,sp.mod||0,0,1):castOdds(cv,sp.mod||0,unb?{mod:0}:null),pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
         for(const a of m.auras){
           const onAtt=a.kind==="attack",u=onAtt?U:T,applies=(a.side==="friendly")===(onAtt?own:!own);
           if(!applies||!fitsKw(u,a.kw,a.not))continue;
@@ -549,7 +563,7 @@
       const o=s==="A"?"B":"A",unb=K[o].casters.filter(c=>c.wizard),enemyUnits=unitFacts[o]||[],banishers=K[o].casters.filter(c=>c.wizard||c.priest).length;
       for(const sp of K[s].spells)if(sp.summon)sp.manifest=manifestOf(sp,(sides[s]||{}).rules,banishers);
       const spells=K[s].spells.map(sp=>{
-        const p=sp.kind==="prayer"?chantOdds(sp.cv,0,0,3):castOdds(sp.cv,0,null),pu=sp.kind==="spell"&&unb.length?castOdds(sp.cv,0,{mod:0}):null;
+        const p=sp.kind==="prayer"?chantOdds(sp.cv,sp.mod||0,0,3):castOdds(sp.cv,sp.mod||0,null),pu=sp.kind==="spell"&&unb.length?castOdds(sp.cv,sp.mod||0,{mod:0}):null;
         const calc=sp.clauses.filter(c=>c.kind==="attack"||c.kind==="defence"),mort=sp.clauses.filter(c=>c.kind==="mortal"||c.kind==="mortalDice");
         let best=null;
         if(mort.length&&sp.target&&sp.target.side!=="friendly")for(const T of enemyUnits){if(T.static)continue;const v=mortalFor(sp,T);if(v!=null&&(!best||v>best.v))best={unit:T.name,v};}
@@ -575,11 +589,12 @@
       const sp=X.spells.filter(x=>!x.summon);
       if(sp.length)L.push(`${n} spells and prayers: `+sp.map(x=>{
         const odds=x.cv==null?"casting value not in the rules data":x.kind==="prayer"?`chanting value ${x.cv}: answered ${pct(x.odds.thisTurn)} this turn with no banked points, ${pct(x.odds.within3)} within 3 turns if banking`:`casting value ${x.cv}: cast ${pct(x.odds.cast)}${x.vsUnbind!=null?", "+pct(x.vsUnbind)+" if the enemy tries to unbind":""}`;
+        const own=x.mod&&x.cv!=null?`, with +${x.mod} from ${x.modFrom}`:"";
         const eff=[...(x.inCalc.length?["attack calculator: "+x.inCalc.join(", ")]:[]),...(x.mortal?[`about ${(Math.round(x.mortal.v*10)/10)} mortal damage after wards on ${x.mortal.unit} if it goes off`]:[]),...x.order,...x.heal,...(x.unread.length?[x.unread.length+" sentence"+(x.unread.length>1?"s":"")+" not modelled"]:[])];
-        return `${x.name} (${x.kind}, ${x.source==="warscroll"?x.from:x.from}; ${odds}${eff.length?"; "+eff.join("; "):""})`;}).join("; ")+".");
+        return `${x.name} (${x.kind}, ${x.source==="warscroll"?x.from:x.from}; ${odds}${own}${eff.length?"; "+eff.join("; "):""})`;}).join("; ")+".");
       const sm=X.spells.filter(x=>x.summon);
       if(sm.length)L.push(`${n} manifestations it can summon: ${li(sm.map(x=>{
-        const m=x.manifest,cv=x.cv!=null?(x.kind==="prayer"?"chanting value ":"casting value ")+x.cv+", "+(x.kind==="prayer"?"answered "+pct(x.odds&&x.odds.thisTurn)+" this turn":"cast "+pct(x.odds&&x.odds.cast)):"casting value not in the rules data";
+        const m=x.manifest,cv=x.cv!=null?(x.kind==="prayer"?"chanting value ":"casting value ")+x.cv+", "+(x.kind==="prayer"?"answered "+pct(x.odds&&x.odds.thisTurn)+" this turn":"cast "+pct(x.odds&&x.odds.cast))+(x.mod?" with +"+x.mod+" from "+x.modFrom:""):"casting value not in the rules data";
         if(!m)return x.name+" ("+cv+")";
         if(!m.found)return x.name+" ("+cv+"; sets up "+m.name+", whose warscroll is not in the rules data)";
         const bits=[cv,"set up within "+m.setup+"\""+(m.away?", more than "+m.away+"\" from enemy units":""),
@@ -626,6 +641,6 @@ ${R.banish.map(r=>`<tr><th scope="row">${r.bv}+</th>${td(r.one)}${td(r.two)}${td
     return `Cast: ${pct(r.cast)} (miscast 1 in 36)${r.unbind?"; goes off after the unbind attempt: "+pct(r.goesOff)+" (unbound "+pct(r.unbound)+")":""}.`;
   }
 
-  const api={VERSION,fitsKw,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
+  const api={VERSION,selfBonus,fitsKw,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHMagic=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

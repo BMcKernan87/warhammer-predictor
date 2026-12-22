@@ -249,3 +249,17 @@ test("N10: a spell that cuts an enemy WIZARD's power level stops its unbinding; 
   }
   assert.ok(cut>0&&extra>0,JSON.stringify({cut,afterCut,extra}));
 });
+
+test("the caster's own always-on casting bonus is added to the roll and shown",()=>{
+  const lord={...aos.lord,abilities:[...(aos.lord.abilities||[]),{name:"Old Mastery",phase:"Hero Phase",type:"Special",text:"Effect: Add 2 to casting rolls for this unit.",more:{condition:"Passive"}}]};
+  const o=setup();o.before.match.found[1].unit=lord;
+  let own=0,saved=0;
+  for(let seed=1;seed<=12;seed++)for(const f of play(o,{seed,spells:true}))for(const e of f.events.filter(e=>e.kind==="spell"&&e.spell==="Grave Bolt")){
+    assert.equal(e.mod,e.intervention?1:2);own++;
+    if(e.miscast)continue;
+    const cast=e.dice[0]+e.dice[1]+e.mod>=6;assert.equal(e.cast!==false,cast);
+    if(cast&&e.dice[0]+e.dice[1]<6)saved++;
+    if(!e.unbound&&cast)assert.ok(e.text.includes(" + "+e.mod));
+  }
+  assert.ok(own>5&&saved>0);
+});
