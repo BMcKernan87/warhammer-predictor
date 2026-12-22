@@ -556,11 +556,13 @@
     // 2. fill: favour units that join an interaction already in the list, then uncommon units, then the gaps a list needs
     const active = it => scopeOK(it, scope) && it !== seed;
     const linked = new Set(seed.units), used = [seed];
+    // a 40K Support unit must be attached, so it is only a candidate while a unit it can join has no Support yet
+    const supportHome = u => picks.filter(p => !isChar(p.unit, game) && u.leads.includes(p.unit.name)).length > picks.filter(p => isSupport(p.unit) && p.unit.leads.some(n => u.leads.includes(n))).length;
     const fill = () => { for (let guard = 0; guard < 60; guard++) {
       const have = new Set(picks.map(p => p.unit.name));
       const nChar = picks.filter(p => isChar(p.unit, game)).length, nLine = picks.filter(p => has(p.unit, "BATTLELINE") || (game === "aos" && !has(p.unit, "HERO") && models(p.unit, game) >= 10)).length;
       // a named character's force: no other WARMASTER, which would have to be the general instead (AoS)
-      const cands = units.filter(u => canAdd(u) && !(friendly && unkind(u)) && !(game === "aos" && theme && theme.lead && !roster && has(u, "WARMASTER") && u.name !== theme.lead) && (game !== "aos" || (leads(u) && regs.length < 5) || (!has(u, "HERO") || AL && AL.joinsAs(u)) && regs.some(r => regFits(r, u))));
+      const cands = units.filter(u => canAdd(u) && !(friendly && unkind(u)) && !(game === "40k" && isSupport(u) && !supportHome(u)) && !(game === "aos" && theme && theme.lead && !roster && has(u, "WARMASTER") && u.name !== theme.lead) && (game !== "aos" || (leads(u) && regs.length < 5) || (!has(u, "HERO") || AL && AL.joinsAs(u)) && regs.some(r => regFits(r, u))));
       if (!cands.length) break;
       let best = null, bestScore = -1e9, bestIt = null;
       for (const u of cands) {
@@ -584,13 +586,46 @@
     // 3. enhancements that are part of an active interaction among the chosen units
     for (const it of all) { if (!active(it)) continue; const s = [it.source, it.partner].find(enhSource); if (s && it.units.every(n => picks.some(p => p.unit.name === n)) && takeEnh(s)) used.push(it); }
 
-    // 4. Leaders (40K): attach each character to a unit it can lead, preferring the pairings the interactions name
+    // 4. Leaders (40K): attach each character to a unit it can lead, preferring the pairings the interactions name.
+    //    11th edition: one Leader and one Support unit per bodyguard (two Leaders where its datasheet says so)
     if (game === "40k") {
       const bodies = picks.filter(p => !isChar(p.unit, game));
-      for (const p of picks.filter(p => (p.unit.leads || []).length)) {
-        const want = all.find(it => it.kind === "leader" && it.units[0] === p.unit.name && bodies.some(b => !b.ledBy && b.unit.name === it.units[1]));
-        const b = (want && bodies.find(x => !x.ledBy && x.unit.name === want.units[1])) || bodies.find(x => !x.ledBy && p.unit.leads.includes(x.unit.name));
-        if (b) { b.ledBy = p; p.leading = b; }
+      const chars = picks.filter(p => (p.unit.leads || []).length).sort((a, b) => isSupport(a.unit) - isSupport(b.unit));
+      for (const p of chars) {
+        const fits = x => x.unit.name !== p.unit.name && p.unit.leads.includes(x.unit.name) && attachRoom(p, x);
+        const want = all.find(it => it.kind === "leader" && it.units[0] === p.unit.name && bodies.some(b => b.unit.name === it.units[1] && fits(b)));
+        const b = (want && bodies.find(x => x.unit.name === want.units[1] && fits(x))) || bodies.find(x => !(x.attached || []).length && fits(x)) || bodies.find(fits);
+        if (b) { (b.attached = b.attached || []).push(p); if (!b.ledBy) b.ledBy = p; p.leading = b; }
+      }
+      // a Support unit still on its own: bring the cheapest unit it can join, or leave it out
+      for (const p of chars.filter(p => isSupport(p.unit) && !p.leading)) {
+        const opt = p.unit.leads.map(n => byName.get(n)).filter(u => u && canAdd(u)).sort((a, b) => cost(a, game) - cost(b, game))[0];
+        const b = opt && addUnit(opt, "joined by " + p.unit.name);
+        if (b) { b.attached = [p]; b.ledBy = p; p.leading = b; continue; }
+        picks.splice(picks.indexOf(p), 1);
+        for (let i = used.length - 1; i > 0; i--) if (used[i].units.includes(p.unit.name)) used.splice(i, 1);
+      }
+    }
+    // 5. Wargear (40K): take an optional weapon when a rule in this list names it: the unit's own or its attached
+    //    characters' abilities and enhancements, or the detachment's rules and stratagems
+    if (game === "40k") {
+      const srcs = [];
+      for (const d of (rules.detachments || []).filter(d => d.name === scope)) for (const a of d.abilities || []) if (a.text) srcs.push({by: `${a.name} (${d.name})`, text: a.text});
+      for (const x of (rules.stratagems || []).filter(x => x.detachment === scope && x.text)) srcs.push({by: `${x.name} (stratagem)`, text: x.text, target: x.text});
+      const enhOf = q => { const e = q.enh && (rules.enhancements || []).find(x => x.name === q.enh); return e && e.text ? [{by: `${e.name} (enhancement)`, text: e.text}] : []; };
+      for (const p of picks) {
+        const lo = norm(p.unit.loadout), gear = [];
+        // an enhancement reaches only its bearer and the unit the bearer leads
+        const own = [p, ...(p.attached || [])].flatMap(q => [...(q.unit.abilities || []).filter(a => a.text && a.type !== "Core" && a.type !== "Faction").map(a => ({by: `${q.unit.name}: ${a.name}`, text: a.text})), ...enhOf(q)]);
+        const named = w => { const wn = norm(w.name), re = new RegExp(`\\b${wn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`); return [...own, ...srcs].find(x => re.test(norm(x.text)) && (!x.target || stratFor(x.target, p.unit))); };
+        // one weapon per option line: the weapons a line offers are alternatives to each other
+        for (const line of p.unit.options || []) for (const w of (p.unit.weapons || []).filter(w => norm(line).includes(norm(w.name)))) {
+          const wn = norm(w.name);
+          if (wn.length < 5 || lo.includes(wn) || gear.some(g => norm(g.weapon) === wn)) continue;
+          const src = named(w);
+          if (src) { gear.push({weapon: w.name, by: src.by}); break; }
+        }
+        if (gear.length) p.wargear = gear;
       }
     }
     // a Leader interaction only counts if that pairing was made
@@ -690,14 +725,15 @@
       L.push(res.faction, res.scope || "", `Strike Force (${res.total} Points)`, "");
       const line = p => {
         const out = [`${p.unit.name} (${p.pts + (p.enhCost || 0)} Points)`];
-        if (p.leading) out.push("  • Attached as: Leader"); else if (p.ledBy) out.push("  • Attached as: Bodyguard");
+        if (p.leading) out.push(`  • Attached as: ${isSupport(p.unit) ? "Support" : "Leader"}`); else if (p.ledBy) out.push("  • Attached as: Bodyguard");
         if (p.warlord) out.push("  • Warlord");
         if (p.enh) out.push(`  • Enhancements: ${p.enh}`);
+        for (const g of p.wargear || []) out.push(`  • Wargear: ${g.weapon}`);
         out.push(`  • ${p.models}x ${p.unit.name}`);
         return out.join("\n");
       };
-      const pairs = res.picks.filter(p => p.leading);
-      if (pairs.length) { L.push("ATTACHED UNITS", ""); pairs.forEach((p, i) => L.push(`Attached unit ${i + 1}`, "", line(p), "", line(p.leading), "")); }
+      const led = res.picks.filter(p => p.ledBy);
+      if (led.length) { L.push("ATTACHED UNITS", ""); led.forEach((b, i) => { L.push(`Attached unit ${i + 1}`, ""); for (const p of b.attached || [b.ledBy]) L.push(line(p), ""); L.push(line(b), ""); }); }
       const rest = res.picks.filter(p => !p.leading && !p.ledBy);
       const sec = [["CHARACTERS", p => has(p.unit, "CHARACTER")], ["BATTLELINE", p => has(p.unit, "BATTLELINE")], ["DEDICATED TRANSPORTS", p => has(p.unit, "DEDICATED TRANSPORT")], ["OTHER DATASHEETS", () => true]];
       const done = new Set();
@@ -722,6 +758,29 @@
   }
 
   // ---------- 40K list-building limits the builder keeps to (the AoS check is web/aos_listcheck.js) ----------
+  // 11th edition attach limits, the same reading as the page's list check
+  const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
+  const attachText = u => JSON.stringify(u.abilities || []) + (u.loadout || "") + (u.composition || []).join(" ");
+  // "up to two Leader units" (Kroot Carnivores only at a Starting Strength of 20)
+  const leaderCap = b => /up to two leader units/i.test(attachText(b.unit)) && (!/starting strength of 20/i.test(attachText(b.unit)) || b.models >= 20) ? 2 : 1;
+  function attachRoom(p, b, on = (b.attached || []).filter(x => x !== p)) {
+    const sup = isSupport(p.unit);
+    if (on.some(x => x.unit.name === p.unit.name)) return false;
+    if (on.filter(x => isSupport(x.unit) === sup).length >= (sup ? 1 : leaderCap(b))) return false;
+    const one = (attachText(b.unit).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i) || [])[1];
+    return !(!sup && one && norm(p.unit.name).includes(norm(one)) && on.some(x => !isSupport(x.unit) && norm(x.unit.name).includes(norm(one))));
+  }
+
+  // does a stratagem's TARGET line take this unit? Each "or" alternative's words must be the unit's keywords or name
+  const TGT_SKIP = new Set(["one", "a", "an", "friendly", "unit", "units", "model", "models", "other"]);
+  function stratFor(text, u) {
+    const t = String(text).match(/TARGET:\s*([\s\S]*?)(?:EFFECT:|$)/i); if (!t) return true;
+    const tgt = t[1].split(/from your army/i)[0], words = new Set([...(u.keywords || []), u.name].flatMap(k => norm(k).split(" ")));
+    const ex = (t[1].match(/\(excluding ([^)]*)\)/i) || [])[1];
+    if (ex && ex.split(/,|\bor\b|\band\b/i).map(z => norm(z).replace(/\bunits?\b/g, "").trim()).filter(Boolean).some(z => z.split(" ").every(w => words.has(w)))) return false;
+    return tgt.replace(/\([^)]*\)/g, "").split(/,|\bor\b/i).some(alt => norm(alt).split(" ").filter(w => w && !TGT_SKIP.has(w)).every(w => words.has(w)));
+  }
+
   function check40k(res) {
     const issues = [], c = {};
     if (res.total > res.points) issues.push(`${res.total} points is over the ${res.points} limit.`);
@@ -733,6 +792,8 @@
     for (const p of e) if (isEpic(p.unit)) issues.push(`${p.unit.name} is an Epic Hero and can't take an enhancement.`);
     if (!res.picks.some(p => p.warlord)) issues.push("No Warlord: the list has no CHARACTER.");
     for (const p of res.picks) if (p.leading && !(p.unit.leads || []).includes(p.leading.unit.name)) issues.push(`${p.unit.name} can't lead ${p.leading.unit.name}.`);
+    for (const p of res.picks) if (p.leading && !attachRoom(p, p.leading)) issues.push(`${p.leading.unit.name} has too many characters attached.`);
+    for (const p of res.picks) if (isSupport(p.unit) && !p.leading) issues.push(`${p.unit.name} is a Support unit and must be attached to a unit.`);
     return issues;
   }
 
@@ -856,6 +917,7 @@
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
         ${notes.length ? `<p class="note">${esc(notes.join(" "))}</p>` : ""}
+        ${res.picks.some(p => p.wargear) ? `<p class="note lc-gear">Wargear picks: ${esc(res.picks.filter(p => p.wargear).map(p => p.wargear.map(w => `${w.weapon} on ${p.unit.name} (named by ${w.by})`).join("; ")).join("; "))}. The list names the option; the datasheet says how many models can take it.</p>` : ""}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
         <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div>
         <h4>${res.used[0].kind === "theme" ? "Theme" : "Built around"}</h4><ol class="lc-why">${item(res.used[0])}</ol>
