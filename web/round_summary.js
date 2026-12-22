@@ -21,6 +21,11 @@
       const o=plan.configs[1].order;
       return `${o.id} · round ${o.round} · ${o.goal==="hold"?"hold":"approach "+o.goal}. Followed in ${tried}/${n} replays. ${tried<n?"Check whether engagement, a screen or an earlier loss stopped the order.":"Check which unit covered the old position."}`;
     }
+    if(key==="strats"){
+      const used=rows.filter(r=>r.spent).length,attempts=rows.reduce((n,r)=>n+r.spent,0),hits=rows.reduce((n,r)=>n+r.success,0);
+      return used?`You used ${attempts} core stratagem${attempts===1?"":"s"} in ${used}/${n} replays; ${hits} did damage, reached a target or changed the fight order. Check the CP each side had left at the next Command phase.`:
+        "None of your core stratagems triggered. Try another approach or deployment before drawing a conclusion.";
+    }
     if(["bravery","leap","fray"].includes(key)){
       const used=rows.filter(r=>r.spent).length;
       if(!used)return "Your chosen stratagem never triggered. Try another approach or deployment before drawing a conclusion.";

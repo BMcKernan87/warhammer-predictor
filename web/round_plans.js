@@ -102,6 +102,8 @@
     if(cfg.shock!==false)add("bravery","Your Insane Bravery off vs on",["Yours off","Bravery"],
       {ownBravery:false},{ownBravery:true},"",
       "Only your Insane Bravery setting changes. Your opponent keeps it "+(cfg.bravery?"on":"off")+". Check control at Command and the CP remaining.");
+    add("strats","Your core stratagems off vs on",["Yours off","Stratagems"],{ownStrats:false},{ownStrats:true},"",
+      "Only your core stratagems change (Command Re-roll on a failed charge, Explosives, Crushing Impact, Counteroffensive). Your opponent keeps them "+(cfg.strats?"on":"off")+". Check the CP each side has left.");
     const modes=[["leap","Leap to Defend"],["fray","Into the Fray"]];
     const enemy=modes.find(([mode])=>mode===cfg.intervention)?.[1]||"interventions off";
     for(const [mode,name] of modes){
