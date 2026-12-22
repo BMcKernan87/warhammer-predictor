@@ -53,7 +53,7 @@
       if (T.move == null) continue;
       const d = dist(T.pos, p), shoot = T.range && d <= T.move + T.range ? hit(E, T, U, "ranged", d) : 0;
       const pc = p2d6(chargeNeed(d - T.move, game, er)), fight = pc * hit(E, T, U, "melee"), v = Math.max(shoot, fight);
-      if (v > 0 && (!best || v > best.v)) best = {v, by: T.name};
+      if (v > 0 && (!best || v > best.v)) best = {v, by: T.name, from: T.pos};
     }
     return best;
   }
@@ -69,9 +69,9 @@
     const lead = (S.score && S.score[side] || 0) - (S.score && S.score[foe] || 0), late = round >= 4;
     const push = lead < 0 && late ? 1.5 : 1, guard = lead > 0 && late ? 1.5 : 1;
     const mood = lead < 0 && late ? [`you are ${-lead} VP behind with ${6 - round} round${round === 5 ? "" : "s"} to score, so markers count half as much again`] : lead > 0 && late ? [`you are ${lead} VP ahead late on, so keeping units counts half as much again`] : [];
-    const add = (kind, U, label, why, factors) => {
+    const add = (kind, U, label, why, factors, act) => {
       const score = r1(factors.reduce((t, f) => t + f.pts, 0));
-      if (score > .5) out.push({kind, unit: U.name, id: U.id, label, why, factors: factors.filter(f => Math.abs(f.pts) >= .05).map(f => ({...f, pts: r1(f.pts)})), score});
+      if (score > .5) out.push({kind, unit: U.name, id: U.id, label, why, factors: factors.filter(f => Math.abs(f.pts) >= .05).map(f => ({...f, pts: r1(f.pts)})), score, act: {id: U.id, ...act}});
     };
     const run = game === "aos" ? "run" : "advance";
     for (const U of mine.filter(u => u.pos)) {
@@ -87,7 +87,7 @@
         if (m.holder === foe && takes) f.push({label: "the other side holds it now", pts: W.deny * p * push});
         if (losing) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
         const at = danger(E, U, m.pos, foes, game, board.er); if (at) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it`, pts: -at.v * W.exposed * guard});
-        add("marker", U, `Move ${U.name} onto ${m.name}`, p === 1 ? `${r1(d)}" to reach it with a ${U.move}" move.` : `${r1(d)}" away: needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`, f);
+        add("marker", U, `Move ${U.name} onto ${m.name}`, p === 1 ? `${r1(d)}" to reach it with a ${U.move}" move.` : `${r1(d)}" away: needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`, f, {to: m.pos, p});
       }
       // 2. at an enemy group
       for (const T of foes) {
@@ -98,12 +98,12 @@
         if (T.points) f.push({label: `${T.name} is ${T.points} points`, pts: v * T.points / 100});
         if (m && m.holder === foe && m[foe] - T.oc <= m[side]) f.push({label: `clearing it frees ${m.name}`, pts: v * W.clear * push});
         if (losing && !shoot) f.push({label: `gives up ${standing.name}`, pts: -W.leave * pc});
-        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, shoot ? `${r1(d)}" away, with the weapons that reach that far after a ${U.move || 0}" move.` : `${r1(d)}" away: a ${U.move}" move, then a charge that works ${pct(pc)} of the time.`, f);
+        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, shoot ? `${r1(d)}" away, with the weapons that reach that far after a ${U.move || 0}" move.` : `${r1(d)}" away: a ${U.move}" move, then a charge that works ${pct(pc)} of the time.`, f, {target: T.id, how: shoot ? "shoot" : "charge", share: shoot ? sh : hit(E, U, T, "melee"), p: shoot ? 1 : pc, near: shoot ? null : T.pos});
       }
       // 3. out of danger
       if (here && here.v >= .5 && !losing && U.move && U.points / total >= .08)
         add("keep", U, `Get ${U.name} out of ${here.by}'s reach`, `${here.by} can remove about ${pct(here.v)} of what is left of it next turn where it stands.`,
-          [{label: `it is ${pct(U.points / total)} of your army`, pts: here.v * U.points / total * 10 * W.keep / 6 * guard}]);
+          [{label: `it is ${pct(U.points / total)} of your army`, pts: here.v * U.points / total * 10 * W.keep / 6 * guard}], {away: here.from});
     }
     // 4. reserves
     if (round >= 2) for (const U of mine.filter(u => u.reserve && u.oc > 0)) for (const m of marks) {
@@ -111,13 +111,57 @@
       const close = Math.min(Infinity, ...foes.map(T => dist(T.pos, m.pos))); if (close + CONTROL <= board.gap) continue;
       const then = m[side] + U.oc; if (then <= m[foe]) continue;
       add("arrive", U, `Bring ${U.name} in near ${m.name}`, `The nearest enemy group is ${Number.isFinite(close) ? r1(close) + '" from the marker' : "not on the table"}, so there is room more than ${board.gap}" away. Check how this unit is allowed to arrive.`,
-        [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])]);
+        [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to: m.pos});
     }
     out.sort((a, b) => b.score - a.score);
     // the best option of each group first, at most two about one group
     const seen = {}, moves = out.filter(c => (seen[c.id] = (seen[c.id] || 0) + 1) <= 2).slice(0, 8);
     return {version: VERSION, side, round, lead, mood, moves, markers: marks.map(m => ({id: m.id, name: m.name, pos: m.pos, A: m.A, B: m.B, holder: m.holder})),
       unplaced: all.filter(u => !u.gone && !u.pos && !u.reserve).map(u => u.id)};
+  }
+  /* The board after one move goes as hoped: the run or charge gets there and the attack does its average. A copy; the other player is next. */
+  function apply(o, c) {
+    const S = JSON.parse(JSON.stringify(o.state)), a = c.act, U = S.units[a.id] || (S.units[a.id] = {}), x = i => o.units[i[0]][+i.slice(1) - 1], move = x(a.id).move || 0;
+    const step = (from, to, d) => { const L = dist(from, to) || 1, t = Math.max(-1, Math.min(1, d / L)); return [0, 1].map(i => Math.max(0, Math.min(i ? o.board.height || 999 : o.board.width || 999, from[i] + (to[i] - from[i]) * t))); };
+    if (a.to) { U.pos = a.to.slice(); U.where = "table"; }
+    if (a.away) U.pos = step(U.pos, a.away, -move);
+    if (a.target) {
+      const T = S.units[a.target], tx = x(a.target), full = tx.models === 1 ? tx.defence.wounds : tx.models, left = T.left != null ? T.left : full;
+      T.left = Math.max(0, Math.round(left * (1 - a.share))); if (!T.left) T.where = "lost";
+      if (a.how === "charge") U.pos = step(U.pos, a.near, dist(U.pos, a.near) - 1);
+    }
+    S.turn = other(S.turn === "B" ? "B" : "A"); if (S.turn === (S.first || "A")) S.round = Math.min(5, S.round + 1);
+    return S;
+  }
+  // the other player's best answers to a move, and what the move is worth once the best one is taken off
+  function reply(o, c) {
+    const r = rank({...o, state: apply(o, c)}), top = r.moves.filter(m => m.kind !== "keep");
+    return {moves: top.slice(0, 3), net: r1(c.score - (top[0] ? top[0].score : 0)), markers: r.markers};
+  }
+
+  const rng = seed => { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const mix = (a, R) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  /* A made-up position from the two lists: both armies start in their zones, each group has walked towards a marker for a turn or
+   * two and some have losses. Returns the position, up to four moves to choose from, and the other side's answers to each. */
+  function exercise(o, side, seed, inside) {
+    for (let k = 0; k < 12; k++) {
+      const R = rng(seed * 101 + k), b = o.board, units = {}, round = 2 + Math.floor(R() * 3), turns = Math.min(2, round - 1);
+      for (const s of ["A", "B"]) {
+        const P = mix(spread(b.zones[s], inside, b.width, b.height, o.units[s].length), R);
+        o.units[s].forEach((x, i) => {
+          let p = P[i]; if (!p) return; const m = b.markers[Math.floor(R() * b.markers.length)].pos, d = dist(p, m), go = R() < .7 ? Math.min(d, (x.move || 0) * turns * (.6 + .4 * R())) : 0;
+          p = p.map((v, j) => Math.round((v + (m[j] - v) * (d ? go / d : 0) + (R() - .5) * 4) * 2) / 2); p = [Math.max(1, Math.min(b.width - 1, p[0])), Math.max(1, Math.min(b.height - 1, p[1]))];
+          const full = x.models === 1 ? x.defence.wounds : x.models; units[s + (i + 1)] = {where: "table", pos: p, ...(R() < .35 ? {left: Math.max(1, Math.round(full * (.3 + .6 * R())))} : {})};
+        });
+      }
+      const base = 8 * (round - 1), state = {round, turn: side, first: R() < .5 ? "A" : "B", score: {A: Math.round(base + R() * 12), B: Math.round(base + R() * 12)}, units};
+      const seen = new Set(), all = rank({...o, state}).moves.filter(m => m.kind !== "keep" && !seen.has(m.id) && seen.add(m.id)).slice(0, 4);
+      if (all.length < 3) continue;
+      const options = all.map(m => ({...m, reply: reply({...o, state}, m)}));
+      if (options.some(m => m.reply.moves.length < 2)) continue;
+      return {state, seed, options: mix(options, R), best: options.reduce((a, c) => c.reply.net > a.reply.net ? c : a)};
+    }
+    return null;
   }
   const SCOPE = "Straight-line distances between single points, with no terrain, line of sight, engagement or coherency checks. Losses are spread evenly over a group's weapons. One group moves at a time, and abilities, stratagems and commands are not used. The order is a points heuristic you can open up, not a prediction.";
   function text(R, o) {
@@ -140,7 +184,8 @@
   /* ctx(): {game, key, names, match: {A, B}, deps, layouts: [names], layout (chosen name), board(name) -> {width, height, er, gap, zones: {A, B}, markers}, inside, esc, copy(text)} */
   function mount(host, ctx) {
     const c0 = ctx(), esc = c0.esc, doc = host.ownerDocument, store = root.localStorage;
-    let S = null, sel = null, res = null, fk = null, F = null, msg = "";
+    let S = null, sel = null, res = null, fk = null, F = null, msg = "", drill = null, seed = Math.floor(Date.now() / 1000) % 100000;
+    const full = (c, state, lay) => ({game: c.game, E: F.E, units: F.units, board: c.board(lay || S.lay), state});
     const load = () => { try { return JSON.parse(store.getItem(KEY) || "{}"); } catch (_) { return {}; } };
     const save = () => { try { const a = load(); a[ctx().game] = {...S, key: ctx().key}; store.setItem(KEY, JSON.stringify(a)); } catch (_) {} };
     function facts(c) {
@@ -155,12 +200,12 @@
     }
     const list = s => F.units[s].map((x, i) => ({x, id: s + (i + 1)}));
     const st = id => S.units[id] || (S.units[id] = {where: "table", pos: null});
-    function map(c) {
-      const b = c.board(S.lay), zone = (z, s) => z.blocks ? z.blocks.map(([x, y]) => `<rect x="${x * 15}" y="${y * 11}" width="15" height="11"/>`).join("") : `<polygon points="${z.poly.map(p => p.join(",")).join(" ")}"/>`;
+    function map(c, pos = S, marks = res && res.markers, still = false) {
+      const b = c.board(S.lay), st = id => pos.units[id] || {}, zone = (z, s) => z.blocks ? z.blocks.map(([x, y]) => `<rect x="${x * 15}" y="${y * 11}" width="15" height="11"/>`).join("") : `<polygon points="${z.poly.map(p => p.join(",")).join(" ")}"/>`;
       const tok = ["A", "B"].flatMap(s => list(s).map(({x, id}) => { const u = st(id); if (u.where !== "table" || !u.pos) return "";
         return `<g data-lv-tok="${id}" class="lv-t lv-${s.toLowerCase()}${sel === id ? " on" : ""}" transform="translate(${u.pos.join(" ")})"><title>${esc(id + " " + x.name)}</title><circle r="1.7"/><text y=".55" text-anchor="middle">${id}</text></g>`; })).join("");
-      const mk = b.markers.map(m => { const h = res && res.markers.find(k => k.id === m.id); return `<g transform="translate(${m.pos.join(" ")})" class="lv-m"><title>${esc(m.name)}</title><circle r="${CONTROL}"/><circle r=".5" class="dot"/>${h && h.holder ? `<text y="-1" text-anchor="middle">${h.holder}</text>` : ""}</g>`; }).join("");
-      return `<svg class="lv-map" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches. Choose a group in the lists, then tap where it is."><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${mk}${tok}</svg>`;
+      const mk = b.markers.map(m => { const h = marks && marks.find(k => k.id === m.id); return `<g transform="translate(${m.pos.join(" ")})" class="lv-m"><title>${esc(m.name)}</title><circle r="${CONTROL}"/><circle r=".5" class="dot"/>${h && h.holder ? `<text y="-1" text-anchor="middle">${h.holder}</text>` : ""}</g>`; }).join("");
+      return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${mk}${tok}</svg>`;
     }
     function rows(s, c) {
       return `<details class="lv-side" ${sel && sel[0] === s || !sel && s === "A" ? "open" : ""} data-lv-side="${s}"><summary><b>${esc(c.names[s])}</b> <span class="src">Army ${s}</span></summary><ul>${list(s).map(({x, id}) => {
@@ -169,19 +214,42 @@
           <span class="lv-ctl"><label><span class="sr">${esc(x.name)}: </span>${one ? "Wounds" : "Models"}<input type="number" inputmode="numeric" min="0" max="${full}" value="${u.where === "lost" ? 0 : u.left ?? full}" data-lv-left="${id}"> of ${full}</label>
           <label><span class="sr">${esc(x.name)} is </span><select data-lv-where="${id}"><option value="table"${u.where === "table" ? " selected" : ""}>${u.pos ? "On the table" : "Not placed"}</option><option value="reserve"${u.where === "reserve" ? " selected" : ""}>In reserve</option><option value="lost"${u.where === "lost" ? " selected" : ""}>Destroyed</option></select></label></span></li>`; }).join("")}</ul></details>`;
     }
+    const replies = (c, m, side) => `<div class="lv-reply"><b>If it works, ${esc(c.names[other(side)])} can answer:</b>${m.reply.moves.length ? `<ol>${m.reply.moves.map(r => `<li>${esc(r.label)} <span class="mc-pts">${r.score}</span><div class="src">${esc(r.why)}</div></li>`).join("")}</ol><p class="src">Your move is worth ${m.score}; after their best answer ${m.reply.net}.</p>` : '<p class="src">No answer the page can name.</p>'}</div>`;
+    const DRILL_NOTE = "A made-up position from your two lists. The page judges by its own points heuristic, looking one move and one reply ahead, assuming your move works. That is a view to argue with, not the right answer, so nothing is added to your practice record.";
+    function drillHtml(c) {
+      const D = drill, X = D.x; if (!X) return `<p class="src">The page could not build a position with enough choices from these lists.</p><div class="tools"><button type="button" class="lnk" data-lv-mode="game">Back to my game</button></div>`;
+      const s = X.state.turn, o = other(s), mine = D.pick != null ? X.options[D.pick] : null, step = !mine ? 1 : D.guess == null ? 2 : 3;
+      const names = side => list(side).map(({x, id}) => { const u = X.state.units[id] || {}; return `${id} ${esc(x.name)}${u.left != null ? ` (${u.left} of ${x.models === 1 ? x.defence.wounds + " wounds" : x.models})` : ""}`; }).join("; ");
+      const guess = mine ? D.replies : [];
+      const body = step === 1 ? `<p><b>1. Which move first?</b></p>${X.options.map((m, i) => `<button type="button" class="lv-opt" data-lv-choose="${i}">${esc(m.label)}</button>`).join("")}`
+        : step === 2 ? `<p>You: <b>${esc(mine.label)}</b>. ${esc(mine.why)}</p><p><b>2. Say it works. What will ${esc(c.names[o])} do back?</b></p>${guess.map((m, i) => `<button type="button" class="lv-opt" data-lv-guess="${i}">${esc(m.label)}</button>`).join("")}`
+        : `<p>${guess[D.guess].label === mine.reply.moves[0].label ? "You named the reply the page rates highest." : `The page rates another reply higher: <b>${esc(mine.reply.moves[0].label)}</b>.`} ${esc(mine.reply.moves[0].why)}</p>
+          <p>${X.best === mine ? "After replies, your move is also the page's first choice." : `After replies the page would rather <b>${esc(X.best.label)}</b>.`}</p>
+          <div class="scroll"><table><thead><tr><th>Move</th><th class="num">Worth</th><th>Their best reply</th><th class="num">After it</th></tr></thead><tbody>${X.options.slice().sort((a, b) => b.reply.net - a.reply.net).map(m => `<tr${m === mine ? ' class="on"' : ""}><td>${esc(m.label)}${m === mine ? " (yours)" : ""}</td><td class="num">${m.score}</td><td>${esc(m.reply.moves[0].label)} (${m.reply.moves[0].score})</td><td class="num">${m.reply.net}</td></tr>`).join("")}</tbody></table></div>
+          <p><b>Ask yourself:</b> which of your groups does that reply hit, and could you have moved it, screened it or used it first?</p>`;
+      return `<div class="lv-grid"><div>${map(c, X.state, D.marks, true)}</div><div><p>Round ${X.state.round}. ${esc(c.names[s])} (${s}) to move. Score A ${X.state.score.A}, B ${X.state.score.B}.</p>${body}
+        <div class="tools"><button type="button" class="go sm" data-lv-next>${step === 3 ? "Next position" : "Another position"}</button><button type="button" class="lnk" data-lv-mode="game">Back to my game</button></div>
+        <details><summary>Groups on the table</summary><p class="src">${names("A")}</p><p class="src">${names("B")}</p></details></div></div><p class="src">${esc(DRILL_NOTE)}</p>`;
+    }
+    function deal(c) {
+      const x = exercise(full(c, null), S.turn, ++seed, c.inside);
+      drill = {x, pick: null, guess: null, marks: x && rank(full(c, x.state)).markers};
+    }
     function results(c) {
       if (!res) return "";
       return `<h4>${esc(c.names[res.side])}, round ${res.round}: moves to look at first</h4>${res.mood.length ? `<p class="src">Because ${esc(res.mood[0])}.</p>` : ""}
-        ${res.moves.length ? `<ol class="mc-list">${res.moves.map(m => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details></li>`).join("")}</ol>` : '<p class="src">No move the page can name from these places. Place more groups, or check that the right player is to move.</p>'}
+        ${res.moves.length ? `<ol class="mc-list">${res.moves.map((m, i) => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details>
+          ${m.reply ? replies(c, m, res.side) : `<button type="button" class="lnk" data-lv-reply="${i}">See their best reply</button>`}</li>`).join("")}</ol>` : '<p class="src">No move the page can name from these places. Place more groups, or check that the right player is to move.</p>'}
         <p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
         <div class="tools"><button type="button" class="lnk" data-lv-copy>Copy this position as a question for Pip</button></div>`;
     }
     function draw() {
       const c = ctx(); if (!c.match.A.found.length || !c.match.B.found.length) { host.innerHTML = '<p class="src">Add both lists first.</p>'; return; }
-      facts(c); if (!S || S.key && S.key !== c.key || S.game && S.game !== c.game) { start(c); res = null; sel = null; }
+      facts(c); if (!S || S.key && S.key !== c.key || S.game && S.game !== c.game) { start(c); res = null; sel = null; drill = null; }
       S.key = c.key; S.game = c.game;
+      if (drill) { host.innerHTML = drillHtml(c); return; }
       const num = (k, v, lab, max) => `<label>${lab}<input type="number" inputmode="numeric" min="0" max="${max}" value="${v}" data-lv-set="${k}"></label>`;
-      host.innerHTML = `<div class="lv-top"><label>Table<select data-lv-set="lay">${c.layouts.map(n => `<option${n === S.lay ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      host.innerHTML = `<div class="tools"><button type="button" class="lnk" data-lv-mode="drill">Practise a move and their reply on a made-up position</button></div><div class="lv-top"><label>Table<select data-lv-set="lay">${c.layouts.map(n => `<option${n === S.lay ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label>Round<select data-lv-set="round">${[1, 2, 3, 4, 5].map(n => `<option${n === +S.round ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label>To move<select data-lv-set="turn">${["A", "B"].map(s => `<option value="${s}"${s === S.turn ? " selected" : ""}>${esc(c.names[s])} (${s})</option>`).join("")}</select></label>
         ${num("A", S.score.A, "Score A", 100)}${num("B", S.score.B, "Score B", 100)}</div>
@@ -193,6 +261,7 @@
     const changed = () => { res = null; save(); draw(); };
     host.addEventListener("click", e => {
       const c = ctx(), svg = e.target.closest("svg.lv-map"), b = e.target.closest("button");
+      if (svg && drill) return;
       if (svg) {
         const t = e.target.closest("[data-lv-tok]");
         if (t && (!sel || t.dataset.lvTok === sel)) { sel = t.dataset.lvTok === sel ? null : t.dataset.lvTok; draw(); return; }
@@ -205,6 +274,11 @@
       if (!b) return; const d = b.dataset;
       if (d.lvPick) { sel = sel === d.lvPick ? null : d.lvPick; draw(); host.querySelector(`[data-lv-pick="${d.lvPick}"]`)?.focus({preventScroll: true}); }
       else if (d.lvGo !== undefined) { res = rank({game: c.game, E: F.E, units: F.units, board: c.board(S.lay), state: S}); draw(); host.querySelector("[data-lv-res]").scrollIntoView?.({block: "nearest"}); }
+      else if (d.lvReply && res) { const m = res.moves[+d.lvReply]; m.reply = reply(full(c, S), m); draw(); }
+      else if (d.lvMode) { if (d.lvMode === "drill") deal(c); else drill = null; draw(); }
+      else if (d.lvNext !== undefined) { deal(c); draw(); }
+      else if (d.lvChoose) { drill.pick = +d.lvChoose; const m = drill.x.options[drill.pick]; drill.replies = mix(m.reply.moves, rng(seed)); draw(); }
+      else if (d.lvGuess) { drill.guess = +d.lvGuess; draw(); }
       else if (d.lvSpread !== undefined) { const g = c.board(S.lay); for (const s of ["A", "B"]) { const L = list(s).filter(x => st(x.id).where === "table" && !st(x.id).pos), P = spread(g.zones[s], c.inside, g.width, g.height, L.length); L.forEach((x, i) => { st(x.id).pos = P[i]; }); } msg = "Placed for you as a starting point only. Move each group to where it really is."; changed(); }
       else if (d.lvClear !== undefined) { S.units = {}; sel = null; msg = "Cleared."; changed(); }
       else if (d.lvCopy !== undefined && res) c.copy(text(res, {names: c.names, units: F.units, state: S})).then(ok => { b.textContent = ok ? "Copied" : "Copying is blocked here"; });
@@ -218,9 +292,9 @@
       changed();
     });
     draw();
-    return {draw, state: () => S};
+    return {draw, state: () => S, practise() { const c = ctx(); if (!S) draw(); if (S) { deal(c); draw(); } }};
   }
-  const api = {VERSION, SCOPE, WEIGHTS: W, unit, hit, control, rank, text, spread, p2d6, mount};
+  const api = {VERSION, SCOPE, WEIGHTS: W, unit, hit, control, rank, apply, reply, exercise, text, spread, p2d6, mount};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHLive = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -51,3 +51,21 @@ test("the engine drops ranged weapons that do not reach", () => {
   const en = G.engine("40k", {engine: eng}), [a] = en.units([{name: "a", members: [{}], lone: true, defence: {wounds: 10}, weapons: [{list: [{melee: true}, {range: 12}, {range: 36}]}]}]);
   en.volley(a, a); en.volley(a, a, 20); assert.deepEqual(seen, [3, 2]);
 });
+test("a reply is worked out on the board the move leaves", () => {
+  const A = [u("Mine", {move: 10}), u("Axe", {melee: .5, move: 8})], B = [u("Theirs", {move: 12, oc: 30})], state = {round: 2, turn: "A", score: {A: 0, B: 0}, units: {A1: at([22, 20]), A2: at([10, 40]), B1: at([22, 44])}};
+  const o = {game: "40k", E, units: {A, B}, board: {...board, width: 44, height: 60}, state}, r = L.rank(o), go1 = r.moves.find(m => /Move Mine onto Centre/.test(m.label)), copy = JSON.stringify(state);
+  const s2 = L.apply(o, go1); assert.deepEqual(s2.units.A1.pos, [22, 30]); assert.equal(s2.turn, "B"); assert.equal(JSON.stringify(state), copy);
+  const rep = L.reply(o, go1); assert.match(rep.moves[0].label, /Move Theirs onto Centre/); assert.equal(rep.net, Math.round((go1.score - rep.moves[0].score) * 10) / 10);
+  const axe = L.rank({...o, state: {...state, units: {...state.units, A2: at([22, 40])}}}).moves.find(m => /^Charge Theirs with Axe/.test(m.label));
+  const s3 = L.apply({...o, state: {...state, units: {...state.units, A2: at([22, 40])}}}, axe); assert.equal(s3.units.B1.left, 5); assert.deepEqual(s3.units.A2.pos, [22, 43]);
+});
+test("a practice position is repeatable, offers choices, and never marks an answer in the record", () => {
+  const zone = y => ({poly: [[0, y], [44, y], [44, y + 14], [0, y + 14]]}), inside = (z, x, y) => y >= z.poly[0][1] && y <= z.poly[2][1];
+  const mk = () => Array.from({length: 6}, (_, i) => u("U" + i, {move: 6 + i, melee: .1 * i, ranged: i % 2 ? .5 : 0, range: i % 2 ? 24 : 0, points: 60 + 20 * i}));
+  const o = {game: "40k", E, units: {A: mk(), B: mk()}, board: {...board, width: 44, height: 60, zones: {A: zone(0), B: zone(46)}}};
+  const x = L.exercise(o, "A", 7, inside), y = L.exercise(o, "A", 7, inside);
+  assert.ok(x && x.options.length >= 3); assert.deepEqual(x, y);
+  assert.equal(new Set(x.options.map(m => m.id)).size, x.options.length); assert.ok(x.options.every(m => m.reply.moves.length >= 2 && m.reply.net <= x.best.reply.net));
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../web/live_board.js"), "utf8");
+  assert.doesNotMatch(src, /WHRecord|recordAttempt/);
+});

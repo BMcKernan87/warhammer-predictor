@@ -1828,3 +1828,8 @@ whose turn it is. The page then ranks moves for that player: onto a marker, shoo
   engagement; losses spread evenly over a group's weapons; a wounded single model attacks in full (no damaged profile); no
   abilities, stratagems or commands. Arriving from reserve only checks the distance from enemy groups.
 - The position stays in this browser (`wh-live-v1`), one per game, and is not part of the backup. `tests/js/live_board.test.js`.
+- **Their reply** (added the same day). "See their best reply" puts a move on the board as if it works (the run or charge gets
+  there, the attack does its average) and ranks the other player's moves from there. "Practise a move and their reply" (also linked
+  from Practice) deals a made-up, seeded position from the two lists: choose a move, then name the answer, then see all options
+  in order of points left after the best answer. One move and one reply, by the same heuristic, so the page calls it a view to
+  argue with and adds nothing to the practice record.
