@@ -35,12 +35,20 @@
             defence: {...U.defence, key}};
         });
       },
-      share(a, t) {
-        const k = a.key + ">" + t.key;
+      share(a, t) { return this.volley(a, t).best; },
+      // the same share for shooting and for fighting on their own; reach = only ranged weapons that shoot at least this far
+      volley(a, t, reach = 0) {
+        let U = a.U, k = a.key + ">" + t.key;
+        if (reach > 0) {
+          const far = w => w.melee || (w.range || 0) >= reach;
+          U = {...U, weapons: aos ? U.weapons.filter(far) : U.weapons.map(x => ({...x, list: x.list.filter(far)}))};
+          k += ">" + (aos ? U.weapons.length : U.weapons.map(x => x.list.length).join(","));
+        }
         if (cache.has(k)) return cache.get(k);
         let v = null;
-        try { v = aos ? E.volleyDamage(a.U, t.defence, deps) : E.volleyDamage(a.U, a.U.members, t.defence, deps); } catch (_) { v = null; }
-        const s = cap(v && v.share); cache.set(k, s); return s;
+        try { v = aos ? E.volleyDamage(U, t.defence, deps) : E.volleyDamage(U, U.members, t.defence, deps); } catch (_) { v = null; }
+        const w = t.defence.wounds, r = {best: cap(v && v.share), ranged: cap(v && v.ranged / w), melee: cap(v && v.melee / w)};
+        cache.set(k, r); return r;
       },
       tags(x) {
         try { return aos ? E.roleTags(x.U).tags : E.roleCoverage([x.U], []).units[0].tags; } catch (_) { return {}; }

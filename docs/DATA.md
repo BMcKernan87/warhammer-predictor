@@ -1813,3 +1813,18 @@ public lists only, players as SHA-256 prefixes. The private files stay out of gi
   they were not read again, and the page already says that they predate the update. The winning lists (`meta_40k.json`,
   `meta_aos.json`) are from the same collection and unchanged.
 - **AoS regiments of the 2026-12 lists** went through `aosEncode`; 5 of 123 lists could not be read.
+
+## Moves from the board as it stands (2026-12-22)
+
+`web/live_board.js` (WHLive), both games: "Moves from where the game stands" under Move candidates on Matchup, also linked from table mode.
+The player taps each group's place on the deployment card, enters models (or a single model's wounds) left, round, score and
+whose turn it is. The page then ranks moves for that player: onto a marker, shoot, charge, get out of reach, arrive from reserve.
+
+- **Facts used:** `volleyDamage` for the full group, times the share of models left, over the share of the target left; only ranged
+  weapons that reach after a normal move; 2D6 charge odds; Move, plus a D6 to run or advance; Control or OC within 3" of a marker.
+- **Order:** a stated points heuristic (`WEIGHTS`), every factor shown. Late in the game being behind raises markers by half,
+  being ahead raises keeping units by half. It is not fitted to games and has not been checked against real ones.
+- **Not modelled, and said on the page:** groups are single points, straight lines, no terrain, line of sight, coherency or
+  engagement; losses spread evenly over a group's weapons; a wounded single model attacks in full (no damaged profile); no
+  abilities, stratagems or commands. Arriving from reserve only checks the distance from enemy groups.
+- The position stays in this browser (`wh-live-v1`), one per game, and is not part of the backup. `tests/js/live_board.test.js`.
