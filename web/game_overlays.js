@@ -8,8 +8,8 @@
  *   sight    which of your models have a line to each enemy unit that stays off
  *            every recorded terrain footprint. Heights are not in the replay,
  *            so a line over a footprint is "depends on its height", not blocked;
- *   retreat  (AoS) whether the whole unit, shifted together in a straight line,
- *            can end out of every enemy's 3″ combat range.
+ *   retreat  AoS retreat or 40K fall-back: whether the whole unit, shifted together in a
+ *            straight line, can end out of every enemy's combat (3″) or engagement (2″) range.
  * Exposes WHGameOverlays. */
 (function (root) {
   "use strict";
@@ -25,7 +25,6 @@
   const UNSUPPORTED = [
     "Sight over or through terrain · not decided: the recording has no terrain heights. Other models are not counted as cover."
   ];
-  const NO_FALLBACK = "Fall-back moves · not modelled for 40K: the page has not checked that rule's text.";
   function ways(need) {
     if (need <= 2) return 36;
     if (need > 12) return 0;
@@ -64,15 +63,17 @@
       return {unitId: f.unitId, name: f.name, clear, of: own.length, line, over};
     });
   }
-  const COMBAT = 3;
+  const RANGE = {aos: 3, "40k": 2};
   function segGap(a, d, p) {
     const l2 = d[0] * d[0] + d[1] * d[1], t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2)) : 0;
     return Math.hypot(a[0] + t * d[0] - p[0], a[1] + t * d[1] - p[1]);
   }
   /* AoS RETREAT: up to Move, through combat ranges but not through models, ending outside every enemy combat range. The whole
-   * formation shifts together, so its spacing holds. 32 directions, half-inch steps. */
-  function retreat(own, allies, foes, terrain, allowance) {
-    const S = screen(), D = detour(), enemies = foes.flatMap(f => f.discs), others = [...enemies, ...allies];
+   * formation shifts together, so its spacing holds. 32 directions, half-inch steps.
+   * 40K fall back (core rule 09.07): up to Move, ending unengaged. Ordered Retreat goes round enemy models; Desperate Escape
+   * (through = true) may cross them, with a hazard roll for each model. */
+  function retreat(own, allies, foes, terrain, allowance, game = "aos", through = false) {
+    const S = screen(), D = detour(), enemies = foes.flatMap(f => f.discs), others = through ? allies : [...enemies, ...allies], COMBAT = RANGE[game];
     const gap = (m, v) => Math.min(Infinity, ...enemies.map(e => Math.hypot(m.pos[0] + v[0] - e.pos[0], m.pos[1] + v[1] - e.pos[1]) - m.r - e.r));
     if (!own.some(m => gap(m, [0, 0]) <= COMBAT + 1e-9)) return {engaged: false};
     const ends = [];
@@ -100,7 +101,7 @@
     const marks = (objectives || []).filter(o => Array.isArray(o?.pos) && o.pos.every(Number.isFinite));
     const walls = (terrain || []).filter(t => t && t.kind !== "decorative" && [t.x, t.y, t.w, t.h].every(Number.isFinite) && t.w > 0 && t.h > 0);
     return {game, own, allies, foes, terrain: walls, sight: sight(own, foes, walls), allowance: Number.isFinite(allowance) ? Math.max(0, Math.min(24, allowance)) : 6,
-      charges, objectives: marks, reserve: RESERVE, control: CONTROL + MARKER, unsupported: game === "aos" ? UNSUPPORTED : [...UNSUPPORTED, NO_FALLBACK]};
+      charges, objectives: marks, reserve: RESERVE, control: CONTROL + MARKER, unsupported: UNSUPPORTED};
   }
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   function svg(data, on) {
@@ -132,6 +133,13 @@
   }
   const sightText = s => esc(s.name) + " · " + (s.clear ? s.clear + " of " + s.of + " models have a line that crosses no terrain" :
     "every line checked crosses " + esc(s.over.join(", ") || "terrain") + ": whether you can see it depends on the height");
+  function fallBackText(r, allowance) {
+    if (!r.engaged) return "This unit is not within 2″ of an enemy model, so it is not engaged and has nothing to fall back from.";
+    const after = " A unit that falls back cannot shoot, charge or start an action that turn.";
+    if (r.best && !r.through) return "Ordered Retreat: the whole unit can shift " + r.best.l + "″ in a straight line, round every enemy model, and end unengaged (dashed bases). Not allowed while it is battle-shocked." + after;
+    if (r.best) return "Only by Desperate Escape: a " + r.best.l + "″ straight shift gets the whole unit out, but it crosses enemy models, so every model makes a hazard roll (dashed bases)." + after;
+    return "Moving together in a straight line, the unit cannot end unengaged within " + allowance + "″. Models moving separately, or round a corner, might.";
+  }
   function retreatText(r, allowance) {
     if (!r.engaged) return "This unit is not within 3″ of an enemy model, so it has nothing to retreat from.";
     if (!r.best) return "Moving together in a straight line, the unit cannot get out of every enemy combat range within " + allowance + "″. Models moving separately, or round a corner, might.";
@@ -141,7 +149,11 @@
     const data = layers(scene, snapshot?.objectives || [], 6, terrain);
     map.replaceChildren();
     if (data.reason) { host.textContent = data.reason; return; }
-    const on = {move: true, charge: true, screen: false, control: true, sight: false, retreat: false}, shown = LAYERS.filter(([k]) => k !== "retreat" || data.game === "aos");
+    const on = {move: true, charge: true, screen: false, control: true, sight: false, retreat: false}, g40 = data.game === "40k", shown = LAYERS.map(([k, l]) => [k, k === "retreat" && g40 ? "Fall back" : l]);
+    function leave() {
+      const go = through => ({...retreat(data.own, data.allies, data.foes, data.terrain, data.allowance, data.game, through), through}), first = go(false);
+      return g40 && first.engaged && !first.best ? go(true) : first;
+    }
     host.innerHTML = '<fieldset class="overlay-toggles"><legend>Show on the board</legend>' +
       shown.map(([k, label]) => '<label><input type="checkbox" data-overlay="' + k + '"' + (on[k] ? " checked" : "") + '> ' + esc(label) + '</label>').join("") +
       '</fieldset><label>Movement allowance<select data-overlay-move>' +
@@ -153,13 +165,13 @@
     function draw() {
       for (const box of host.querySelectorAll("[data-overlay]")) on[box.dataset.overlay] = box.checked;
       data.allowance = +host.querySelector("[data-overlay-move]").value;
-      data.retreat = on.retreat ? retreat(data.own, data.allies, data.foes, data.terrain, data.allowance) : null;
+      data.retreat = on.retreat ? leave() : null;
       map.innerHTML = '<div data-overlay-plot>' + svg(data, on) + '</div><p class="model-source">Each square is 1″ · your unit solid, allies faded, enemies brass.</p>';
       host.querySelector("[data-overlay-charges]").innerHTML = on.charge && data.charges.length ?
         '<p><b>Charge odds</b></p><ul>' + data.charges.map(c => '<li>' + chargeText(c, data.game) + '</li>').join("") + '</ul>' : "";
       host.querySelector("[data-overlay-sight]").innerHTML = on.sight ? '<p><b>Sight lines</b></p>' + (data.terrain.length ? "" : '<p class="src">No blocking terrain is recorded, so every line is clear.</p>') +
         '<ul>' + data.sight.map(s => '<li>' + sightText(s) + '</li>').join("") + '</ul>' : "";
-      host.querySelector("[data-overlay-retreat]").innerHTML = data.retreat ? '<p><b>Retreat</b> · ' + retreatText(data.retreat, data.allowance) + '</p>' : "";
+      host.querySelector("[data-overlay-retreat]").innerHTML = data.retreat ? '<p><b>' + (g40 ? 'Fall back' : 'Retreat') + '</b> · ' + (g40 ? fallBackText : retreatText)(data.retreat, data.allowance) + '</p>' : "";
     }
     host.onchange = draw;
     draw();

@@ -67,6 +67,11 @@ const {captain,squad,sniper,tank,dread,termies,boyz,A,B,loadout}=require("./fixt
   assert.ok(names.includes("Walker"),"WALKER vehicle may intervene");
   assert.ok(!names.includes("Battle Tank"),"ineligible vehicle never appears in the map");
   assert.deepEqual(H.excluded.map(x=>x.unit),["Battle Tank"]);
+  // Move "-" cannot be moved at all (core rule 02.02); an AIRCRAFT with a Move is still only flagged
+  const flyer=M=>({unit:{...dread,name:"Flyer",keywords:["Vehicle","Aircraft","Character"],models:[{...dread.models[0],M}]},models:1});
+  const F1=R.reactionMap({found:[flyer("-")]},rulesA,deps),F2=R.reactionMap({found:[flyer('20"')]},rulesA,deps);
+  assert.match(F1.excluded[0].reason,/cannot be moved/);assert.equal(F1.map.length,0);
+  assert.equal(F2.map[0].status,"unverified");assert.match(F2.map[0].notes[0],/AIRCRAFT/);
   assert.equal(T.heroic({mode:"leap",vehicle:true,characterOrWalker:false}).status,"ineligible");
   assert.deepEqual(H.map[0].modes.map(m=>[m.mode,m.cost,m.cap]),[["leap",1,12],["fray",2,6]]);
   assert.ok(H.unverified.some(x=>/Fast Reactions/.test(x.source)&&x.status==="unverified"),"faction rule listed as unverified");
