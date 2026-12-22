@@ -124,6 +124,17 @@
     const label=k=>k==="own"?"you":"opponent";
     let ledger=[];
     const canSpend=(k,name,phase,price=1,reserve=0)=>aosCommands&&cp[k]>=price+reserve&&!usedCommand.has(k+"|"+name+"|"+turn+"|"+phase);
+    // 40K core stratagems beyond Insane Bravery and Heroic Intervention (2026-12-22; 11th edition summaries in
+    // reminders.js CORE_STRATS): Command Re-roll on a failed charge roll, Explosives, Crushing Impact and
+    // Counteroffensive. cfg.strats (both sides; cfg.ownStrats overrides yours) turns them on; off = the replay as before.
+    // Each stratagem once per phase per army; a Battle-shocked unit can't be picked; the core CP pool pays.
+    const stratsOn=k=>!aos&&(k==="own"?(cfg.ownStrats??cfg.strats):cfg.strats)===true,stratUsed=new Set();
+    const strat=(k,name,phase,price,u)=>{
+      const key=k+"|"+name+"|"+turn+"|"+phase;
+      if(!stratsOn(k)||cp[k]<price||stratUsed.has(key)||u&&u.shocked===true)return false;
+      stratUsed.add(key);cp[k]-=price;return true;
+    };
+    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Advance is not modelled, so Explosives' 'did not Advance' always holds. Fire Overwatch, Rapid Ingress, Smokescreen and Epic Challenge are not played.");
     const ingress=!aos&&cfg.ingress===true;
     // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
@@ -704,12 +715,68 @@
         reroll=[...Array(nd).keys()].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-ftv",i)*6));
         success=sum(reroll)+cm.value>=required;
       }
+      // 40K Command Re-roll (1 CP): all the dice of a failed charge roll
+      let crr=false;
+      if(!success&&!aos&&strat(k,"Command Re-roll","charge",1,u)){
+        crr=true;reroll=[0,1].map(i=>1+Math.floor(draw(seed,turn,u.key,tag+"-crr",i)*6));
+        success=sum(reroll)>=required;
+      }
       if(success){shift(u,t,"charge");u.charged=true;}
+      const crush=success&&!aos?crushingImpact(u,k,v):null;
       describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(stomp?" (one dice: "+stomp.name+")":"")+(cm.from.length?" "+cm.from.join(" ")+" = "+(sum(dice)+cm.value):"")+
-        (reroll?". Forward to Victory (1 CP): re-rolled "+reroll.join(" + "):"")+
+        (reroll?(crr?". Command Re-roll (1 CP): re-rolled ":". Forward to Victory (1 CP): re-rolled ")+reroll.join(" + "):"")+
         (success?". Reached the target.":". Stay at the end of the normal move."),
-        {target:v.id,dice,required,success,distance:length,gap,...(cm.from.length?{chargeMod:cm.value,chargeFrom:cm.from}:{}),...(reroll?{reroll,command:"Forward to Victory",cost:1}:{}),
+        {target:v.id,dice,required,success,distance:length,gap,...(cm.from.length?{chargeMod:cm.value,chargeFrom:cm.from}:{}),...(reroll?{reroll,command:crr?"Command Re-roll":"Forward to Victory",cost:1,...(crr?{stratagem:"Command Re-roll"}:{})}:{}),
           ...(prefix?{counter:true}:{}),...(stomp?{stomped:stomp.name}:{})});
+      if(crush)describe("stratagem",u,crush.text,crush.facts);
+    }
+    // 40K mortal wounds on v (Feel No Pain from its card); returns {damage, saved, lost}
+    function mortal40k(v,n,by,tag){
+      const fnp=pieces.get(v.id)?.defence?.target?.fnp||null;
+      const saved=fnp?Array.from({length:n},(_,i)=>1+Math.floor(draw(seed,turn,by.key,tag+"-fnp",i)*6)).filter(d=>d>=fnp).length:0;
+      const damage=Math.min(v.wounds,n-saved),before=remainingEntries(v),previous=v.models;
+      v.wounds-=damage;sync(v);
+      const destroyed=before.size-remainingEntries(v).size;
+      if(destroyed&&by.side!==v.side){
+        const e=witnessed[by.side];e.kills+=destroyed;
+        if(v.startedOn)e.startedObjectiveKill=1;
+        if(v.startedCentre)e.startedCentralKill=1;
+        if(v.startedOn||markers.some(m=>cost(by,m)<=3))e.objectiveKill=1;
+      }
+      return {damage,saved,fnp,lost:previous-v.models,destroyed:!v.models};
+    }
+    const mwText=(v,r)=>r.damage+" mortal wound"+(r.damage===1?"":"s")+(r.fnp?" (Feel No Pain "+r.fnp+"+ saved "+r.saved+")":"")+" on "+v.id+", "+r.lost+" model"+(r.lost===1?"":"s")+" lost"+(r.destroyed?" · group destroyed":"");
+    // Crushing Impact (1 CP): just after a MONSTER or VEHICLE (not AIRCRAFT or FORTIFICATION) ends a charge move:
+    // dice equal to one model's Toughness; each 1 is a mortal wound on the charger, each 5+ one on the enemy (max 6 each)
+    function crushingImpact(u,k,v){
+      const K=kws(u);
+      if(!(K.has("MONSTER")||K.has("VEHICLE"))||K.has("AIRCRAFT")||K.has("FORTIFICATION"))return null;
+      const T=Number(pieces.get(u.id)?.defence?.target?.toughness);
+      if(!Number.isInteger(T)||T<1||!strat(k,"Crushing Impact","charge",1,u))return null;
+      const dice=Array.from({length:T},(_,i)=>1+Math.floor(draw(seed,turn,u.key,"crush",i)*6));
+      const toEnemy=Math.min(6,dice.filter(d=>d>=5).length),toSelf=Math.min(6,dice.filter(d=>d===1).length);
+      const a=mortal40k(v,toEnemy,u,"crush-e"),b=toSelf?mortal40k(u,toSelf,v,"crush-s"):{damage:0,lost:0,saved:0,fnp:null,destroyed:false};
+      return {text:"Crushing Impact (1 CP) → "+v.id+" "+v.name+" · "+T+" dice (Toughness "+T+"): "+dice.join(" ")+". "+mwText(v,a)+"; "+b.damage+" back on "+u.id+(b.lost?" ("+b.lost+" lost)":"")+".",
+        facts:{stratagem:"Crushing Impact",cost:1,target:v.id,dice,damage:a.damage,toEnemy:a.damage,toSelf:b.damage,lost:a.lost,destroyed:a.destroyed}};
+    }
+    // Explosives (1 CP, your shooting phase): an unengaged unit with EXPLOSIVES or GRENADES picks a visible unengaged
+    // enemy within 8"; six dice, each 4+ is one mortal wound. The first eligible pair, an enemy on a marker first.
+    function explosives(){
+      const k=active;if(!stratsOn(k)||cp[k]<1)return;
+      const opts=[];
+      for(const u of live(k)){
+        const K=kws(u);if(!(K.has("GRENADES")||K.has("EXPLOSIVES"))||engaged(u).length||u.shocked===true)continue;
+        for(const v of live(other(k)))if(!engaged(v).length&&rangedTo(u,v)<=8+1e-8&&graph.visible(u.pos,v.pos))
+          opts.push({u,v,on:markers.some(m=>cost(v,m)<=3)?1:0});
+      }
+      if(!opts.length)return;
+      opts.sort((a,b)=>b.on-a.on||a.v.wounds-b.v.wounds||leader(a.u,b.u));
+      const {u,v}=opts[0];
+      if(!strat(k,"Explosives","shooting",1,u))return;
+      const dice=Array.from({length:6},(_,i)=>1+Math.floor(draw(seed,turn,u.key,"explosives",i)*6)),hits=dice.filter(d=>d>=4).length;
+      const r=mortal40k(v,hits,u,"explosives");
+      describe("stratagem",u,"Explosives (1 CP) → "+v.id+" "+v.name+" · rolled "+dice.join(" ")+": "+mwText(v,r)+".",
+        {stratagem:"Explosives",cost:1,target:v.id,dice,damage:r.damage,lost:r.lost,destroyed:r.destroyed});
     }
     function charges(){
       for(const u of live(active)){
@@ -804,6 +871,16 @@
         if(strike(u))describe("order",u,"STRIKE-"+strike(u).toUpperCase()+" · "+(strike(u)==="first"?"fights before units without it (core rule 19.0).":"fights after every other unit in combat (core rule 19.0)."),{order:strike(u)});
         const v=closest(engaged(u),x=>rangedTo(u,x));
         fought.add(u.id);attack(u,v,"melee");k=other(u.side);
+        // Counteroffensive (2 CP, 40K): after an enemy unit fights, while that side still has a charger to fight,
+        // the other side's first unit able to fight goes next
+        const z=other(u.side);
+        if(!aos&&u.charged&&ready(u.side).some(x=>x.charged&&x!==u)){
+          const w=ready(z)[0];
+          if(w&&strat(z,"Counteroffensive","fight",2,w)){
+            describe("stratagem",w,"Counteroffensive (2 CP) · "+w.id+" fights next, before "+u.side.replace("own","your").replace("enemy","the enemy's")+" remaining chargers.",{stratagem:"Counteroffensive",cost:2});
+            const t=closest(engaged(w),x=>rangedTo(w,x));fought.add(w.id);if(t)attack(w,t,"melee");k=u.side;
+          }
+        }
       }
     }
     // Power Through (1 CP, end of any turn): a unit that charged this turn inflicts D3 mortal damage on an
@@ -1328,7 +1405,7 @@
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
       if(aos){castSpells();magicalIntervention();}
-      disembark("tactical");if(aos)bridgeTeleports();move();if(aos){manifestationMoves();manifestationHops();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
+      disembark("tactical");if(aos)bridgeTeleports();move();if(aos){manifestationMoves();manifestationHops();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();if(!aos)explosives();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
       if(aos){powerThrough();manifestationCombatPulses();manifestationHeals("end");}

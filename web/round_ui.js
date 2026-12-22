@@ -105,7 +105,7 @@
       for(const e of f.events.filter(e=>e.id===id)){
         if(e.kind==="charge"||e.kind==="reaction"){attempts++;charges+=Number(e.success);}
         // attacks, plus mortal damage from a command (AoS Power Through)
-        if(e.damage&&(["ranged","melee"].includes(e.kind)||e.kind==="command"))damage+=e.damage;
+        if(e.damage&&(["ranged","melee"].includes(e.kind)||e.kind==="command"||e.kind==="stratagem"))damage+=e.damage;
       }
       if(!u?.pos||!u.models||!u.oc)continue;
       for(const m of f.markers){
@@ -181,7 +181,7 @@
     const map=root.WHRoundMap.render({...b,terrain:run.terrain,...f,focus:u.id});
     const scoreRows=f.awards.map(a=>`<div><b>${esc(label(a.side))} · ${esc(a.label)} · +${a.points} VP${a.open?"*":""}</b> <span class="src">${esc(a.mission||"Mission open")}</span>${list(a.notes)}</div>`);
     const markers=`<table><thead><tr><th>Marker</th><th>Control<br>You / them</th><th>Held by</th></tr></thead><tbody>${f.markers.map(m=>`<tr><td>${esc(m.id)} · ${esc(m.name)}</td><td>${m.ownOC??"?"} / ${m.enemyOC??"?"}</td><td>${label(m.owner)}</td></tr>`).join("")}</tbody></table>`;
-    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command","spell","tactic","arrival","destroyed"].includes(e.kind)||e.command);
+    const changes=f.events.filter(e=>["embark","exit","emergency","reaction","shock","recovery","command","spell","tactic","arrival","destroyed","stratagem"].includes(e.kind)||e.command||e.stratagem);
     // M9: your commands this turn, each with a replay without it (same dice, same everything else)
     const mine=(f.spent||[]).filter(x=>x.side==="own"),seenCmd=new Set();
     // M3: your spells, prayers, summons and banishes this turn, each with a replay without it

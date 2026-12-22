@@ -25,13 +25,13 @@ function mount(t,o){
 }
 test("40K command defaults and reactions use opt-in CP and respect disabled Battle-shock",t=>{
   const {get,change,read}=mount(t,setup());
-  assert.deepEqual(read(),{shock:true,reanimation:true,bravery:false,intervention:"off",ride:null});
+  assert.deepEqual(read(),{shock:true,reanimation:true,bravery:false,strats:false,intervention:"off",ride:null});
   assert.ok(get("passenger").disabled&&get("exitRound").disabled);
-  change({reanimation:false,bravery:true,intervention:"leap"});
-  assert.deepEqual(read(),{shock:true,reanimation:false,bravery:true,intervention:"leap",ride:null});
+  change({reanimation:false,bravery:true,strats:true,intervention:"leap"});
+  assert.deepEqual(read(),{shock:true,reanimation:false,bravery:true,strats:true,intervention:"leap",ride:null});
   change({shock:false,intervention:"fray"});
   assert.equal(get("bravery").disabled,true);
-  assert.deepEqual(read(),{shock:false,reanimation:false,bravery:false,intervention:"fray",ride:null});
+  assert.deepEqual(read(),{shock:false,reanimation:false,bravery:false,strats:true,intervention:"fray",ride:null});
 });
 test("skip unsupported games and benchmarks, and hide transports without Ork choices",t=>{
   for(const o of [{game:"aos"},{...setup(),benchmark:true},{...setup(),setup:{benchmark:true}}]){
