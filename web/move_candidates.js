@@ -137,7 +137,8 @@
     const o=other(s),hp={};
     for(const u of (RIP.units&&RIP.units[o])||[])hp[u.name]=(u.models||1)*(u.health||0)||null;
     for(const u of (AB&&AB[o]&&AB[o].units)||[])if(hp[u.name]==null&&u.wounds)hp[u.name]=u.wounds;
-    return G.spells.filter(sp=>sp.odds&&(sp.casters||[]).length).map(sp=>{
+    const seen=new Set();
+    return G.spells.filter(sp=>{const k=sp.kind+"|"+sp.name;if(!sp.odds||!(sp.casters||[]).length||seen.has(k))return false;seen.add(k);return true;}).map(sp=>{
       const p=sp.kind==="prayer"?sp.odds.thisTurn:(sp.vsUnbind!=null?sp.vsUnbind:sp.odds.cast);
       const m=sp.mortal&&sp.mortal.v>0?{target:sp.mortal.unit,v:sp.mortal.v,share:hp[sp.mortal.unit]?Math.min(1,sp.mortal.v/hp[sp.mortal.unit]):null}:null;
       return {name:sp.name,kind:sp.kind,cv:sp.cv??null,p:p??null,unbind:sp.kind==="spell"&&sp.vsUnbind!=null,casters:sp.casters.slice(0,3),
@@ -321,6 +322,7 @@
     const me=M[s],out=[];
     const ref=n=>(me.units.find(u=>u.name===n)||{}).ref;
     for(const x of me.magic||[]){
+      if(x.summon&&!x.mortal&&win.key!=="r1")continue; // a manifestation stays on the table once summoned
       const odds=`${x.kind==="prayer"?"answered this turn":"goes off"} ${pct(x.p)}${x.unbind?" against the enemy unbind":""}${x.cv!=null?" ("+(x.kind==="prayer"?"chanting":"casting")+" value "+x.cv+")":""}`;
       const verb=x.kind==="prayer"?"Chant":x.summon?"Summon":"Cast";
       let o;
@@ -334,9 +336,9 @@
           factors:[{label:`${odds}; the attack calculator reads its effect: ${x.read.join("; ")}`,pts:x.p*W.spellRead}],
           reason:`${x.casters.join(" or ")} ${x.kind==="prayer"?"chants":"casts"} ${x.name} (${x.read.join("; ")}). Tick it in Tactics → Attack calc to see what it changes.`};
       }else{
-        o={kind:"summon",label:`Summon ${x.name}`,
+        o={kind:"summon",label:/^summon\b/i.test(x.name)?x.name:`Summon ${x.name}`,
           factors:[{label:`${odds}: a manifestation on the table`,pts:x.p*W.summon}],
-          reason:`${x.casters.join(" or ")} summons ${x.name}: ${pct(x.p)} to go off. The enemy can banish it later.`};
+          reason:`${x.casters.join(" or ")} casts ${x.name}: ${pct(x.p)} to go off. The enemy can banish it later.`};
       }
       out.push(cand(s,win,{...o,units:x.casters.slice(0,1),refs:[ref(x.casters[0])].filter(Boolean),tag:"Rule"}));
     }

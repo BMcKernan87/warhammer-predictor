@@ -156,6 +156,7 @@ assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
     {name:"Bolt",kind:"spell",cv:7,casters:["Caster X"],odds:{cast:0.58,miscast:0.03},vsUnbind:0.4,mortal:{unit:"Bone Beast",v:8},inCalc:[]},
     {name:"Ward Song",kind:"prayer",cv:4,casters:["Priest Y"],odds:{thisTurn:0.5,within3:0.9},vsUnbind:null,mortal:null,inCalc:["+1 to save rolls"]},
     {name:"Unreadable",kind:"spell",cv:6,casters:["Caster X"],odds:{cast:0.72},vsUnbind:null,mortal:null,inCalc:[]},
+    {name:"Bolt",kind:"spell",cv:7,casters:["Caster X"],odds:{cast:0.58},vsUnbind:0.4,mortal:{unit:"Bone Beast",v:8},inCalc:[]},
     {name:"No Caster",kind:"spell",cv:6,casters:[],odds:{cast:0.72},mortal:{unit:"Bone Beast",v:9},inCalc:[]}]},B:{spells:[]}};
   const F=MC.compute({ft:"B"},{game:"aos",ab,rip});
   const bolt=byLabel(F,"r1","A",/Cast Bolt at Bone Beast/);assert.ok(bolt,"mortal spell is a round-1 option");
@@ -167,5 +168,8 @@ assert.equal(MC.deployGap("Hammer and Anvil",{}),null,"no geometry, no gap");
   assert.ok(!F.windows.find(w=>w.key==="r1").B.some(c=>c.kind==="spell"),"no spells for a side without any");
   assert.ok(!F.windows.find(w=>w.key==="r3").A.some(c=>c.kind==="spell"),"spells are hero-phase options in rounds 1 and 2 only");
   assert.match(F.scope,/spells and prayers/);
+  assert.equal(F.windows.find(w=>w.key==="r1").A.filter(c=>/Bolt/.test(c.label)).length,1,"a spell listed twice in the facts is one option");
+  const F2=MC.compute({ft:"B"},{game:"aos",ab,rip:{...rip,magic:{A:{spells:[{name:"Summon Gnasher",kind:"spell",cv:6,casters:["Caster X"],odds:{cast:0.72},vsUnbind:null,mortal:null,inCalc:[],summon:true}]},B:{spells:[]}}}});
+  assert.ok(byLabel(F2,"r1","A",/^Summon Gnasher$/),"no doubled verb");assert.ok(!byLabel(F2,"r2","A",/Gnasher/),"summoned once, in round 1");
 }
 console.log("move candidates: page options, Pip ranking checks and top-k scoring pass");
