@@ -49,6 +49,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.equal(panel.state.seedNo, 3, "Another list moves to the next seed");
   // hand to Matchup
   q("lc-use-b").click();
+  assert.equal(q("lc-ror-l").hidden, true, "no Regiments of Renown in 40K");
   assert.equal(used.side, "b"); assert.equal(used.res.army, "Testers"); assert.equal(used.res.text, q("lc-text").value);
   // AoS: the regiment check runs on the built list; Leader filter hidden
   game = "aos"; panel.refresh(); await tick(); await tick();
@@ -56,6 +57,15 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-go").click();
   assert.match(q("lc-text").value, /General's Regiment/);
   assert.match(q("lc-out").textContent, /regiment check found no problems/);
+  // Regiments of Renown: offered in AoS only (hidden for 40K above), none by default; a picked one is in the list
+  assert.equal(q("lc-ror-l").hidden, false); assert.equal(q("lc-ror").value, "");
+  assert.deepEqual([...q("lc-ror").options].map(o => o.value), ["", "auto", "Wandering Band"]);
+  q("lc-ror").value = "Wandering Band"; q("lc-go").click();
+  assert.match(q("lc-text").value, /Regiment of Renown\n• (5 )?Wandering Band \(150\)/);
+  assert.match(q("lc-out").querySelector(".lc-ror").textContent, /Wandering Band \(150 points\)/);
+  q("lc-ror").value = "";
+  q("lc-rors").click(); await tick(); await tick();
+  assert.match(q("lc-gallery").textContent, /Regiments of Renown: Testers/);
   // deep dive this army: a card per formation / Army of Renown, best first; the best one opens
   q("lc-dive").click(); await tick(); await tick();
   const cards = [...w.document.querySelectorAll(".lc-card")];

@@ -10,7 +10,9 @@
  *   - auxiliary units: +20 points for each after the first, cumulative.
  * Regiments are read from the list's "General's Regiment" / "Regiment N" / "Auxiliary Units" headers
  * (listparse.js e.regiment). Without them the regiment checks are skipped and the page says so.
- * Regiment of Renown points and eligibility are not in the rules data: listed, not checked.
+ * Regiments of Renown (core rules 3.5): one per army unless its notes say otherwise; a unit in one can't be the general,
+ * even a WARMASTER. A regiment named on one line is checked against the army's rules file, whose Regiment of Renown
+ * rows are the armies that may take it (rules_build copies the home row's points); units listed under it are not checked.
  */
 (function(root){
   "use strict";
@@ -68,7 +70,8 @@
     // ---- the general
     if(!generals.length)notes.push("No general marked in the list.");
     if(generals.length>1)issues.push(`${generals.length} units are marked as the general; pick one.`);
-    const warmasters=list.filter(e=>kws(e.unit).includes("WARMASTER"));
+    const warmasters=list.filter(e=>kws(e.unit).includes("WARMASTER")&&e.regiment!=="ror");
+    for(const g of generals)if(g.regiment==="ror")issues.push(`${g.unit.name} is in a Regiment of Renown, so it can't be your general.`);
     if(warmasters.length&&generals.length===1&&!kws(generals[0].unit).includes("WARMASTER"))issues.push(`${warmasters[0].unit.name} is a WARMASTER, so it must be your general.`);
     if(generals.length===1&&!isHero(generals[0].unit))issues.push(`${generals[0].unit.name} is not a HERO and can't be the general.`);
     // ---- regiments
@@ -98,7 +101,10 @@
       for(const g of generals)if(typeof g.regiment!=="number")issues.push(`The general (${g.unit.name}) must lead a regiment.`);
       else{const R=out.find(r=>r.n===g.regiment);if(R&&R.leader!==g.unit.name)issues.push(`The general (${g.unit.name}) must lead its regiment, not join ${R.leader}'s.`);}
       for(const e of aux)if(isHero(e.unit)&&options(e.unit).some(o=>o.min>0))issues.push(`${e.unit.name} has compulsory regiment options and can't be an auxiliary unit.`);
-      if(ror.length)notes.push("Regiment of Renown units are listed; their points and which factions can take them are not in the rules data.");
+      const named=ror.filter(e=>/regiment of renown/i.test(e.unit.role||""));
+      if(named.length>1&&!named.some(e=>/more than one/i.test(e.unit.notes||"")))issues.push(`${named.length} Regiments of Renown: an army can include only 1.`);
+      for(const e of named)if(e.ally)issues.push(`${e.unit.name} is a Regiment of Renown that ${faction||"this army"} can't take.`);
+      if(ror.length>named.length)notes.push("Units listed under the Regiment of Renown are not checked; name the regiment itself to check it.");
     }
     // ---- reinforced and UNIQUE
     const counts={};

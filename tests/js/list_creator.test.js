@@ -229,4 +229,31 @@ for (let seed = 1; seed <= 10; seed++) {
   assert.deepEqual(AL.check(m.found, F.aos).issues, [], "reinforcements pass the list check");
   assert.deepEqual(on.issues, []);
 }
+// ---- AoS: a Regiment of Renown, asked for by name or left to the tool; one per army, never in an Army of Renown that bars it
+{
+  const RN = require("../../web/aos_renown.js");
+  const base = {freq: F.freqAos, seed: 2, aosList: AL, renown: F.renown, renownLib: RN};
+  assert.deepEqual(LC.regimentsOfRenown(F.aos).map(u => u.name), ["Wandering Band"]);
+  const r = LC.build(F.aos, "aos", {...base, ror: "Wandering Band", scope: "Night Riders"});
+  assert.ok(r.ok && r.ror && r.ror.name === "Wandering Band" && r.ror.pts === 150);
+  assert.ok(r.total <= 2000 && r.picks.some(p => p.ror && p.pts === 150));
+  assert.match(r.text, /Regiment of Renown\n• 5 Wandering Band \(150\)|Regiment of Renown\n• Wandering Band \(150\)/);
+  const m = LP.parse(F.aos, r.text, "aos"), e = m.found.find(x => x.unit.name === "Wandering Band");
+  assert.ok(e && e.regiment === "ror", "read back as the Regiment of Renown");
+  assert.deepEqual(AL.check(m.found, F.aos).issues, [], "passes the list check");
+  assert.ok(!r.picks.some(p => p.ror && (p.reinforced || p.reg || p.warlord)), "not reinforced, in no regiment, not the general");
+  const auto = LC.build(F.aos, "aos", {...base, ror: "auto", scope: "Night Riders"});
+  assert.equal(auto.ror && auto.ror.name, "Wandering Band");
+  const none = LC.build(F.aos, "aos", {...base, scope: "Night Riders"});
+  assert.ok(none.ok && !none.ror && !/Regiment of Renown/.test(none.text), "none unless asked");
+  const barred = LC.build(F.aos, "aos", {...base, ror: "auto", scope: LC.AOR + "Grand Host"});
+  assert.ok(barred.ok && !barred.ror && /can't include a Regiment of Renown/.test(barred.rorNote));
+  const dive = LC.rorDive(F.aos, "aos", base);
+  assert.deepEqual(dive.map(x => x.ror.name), ["Wandering Band"]);
+  assert.ok(!dive[0].scope.endsWith("Grand Host"), "the gallery skips Armies of Renown that bar it");
+  assert.equal(LC.build(F.aos, "aos", {...base, ror: "auto", points: 250}).ror, null, "only regiments that fit in half the points");
+  // list check: one per army; a unit in one can't be the general
+  const two = LP.parse(F.aos, "General's Regiment\n• Blood Lord (General)\n• 10 Grave Archers (100)\nRegiment of Renown\n• Wandering Band (150)\n• Wandering Band (150)", "aos");
+  assert.ok(AL.check(two.found, F.aos).issues.some(x => /2 Regiments of Renown/.test(x)));
+}
 console.log("list_creator ok");
