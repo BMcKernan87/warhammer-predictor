@@ -159,6 +159,7 @@
     return name=>!want.length||want.includes(normName(name));
   }
   function normName(x){return String(x||"").toLowerCase().replace(/[’‘`]/g,"'").replace(/\s+/g," ").trim();}
+  const cannotMove=u=>{const m=(Array.isArray(u?.models)?u.models:u?.models?[u.models]:[]).map(x=>x?.M);return m.length>0&&m.every(v=>/^[-–−]$/.test(String(v??"").trim()));};
   function reactionMap(match,armyRules,deps={},dets=""){
     const usesDet=detFilter(dets);
     const T=dep(deps,"tactics","WHTactics");
@@ -171,6 +172,8 @@
         const r=T.heroic({mode,vehicle,characterOrWalker:vehicle?charWalker:undefined});
         if(r.status!=="ineligible")modes.push({mode,cost:r.cost,cap:r.cap});
       }
+      // core rule 02.02: a model with a Move of "-" can be set up but otherwise cannot be moved, so it makes no charge move
+      if(units.some(cannotMove)){excluded.push({unit:G.name,reason:"Move “-”: it cannot be moved, so it cannot charge"});continue;}
       if(!modes.length){excluded.push({unit:G.name,reason:"VEHICLE that is not a CHARACTER or WALKER"});continue;}
       const notes=[];
       if(units.some(u=>hasKw(u,"AIRCRAFT")))notes.push("AIRCRAFT: charge restrictions not checked");
