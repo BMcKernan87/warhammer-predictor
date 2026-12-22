@@ -1,4 +1,8 @@
-# Pip's first Age of Sigmar game, AI-graded (2026-12-22)
+# Two new games, AI-graded (2026-12-22)
+
+N4 is Pip's first Age of Sigmar game. N5 is a 40K game, below it. The same limits apply to both.
+
+# Game N4: Age of Sigmar
 
 **Development material, not a holdout.** One battle report, not preregistered, graded by Claude. One game says nothing about accuracy (ROADMAP "Scientific guardrails"). It is the first time Pip has been graded on Age of Sigmar.
 
@@ -36,3 +40,39 @@
 Not fixed: the rules export does not say how many models carry each of two alternative weapons (Kroxigor Warspawned), so the page still counts both. Pip noticed and said so.
 
 Covered by `tests/js/aos_run_reach.test.js`, `aos_magic.test.js`, `aos_enhancements.test.js` and `round_aos_spells.test.js`.
+
+# Game N5: World Eaters v White Scars (40K)
+
+**Development material, not a holdout**, and graded by the session that maintains the page, as above. The packet came from the report's introduction only (lists, detachments, dispositions, layout, first turn; no deployment or reserves). The prompt came from `main` 6de04c0 with the 2026-12-15 40K rules. A separate session answered from the prompt alone; the grader wrote down the events first. The full final score is not stated: B had no units left after A's fourth turn.
+
+| | Game N5 |
+|---|---|
+| Armies (A v B) | World Eaters (Berzerker Warband + Vessels of Wrath) v White Scars (Assault Brethren + Stormlance + Firestorm) |
+| Mission, layout | Purge the Foe v Priority Assets, Dawn of War, B first |
+
+| Measure | Result |
+|---|---|
+| Winner, Pip judgement | 0.53 for A; A won |
+| Winner, data forecast | 0.50 for A |
+| Graded predictions | 5 of 6 events happened; the sixth was given 18% |
+| Decisive factors (6) | 3 anticipated, 3 partly, 0 missed |
+| Moves (10 decisions) | first option 1, among listed options 9 |
+| Rules errors found | 0 |
+| List errors found | 0 |
+| Usefulness (1-5) | 4 |
+
+- **Right:** White Scars lead early from the central objectives, Angron dies, Angron and the Exalted Eightbound break the vehicles, and World Eaters hold more late.
+- **Wrong:** both players were bolder than Pip expected. It rated the White Scars' round 1 bike charge and World Eaters' round 1 Angron charge second (30% and 25%), and advised against planning for Angron's return, which happened twice.
+
+## Page errors found and fixed (N5)
+
+Pip caught items 2 to 5 itself by reading the rules text beside the page's figures.
+
+1. **Turn-1 reach ignored advance-and-charge and detachment Move bonuses.** Suboden Khan's bikes showed 42%; the page now adds the +2" Move (72%) and the chance when advancing first (94%).
+2. **A rule that excludes Epic Heroes was given to Angron** (+1 AP from Vessels of Wrath). Into a Land Raider Redeemer that read 82% to destroy; it is 71%.
+3. **Defensive stratagems were offered in the wrong place:** a Fight phase one against shooting, and a Feel No Pain that only works on mortal wounds against normal damage.
+4. **A unit's own plain attack rule was left out** (Exalted Eightbound's +1 Damage into Monsters and Vehicles). Into a Brutalis, 34% to destroy becomes 75%.
+5. **Transports were offered to units they can't carry** (Eightbound and a Mounted leader's unit in a Rhino).
+6. **An enhancement written on a led unit was dropped,** and the list check called a unit-only enhancement illegal on a non-Character.
+
+Covered by `tests/js/board.test.js`, `engagement_guards.test.js`, `tactics.test.js` and `listparse.test.js`.

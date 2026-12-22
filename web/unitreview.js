@@ -338,13 +338,16 @@ function urGroupMembers(m, e) { return [e, ...leadersOf(m, e)]; }
 function urGroupAttack(m, e, tgt, melee, extra = {}) {
   const mem = urGroupMembers(m, e), all = mem.slice(1).flatMap(l => urLeaderBuffs(l.unit)).filter(b => urApplies(b, tgt, melee, e.unit) === true);
   // always-on buffs, plus the best option from each pick-one group for this target
-  let buffs = all.filter(b => !b.excl);
+  const own = urOwnAlways(e.unit, mem[0].models || urDefaultModels(e.unit), tgt, melee);
+  let buffs = [...own, ...all.filter(b => !b.excl)];
   for (const g of [...new Set(all.filter(b => b.excl).map(b => b.excl))]) {
     let best = null;
     for (const o of all.filter(b => b.excl === g)) { const r = urGroupResolve(mem, tgt, melee, [...buffs, o], extra); if (r && (!best || r.share > best.r.share)) best = {o, r}; }
     if (best) buffs = [...buffs, {...best.o, from: best.o.from + " (picked)"}];
   }
-  return urGroupResolve(mem, tgt, melee, buffs, extra);
+  const r = urGroupResolve(mem, tgt, melee, buffs, extra);
+  if (r && own.length) r.applied = [...new Set([...r.applied, ...own.map(b => `${b.label} (${b.from})`)])];
+  return r;
 }
 function urGroupResolve(mem, tgt, melee, buffs, extra) {
   const mods = Object.assign({}, ...buffs.map(b => b.mods || {}), extra), tw = buffs.filter(b => b.tweak).map(b => b.tweak);
@@ -464,7 +467,7 @@ const UR_BUFFS = [
   {key: "dev", label: "Devastating Wounds", re: /\[?devastating wounds\]?/i, mods: {dev: true}},
   {key: "c5", label: "critical hits on 5+", re: /critical hit on (an unmodified )?(hit roll of )?5\+|unmodifi?ed hit roll of 5\+[^.]{0,30}critical/i, mods: {critHitOn: 5}},
   {key: "ic", label: "Ignores Cover", re: /\[?ignores cover\]?/i, mods: {ignoresCover: true}},
-  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic|\+1 D\b(?!['’])/i, mods: {extraDamage: 1}},
+  {key: "dmg", label: "+1 Damage", re: /add 1 to the damage characteristic|improve the damage characteristic[^.]{0,40}by 1|\+1 D\b(?!['’])/i, mods: {extraDamage: 1}},
   // Age of Sigmar wording
   {key: "rend", label: "+1 Rend", re: /add 1 to the rend characteristic/i, mods: {ap: 1}},
   {key: "c2", label: "Crit (2 Hits)", re: /crit \(2 hits\)/i, mods: {sustained: 1}},
@@ -489,7 +492,8 @@ function urCond(t, buff) {
   if (/within (\d+|half)|below (its )?(starting|half)|objective|battle-shocked|wholly within|first time|if your army|onslaught|while this unit is (not )?in|is engaged|controlled by/i.test(t)) c.situational = true;
   // who may use it: "TARGET: One friendly ADEPTUS ASTARTES VEHICLE unit (excluding WALKER units)", "each time a DREADNOUGHT model makes an attack"
   const tg = t.match(/TARGET:\s*(?:one|that|up to \w+|each)?\s*(?:other\s+)?(?:friendly\s+)?([A-Za-z'’\- \/]+?)\s+units?\b(?:[^(\n]*?\(excluding ([^)]+)\))?/i)
-    || t.match(/while (?:an? )?friendly ([A-Za-z'’\- \/]+?) units?\s*\(excluding ([^)]+)\)/i);
+    || t.match(/while (?:an? )?friendly ([A-Za-z'’\- \/]+?) units?\s*\(excluding ([^)]+)\)/i)
+    || t.match(/when an? friendly ([A-Za-z'’\- \/]+?) unit\s*(?:\(excluding ([^)]+)\)\s*)?is selected to (?:fight|shoot)/i);
   if (tg && tg[1].includes("/")) c.anames = tg[1].split("/").map(x => x.trim().toUpperCase().replace(/S$/, "")).filter(Boolean);
   else if (tg && !/^(?:one|that|your|this|the|selected|enemy)$/i.test(tg[1].trim())) c.akw = tg[1].trim().toUpperCase();
   if (tg && tg[2]) c.anot = tg[2].toUpperCase().replace(/\bUNITS?\b/g, "").split(/\s*(?:\/|,|\bOR\b|\bAND\b)\s*/).map(x => x.trim().replace(/S$/, "")).filter(Boolean);
@@ -539,12 +543,14 @@ function urApplies(b, tgt, melee, att) {
   return c.situational || c.charged || c.stationary ? "situational" : true;
 }
 const urScope = t => /\bmelee (attack|weapon)/i.test(t) && !/ranged/i.test(t) ? "melee" : /\branged (attack|weapon)|shooting phase/i.test(t) && !/melee|fight phase/i.test(t) ? "ranged" : "";
+// a stratagem used in only one of the two phases can't help in the other, whatever its effect text says
+const urPhaseScope = x => /^\s*fight phase\s*$/i.test(x.phase || "") ? "melee" : /^\s*shooting phase\s*$/i.test(x.phase || "") ? "ranged" : "";
 // defensive effects a target's stratagem can add
 const UR_DEFS = [
   {label: "-1 Damage", re: /subtract 1 from the damage characteristic|-1 D\b(?!['’])/i, d: {dr: 1}},
   {label: "-1 to be wounded", re: /subtract 1 from the wound roll|-1 to (the )?wound rolls?/i, d: {wound: -1}},
   {label: "-1 to be hit", re: /subtract 1 from the hit roll|-1 to (the )?hit rolls?/i, d: {hit: -1}},
-  {label: "Feel No Pain", re: /feel no pain (\d)\+/i, d: m => ({fnp: +m[1]})},
+  {label: "Feel No Pain", re: /feel no pain (\d)\+(?!(?: ability)? against (?:mortal|psychic|attacks))/i, d: m => ({fnp: +m[1]})},
   {label: "invulnerable save", re: /(\d)\+ invulnerable save/i, d: m => ({invuln: +m[1]})},
   {label: "benefit of cover", re: /benefit of cover/i, d: {cover: true}},
   {label: "worse AP", re: /worsen the armou?r penetration characteristic[^.]{0,40}by 1/i, d: {ap: -1}},
@@ -601,18 +607,18 @@ function urDefStrats(side) {
     if (/^your turn/i.test(x.turn || "")) continue;
     const t = String(x.text || ""), d = {}, labels = [];
     for (const D of UR_DEFS) { const m = t.match(D.re); if (m) { Object.assign(d, typeof D.d === "function" ? D.d(m) : D.d); labels.push(D.label); } }
-    if (labels.length) out.push({name: x.name, cp: x.cp, d, labels, cond: urCond(t), scope: urScope(t)});
+    if (labels.length) out.push({name: x.name, cp: x.cp, d, labels, cond: urCond(t), scope: urPhaseScope(x) || urScope(t)});
   }
   return out;
 }
 function urBuffSources(side) {
   const rs = RS[side], s = state(), det = s["d" + side], m = MATCH[side], found = {};
   const add = (b, src) => ((found[b.key] ||= {...b, from: []}).from.includes(src) || found[b.key].from.push(src));
-  const scan = (txt, src, strat = false) => { for (const b of UR_BUFFS) if (b.re.test(String(txt || ""))) { const k = b.key + "|" + src; found[k] = {...b, from: [src], cond: urCond(txt, b), scope: urScope(txt), strat}; } };
+  const scan = (txt, src, strat = false, phase = "") => { for (const b of UR_BUFFS) if (b.re.test(String(txt || ""))) { const k = b.key + "|" + src; found[k] = {...b, from: [src], cond: urCond(txt, b), scope: phase || urScope(txt), strat}; } };
   if (rs && GAME !== "aos") {
     for (const n of String(det || "").split(" + ")) { const d = (rs.detachments || []).find(x => x.name === n); if (!d) continue;
       d.abilities.forEach(a => scan(a.text, `${d.name} rule`));
-      (rs.stratagems || []).filter(x => x.detachment === n && !/^opponent/i.test(x.turn || "")).forEach(x => scan(x.text, `${x.name} (${x.cp} CP)`, true)); }
+      (rs.stratagems || []).filter(x => x.detachment === n && !/^opponent/i.test(x.turn || "")).forEach(x => scan(x.text, `${x.name} (${x.cp} CP)`, true, urPhaseScope(x))); }
   } else if (rs) { (rs.faction_rules || []).filter(x => x.kind === "Battle Traits" || x.group === det).forEach(x => scan(x.text, x.name)); AOS_CORE_ATK.forEach(x => scan(x.text, `${x.name} (${x.cp} CP)`, true)); }
   // unit abilities: army-wide or "friendly unit" effects help anyone; otherwise only the unit itself (or the unit its leader joins)
   const own = [];
@@ -985,7 +991,22 @@ function urVolley(u, counts, melee, minRange = 0) { // best profile of each weap
   }
   return [...groups.values()];
 }
-function urAttack(u, n, entry, tgt, melee, mods = {}) { return urAttackCounts(u, urLoadout(u, n, entry), tgt, melee, mods); }
+// The attacking unit's own rule, only in the plain shape "Each time a model in this unit makes a melee attack [that
+// targets a MONSTER or VEHICLE unit], <effect>." with nothing else in the text: no "if", choice or limit to check.
+const UR_OWN_ALWAYS = /^each time (?:a model in this unit|this model) makes an? (?:melee |ranged )?attack(?: that targets an? (?:monster|vehicle|infantry|character|titanic|fly|psyker|walker|mounted|beast)(?: or (?:monster|vehicle|infantry|character|titanic|fly|psyker|walker|mounted|beast))* unit)?,(?: until the end of the phase,)? (?!.*\b(?:if|or|once|unless|within|while|below|objective)\b)[^.]+\.$/i;
+function urOwnAlways(att, n, tgt, melee) {
+  const out = []; if (GAME !== "40k") return out;
+  for (const a of (att && att.abilities) || []) {
+    const t = String(a.text || "").trim(); if (!UR_OWN_ALWAYS.test(t) || (/^each time this model/i.test(t) && n > 1)) continue;
+    for (const b of UR_BUFFS) if (b.re.test(t)) out.push({...b, cond: urCond(t, b), scope: urScope(t), from: `its own ${a.name}`});
+  }
+  return out.filter(b => urApplies(b, tgt, melee, att) === true);
+}
+function urAttack(u, n, entry, tgt, melee, mods = {}) {
+  const own = urOwnAlways(u, n, tgt, melee), r = urAttackCounts(u, urLoadout(u, n, entry), tgt, melee, own.length ? Object.assign({}, ...own.map(b => b.mods), mods) : mods);
+  if (r && own.length) r.applied = [...new Set([...(r.applied || []), ...own.map(b => `${b.label} (${b.from})`)])];
+  return r;
+}
 // units whose models have different profiles ("1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"): add each model's wounds
 function urTotalWounds(u, n) {
   const ms = u.models || []; if (GAME === "aos" || ms.length < 2) return null;

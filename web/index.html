@@ -1212,7 +1212,7 @@ function listCheck(m, side, s = state()) {
   if (enhs.length > B.enh) issues.push(`${enhs.length} enhancements; ${size} allows ${B.enh}`);
   const dup = enhs.map(e => norm(e.enh)).filter((x, i, a) => a.indexOf(x) !== i); if (dup.length) issues.push(`enhancement taken twice: ${enhs.find(e => norm(e.enh) === dup[0]).enh}`);
   for (const e of enhs) { const c = enhCost(e); if (c && dets.length && !dets.includes(c.det)) issues.push(`${e.enh} belongs to ${c.det}, which isn't selected`);
-    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && (/upgrade/i.test(c.x.text || "") || norm(c.x.text).includes(norm(e.unit.name)+" unit only")))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
+    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && (/upgrade/i.test(c.x.text || "") || /^[^.]*\bunit only\b/i.test(c.x.text || "") || norm(c.x.text).includes(norm(e.unit.name)+" unit only")))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
   const count = {}; for (const e of m.found) count[e.unit.name] = (count[e.unit.name] || 0) + 1;
   for (const [n, c] of Object.entries(count)) { const u = m.found.find(e => e.unit.name === n).unit, kw = (u.keywords || []).map(k => k.toLowerCase());
     if (kw.includes("epic hero") && c > 1) issues.push(`${n} is an Epic Hero and can only be taken once`);

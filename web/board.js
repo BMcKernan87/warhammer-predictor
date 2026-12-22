@@ -95,9 +95,36 @@ function bdDeployGap(name) {
 const bdP2D6 = need => { if (need <= 2) return 1; if (need > 12) return 0; let c = 0; for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b >= need) c++; return c / 36; };
 function bdLayout(lay) { const k = Object.keys(typeof GAME !== "undefined" && GAME === "aos" ? DEPLOYAOS : DEPLOY40K).find(n => String(lay || "").toLowerCase().includes(n.toLowerCase())); return k || null; }
 
+// Advance and charge (40K). An ability that lets the unit itself charge after advancing is "always"; one that needs a
+// choice, a condition or another unit (the Assault doctrine, Waaagh!, "If your Army Faction is...") is named, not assumed.
+const BD_ADV = /advance move does not prevent (?:this|that) (?:unit|model) from being eligible to (?:shoot and (?:eligible to )?)?declare a charge|(?:shoot and )?declare a charge in a turn in which (?:it|they) advanced/i;
+function bdAdvCharge(abilities) {
+  const why = []; let always = null;
+  for (const a of abilities || []) {
+    const t = String(a.text || "");
+    if (/ASSAULT DOCTRINE/.test(t) && BD_ADV.test(t)) { why.push("Assault doctrine"); continue; }
+    const line = t.split(/[.\n]/).map(x => x.trim()).find(x => BD_ADV.test(x)); if (!line) continue;
+    if (/^(?:when this (?:unit|model) is selected to make an advance move, that|this (?:unit|model) is eligible to)/i.test(line)) always = always || a.name; else if (/^(?:in addition, )?(?:until|if|while|when|once|at|in|you)/i.test(line)) why.push(a.name);
+  }
+  return always ? {always: true, source: always} : why.length ? {always: false, source: [...new Set(why)].join(" or ")} : null;
+}
+// D6 advance, then 2D6 to cover what is left of the gap
+const bdAdvP = left => [1, 2, 3, 4, 5, 6].reduce((t, a) => t + bdP2D6(Math.max(3, Math.ceil(left - a))) / 6, 0);
+// A detachment ability of exactly "Friendly KEYWORDS units have +N" M." (a slash means either keyword)
+function bdMoveBonus(unit, detachments) {
+  let n = 0; const why = [];
+  const kws = (unit.keywords || []).map(k => k.toLowerCase()).sort((a, b) => b.length - a.length);
+  for (const d of detachments || []) for (const a of d.abilities || []) {
+    const m = String(a.text || "").trim().match(/^Friendly ([A-Za-z' \/-]+?) units have \+(\d+)" M\.?$/i); if (!m) continue;
+    const slash = m[1].split(" ").find(w => w.includes("/")), forms = slash ? slash.split("/").map(w => m[1].replace(slash, w)) : [m[1]];
+    if (forms.some(f => { let x = " " + f.toLowerCase() + " "; for (const k of kws) x = x.replace(" " + k + " ", "  "); return !x.trim(); })) { n += +m[2]; why.push(a.name); }
+  }
+  return {n, why};
+}
+
 // what each unit can reach: turn-1 charge and shooting from deployment, Scouts/Infiltrators/Deep Strike, objective timing
-function bdUnitFacts(e, gap, name, group = null) {
-  const u = e.unit, m = (u.models || [])[0] || {}, M = parseInt(m.M) || 0, ab = (typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : (u.abilities || [])).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
+function bdUnitFacts(e, gap, name, group = null, dets = null) {
+  const u = e.unit, m = (u.models || [])[0] || {}, base = parseInt(m.M) || 0, up = base ? bdMoveBonus(u, dets) : {n: 0, why: []}, M = base + up.n, ab = (typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : (u.abilities || [])).map(a => (a.name || "") + " " + (a.text || "")).join(" | ");
   const scouts = (ab.match(/scouts (\d+)/i) || [])[1], infil = /infiltrators/i.test(ab), ds = group && typeof WHRulesInPlay !== "undefined" ? WHRulesInPlay.hasDeepStrike(group) : /deep strike/i.test(ab);
   const ranges = (u.weapons || []).filter(w => w.type !== "Melee").map(w => parseInt(w.range) || 0), rng = ranges.length ? Math.max(...ranges) : 0;
   let start = gap, how = "from its deployment zone";
@@ -109,6 +136,9 @@ function bdUnitFacts(e, gap, name, group = null) {
   const c = {name: u.name, M, rng, how, start: Math.round(start * 10) / 10,
     charge1: M ? bdP2D6(need) : 0, shoot1: rng ? M + rng >= start : false,
     dsCharge: ds ? bdP2D6(Math.ceil(BOARD.dsGap + 0.01)) : null};
+  if (up.n) c.moveUp = {n: up.n, source: up.why.join(" and ")};
+  const adv = M && c.charge1 < 1 ? bdAdvCharge(group ? group.members.flatMap(x => x.unit.abilities || []) : typeof urAbilitiesOn === "function" ? urAbilitiesOn(u, e) : u.abilities) : null;
+  if (adv && (u.weapons || []).some(w => w.type === "Melee")) { const p = bdAdvP(start - M); if (p > c.charge1 + 0.005) c.advance = {...adv, p}; }
   if (name) { const dc = bdToPoint(name, "A", 22, 30); c.centreTurn = M ? Math.max(1, Math.ceil(Math.max(0, dc - 3) / M)) : null; }
   return c;
 }
@@ -137,18 +167,18 @@ function boardFacts(s) {
   if (typeof urDeployPlan === "function") { try { urDeployPlan("a"); urDeployPlan("b"); } catch (e) {} }
   const objs = L.obj.map(([n, x, y]) => ({n, a: bdToPoint(name, "A", x, y), d: bdToPoint(name, "D", x, y)}));
   // identical datasheets are listed once with a count
-  const side = m => {
-    const out = [];
+  const side = (m, k) => {
+    const out = [], picked = String(s["d" + k] || "").split(" + "), dets = typeof RS !== "undefined" && RS && RS[k] ? (RS[k].detachments || []).filter(d => picked.includes(d.name)) : [];
     for (const e of (m?.found || []).filter(e => e.group == null || e.role === "bodyguard")) {
       const members = e.group == null ? [e] : m.found.filter(x => x.group === e.group);
       const group = {members: members.map(x => ({unit: {abilities: typeof urAbilitiesOn === "function" ? urAbilitiesOn(x.unit,x) : x.unit.abilities}}))};
-      const f = bdUnitFacts(e, gap, name, group);
-      const o = out.find(x => x.name === f.name && x.how === f.how && x.dsCharge === f.dsCharge);
+      const f = bdUnitFacts(e, gap, name, group, dets);
+      const o = out.find(x => x.name === f.name && x.how === f.how && x.dsCharge === f.dsCharge && x.advance?.source === f.advance?.source);
       if (o) o.n++; else out.push({...f, n: 1});
     }
     return out;
   };
-  return {name, gap, note: L.note, objs, a: side(MATCH.a), b: side(MATCH.b)};
+  return {name, gap, note: L.note, objs, a: side(MATCH.a, "a"), b: side(MATCH.b, "b")};
 }
 function boardTextAos(s, B) {
   if (!B.name) return `BOARD: battleplan not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Battleplans this season: ${Object.keys(DEPLOYAOS).join(", ")}.`;
@@ -165,12 +195,13 @@ function boardText(s) {
   const B = boardFacts(s); if (!B) return ""; if (B.aos) return boardTextAos(s, B);
   if (!B.name) return `BOARD: deployment not given${s.lay ? ` ("${s.lay}" not recognised)` : ""}. Deployments in this mission deck: ${Object.keys(DEPLOY40K).join(", ")}.`;
   const pc = v => Math.round(v * 100) + "%";
-  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.rng ? `, ${x.rng}" guns` : ""}) ${x.start === null ? x.how : x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge" + (/\(stated\)/.test(x.how) ? ` (${x.how.split(";")[0]})` : "")}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
+  const line = (f, xs) => `${f}: ${xs.filter(x => x.charge1 > 0 || x.shoot1 || x.dsCharge != null).slice(0, 12).map(x => `${x.name}${x.n > 1 ? " x" + x.n : ""} (M${x.M}"${x.moveUp ? ` with +${x.moveUp.n}" from ${x.moveUp.source}` : ""}${x.rng ? `, ${x.rng}" guns` : ""}) ${x.start === null ? x.how : x.charge1 > 0 ? `turn-1 charge ${pc(x.charge1)} ${x.how}` : "no turn-1 charge" + (/\(stated\)/.test(x.how) ? ` (${x.how.split(";")[0]})` : "")}${x.shoot1 ? ", can shoot into the enemy zone turn 1" : ""}${x.dsCharge != null ? `, Deep Strike charge ${pc(x.dsCharge)}` : ""}`).join("; ") || "no unit threatens the enemy zone on turn 1"}.`;
+  const advLine = (f, xs) => { const v = xs.filter(x => x.advance); return v.length ? `\n${f}, advancing first (D6, then a 2D6 charge): ${v.map(x => `${x.name} ${pc(x.advance.p)} ${x.advance.always ? `(${x.advance.source})` : `only with ${x.advance.source}`}`).join("; ")}.` : ""; };
   return `BOARD FACTS (${B.name}; ${BOARD.src}; computed by the page, tag [Maths]): ${B.note} 44" x 60" table. Closest gap between deployment zones: ${B.gap}".
 Objectives, distance from the attacker's zone / defender's zone: ${B.objs.map(o => `${o.n} ${o.a}" / ${o.d}"`).join("; ")} (control range 3").
 Turn-1 threats (open ground, edge of zone to edge of zone, going first, no advance; 2" engagement range; charge target must be within the rolled distance after movement; no subtraction for engagement range):
-${line(s.fa, B.a)}
-${line(s.fb, B.b)}
+${line(s.fa, B.a)}${advLine(s.fa, B.a)}
+${line(s.fb, B.b)}${advLine(s.fb, B.b)}
 Terrain, models' bases and blocking units change these; treat them as the best case.`;
 }
 function boardHtmlAos(s, B) {
@@ -192,8 +223,8 @@ function boardHtml(s) {
   const cut = L.A.cut ? `<circle class="bdmid" cx="${L.A.cut[0] * sx}" cy="${L.A.cut[1] * sx}" r="${L.A.cut[2] * sx}"/>` : "";
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="bdsvg" role="img" aria-label="${esc(B.name)} deployment map"><rect class="bdtab" x="0" y="0" width="${W}" height="${H}"/>${poly(L.A, "bdA")}${poly(L.D, "bdD")}${cut}${L.obj.map(([n, x, y]) => `<circle class="bdobj" cx="${x * sx}" cy="${y * sx}" r="${3 * sx}"><title>${esc(n)}</title></circle><circle class="bdobjc" cx="${x * sx}" cy="${y * sx}" r="5"/>`).join("")}</svg>`;
   const pc = v => Math.round(v * 100) + "%";
-  const tbl = (f, xs) => `<h4>${esc(f)}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Turn-1 charge</th><th>Shoots into zone T1</th><th class="num">Deep Strike charge</th><th class="num">Reaches centre</th></tr></thead><tbody>${xs.map(x => `<tr><td>${esc(x.name)}${x.n > 1 ? ` <b>×${x.n}</b>` : ""} <span class="src">M${x.M}"${x.how !== "from its deployment zone" ? " · " + esc(x.how) : ""}</span></td><td class="num">${x.charge1 ? pc(x.charge1) : "–"}</td><td>${x.shoot1 ? "yes" : "–"}</td><td class="num">${x.dsCharge != null ? pc(x.dsCharge) : "–"}</td><td class="num">${x.centreTurn ? "turn " + x.centreTurn : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+  const tbl = (f, xs) => `<h4>${esc(f)}</h4><div class="scroll"><table><thead><tr><th>Unit</th><th class="num">Turn-1 charge</th><th>Shoots into zone T1</th><th class="num">Deep Strike charge</th><th class="num">Reaches centre</th></tr></thead><tbody>${xs.map(x => `<tr><td>${esc(x.name)}${x.n > 1 ? ` <b>×${x.n}</b>` : ""} <span class="src">M${x.M}"${x.moveUp ? ` (+${x.moveUp.n}" ${esc(x.moveUp.source)})` : ""}${x.how !== "from its deployment zone" ? " · " + esc(x.how) : ""}${x.advance ? ` · turn-1 charge ${pc(x.advance.p)} advancing first, ${x.advance.always ? "" : "only with "}${esc(x.advance.source)}` : ""}</span></td><td class="num">${x.charge1 ? pc(x.charge1) : "–"}</td><td>${x.shoot1 ? "yes" : "–"}</td><td class="num">${x.dsCharge != null ? pc(x.dsCharge) : "–"}</td><td class="num">${x.centreTurn ? "turn " + x.centreTurn : "–"}</td></tr>`).join("")}</tbody></table></div>`;
   return `<div class="bdwrap"><div>${svg}<p class="src">${esc(B.note)} Red: attacker, blue: defender; circles show each objective's 3" control range.</p></div><div><p><b>Closest gap between zones: ${B.gap}"</b></p><ul class="plan">${B.objs.map(o => `<li>${esc(o.n)}: ${o.a}" from the attacker's zone, ${o.d}" from the defender's</li>`).join("")}</ul></div></div>
     ${tbl(s.fa, B.a)}${tbl(s.fb, B.b)}
-    <p class="src">Open ground, zone edge to zone edge, going first without advancing; 2" engagement range; ordinary Deep Strike is more than 8" away and normally requires a 9+ charge roll. Terrain, bases and screens change these, so treat them as best cases. Map from ${esc(BOARD.src)}.</p>`;
+    <p class="src">Open ground, zone edge to zone edge, going first; the main figure is without advancing; 2" engagement range; ordinary Deep Strike is more than 8" away and normally requires a 9+ charge roll. Terrain, bases and screens change these, so treat them as best cases. Map from ${esc(BOARD.src)}.</p>`;
 }

@@ -1666,6 +1666,21 @@ In the five-round AoS replay (Tactics → Plan a battle), a turn where you spent
 
 Bundles compiled from the 2026-12-20 export mark command abilities (`cost_type` "Command", CP in `cost` on warscroll abilities and `points` on faction rules). Rules in play and Pip's block list, per army, each listed unit's warscroll commands, the battle traits' commands and the chosen battle formation's and, since N11, the heroic traits and artefacts the list gives a unit (read by `WHMagic.enhancementsOf`) that are commands, labelled with their bearer, with CP and phase, and note that they share the round's command points with the core commands. 20 warscroll commands and 26 faction-rule commands carry a cost in that export. `tests/js/aos_army_commands.test.js`.
 
+## Pip prompt version pip-tactical-19 (2026-12-22)
+
+40K turn-1 reach (`web/board.js`) now covers two rules it used to leave out. Found while grading Pip on a World Eaters v White Scars game (`reports/new_games_2026-12-22`).
+
+- **Advance and charge.** Where a unit (or its attached leader) has a rule that lets it charge after advancing, the page also gives the chance of D6 advance plus 2D6 charge. If the rule needs a choice, condition or another unit (the Assault doctrine, Waaagh!, an army-faction clause), the figure says "only with" that rule. Re-rolls and bonuses to advance or charge rolls are not added, and stratagems that grant it are not counted.
+- **Detachment Move bonus.** A detachment ability of exactly "Friendly KEYWORDS units have +N" M." (Stormlance's Lightning-fast Strike, the Phaeron's Armoury's Empowered Engines) is added to the Move of units with those keywords in the turn-1 figures. Other pages still show the datasheet Move.
+
+The unit-against-unit figures (`web/unitreview.js`) and passenger options (`web/tactics.js`) were also corrected:
+
+- "When a friendly X unit (excluding Y) is selected to fight or shoot" now limits a rule to X and leaves out Y.
+- A stratagem used only in the Fight phase counts only against melee, and one used only in the Shooting phase only against shooting. Feel No Pain "against mortal wounds" (or psychic attacks) no longer counts against ordinary damage.
+- A unit's own ability counts in its base figures when its whole text is "Each time a model in this unit makes a [melee/ranged] attack [that targets a KEYWORD unit], EFFECT." and is listed under "applied". Text with any other condition is still left out.
+- A unit is offered as a transport passenger only if the transport's capacity line allows it and every unit attached to it. Space used is not counted.
+- In lists, "leading 10x Unit (Name enhancement)" puts the enhancement on the led unit, and the list check accepts enhancements whose text says "unit only".
+
 ## Pip prompt version pip-tactical-18 (2026-12-22)
 
 The AoS Rules in play and Army breakdown blocks apply an unconditional third charge die, drop false charge rules, and name battle traits that let a unit charge after running or strike first. It also counts a caster's own casting bonus. Found while grading Pip on its first AoS game (`reports/new_games_2026-12-22`).
