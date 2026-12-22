@@ -526,7 +526,7 @@ Explain the change like an expert coach, in Markdown, under these headings:
 ## Verdict
 Rules: use the supplied numbers and rules. Label calculated values [Maths] and your judgement [Judgement]. Flag missing rule conditions [Unverified]. Don't give a new win percentage: tournament data shows list contents don't predict winners beyond the army matchup, so judge the change by what it does on the table (answers, exposure, scoring, speed) and how a strong opponent would respond to it. Be concrete and short (under 350 words). If the change breaks a rule (points, unit sizes, enhancements, attachments), say so first.`;
   $("#wi-ask").disabled = true; st.textContent = "Pip is weighing the change…";
-  try { const r = await sample(prompt, {modelTier: "default"}); if(!stillCurrent())return; el.hidden = false; el.innerHTML = (typeof pipSay === "function" ? pipSay("Here's what that change does.", "Pip on the change") : "") + DOMPurify.sanitize(marked.parse(r.text || "")); st.textContent = llmSourceNote(); }
+  try { const r = await sample(prompt, {modelTier: "default"}); if(!stillCurrent())return; el.hidden = false; el.innerHTML = (typeof pipSay === "function" ? pipSay("Here's what that change does.", "Pip on the change") : "") + WHMarkdown.html(r.text || ""); st.textContent = llmSourceNote(); }
   catch (e) { if(!stillCurrent())return; st.textContent = "Pip couldn't answer (" + (e.code || e.message || "error") + ")."; }
   finally { $("#wi-ask").disabled = false; }
 }

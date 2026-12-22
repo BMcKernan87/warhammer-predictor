@@ -65,6 +65,52 @@ function leaderSheets(S, u) { // datasheets plus enhancement text of alive leade
   const rs = u.side === "A" ? RS.a : RS.b;
   return (u.leaders || []).map(id => S.units[id]).filter(alive).map(l => { const e = entryOf(l), ds = datasheet(l); if (!ds) return null; const en = enhAbility(rs, e || {}); return {...ds, abilities: [...(ds.abilities || []), ...(en ? [en] : [])]}; }).filter(Boolean);
 }
+function destroyUnit(S, u) {
+  // surviving characters fight on alone and stay engaged with whoever was fighting their unit
+  (u.leaders || []).forEach(l => { const x = S.units[l]; if (!x || x.attachedTo !== u.id) return; x.attachedTo = null;
+    if (alive(x)) for (const id of u.engaged) { const foe = S.units[id]; if (!alive(foe)) continue; if (!x.engaged.includes(id)) x.engaged.push(id); if (!foe.engaged.includes(x.id)) foe.engaged.push(x.id); } });
+  u.status = "destroyed"; u.engaged = [];
+  S.order.forEach(id => { const o = S.units[id]; o.engaged = o.engaged.filter(x => x !== u.id); });
+}
+// Attacks on an attached unit: one exact distribution for the whole unit, then the drawn result is taken off its
+// members in allocation order. Precision weapons are resolved first and start with the character they pick out.
+function resolveGroupAttack(S, mv, {res, att, tgt, group, precise, volley, wnames, mods}) {
+  const sheet = u => { const e = entryOf(u) || {}, ds = datasheet(u), en = enhAbility(u.side === "A" ? RS.a : RS.b, e); return ds && {...ds, abilities: [...(ds.abilities || []), ...(en ? [en] : [])]}; };
+  const build = () => { const live = group.filter(alive);
+    return {live, G: WHEngagement.groupTarget(C, live.map(u => ({unit: sheet(u), models: modelsAlive(u), starting: u.models, first: firstWounds(u), bodyguard: u === group[0]})), live.indexOf(tgt))}; };
+  if (group.some(u => !datasheet(u))) return {...res, note: "Profile not found for this unit; not resolved."};
+  const {G} = build();
+  if (G.error) return {...res, note: "Attack not resolved: " + G.error};
+  const state = group.map(u => ({unit: u.side + ":U" + (u.fi + 1), models: modelsAlive(u), first: firstWounds(u)}));
+  const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl}, start = new Map(group.map(u => [u, {wl: u.wl, n: modelsAlive(u)}]));
+  const chars = [tgt, ...group].filter((u, i, a) => u !== group[0] && a.indexOf(u) === i);
+  const take = (n, order) => { for (const u of order) { const k = Math.min(u.wl, n); u.wl -= k; n -= k; } };
+  const roll = (vs, order, opt) => { // one stage of the volley against the members as they now stand
+    const live = group.filter(alive).filter(u => u.wl > 0); if (!vs.length || !live.length) return;
+    let r;
+    if (live.length > 1 && live[0] === group[0]) { const g = WHEngagement.groupTarget(C, live.map(u => ({unit: sheet(u), models: modelsAlive(u), starting: u.models, first: firstWounds(u), bodyguard: u === group[0]})), Math.max(0, live.indexOf(tgt)));
+      if (g.error) throw new Error(g.error); r = C.resolve(vs, g.target, GAME, mods, {...g.opts, noPrecision: !opt}); }
+    else r = C.resolve(vs, C.parseTarget(sheet(live[0]), GAME, {models: modelsAlive(live[0]), startingModels: live[0].models, leaders: []}), GAME, mods, {woundsRemaining: firstWounds(live[0])});
+    take(pickFromPmf(r.woundsLost, S.mode), order);
+  };
+  let r;
+  try {
+    r = C.resolve(volley, G.target, GAME, mods, {...G.opts, noPrecision: !precise});
+    if (precise) { roll(volley.filter(v => v.weapon.precision), [...chars, group[0]], true); roll(volley.filter(v => !v.weapon.precision), [group[0], ...chars], false); }
+    else roll(volley, [group[0], ...chars], false);
+  } catch (e) { start.forEach((x, u) => { u.wl = x.wl; }); return {...res, note: "Attack not resolved: " + e.message}; }
+  const parts = group.map(u => ({id: u.id, lost: start.get(u).wl - u.wl, killed: start.get(u).n - modelsAlive(u), destroyed: u.wl <= 0}));
+  const lost = parts.reduce((n, p) => n + p.lost, 0), killed = parts.reduce((n, p) => n + p.killed, 0);
+  if (mv.type === "fight" && !WHEngagement.attachedGroup(S, att).some(x => x.engaged.some(id => group.some(u => u.id === id)))) { att.engaged.push(group[0].id); group[0].engaged.push(att.id); }
+  for (const u of group) if (u.wl <= 0) destroyUnit(S, u);
+  const applied = [...new Set((r.steps || []).flatMap(x => (x.probs && x.probs.applied) || []))];
+  const spec = {precision: precise, attacker: {army: att.side, unit: att.side + ":U" + (att.fi + 1), mode: mv.type, weapons: wnames},
+    target: {army: tgt.side, unit: tgt.side + ":U" + (tgt.fi + 1), models: before.models, wounds_remaining: before.first, group: state},
+    modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange, cover: mods.cover, stationary: mods.stationary, charged: mods.charged, indirect: mods.indirect, spotted: mods.spotted, plunging: mods.plunging},
+    outcome: "damage_at_least", threshold: Math.max(1, lost), repeats: 1};
+  return {...res, ok: true, target: tgt.id, applied, lost, killed, parts, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: WHEngagement.namedDestroyed(G, r),
+    pAtLeast: r.pAtLeastDamage(Math.max(1, lost)), spec, before};
+}
 function resolveAttack(S, mv) {
   const att = S.units[mv.unit];
   let tgt = S.units[mv.target];
@@ -83,18 +129,17 @@ function resolveAttack(S, mv) {
     if(GAME!=="aos"&&isNaN(pw.strength))return {...res,note:"Non-numeric strength: "+v.raw.name};
     volley.push({weapon:pw,firers:v.firers});wnames.push({name:v.raw.name,models:v.firers});
   }
-  // Exact Precision allocation needs actual visibility and the mixed allocation group state.
-  if(GAME==="40k"&&volley.some(v=>v.weapon.precision)&&(tgt.attachedTo&&alive(S.units[tgt.attachedTo])||(tgt.leaders||[]).some(id=>alive(S.units[id]))))return {...res,note:"Precision against an attached group requires a visible character and legal allocation choice; use the reaction checker. No exact damage applied."};
-  // an attached leader cannot be picked out while its bodyguard lives, except by Precision attacks
-  if (GAME !== "aos" && tgt.attachedTo && alive(S.units[tgt.attachedTo]) && !volley.every(v => v.weapon.precision)) {
-    res.redirect = `${tgt.name} is attached to ${S.units[tgt.attachedTo].name}, so the attacks hit the bodyguard first.`; tgt = S.units[tgt.attachedTo];
-  }
+  // A living bodyguard and its characters are one target. A character can be picked out only by Precision.
+  const group = GAME === "40k" ? WHEngagement.attachedGroup(S, tgt) : [tgt];
+  const precise = group.length > 1 && volley.some(v => v.weapon.precision) && tgt !== group[0];
+  if (group.length > 1 && !precise && tgt !== group[0]) res.redirect = `${tgt.name} is attached to ${group[0].name}, so the attacks hit the bodyguard first.`;
   const td2 = datasheet(tgt); if (!td2) return {...res, note: "Profile not found for this unit; not resolved."};
   const md = mv.modifiers || {};
   const mods = {hit: +md.hit || 0, wound: +md.wound || 0, rerollHits: ["ones", "all"].includes(md.reroll_hits) ? md.reroll_hits : null,
                 rerollWounds: ["ones", "all"].includes(md.reroll_wounds) ? md.reroll_wounds : null, halfRange: !!md.half_range,
-                cover: !!md.cover && mv.type === "shoot", stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect, spotted: !!md.spotted, plunging: !!md.plunging && mv.type === "shoot",
+                cover: !!md.cover && (mv.type === "shoot" || GAME === "aos"), targetCharged: GAME === "aos" && S.turnCharges[tgt.id] === true, stationary: !!md.stationary && mv.type === "shoot", indirect: !!md.indirect, spotted: !!md.spotted, plunging: !!md.plunging && mv.type === "shoot",
                 charged: mv.type === "fight" && (S.turnCharges[att.id] === true || !!md.charged)};
+  if (group.length > 1) return resolveGroupAttack(S, mv, {res, att, tgt, group, precise, volley, wnames, mods});
   const before = {models: modelsAlive(tgt), first: firstWounds(tgt), wl: tgt.wl};
   const target=C.parseTarget(td2,GAME,{models:before.models,startingModels:tgt.models,leaders:leaderSheets(S,tgt)});
   if(target.compositionIssue||target.mixedDefense)return {...res,note:"Attack not resolved: "+(target.compositionIssue||"mixed defensive profiles require allocation-group rules not yet implemented")};
@@ -103,9 +148,9 @@ function resolveAttack(S, mv) {
   const lost = Math.min(before.wl, pickFromPmf(r.woundsLost, S.mode));
   tgt.wl = before.wl - lost;
   const killed = before.models - modelsAlive(tgt);
-  if (tgt.wl <= 0) { tgt.status = "destroyed"; tgt.engaged = []; S.order.forEach(id => { const u = S.units[id]; u.engaged = u.engaged.filter(x => x !== tgt.id); }); (tgt.leaders || []).forEach(l => { if (S.units[l]) S.units[l].attachedTo = null; }); }
+  if (tgt.wl <= 0) destroyUnit(S, tgt);
   if (mv.type === "fight" && alive(tgt) && !att.engaged.includes(tgt.id)) { att.engaged.push(tgt.id); tgt.engaged.push(att.id); }
-  const spec = {attacker: {army: att.side, unit: att.side+":U"+(att.fi+1), weapons: wnames}, target: {army:tgt.side,unit:tgt.side+":U"+(tgt.fi+1),models:before.models,starting_models:tgt.models,wounds_remaining:before.first},
+  const spec = {attacker: {army: att.side, unit: att.side+":U"+(att.fi+1), mode: mv.type, weapons: wnames}, target: {group: [{unit:tgt.side+":U"+(tgt.fi+1),models:before.models,first:before.first}],army:tgt.side,unit:tgt.side+":U"+(tgt.fi+1),models:before.models,starting_models:tgt.models,wounds_remaining:before.first},
                 modifiers: {hit: mods.hit, wound: mods.wound, reroll_hits: mods.rerollHits || "none", reroll_wounds: mods.rerollWounds || "none", half_range: mods.halfRange, cover: mods.cover, stationary: mods.stationary, charged: mods.charged, indirect: mods.indirect},
                 outcome: "damage_at_least", threshold: Math.max(1, lost), repeats: 1};
   return {...res, ok: true, target: tgt.id, applied, lost, killed, destroyed: tgt.status === "destroyed", expected: r.expectedDamage, pDestroy: r.pDestroy,
@@ -210,7 +255,7 @@ ${SIM.comp || ""}
 ${coreRules()}
 
 ATTACK MODIFIERS the page applies automatically from the datasheets (11th edition rules): Stealth and cover both give the target the "benefit of cover", which worsens the attacker's BS by 1 against ranged attacks (set "cover" true only when every target model is Infantry/Beasts/Swarm in a terrain area, or the target is not fully visible because of terrain); "-1 to be hit/wounded" abilities (including attached leaders' and enhancements'); Heavy +1 to hit (set "stationary" true when no model moved more than 3"); Lance +1 to wound after a charge; Indirect Fire (set "indirect" true when firing without line of sight: only unmodified 6s hit, or 4+ if "spotted" is also true because the unit stayed still and a friendly unit sees the target; the target always has cover); "plunging" true gives +1 BS when the firer is on terrain 3"+ high and the target is within 12". Do not add any of these again in "hit"/"wound".
-Attached leaders are listed with "attached leader of": attacks at them hit the bodyguard first unless every weapon has Precision.`;
+Attached leaders are listed with "attached leader of": a bodyguard and its characters are one target. Aim at the bodyguard to attack the unit. Aim at the character only with Precision weapons, which are then allocated to it first; other weapons hit the bodyguard first. A charge or fight by the unit engages its characters too, so give each attached character its own fight activation.`;
 }
 function historyText() {
   if (!SIM.turns.length) return "(no turns played yet)";
@@ -297,6 +342,8 @@ function resultText(r, mv) {
   if (r.kind === "charge") return `${r.success ? "Charge made" : "Charge failed"} (${r.distance}" needed, ${pfmt(r.p)} chance).`;
   if (r.kind === "shoot" || r.kind === "fight") {
     const t = S.units[r.target];
+    if (r.parts) { const hit = r.parts.filter(p => p.lost || p.id === r.target);
+      return `${r.redirect ? r.redirect + " " : ""}${r.lost} wound${r.lost === 1 ? "" : "s"} on the attached unit: ${hit.map(p => { const u = S.units[p.id]; return `${u.name} ${p.destroyed ? "destroyed" : `−${p.lost}${p.killed ? `, ${p.killed} model${p.killed === 1 ? "" : "s"} slain` : ""} (${u.wl}/${u.max} wounds left)`}`; }).join("; ")}. Expected ${fx(r.expected, 1)}; ${r.lost ? "at least this much" : "chance of any damage"} ${pfmt(r.pAtLeast)}${r.pDestroy == null ? "" : `; chance to destroy ${t.name} ${pfmt(r.pDestroy)}`}.`; }
     return `${r.redirect ? r.redirect + " " : ""}${r.lost} wound${r.lost === 1 ? "" : "s"} on ${t.name}${r.killed ? `, ${r.killed} model${r.killed === 1 ? "" : "s"} slain` : ""}${r.destroyed ? " — destroyed" : ` — ${t.wl}/${t.max} wounds left`} (expected ${fx(r.expected, 1)}; ${r.lost ? "at least this much" : "chance of any damage"} ${pfmt(r.pAtLeast)}${r.destroyed ? "" : `; chance to destroy it ${pfmt(r.pDestroy)}`})${r.applied && r.applied.length ? ` [applied: ${r.applied.join(", ")}]` : ""}.`;
   }
   return "";
@@ -453,6 +500,7 @@ async function loadSimList() {
     const sel = $("#sim-open");
     sel.hidden = !SIMLIST.length;
     sel.innerHTML = `<option value="">Open a saved simulation…</option>` + SIMLIST.map(x => `<option value="${esc(x.id)}">${esc(x.setup.fa)} vs ${esc(x.setup.fb)} · ${esc(String(x.created).slice(0, 10))}</option>`).join("");
+    if (typeof WHSavedItems !== "undefined" && $("#saved-sims")) { $("#saved-sims").hidden = !SIMLIST.length; $("#saved-sims-body").innerHTML = WHSavedItems.simsHtml(SIMLIST); }
     renderSimChecks();
   });
 }

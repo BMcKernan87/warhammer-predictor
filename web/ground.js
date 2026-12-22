@@ -120,15 +120,17 @@ async function saveMission() {
 function missionList() {
   const el = $("#mr-list"); if (!el) return;
   const mine = Object.values(MRULES).filter(x => x.game === GAME);
-  el.innerHTML = mine.length ? mine.map(x => `<li><b>${esc(x.name)}</b> <span class="src">${Math.round(x.text.length / 1000)}k characters · updated ${esc(String(x.updated).slice(0, 10))}</span></li>`).join("") : `<li class="src">None yet.</li>`;
+  el.innerHTML = mine.length ? mine.map(x => `<li><b>${esc(x.name)}</b> <span class="src">${Math.round(x.text.length / 1000)}k characters · updated ${esc(String(x.updated).slice(0, 10))}</span> <button type="button" class="lnk" data-mr-edit="${esc(x.name)}">Edit</button> ${x.stored && typeof WHSavedItems !== "undefined" ? WHSavedItems.button("missions", mrId(GAME, x.name), x.name) : ""}</li>`).join("") : `<li class="src">None yet.</li>`;
 }
 async function initMissions() {
   $("#mr-save").addEventListener("click", saveMission);
+  $("#mr-list").addEventListener("click", e => { const b = e.target.closest("[data-mr-edit]"), x = b && MRULES[mrId(GAME, b.dataset.mrEdit)]; if (!x) return;
+    $("#mr-name").value = x.name; $("#mr-text").value = x.text; $("#mr-st").textContent = `Editing ${x.name}. Save to replace it.`; $("#mr-text").focus(); });
   loadDeck().then(() => missionStatus());
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("input", missionStatus)); ["#fa", "#fb"].forEach(id => $(id).addEventListener("change", missionStatus));
   missionStatus(); missionList();
   const db = await DBP; if (!db) return;
-  db.collection("missions").onSnapshot(s => { s.docs.forEach(d => MRULES[d.id] = d.data()); missionStatus(); missionList(); });
+  db.collection("missions").onSnapshot(s => { Object.keys(MRULES).forEach(k => { if (MRULES[k].stored) delete MRULES[k]; }); s.docs.forEach(d => MRULES[d.id] = {...d.data(), stored: true}); missionStatus(); missionList(); });
 }
 
 // ---------- grounding tags ----------
