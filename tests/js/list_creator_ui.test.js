@@ -63,6 +63,21 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-use-a").click(); assert.equal(used.side, "a"); assert.equal(used.res.text, built); assert.equal(used.res.army, "Testers");
   w.document.querySelector("[data-lc-saved-del]").click();
   assert.equal(q("lc-saved").textContent, ""); assert.equal(JSON.parse(w.localStorage.getItem("wh-lc-saved-v1")).length, 0);
+  // my models: saved per army in this browser; "Only models I own" builds from them
+  assert.equal(q("lc-own-only").disabled, true, "nothing to build from until models are saved");
+  assert.match(q("lc-coll-n").textContent, /none saved/);
+  q("lc-coll-text").value = "10 Bone Warriors\nCryptek Lord\n3 Hunter Pack\nGrand Herald\nMystery Unit";
+  q("lc-coll-save").click();
+  assert.match(q("lc-coll-st").textContent, /Saved 4 units for Testers\. Not matched to a unit with points: Mystery Unit\./);
+  assert.deepEqual(JSON.parse(w.localStorage.getItem("wh-collection-v1")).armies["40k|Testers"], {"Bone Warriors": 10, "Cryptek Lord": 1, "Hunter Pack": 3, "Grand Herald": 1});
+  assert.equal(q("lc-own-only").checked, true, "saving models turns the option on");
+  assert.equal(q("lc-coll-text").value, "10 Bone Warriors\n1 Cryptek Lord\n1 Grand Herald\n3 Hunter Pack", "the box shows what was saved");
+  q("lc-go").click();
+  assert.match(q("lc-out").querySelector(".lc-owned").textContent, /Built only from models you own: \d of the 4 units you can field\./);
+  assert.ok(!/Scouts|Gate Engine|Iron Sentinels/.test(q("lc-text").value), "no unit outside the collection");
+  q("lc-own-only").checked = false; q("lc-go").click(); assert.equal(q("lc-out").querySelector(".lc-owned"), null);
+  q("lc-coll-clear").click();
+  assert.equal(JSON.parse(w.localStorage.getItem("wh-collection-v1")).armies["40k|Testers"], undefined); assert.equal(q("lc-own-only").disabled, true);
   q("lc-go").click();
   // a fun opponent from another army, then both into Matchup (A = this list, B = the opponent)
   armyNames = ["Testers", "Rivals"];
