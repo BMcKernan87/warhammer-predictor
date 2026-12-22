@@ -28,7 +28,7 @@ for e in items:
         m = re.match(r"^(?:Klassisch|Team|Classic)?\s*(.*?)\s+WARHAMMER 40K\s+\d+\.", lst)
         name = (m.group(1) if m else lst).strip().title() or e["id"]
     meta = {"event_id": e["id"], "name": name, "date": e["date"], "country": e.get("country", "DE"),
-            "rounds": max(rounds), "players": len(e["players"]), "ruleset": "11th edition (Herald, Jul-Nov 2026)",
+            "rounds": max(max(rounds), min(len(p[2]) for p in e["players"]) if len({len(p[2]) for p in e["players"]}) == 1 else 0), "players": len(e["players"]), "ruleset": "11th edition (Herald, Jul-Nov 2026)",
             "url": f"https://www.tabletop-herald.com/en/warhammer-40000/{e.get('country', 'de').lower()}/tournaments/{e['id']}",
             "collected": "2026-11-29", "method": "rendered public pages, card-based parser with battle points (browser, 2026-11-29)"}
     (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")

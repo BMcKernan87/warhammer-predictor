@@ -68,6 +68,15 @@ python tools/build_web_data.py data/private/aos_tabletop_herald web/data_aos.jso
 python tools/skill_check.py        # player-skill shift; update SKILL in web/ground.js only if the check still passes
 ```
 
+When the earlier raw events are not to hand (they are not in the cloud workspace), don't rebuild: add the new games and lists to
+the published counts, then score the forecasts as they were published on the new games.
+
+```
+python tools/forecast_check.py <new-events-root> web/data.json <extras-dir>/meta_world_40k.json   # before merging
+python tools/merge_results.py <new-events-root> web/data.json
+python tools/merge_unitfreq.py web/unitfreq_40k.json <new-unitfreq.json> <date>
+```
+
 Whenever `meta_40k.json` (and its winning lists) changes, rebuild the "Compare to winning lists" summary. It reads the
 staged page with the rules bundle and `meta_40k.json`, takes about 5 minutes, and its output goes next to the other
 `meta_*.json` extras, never into git:
