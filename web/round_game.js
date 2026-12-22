@@ -233,12 +233,12 @@
           }
           if(ca.length)token.chargeAuras=ca;
           // Battle Damaged (2026-12-22): a single-model unit's weapon uses a lower Attacks characteristic while it has
-          // N or more damage points. On unless cfg.battleDamaged is false; a Control characteristic change is not applied.
+          // N or more damage points (and a Control characteristic, if the table sets one). On unless cfg.battleDamaged is false.
           if(cfg.battleDamaged!==false&&g.models===1&&(g.members||[]).length===1){
             const bd=[];
             for(const a of g.members[0].unit?.abilities||[])if(/damage points/i.test(a.text||"")&&!/Declare:/i.test(a.text||""))
               for(const c of M.readEffect(a.text).clauses)if(c.kind==="battleDamaged"&&!c.cond?.length)bd.push({name:a.name,weapon:c.weapon,attacks:c.attacks,at:c.damagedAt,control:c.control});
-            if(bd.length){token.battleDamaged=bd;checks.add("Battle Damaged tables are applied to single-model units ("+bd.map(b=>b.weapon+" Attacks "+b.attacks+" from "+b.at+" damage points").join("; ")+" on "+g.name+"). A Control characteristic change in the same table is not applied.");}
+            if(bd.length){token.battleDamaged=bd;checks.add("Battle Damaged tables are applied to single-model units ("+bd.map(b=>b.weapon+" Attacks "+b.attacks+" from "+b.at+" damage points").join("; ")+" on "+g.name+"). A Control characteristic in the same table replaces the unit's from that point.");}
           }
         }
         if(!wounds||g.models>50||!Number.isFinite(g.move)||g.move<0){
@@ -445,6 +445,8 @@
       const g=pieces.get(u.id),left=E.alive(g,u.wounds);
       need(left,"Invalid wounds for "+u.id+".");
       Object.assign(u,left);
+      // AoS Battle Damaged: a damage table can set the Control characteristic (single-model units only)
+      if(aos&&u.models&&u.battleDamaged)for(const b of u.battleDamaged)if(b.control!=null&&u.max-u.wounds>=b.at)u.oc=b.control;
       if(u.manifestation){u.oc=0;
         if(!u.models){const m=mans.find(x=>x.token===u);if(m&&!m.gone){m.gone=turn;describe("spell",u,m.name+" is destroyed and removed from play (it does not count as a destroyed unit).",{magic:"manifestation",manifestation:m.id,destroyed:true});}}}
       if(aos)return;

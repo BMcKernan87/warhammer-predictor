@@ -224,6 +224,11 @@
     // (the threshold comes from strip as damagedAt); an optional Control characteristic beside it
     if((m=R(`^the Attacks characteristic of (?:its |this unit['’]s |the )?(.+?) is (\\d+|D3|D6|2D6)\\s*(?: and this unit has a Control characteristic of (\\d+))?$`))&&!/ for /.test(m[1]))
       return {kind:"battleDamaged",who:{ref:"self"},weapon:m[1].trim(),attacks:m[2].toUpperCase(),control:m[3]?+m[3]:null};
+    // a weapon with two profiles, written "<weapon>: <profile>" in the export: "... of its Fortcrusha Flail is 11 for
+    // Calamitous Sweep and 4 for Crushing Blow" gives one clause per profile
+    if((m=R(`^the Attacks characteristic of (?:its |this unit['’]s |the )?(.+?) is (\\d+) for (.+?) and (\\d+) for (.+?)$`)))
+      return {kind:"battleDamaged",who:{ref:"self"},weapon:m[1].trim()+": "+m[3].trim(),attacks:m[2],control:null,
+        also:{weapon:m[1].trim()+": "+m[5].trim(),attacks:m[4]}};
     // healing
     if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
     return null;
@@ -267,6 +272,7 @@
       if(pend){unread.push("(dice roll with no stated result)");pend=null;}
       if(c.kind==="upgrade"){const last=[...clauses].reverse().find(x=>x.kind==="mortal");if(last&&S.rollAt){last.upgrade={roll:S.rollAt.roll,at:S.rollAt.at,amount:c.amount};continue;}unread.push(raw);continue;}
       clauses.push({...c,cond:S.cond,dur:S.dur,range:S.range,wholly:!!S.wholly,companion:S.companion,side:S.side,kw:S.kw,rollAt:S.rollAt,...(onRoll?{onRoll}:{}),...(S.damagedAt!=null?{damagedAt:S.damagedAt}:{})});
+      if(c.also){const last=clauses[clauses.length-1];delete last.also;clauses.push({...last,...c.also});}
     }
     if(pend)unread.push("(dice roll with no stated result)");
     return {declare:D,clauses,unread,sentences:sentences.length};

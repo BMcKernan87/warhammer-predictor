@@ -17,7 +17,6 @@ test("reads the Battle Damaged shape and nothing that only looks like it",()=>{
   const k=M.readEffect("Effect: While this unit has 10 or more damage points, the Attacks characteristic of The Dread Mace is 4 and this unit has a Control characteristic of 10.").clauses[0];
   assert.equal(k.weapon,"Dread Mace");assert.equal(k.control,10);
   assert.equal(M.readEffect("Effect: The Attacks characteristic of its Crushing Jaws is 3.").clauses.length,0,"no threshold: not Battle Damaged");
-  assert.equal(M.readEffect("Effect: While this unit has 15 or more damage points, the Attacks characteristic of its Flail is 11 for Calamitous Sweep and 4 for Crushing Blow.").clauses.length,0);
   // the threshold never turns another effect into an always-on one
   assert.equal(M.readEffect("Effect: While this unit has 10 or more damage points, add 1 to hit rolls for attacks made by friendly units.").clauses.length,0);
 });
@@ -52,4 +51,21 @@ test("replay: the monster's weapon drops to its damaged Attacks once it has 10 d
     assert.ok(!off.frames.some(f=>f.events.some(e=>(e.notes||[]).some(n=>/battle damaged/.test(n)))));
   }
   assert.ok(seen>0,"the damaged profile is used at least once in 12 seeds");
+});
+
+test("split weapon profiles and a damaged Control characteristic",()=>{
+  const c=M.readEffect("Effect: While this unit has 15 or more damage points, the Attacks characteristic of its Fortcrusha Flail is 11 for Calamitous Sweep and 4 for Crushing Blow.").clauses;
+  assert.deepEqual(c.map(x=>[x.weapon,x.attacks,x.damagedAt]),[["Fortcrusha Flail: Calamitous Sweep","11",15],["Fortcrusha Flail: Crushing Blow","4",15]]);
+  assert.ok(c.every(x=>x.also===undefined));
+  // a brute whose table also drops its Control characteristic to 1
+  const slow={...brute,name:"Slow Brute",abilities:[{name:"Battle Damaged",phase:"Passive",type:"Special",
+    text:"Effect: While this unit has 10 or more damage points, the Attacks characteristic of its Crushing Jaws is 3 and this unit has a Control characteristic of 1."}]};
+  const o=()=>({...setup(),enemy:army({...rulesB,units:[...rulesB.units,slow]},{unit:aos.spearmen,models:20},{unit:slow,models:1})});
+  let seen=0;
+  for(let seed=1;seed<=12;seed++){
+    const sim=H.create(o(),{first:"own",layout:"Into the Fire",seed});for(let i=0;i<10;i++)sim.next();
+    for(const f of sim.frames){const b=f.units.find(u=>u.name==="Slow Brute");if(!b||!b.models)continue;
+      if(16-b.wounds>=10){assert.equal(b.oc,1,"damaged Control");seen++;}else assert.ok(b.oc==null||b.oc===5,"full Control "+b.oc);}
+  }
+  assert.ok(seen>0,"the brute reaches 10 damage points in some seed");
 });
