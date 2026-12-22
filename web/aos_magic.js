@@ -113,6 +113,9 @@
       if((m=s.match(/,? including (?:those made with |attacks made with )?Companion weapons$/i))){o.companion=true;s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (?:they are|it is|those friendly units are|that unit is) (wholly )?within (\d+)" of (this unit|the caster|the chanter|them)$/i))){o.range=+m[2];o.wholly=!!m[1];s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (?:they are|it is) (.{3,120})$/i))&&!/within \d+" of this unit/.test(m[1])){o.cond.push("while "+m[1]);s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/,? while (they|it) (have|has) (.{3,120})$/i))){o.cond.push("while "+m[1]+" "+m[2]+" "+m[3]);s=s.slice(0,-m[0].length);again=true;}
+      if((m=s.match(/ that charged in the same turn(?= that target|$)/i))){o.cond.push("charged this turn");s=s.replace(m[0],"");again=true;}
+      if((m=s.match(/,? while (?:they are|it is) (wholly )?within (\d+)" of (?:this unit|the caster|the chanter) and (.{3,80})$/i))){o.range=+m[2];o.wholly=!!m[1];o.cond.push("while "+m[3]);s=s.slice(0,-m[0].length);again=true;}
     }
     return {...o,core:s.trim()};
   }
@@ -120,6 +123,8 @@
    * the unit attacked), "mortal", "mortalDice", "order", "heal", "upgrade". */
   function readCore(core){
     core=core.charAt(0).toLowerCase()+core.slice(1);
+    // the export writes some ability names in capitals ("CRIT (2 HITS)"): the reader's shapes use "Crit (2 Hits)"
+    core=core.replace(/\bCRIT \((2 HITS|AUTO-WOUND|MORTAL)\)/g,(x,k)=>"Crit ("+{"2 HITS":"2 Hits","AUTO-WOUND":"Auto-wound",MORTAL:"Mortal"}[k]+")");
     let m;const R=(re)=>core.match(new RegExp(re,"i")),RS=(re)=>core.match(new RegExp(re));
     // hit / wound / save modifiers
     if((m=RS(`^(add|subtract) (\\d) (?:to|from) (hit|wound|save) rolls(?: and (hit|wound) rolls)? for (combat |shooting |melee |ranged )?attacks made by ${SUBJ}$`))||
@@ -143,8 +148,17 @@
       const k={attacks:"attacks",rend:"ap",damage:"extraDamage"}[m[3].toLowerCase()];
       return {kind:"attack",who:W,scope:SCOPE(m[5]),companionOnly:/companion/i.test(m[5]||""),mods:{[k]:SIGN(m[1])*+m[2]}};
     }
+    // "add 1 to the Attacks characteristic of friendly X units" (all their weapons) and "... of its melee weapons"
+    // after a condition on this unit ("If this unit is a KHAZALITE HOLDS unit, ...")
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) the (Attacks|Rend|Damage) characteristics? of ${SUBJ}$`))&&!/weapons$/.test(core)){
+      const W=who(m[4]);if(W&&W.ref!=="target"&&W.ref!=="self"){const k={attacks:"attacks",rend:"ap",damage:"extraDamage"}[m[3].toLowerCase()];return {kind:"attack",who:W,scope:null,mods:{[k]:SIGN(m[1])*+m[2]}};}}
+    if((m=RS(`^(add|subtract) (\\d) (?:to|from) the (Attacks|Rend|Damage) characteristics? of its (melee |ranged |Companion )?weapons$`))){
+      const k={attacks:"attacks",rend:"ap",damage:"extraDamage"}[m[3].toLowerCase()];
+      return {kind:"attack",who:{ref:"self"},scope:SCOPE(m[4]),companionOnly:/companion/i.test(m[4]||""),mods:{[k]:SIGN(m[1])*+m[2]}};}
     // ward-roll modifiers (M10): "Subtract 1 from ward rolls for enemy units"
     if((m=RS(`^(add|subtract) (\\d) (?:to|from) ward rolls for ${SUBJ}$`))){const W=who(m[3]);return W?{kind:"defence",who:W,scope:null,mods:{wardRoll:SIGN(m[1])*+m[2]}}:null;}
+    // a ward against one kind of attack only: "This unit has WARD (3+) against damage inflicted by shooting attacks"
+    if((m=RS(`^${SUBJ} (?:has|have) WARD \\((\\d)\\+\\) against damage inflicted by (combat|shooting) attacks$`))){const W=who(m[1]);return W?{kind:"defence",who:W,scope:SCOPE(m[3]),mods:{ward:+m[2]}}:null;}
     // wards
     if((m=RS(`^${SUBJ} (?:has|have) WARD \\((\\d)\\+\\)$`))){const W=who(m[1]);return W?{kind:"defence",who:W,scope:null,mods:{ward:+m[2]}}:null;}
     // Crit abilities
@@ -188,6 +202,20 @@
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) (the target|this unit|that unit|it|the caster)['’]s (?:casting )?power level(?:, to a (?:minimum|maximum) of \\d+)?$`)))return {kind:"power",who:who(m[3])||{ref:"target"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) the power level of (?:each target|the target)$`)))return {kind:"power",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^heal \\((\\d+|D3|D6)\\) each target$`)))return {kind:"heal",who:{ref:"target"},amount:m[1].toUpperCase()};
+    // listed for Pip and Rules in play, not in the attack calculator (2026-12-22): survive on a roll, fight twice,
+    // retaliation on unmodified saves, a PRIEST or WIZARD level granted, casting/chanting/unbinding roll modifiers
+    if((m=R(`^on a (\\d)\\+, (?:this unit|the target|it) is not destroyed(?: and any remaining damage points inflicted on it have no effect)?$`)))return {kind:"survive",who:{ref:"self"},need:+m[1]};
+    if((m=R(`^(?:(?:the first time )?(?:if )?this unit would be destroyed, )?before removing it from play, roll a dice$`)))return {kind:"dice",count:1,sides:6,survive:true};
+    if((m=R(`^(this unit|the target|it) can use 2 FIGHT abilities(?: this (?:phase|turn))?$`)))return {kind:"fightTwice",who:who(m[1])||{ref:"self"}};
+    if((m=R(`^each time you make an unmodified save roll of (\\d)(\\+)? for an? (combat |shooting )?attack that targets this unit, inflict (\\d+|D3|D6) mortal damage on the attacking unit(?: after .*)?$`)))
+      return {kind:"retaliate",who:{ref:"self"},scope:SCOPE(m[3]),save:+m[1],orMore:!!m[2],amount:m[4].toUpperCase()};
+    if((m=RS(`^(?:this unit|it) (?:has|have) (PRIEST|WIZARD) \\((\\d)\\)$`)))return {kind:"grant",who:{ref:"self"},keyword:m[1],level:+m[2]};
+    if((m=R(`^(add|subtract) (\\d) (?:to|from) (casting|chanting|unbinding|banishment) rolls for (this unit|the target|it|the caster|the chanter)$`)))
+      return {kind:"rollMod",who:who(m[4])||{ref:"target"},roll:m[3].toLowerCase(),value:SIGN(m[1])*+m[2]};
+    if((m=R(`^return (up to )?(\\d+|D3|D6) slain models? to (each target|the target unit|each target unit|the target|this unit|it)(?: that has a Health characteristic of (.+))?$`)))
+      return {kind:"return",who:who(m[3].replace(/ unit$/,""))||{ref:"target"},amount:m[2].toUpperCase(),upTo:!!m[1],health:m[4]||null};
+    if((m=R(`^(each target|the target|this unit|it) can (?:immediately )?move (?:a distance )?up to (\\d+|D6|D3|2D6)"?( and has FLY when it does so)?$`))||(m=R(`^(each target|the target|this unit|it) can move (\\d+|D6|D3|2D6)"$`)))
+      return {kind:"move",who:who(m[1])||{ref:"target"},distance:m[2].toUpperCase(),fly:!!m[3]};
     // healing
     if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
     return null;
@@ -215,6 +243,7 @@
         if(!pend){unread.push(raw);continue;}
         clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,sides:pend.sides||6,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;
       }
+      if(pend&&pend.survive&&c.kind==="survive"){pend=null;clauses.push({...c,cond:S.cond,dur:S.dur});continue;}
       if(pend){unread.push("(dice roll with no stated result)");pend=null;}
       if(c.kind==="upgrade"){const last=[...clauses].reverse().find(x=>x.kind==="mortal");if(last&&S.rollAt){last.upgrade={roll:S.rollAt.roll,at:S.rollAt.at,amount:c.amount};continue;}unread.push(raw);continue;}
       clauses.push({...c,cond:S.cond,dur:S.dur,range:S.range,wholly:!!S.wholly,companion:S.companion,side:S.side,kw:S.kw,rollAt:S.rollAt});
@@ -241,6 +270,13 @@
     else if(c.kind==="charge")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to charge rolls for "+(c.who.ref==="target"?"the target":c.who.ref+" units");
     else if(c.kind==="power")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the power level of "+tgt;
     else if(c.kind==="extra")s=c.what;
+    else if(c.kind==="return")s="return "+(c.upTo?"up to ":"")+c.amount+" slain model"+(c.amount==="1"?"":"s")+" to "+tgt+(c.health?" (Health "+c.health+")":"");
+    else if(c.kind==="move")s=tgt+" can move "+(/^\d+$/.test(c.distance)?"up to ":"")+c.distance+"\""+(c.fly?" with FLY":"");
+    else if(c.kind==="survive")s="not destroyed on a "+c.need+"+ (rolled when it would be destroyed)";
+    else if(c.kind==="fightTwice")s=tgt+" can fight twice";
+    else if(c.kind==="retaliate")s=c.amount+" mortal damage to the attacker on each unmodified save of "+c.save+(c.orMore?"+":"")+(c.scope==="melee"?" (combat attacks)":c.scope==="ranged"?" (shooting attacks)":"");
+    else if(c.kind==="grant")s=tgt+" has "+c.keyword+" ("+c.level+")";
+    else if(c.kind==="rollMod")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to "+c.roll+" rolls for "+tgt;
     else s=c.kind;
     return s+(c.range?" (within "+c.range+"\")":"")+(c.rollAt?" (on a "+c.rollAt.roll+" roll of "+c.rollAt.at+"+)":"")+(c.cond&&c.cond.length?" ["+c.cond.join("; ")+"]":"");
   }
