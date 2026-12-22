@@ -10,7 +10,9 @@ test("the current activity link and reopen() both open the activity again", asyn
   const w = dom.window, opened = [];
   w.WHLearning = {open: async m => { opened.push(m); }};
   w.eval(src);
-  await new Promise(r => setTimeout(r, 30));
+  // the page's own opening runs on DOMContentLoaded: wait for it, so a slow machine can't count it later
+  if (w.document.readyState === "loading") await new Promise(r => w.document.addEventListener("DOMContentLoaded", r));
+  for (let i = 0; i < 200 && !opened.length; i++) await new Promise(r => setTimeout(r, 10));
   const before = opened.length;
   w.document.querySelector('[data-activity="today"]').click();
   await new Promise(r => setTimeout(r, 10));

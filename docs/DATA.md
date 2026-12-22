@@ -1775,3 +1775,12 @@ unchanged. Listhammer was not read (its robots.txt still disallows Claude; see 2
 - **Where you lose points** (Today, both games). Averages your points minus theirs by round and by column over your own score
   sheets, and counts the reasons you tapped. A round counts only when all four boxes are filled; a blank is not a 0. Under five
   games it says so. It states no cause and makes no forecast. Sheets live in the private coaching record and its backups.
+- **One list against all eight practice opponents** (Prepare, `web/gauntlet.js`, both games). For each unit, the expected share of
+  it that the other side's best two units remove in one activation each (`volleyDamage`, full strength, better of shooting and
+  fighting, capped at the unit), averaged by points, in both directions; opponents are listed by the difference, hardest first.
+  Range, terrain, mission, stratagems, commands and turn order are left out and the practice lists' points are unchecked, so the
+  page says it compares opponents and is not a chance to win. It has not been tested against results.
+- **Swaps** on the same measure, for all eight or one opponent. One plain unit at a time (never a character, an attached or
+  enhanced unit, or a transport), for a unit of the same army within the spare points. A swap is shown only if the edited text reads
+  back as exactly that swap, `listCheck` raises nothing new, and no role held by one unit alone is lost. Upgrades and special
+  abilities are not weighed. "Only models I own" uses the List creator's collection when one is saved. `tests/js/gauntlet.test.js`.

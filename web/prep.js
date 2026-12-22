@@ -73,6 +73,7 @@
     return `<div class="pip-card"><h3>Opponents to prepare for · ${sys(c.game)}</h3>
       <div class="tools"><button type="button" class="go sm" data-prep-session>Prepare for a game</button></div>
       <p class="src">Eight different ways an opponent tries to win. Practise against all of them, not only mirror matches. ${esc(PF().NOTE)}</p>
+      <details class="pip-plan-opp" data-gauntlet-card${ui.gauntlet ? " open" : ""}><summary><b>Check your list against all eight</b> · and find a swap</summary><div data-gauntlet></div></details>
       ${PF().list(c.game).map(p => `<details class="pip-plan-opp"><summary><b>${esc(p.plan)}</b> · ${esc(p.faction)}${p.detachment ? " · " + esc(p.detachment) : ""}</summary>
         <p><b>How it tries to win</b></p><ul>${p.goals.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
         <p><b>Replies to expect</b></p><ul>${p.replies.map(g => `<li>${esc(g)}</li>`).join("")}</ul>
@@ -198,6 +199,11 @@
       else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
       el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
+      const gl = el.querySelector("[data-gauntlet]");
+      if (gl && root.WHGauntlet && typeof gauntletCtx === "function") {
+        root.WHGauntlet.mount(gl, gauntletCtx(h), c.opp === "a" ? "b" : "a");
+        gl.parentNode.addEventListener("toggle", () => { ui.gauntlet = gl.parentNode.open; });
+      } else gl?.parentNode.remove();
       const sh = el.querySelector("[data-prep-sessionhost]");
       if (sh && root.WHPrepSession) mountSession(sh);
       const pb = ui.open?.kind === "form" && ui.open.b?.id ? ui.open.b : null, host = el.querySelector("[data-pb-counterplay]");
