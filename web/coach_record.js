@@ -737,7 +737,7 @@
     // Link a game to a playbook ("" clears it). Fills an empty opponent and mission from the playbook, and
     // takes the playbook's army and version while the game has nothing recorded yet. A playbook for another
     // system, or written for a different saved army once the game has started, is refused.
-    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review); }
+    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet); }
     function applyPlaybook(g, playbookId) {
       if (!playbookId) { delete g.playbookId; return true; }
       const pb = rec.playbooks?.[playbookId];
@@ -1138,6 +1138,17 @@
         rec.assignments[a.id] = a;
         dirty.add("profile"); save();
         return clone(a);
+      },
+      // Score sheet (points by round, command points, rules used): cleaned by WHScoreSheet, stored on the game.
+      saveSheet(gameId, sheet) {
+        const X = root.WHScoreSheet || (node && require("./score_sheet.js"));
+        if (!X || !refreshLocal()) return null;
+        const g = rec.games[gameId];
+        if (!g) return null;
+        g.sheet = X.clean(sheet);
+        g.updated = Math.max(now(), (g.updated ?? -1) + 1);
+        dirty.add("profile"); save();
+        return clone(g.sheet);
       },
       // Postgame review (phase 2 R4, WC-049): up to three bookmarked decisions,
       // assumptions, what worked and failed, dice recorded with their odds, one

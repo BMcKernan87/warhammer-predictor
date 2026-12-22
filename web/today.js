@@ -249,6 +249,10 @@
     return `<p data-today-lessons><b>${linked.some(g => g.tableLesson.ref?.course) ? "Practice" : "Replay"} cues · self-reported</b><br>${counts.join(" · ")}<span class="src">These reports track what you noticed. They do not grade your play.</span></p>`;
   }
 
+  // Where you lose points: averages over your own score sheets (score_sheet.js).
+  function lossCard(c) {
+    return root.WHScoreSheet ? `<div class="pip-card" data-today-loss><h3>Where you lose points</h3>${root.WHScoreSheet.patternHtml(R().games(c.game), c.game)}</div>` : "";
+  }
   function reviewCard(c, items) {
     const S = R(), game = c.game, today = S.today(), games = S.games(game);
     const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
@@ -264,6 +268,7 @@
           <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
             ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
           </div>${status}</form>
+        ${root.WHScoreSheet ? `<details data-today-sheet="${esc(g.id)}"><summary>Score by round${g.sheet ? (t => t.recorded ? ` · ${t.me}–${t.opp}` : "")(root.WHScoreSheet.totals(g.sheet)) : ""}</summary>${root.WHScoreSheet.tableHtml(g.sheet, game)}</details>` : ""}
         ${skills.length ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
           <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
           <label>Round<input name="round" inputmode="numeric" maxlength="2"></label>
@@ -416,7 +421,7 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
-      ${reviewCard(c, items)}${courseCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
+      ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
     // M7: the open matchup session, for the planned game
     const mpHost = el.querySelector("[data-today-mp-host]");
@@ -526,6 +531,16 @@
           ? "Save your changes before retrying." : a?.course ? retryCourse(a) : root.retryTableLesson(game, b.dataset.todayRetry);
       };
     }
+    // Score by round: each box saves on change; the form fields around it are left alone.
+    for (const host of el.querySelectorAll("[data-today-sheet]")) host.onchange = e => {
+      const X = root.WHScoreSheet;
+      e.stopPropagation();
+      if (!e.target.dataset.sheet || !X) return;
+      const g = S.games(game).find(x => x.id === host.dataset.todaySheet); if (!g) return;
+      const sheet = S.saveSheet(g.id, X.put(g.sheet, e.target.dataset.sheet, e.target.value)), t = X.totals(sheet);
+      host.querySelector("[data-sheet-total]").textContent = `Saved. Total ${t.me}–${t.opp}.` + X.checks(sheet, game).map(x => " " + x).join("");
+      const loss = el.querySelector("[data-today-loss]"); if (loss) loss.innerHTML = "<h3>Where you lose points</h3>" + X.patternHtml(S.games(game), game);
+    };
     el.onsubmit = e => {
       e.preventDefault();
       const f = e.target, v = k => f.elements.namedItem(k)?.value || "";
