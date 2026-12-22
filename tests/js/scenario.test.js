@@ -8,6 +8,15 @@ const d4={calc:C,rip:R,ab:AB,ac:AC,loadout:X.loadout},da={calc:C,aos:AOS};
 const close=(a,b,msg,eps=1e-9)=>assert.ok(Math.abs(a-b)<=eps*Math.max(1,Math.abs(b)),`${msg}: got ${a}, expected ${b}`);
 const binTail=(n,p,k)=>{let t=0,c=1;for(let i=0;i<=n;i++){if(i>=k)t+=c*p**i*(1-p)**(n-i);c=c*(n-i)/(i+1);}return t;};
 
+// optional buffs per side (the attack calculator's list): +1 to hit for the Boyz makes each attack 5/6 x 2/3 x 1/2;
+// the charge flags stay the scenario's own (a ticked "charged" on a fight is ignored)
+{
+  const r=S.run({game:"40k",attacker:{unit:X.boyz,models:20},target:{unit:X.leader,models:1},attack:"fight",reply:"none",buffs:{A:{hit:true,charged:true,wound:false}}},d4);
+  close(r.first.pDestroy,binTail(60,5/18,4),"chance the Leader dies with +1 to hit");
+  assert.equal(r.buffed,X.boyz.name+": +1 to hit");
+  const plain=S.run({game:"40k",attacker:{unit:X.boyz,models:20},target:{unit:X.leader,models:1},attack:"fight",reply:"none"},d4);
+  close(plain.first.pDestroy,binTail(60,2/9,4),"without buffs"); assert.equal(plain.buffed,"");
+}
 // datasheet sizes: 40K from the points rows, AoS the unit size and reinforced (not for a HERO or MONSTER)
 assert.deepEqual(S.sizes("40k",X.boyz),[20]);
 assert.deepEqual(S.sizes("aos",Y.spearmen),[10,20]);

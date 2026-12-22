@@ -41,6 +41,14 @@ const tick=()=>new Promise(r=>setTimeout(r,0));
     assert.match(out(),/^Leader strikes first against 12 Boyz/);
     sel("reply").value="none";fire(sel("reply"));await tick();
     assert.equal(sel("first"),null);assert.match(out(),/No reply/);
+    // optional buffs per side: the attack calculator's list (charge flags left to the scenario); ticking one changes the numbers
+    assert.ok(el.querySelector('details.sc-buffs [data-sc="A-buff-hit"]'));
+    assert.equal(el.querySelector('[data-sc="A-buff-charged"]'),null);
+    const plain=out();sel("A-buff-hit").checked=true;fire(sel("A-buff-hit"));await tick();
+    assert.notEqual(out(),plain);assert.match(out(),/with the buffs ticked for each side \(Boyz: \+1 to hit\)/);
+    assert.match(el.querySelector("details.sc-buffs summary").textContent,/buffs \(1\)/);
+    sel("A-buff-rerollHits").value="ones";fire(sel("A-buff-rerollHits"));await tick();
+    assert.match(out(),/Boyz: \+1 to hit, Re-roll hits 1s/);
     // tables scroll sideways on a phone; nothing uses the forbidden name
     el.querySelectorAll("table").forEach(t=>assert.ok(t.parentElement.classList.contains("scroll")));
     // AoS: switching game resets to that game's armies

@@ -79,7 +79,8 @@ Objective: accurate opponent scouting, list-specific matchup preparation and act
 - [x] Scenario sub-tab (`web/scenario.js`, DATA.md "Matchup scenarios"): any unit of any army at a chosen model count attacks any other unit (charge and fight, fight, or shoot), and the target replies with whatever survives. 40K and AoS, exact over the first strike's casualties. Who strikes first is the user's choice when both fight; STRIKE-FIRST / Fights First abilities are pointed out, not applied.
 - [x] AoS Scoring sub-tab: "Copy decision prompt for Pip", as on the 40K side.
 - [x] AoS command checks in Rule checks (`web/aos_commands.js`, DATA.md "AoS core rules and commands"): all ten General's Handbook 2026-27 commands, read from the core rules page in a browser on 2026-12-17, with exact odds for Rally, Redeploy, At the Double, Counter-charge, Forward to Victory, Power Through and Magical Intervention, and the CP budget. Pip now gets an AoS core rules block, as 40K prompts do. Two of them are in the five-round replay (see below).
-- [ ] Scenario: optional buffs (as in the attack calculator), damaged 40K profiles, a chosen casualty order.
+- [x] Scenario: optional buffs per side, the attack calculator's list (2026-12-22).
+- [ ] Scenario: damaged 40K profiles, a chosen casualty order.
 
 ## Coaching principles and reported December changes (2026-12-10)
 - [x] Five coaching principles in Pip's method and prompts (`web/coaching.js`, DATA.md "How Pip coaches"): intent, macro and archetype, tempo with a course correction, micro checks on battle cards, preparation and the calm line under pressure. Game plans carry archetype, tempo and `if_behind`; plan cards run a coaching check and a mission-fit fact. Prompt version `pip-tactical-4`.

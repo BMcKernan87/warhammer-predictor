@@ -86,7 +86,9 @@
     const targetFirst=spec.first==="target"&&amode==="melee"&&reply==="melee";
     // buffs the scenario itself sets: the charge (40K Lance, AoS Charge +1 Damage); in AoS the defender's
     // Anti-charge weapons get +1 Rend against a unit that charged this turn
-    const aBuffs=charged?{charged:true}:{},bBuffs=charged&&game==="aos"?{targetCharged:true}:{};
+    // plus any buffs the user ticks for each side (the attack calculator's list, spec.buffs.A / spec.buffs.B)
+    const own=w=>{const b={...((spec.buffs||{})[w]||{})};delete b.charged;delete b.targetCharged;for(const k of Object.keys(b))if(!b[k])delete b[k];return b;};
+    const aBuffs={...own("A"),...(charged?{charged:true}:{})},bBuffs={...own("B"),...(charged&&game==="aos"?{targetCharged:true}:{})};
     const cache=new Map();
     const unit=(who,n)=>{const k=who+"|"+n;if(!cache.has(k))cache.set(k,unitOf(game,who==="A"?A.unit:B.unit,n,who,deps));return cache.get(k);};
     const UA=unit("A",nA),UB=unit("B",nB);
@@ -116,7 +118,10 @@
     }
     const notes=[damagedNote(second.mode==="none"?null:(second.who==="A"?A.unit:B.unit))].filter(Boolean);
     const sf={A:strikeFirstNames(game,A.unit),B:strikeFirstNames(game,B.unit)};
-    return {status:"ok",version:VERSION,game,attack,reply,targetFirst,charged,
+    const BL=((game==="aos"?(AOS(deps)||{}).attack:AC(deps))||{}).BUFFS||[];
+    const bl=w=>Object.entries(own(w)).map(([k,v])=>{const f=BL.find(x=>x.key===k);if(!f)return k;const l=f.label.replace(/\s*\(.*\)$/,"");return f.type==="pick"?l+" "+((f.opts.find(o=>o[0]===String(v))||[])[1]||v):l;});
+    const buffed=[bl("A").length?A.unit.name+": "+bl("A").join(", "):"",bl("B").length?B.unit.name+": "+bl("B").join(", "):""].filter(Boolean).join("; ");
+    return {status:"ok",version:VERSION,game,attack,reply,targetFirst,charged,buffed,
       names:{A:A.unit.name,B:B.unit.name},models:{A:nA,B:nB},wounds:{A:targetFirst?s1.wounds:(s2&&s2.wounds),B:targetFirst?(s2&&s2.wounds):s1.wounds},
       order:[first.who,second.who],first:s1,second:s2,strikeFirst:sf,notes,
       expectedLeft:{[first.who]:first.n-(s2&&s2.status==="ok"?s2.expectedModels:0),[second.who]:second.n-s1.expectedModels}};
@@ -160,20 +165,22 @@ ${[left("A"),left("B")].filter(Boolean).length?`<p class="src">${esc([left(f),le
 ${sfNote.map(x=>`<p class="warn">${esc(x)}</p>`).join("")}
 ${R.notes.map(x=>`<p class="src">${esc(x)}</p>`).join("")}
 ${nmod.length?`<p class="src">Not included (a condition, choice, aura or rule the page can't check): ${esc(nmod.join("; "))}.</p>`:""}
-<p class="src">Exact dice maths from the datasheets${R.game==="aos"?" and warscrolls":""}: one activation each, ${R.charged?"the charge assumed to succeed (the Rule checks tab has the charge odds), ":""}no army, detachment, formation, command, spell or aura buffs (add those in the Attack calculator). The reply is computed for every number of survivors and weighted by its chance; survivors keep the special weapons while there are enough models. ${R.game==="aos"?"In the combat phase the active player picks first, then the players alternate; STRIKE-FIRST units fight before others.":""}</p>`;
+<p class="src">Exact dice maths from the datasheets${R.game==="aos"?" and warscrolls":""}: one activation each, ${R.charged?"the charge assumed to succeed (the Rule checks tab has the charge odds), ":""}${R.buffed?"with the buffs ticked for each side ("+R.buffed+"), and ":""}no other army, detachment, formation, command, spell or aura buffs. The reply is computed for every number of survivors and weighted by its chance; survivors keep the special weapons while there are enough models. ${R.game==="aos"?"In the combat phase the active player picks first, then the players alternate; STRIKE-FIRST units fight before others.":""}</p>`;
   }
 
   // Panel controller (browser). ctx(): {game, armies:[names], rulesFor(name)->Promise<rules>, deps}
   const DEFAULTS={"40k":{A:["Orks","Boyz",20],B:["Necrons","C’tan Shard of the Nightbringer",1]},aos:{A:["Orruk Warclans","Ardboyz",10],B:["Soulblight Gravelords","Blood Knights",5]}};
   function mount(el,ctx,esc){
-    const st={game:null,A:{army:"",unit:"",models:null},B:{army:"",unit:"",models:null},attack:"charge",reply:"melee",first:"attacker",rules:{},busy:false};
+    const st={game:null,buffs:{A:{},B:{}},A:{army:"",unit:"",models:null},B:{army:"",unit:"",models:null},attack:"charge",reply:"melee",first:"attacker",rules:{},busy:false};
     const load=async army=>{if(!army)return null;if(!st.rules[st.game+"|"+army])st.rules[st.game+"|"+army]=Promise.resolve(ctx().rulesFor(army)).catch(()=>null);return st.rules[st.game+"|"+army];};
     const unitsOf=r=>(r&&r.units||[]).filter(u=>(u.weapons||[]).length).slice().sort((a,b)=>a.name.localeCompare(b.name));
     async function reset(){
       const c=ctx();st.game=g(c.game);const d=DEFAULTS[st.game],arm=c.armies||[];
       for(const w of ["A","B"]){const [army,unit,n]=d[w],ok=arm.includes(army);st[w]={army:ok?army:arm[w==="A"?0:Math.min(1,arm.length-1)]||"",unit:ok?unit:"",models:ok?n:null};}
-      st.attack="charge";st.reply="melee";st.first="attacker";
+      st.attack="charge";st.reply="melee";st.first="attacker";st.buffs={A:{},B:{}};
     }
+    // the attack calculator's buffs for this game, without the charge flags the scenario sets itself
+    const buffList=()=>((st.game==="aos"?(AOS(ctx().deps)||{}).attack:AC(ctx().deps))||{}).BUFFS||[];
     async function draw(){
       const c=ctx();if(g(c.game)!==st.game)await reset();
       const R={A:await load(st.A.army),B:await load(st.B.army)},opts={};
@@ -185,21 +192,27 @@ ${nmod.length?`<p class="src">Not included (a condition, choice, aura or rule th
       }
       const both=st.attack!=="shoot"&&st.reply==="melee";if(!both)st.first="attacker";
       let res=null;
-      if(st.A.u&&st.B.u){try{res=run({game:st.game,attacker:{unit:st.A.u,models:st.A.models},target:{unit:st.B.u,models:st.B.models},attack:st.attack,reply:st.reply,first:st.first},c.deps);}catch(e){res={status:"error",reason:String(e.message||e)};}}
+      if(st.A.u&&st.B.u){try{res=run({game:st.game,attacker:{unit:st.A.u,models:st.A.models},target:{unit:st.B.u,models:st.B.models},attack:st.attack,reply:st.reply,first:st.first,buffs:st.buffs},c.deps);}catch(e){res={status:"error",reason:String(e.message||e)};}}
       const armySel=w=>`<label>${w==="A"?"Attacker's army":"Target's army"}<select data-sc="${w}-army">${(c.armies||[]).map(a=>`<option${a===st[w].army?" selected":""}>${esc(a)}</option>`).join("")}</select></label>`;
       const unitSel=w=>`<label>${w==="A"?"Attacking unit":"Target unit"}<select data-sc="${w}-unit">${opts[w].map(u=>`<option${u.name===st[w].unit?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label>`;
       const modelsIn=w=>`<label>Models<input type="number" min="1" max="60" value="${st[w].models}" data-sc="${w}-models" aria-label="${w==="A"?"Attacking":"Target"} models"><span class="src" style="text-transform:none;letter-spacing:0;font-weight:400">Datasheet size${st[w].sizes.length>1?"s":""}: ${st[w].sizes.join(" or ")}</span></label>`;
+      const BL=buffList().filter(f=>!["charged","targetCharged"].includes(f.key));
+      const nb=w=>Object.values(st.buffs[w]).filter(Boolean).length;
+      const buffBox=w=>BL.length?`<details class="sc-buffs"${nb(w)?" open":""}><summary>${w==="A"?"Attacker's":"Target's"} buffs${nb(w)?" ("+nb(w)+")":""}</summary>${BL.map(f=>f.type==="pick"
+        ?`<label>${esc(f.label)}<select data-sc="${w}-buff-${f.key}">${f.opts.map(([v,l])=>`<option value="${esc(v)}"${String(st.buffs[w][f.key]||"")===v?" selected":""}>${esc(l)}</option>`).join("")}</select></label>`
+        :`<label class="chk"><input type="checkbox" data-sc="${w}-buff-${f.key}"${st.buffs[w][f.key]?" checked":""}> ${esc(f.label)}</label>`).join("")}</details>`:"";
       const odd=w=>st[w].u&&!st[w].sizes.includes(st[w].models)?`<p class="warn">${esc(st[w].unit)}: ${st[w].models} is not a datasheet unit size (use it for a unit that has already lost models).</p>`:"";
-      el.innerHTML=`<div class="grid2 sc-pick"><fieldset class="whatif"><legend>Attacker</legend>${armySel("A")}${unitSel("A")}${modelsIn("A")}</fieldset>
-<fieldset class="whatif"><legend>Target</legend>${armySel("B")}${unitSel("B")}${modelsIn("B")}</fieldset></div>
+      el.innerHTML=`<div class="grid2 sc-pick"><fieldset class="whatif"><legend>Attacker</legend>${armySel("A")}${unitSel("A")}${modelsIn("A")}${buffBox("A")}</fieldset>
+<fieldset class="whatif"><legend>Target</legend>${armySel("B")}${unitSel("B")}${modelsIn("B")}${buffBox("B")}</fieldset></div>
 <div class="grid2"><label>Attack<select data-sc="attack"><option value="charge"${st.attack==="charge"?" selected":""}>Charge, then fight</option><option value="fight"${st.attack==="fight"?" selected":""}>Fight (already in combat)</option><option value="shoot"${st.attack==="shoot"?" selected":""}>Shoot</option></select></label>
 <label>Target's reply<select data-sc="reply"><option value="melee"${st.reply==="melee"?" selected":""}>Fights back</option><option value="ranged"${st.reply==="ranged"?" selected":""}>Shoots back (its next turn)</option><option value="none"${st.reply==="none"?" selected":""}>No reply</option></select></label>
 ${both?`<label>Who strikes first<select data-sc="first"><option value="attacker"${st.first==="attacker"?" selected":""}>Attacker</option><option value="target"${st.first==="target"?" selected":""}>Target (${st.game==="aos"?"STRIKE-FIRST":"Fights First"})</option></select></label>`:""}</div>
 ${odd("A")}${odd("B")}
 <div class="sc-out" aria-live="polite">${res?html(res,esc):'<p class="src">Choose both units.</p>'}</div>`;
       el.querySelectorAll("[data-sc]").forEach(x=>x.addEventListener("change",()=>{
-        const [w,k]=x.dataset.sc.split("-");
+        const [w,k,...rest]=x.dataset.sc.split("-");
         if(!k)st[w]=x.value;
+        else if(k==="buff"){const key=rest.join("-");st.buffs[w][key]=x.type==="checkbox"?x.checked:x.value;}
         else if(k==="army"){st[w].army=x.value;st[w].unit="";st[w].models=null;}
         else if(k==="unit"){st[w].unit=x.value;st[w].models=null;}
         else st[w].models=Math.max(1,Math.min(60,Math.floor(+x.value||1)));
