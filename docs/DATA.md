@@ -1762,3 +1762,16 @@ unchanged. Listhammer was not read (its robots.txt still disallows Claude; see 2
   (`WHNav.reopen`). `tests/js/game_switch.test.js`.
 - **Backups include List creator saved lists** (`wh-lc-saved-v1`).
 - **The Ork example list** drops one Gretchin unit: 1,980 points on the 2026-12-15 export (it was 2,025).
+- **Matchup on a phone** (`web/compact.js`). Up to 700px wide, an army whose list has been read closes to one line (source,
+  points, groups, number of things to check) with Edit; List composition starts closed; the shortcut captions go. At every
+  width the forecast line and Pip's answer now sit above the two lists. The 40K example page went from about 13,100px
+  (8,700px with the unit sheets closed) to about 3,700px at 400px wide.
+- **Table mode runs a game** (`web/tabletop.js`, `web/score_sheet.js`). Points by round in the system's two columns (40K primary
+  and secondary; AoS battleplan and battle tactic), command points for both sides, and the rules, abilities and stratagems
+  your saved list can use in the chosen phase and turn (`WHReminders.atTable`, the Reminders readers), with a tick for
+  once-per-battle rules kept on that game. Command points are a counter: "both gain 1" (40K Command phase) and "both to 4"
+  (AoS round start, underdog +1 by hand) are shortcuts, and spending is not deducted for you. A 40K column over 15 in a round
+  is questioned, not corrected.
+- **Where you lose points** (Today, both games). Averages your points minus theirs by round and by column over your own score
+  sheets, and counts the reasons you tapped. A round counts only when all four boxes are filled; a blank is not a 0. Under five
+  games it says so. It states no cause and makes no forecast. Sheets live in the private coaching record and its backups.

@@ -39,6 +39,7 @@
  #pip-start .pip-heading>label{width:100%}
  .pip-card{padding:12px}
 }
+@media(max-width:700px){#pip-start .pip-shortcuts span{display:none}#pip-start .pip-shortcuts button{min-height:44px;padding:9px 11px}}
 @media(max-width:520px){
  .pip-load select,.pip-heading label{max-width:100%;min-width:0}
  .pip-load{display:grid;grid-template-columns:minmax(0,1fr) auto auto}

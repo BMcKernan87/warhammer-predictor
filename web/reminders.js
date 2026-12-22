@@ -138,7 +138,7 @@
   }));
 
   // ---------- build the reminder items ----------
-  function build(rules, m, detNames) {
+  function build(rules, m, detNames, faction = S.f) {
     const items = [], add = (kind, name, src, text, phases, turn, extra = {}) => {
       const win = extra.win || Object.fromEntries([...phases].map(p => [p, [turn, stepOf(kind === "Stratagem" ? part(text, "WHEN") || text : text, p)]]));
       items.push({kind, name, src, text: String(text || ""), once: /once per (?:battle|game)\b(?![ -]round)/i.test(name + " " + text), ...extra, win, phases: Object.keys(win)});
@@ -153,7 +153,7 @@
     const st = Object.fromEntries(Object.entries((TIM && TIM.strats) || {}).map(([a, v]) => [kname(a), v]));
     const at = a => st[kname(a)] || {};
     // chapters share the Space Marines rules file (id "SM") and can take every Space Marine detachment
-    const cur = Object.assign({}, rules.id === "SM" ? at("Space Marines") : {}, at(rules.faction), kname(S.f) !== kname(rules.faction) ? at(S.f) : {});
+    const cur = Object.assign({}, rules.id === "SM" ? at("Space Marines") : {}, at(rules.faction), kname(faction) !== kname(rules.faction) ? at(faction) : {});
     // army rule: Faction abilities, once
     const fac = new Map();
     for (const u of (units.size ? [...units.values()].map(x => x.unit) : rules.units)) for (const a of u.abilities || []) if (a.type === "Faction" && a.text && !fac.has(a.name)) fac.set(a.name, a.text);
@@ -341,6 +341,29 @@
       <nav class="rm-jump" aria-label="Jump to phase">${groups.map(([i, name]) => `<a href="#reminders" data-jump="rm-aos-${i}">${name}</a>`).join("")}</nav>
       ${groups.map(([i, name, list]) => `<section class="rm-ph" id="rm-aos-${i}"><h3>${name}</h3>${list.map(card).join("")}</section>`).join("")}`;
   }
+  /* Tabletop mode: what one army can do in one phase, from the same readers as this tab. turn: "your" or "opp".
+   * 40K phases: cmd mov sht chg fgt end; AoS phases by name (Hero, Movement, ... Priority roll). Rules that no unit in the
+   * list can use are left out. Always-on rules and untimed AoS rules stay on this tab only. */
+  const TABLE_40K = {Command: "cmd", Movement: "mov", Shooting: "sht", Charge: "chg", Fight: "fgt"};
+  const TABLE_AOS = {"Priority roll": 1, Hero: 2, Movement: 3, Shooting: 4, Charge: 5, Combat: 6};
+  async function atTable(army, phase, turn) {
+    const rules = await rulesFor(army.faction); if (!rules) return [];
+    const m = matchUnits(rules, army.text || "", [], null), mine = t => t === "either" || t == null || t === turn;
+    if (army.game === "aos") {
+      const s = {fa: army.faction, da: army.detachments || "", la: army.text || "", ma: army.mission || "", lay: army.layout || ""};
+      const got = aosItems(s, "a", rules, m, deck()).items;
+      return (got[TABLE_AOS[phase]] || []).concat(got[8].filter(x => x.source === "Core command")).filter(x => mine(x.turn))
+        .map(x => ({id: "aos|" + army.faction + "|" + x.name, name: x.name, src: x.source, text: x.text, tag: x.source === "Core command" ? "Command" : "", once: x.once, step: "", timed: x.turn != null}));
+    }
+    await timings();
+    const k = TABLE_40K[phase], known = (rules.detachments || []).map(d => d.name);
+    const dets = String(army.detachments || "").split(" + ").map(d => known.find(n => norm(n) === norm(detAlias(d)))).filter(Boolean);
+    const ord = {start: 0, during: 1, end: 2};
+    return build(rules, m, dets, army.faction).filter(it => it.win[k] && mine(it.win[k][0]) && !it.noUnit)
+      .sort((a, b) => (a.kind === "Core rule") - (b.kind === "Core rule") || ord[a.win[k][1]] - ord[b.win[k][1]])
+      .map(it => ({id: army.faction + "|" + it.kind + "|" + it.name, name: it.name, src: it.src, text: it.text, tag: /stratagem/i.test(it.kind) ? it.cp + " CP" : it.kind,
+        once: it.once, step: it.win[k][1] === "during" ? "" : it.win[k][1] === "start" ? "Start of phase" : "End of phase", timed: true}));
+  }
   function render() {
     const out = q("rm-out"); if (!out) return;
     const my = ++busy;
@@ -433,5 +456,5 @@
     show();
   }
   window.initReminders = init;
-  window.WHReminders = {render, aosItems, aosTurn, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
+  window.WHReminders = {render, atTable, aosItems, aosTurn, phasesOf, turnOf, stepOf, whenTurn, vocabOf, attackSide, targetKeys, fitsRuns, build, timings};
 })();
