@@ -487,4 +487,8 @@
 .pip-models .overlay-screen{fill:var(--brass-soft);fill-opacity:.25;stroke:none}
 .pip-models .overlay-control{fill:none;stroke:var(--brass);stroke-width:2;stroke-dasharray:3 3}
 .pip-models .overlay-charge{stroke:var(--brass);stroke-width:2.5}
+.pip-models .overlay-terrain{fill:var(--muted,#888);fill-opacity:.25;stroke:var(--muted,#888);stroke-width:1}
+.pip-models .overlay-sight{fill:none;stroke:var(--model-side,#3a6);stroke-width:2}
+.pip-models .overlay-sight-over{stroke:var(--muted,#888);stroke-dasharray:4 6}
+.pip-models .overlay-retreat{fill:none;stroke:var(--model-side,#3a6);stroke-width:2;stroke-dasharray:4 3}
 .overlay-toggles label{display:inline-block;margin-right:.8rem}

@@ -234,7 +234,7 @@
     if (objective && opts.screen && root.WHGamePressureView)
       addTrial("pressure", "Marker count", (map,drill) => root.WHGamePressureView.mount(map,drill,opts.screen(),objective.id));
     if (opts.screen && root.WHGameOverlaysView)
-      addTrial("overlays", "Overlays", (map,drill) => root.WHGameOverlaysView.mount(map,drill,opts.screen(),snapshot));
+      addTrial("overlays", "Overlays", (map,drill) => root.WHGameOverlaysView.mount(map,drill,opts.screen(),snapshot,terrain));
     if (objective && living.length >= 2 && root.WHGameLossView)
       addTrial("loss", "Loss choice", (map,drill) => root.WHGameLossView.mount(map,drill,snapshot,objective.id));
     const unitDamage = game === "aos" && Number.isFinite(snapshot.allocatedDamage)

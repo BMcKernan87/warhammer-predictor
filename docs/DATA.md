@@ -590,7 +590,7 @@ Magical Intervention is played only with spells on (see the AoS magic sections).
 - **Core rules** (Wahapedia aos4 core rules 24.0 and 24.1, read 2026-12-19, our summary): a unit set up in any phase other than deployment cannot use MOVE abilities in that turn's movement phase, so an arrival makes no normal move but may still charge; units set up in reserve by a DEPLOY ability that are still in reserve at the start of the fourth battle round are destroyed. The replay applies both. A rule that says its units are "not automatically destroyed at the start of the fourth battle round" is honoured.
 - **How a unit goes into reserve**: its own warscroll ability ("Set up this unit in reserve ..."), or a battle trait or the chosen formation's rule that can pick it. Keyword picks are checked: "a friendly non-MONSTER STORM HOST unit" needs every keyword and none of the non- ones; "X or Y" takes either.
 - **How it arrives**: a Movement Phase set-up ability on the warscroll or in the army's applicable faction rules that names the reserve's location ("in the Celestial Realm") or is named in quotes by the reserve ability. Four shapes are read: wholly within N″ of a battlefield edge, anywhere, wholly within enemy territory (each more than M″ from all enemy units), and wholly within N″ of another unit, which is flagged and not placed (faction terrain such as Gnawholes is not on the replay board). Arrivals in other phases are flagged. A unit with no readable arrival stays off the board with the reason in the checks.
-- **Placement**: one point per group on a 1″ grid that meets the shape, at least 2″ from friendly groups, on a valid route, aimed at the nearest marker the side does not hold (enemy-held first). "Add 1 to charge rolls" on an arrival ability is pointed out, not applied. Limits on how many units may wait in reserve are listed as checks, not enforced.
+- **Placement**: one point per group on a 1″ grid that meets the shape, at least 2″ from friendly groups, on a valid route, aimed at the nearest marker the side does not hold (enemy-held first). "Add 1 to charge rolls" on an arrival ability is applied on the turn of arrival since 2026-12-22. Limits on how many units may wait in reserve are listed as checks, not enforced.
 - **Coverage** on the 2026-11-22 export (private bundle, not in git): 215 warscrolls can be put into reserve by their own or their army's rules; 135 arrive with a read shape (98 of them Stormcast Eternals' Celestial Realm), 71 need a Gnawhole or Cursed Sepulchre and 9 have set-ups the reader does not take.
 - Tests: `tests/js/aos_reserves.test.js` (synthetic warscrolls and traits).
 
@@ -1856,7 +1856,7 @@ whose turn it is. The page then ranks moves for that player: onto a marker, shoo
   weapons that reach after a normal move; 2D6 charge odds; Move, plus a D6 to run or advance; Control or OC within 3" of a marker.
 - **Order:** a stated points heuristic (`WEIGHTS`), every factor shown. Late in the game being behind raises markers by half,
   being ahead raises keeping units by half. It is not fitted to games and has not been checked against real ones.
-- **Not modelled, and said on the page:** groups are single points, straight lines, no terrain, line of sight, coherency or
+- **Not modelled, and said on the page:** groups are single points, terrain only where the player marks it (2026-12-22, "Closing the listed gaps"), no coherency or
   engagement; losses spread evenly over a group's weapons; a wounded single model attacks in full (no damaged profile); no
   abilities, stratagems or commands. Arriving from reserve only checks the distance from enemy groups.
 - The position stays in this browser (`wh-live-v1`), one per game, and is not part of the backup. `tests/js/live_board.test.js`.
@@ -1899,6 +1899,32 @@ Bryan asked for every feature already on the page to be fully realised. A sweep 
 - **Saved items** (`web/saved_items.js`): remove (with Undo) and rename for saved lists, simulations, games, missions, ungraded forecasts and
   replays imported in this browser. A graded forecast cannot be removed, so the record of Pip's calls stays honest. The saved-list pickers now follow the game switch.
 - **Markdown fallback** (`web/markdown.js`): Pip's written analysis renders when the two formatting libraries cannot be loaded, as in the offline copy without a connection.
-- **Still open, and said on the page:** Regiments of Renown show points and abilities but not their units (not in the export);
-  worldwide win rates are from 29 November (Listhammer disallows Claude); line of sight and retreat routes need terrain heights; charge bonuses on AoS
-  arrival abilities, and whether AIRCRAFT or FORTIFICATION units may charge, are not applied.
+- Gaps left after this pass were closed or explained in the next section.
+
+## Closing the listed gaps (2026-12-22)
+
+- **AoS charge rules in the five-round replay** (`web/round_game.js` `chargeDice`, `chargeOdds`, `chargeMod`; `web/aos_magic.js` clause kind
+  `chargeDice`; `web/aos_reserves.js` `arrivalCharge`). Now applied: a third charge dice from the unit's own rule or an aura ("add 1 to the number
+  of dice rolled ..., to a maximum of 3"), one fewer (minimum 1) from a spell, a "once per turn (army)" dice for the first unit that
+  charges with it, "your charge phase" rules only in that phase; the arrival ability's own bonus on the turn a unit arrives; auras that
+  start once their bearer has charged. A charge may start beyond 12″ when the dice could cover it, and Counter-charge is bought at a 21 in
+  36 chance or better, whatever the dice. Dice auras count for a unit whose group point is in range when it rolls.
+  `cfg.chargeRules:false` is the replay before. Test: `tests/js/round_aos_charges.test.js`.
+  Not applied: bonuses from abilities that must be declared or picked (Doombull, Gate Gargants, Ironjawz Waaagh!), delusions, and battle
+  traits with a choice.
+- **Terrain and sight in "Moves from where the game stands"** (`web/live_ground.js`, WHLiveGround; `web/live_board.js`, version
+  live-board-2). Open ground stays the default. The player can use the replay's six practice blocks (not an official layout) or type
+  rectangles. A block stops sight completely and is walked round with a ¼″ margin; AoS groups with FLY pass, and in 40K, when the blocks are
+  ticked as dense terrain, groups whose every model is INFANTRY, BEASTS, SWARM or MOBILE do. A shooter is tried from where it stands
+  and from 16 directions at half and full Move; the page names pairs in range but out of sight. A block that holds a group does not block that
+  group's own lines. No heights, windows, partial cover or cover bonus. AoS units with a third charge dice of their own use it here.
+  Test: `tests/js/live_ground.test.js`.
+- **Sight lines and retreat in Overlays** (`web/game_overlays.js`, recorded VTT positions). Sight: a model counts as clear when one of nine
+  sampled lines between two bases crosses no recorded footprint that is not decorative. The recording has no heights, so a line over a
+  footprint is reported as "depends on the height", never as blocked. Retreat (AoS core rules summary): the whole formation shifts in a
+  straight line, 32 directions in half-inch steps, not through models or footprints, and must end more than 3″ from every enemy base.
+  When none is found the page says that models moving separately might still get out. FLY is not read, so a flying unit may have more ways.
+  Tests: `tests/js/game_overlays.test.js`.
+- **Still open, and said on the page:** whether 40K AIRCRAFT and FORTIFICATION units may charge, and 40K fall-back moves (the rule text has not
+  been checked); sight over or through terrain (no heights in any of our data); Regiments of Renown show points and abilities but not
+  their units (not in the export); worldwide win rates are from 29 November (Listhammer disallows Claude); Trugg's Leystone table.
