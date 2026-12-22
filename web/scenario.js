@@ -74,6 +74,18 @@
     const t=String(u&&u.damaged||"").replace(/[\u2010-\u2015]/g,"-"),m=t.match(/while this model has (\d+)-(\d+) wounds? remaining,[^.]*?\b(?:this model|it) makes an attack, subtract 1 from the hit roll/i);
     return m?{lo:+m[1],hi:+m[2]}:null;
   }
+  /* Casualty order (2026-12-22). The defender picks which models are removed. Survivors' weapons, from the full
+   * unit's loadout (deps.loadout at full strength): "keep" removes the most common weapons first, so the rarest
+   * (special weapons) stay; "lose" removes the rarest first. A weapon every model has is kept by every survivor.
+   * Counts only: the page has no per-model loadout, so a model is assumed to carry one of the limited weapons.
+   * "datasheet" (the default) is the datasheet's loadout for the surviving number of models, as before. */
+  function survivorCounts(full,nFull,surv,order){
+    const k=nFull-surv,out=new Map();let left=k;
+    const limited=[...full].filter(([,c])=>c>0&&c<nFull).sort((a,b)=>order==="lose"?a[1]-b[1]:b[1]-a[1]);
+    for(const [name,c] of full)if(!(c>0&&c<nFull))out.set(name,Math.min(c,surv));
+    for(const [name,c] of limited){const r=Math.min(left,c);out.set(name,Math.min(c-r,surv));left-=r;}
+    return out;
+  }
   const damagedNote=u=>u&&u.damaged&&String(u.damaged).trim()?u.name+" has a damaged profile ("+String(u.damaged).replace(/\s+/g," ").trim().slice(0,160)+"): not applied, so its reply may be a little high once it is wounded.":null;
   function strikeFirstNames(game,unit){
     if(g(game)!=="aos")return (unit.abilities||[]).filter(a=>/\bfights first\b/i.test((a.name||"")+" "+(a.text||""))).map(a=>a.name);
@@ -97,7 +109,14 @@
     const own=w=>{const b={...((spec.buffs||{})[w]||{})};delete b.charged;delete b.targetCharged;for(const k of Object.keys(b))if(!b[k])delete b[k];return b;};
     const aBuffs={...own("A"),...(charged?{charged:true}:{})},bBuffs={...own("B"),...(charged&&game==="aos"?{targetCharged:true}:{})};
     const cache=new Map();
-    const unit=(who,n)=>{const k=who+"|"+n;if(!cache.has(k))cache.set(k,unitOf(game,who==="A"?A.unit:B.unit,n,who,deps));return cache.get(k);};
+    const order=game!=="aos"&&["keep","lose"].includes(spec.casualties)&&typeof deps.loadout==="function"?spec.casualties:"datasheet";
+    const full={A:nA,B:nB},raw={A:A.unit,B:B.unit};
+    const depsFor=(who,n)=>{
+      if(order==="datasheet"||n>=full[who])return deps;
+      const all=deps.loadout(raw[who],full[who],entry(raw[who],full[who]));
+      return {...deps,loadout:(u,m,e)=>u===raw[who]?survivorCounts(all,full[who],m,order):deps.loadout(u,m,e)};
+    };
+    const unit=(who,n)=>{const k=who+"|"+n;if(!cache.has(k))cache.set(k,unitOf(game,raw[who],n,who,depsFor(who,n)));return cache.get(k);};
     const UA=unit("A",nA),UB=unit("B",nB);
     if(!UA||!UB)return {status:"error",reason:"A unit could not be read from the rules data."};
     // first and second: who strikes in which order
@@ -134,14 +153,14 @@
         notModelled:[...notes],applied:any.applied,volley:any.volley,defence:any.defence,full:parts.find(x=>x.survivors===second.n)||null};
     }
     const dU=second.mode==="none"?null:(second.who==="A"?A.unit:B.unit);
-    const notes=[typeof damagedUsed!=="undefined"&&damagedUsed?`${dU.name}'s damaged profile is applied: with ${damagedUsed.lo}-${damagedUsed.hi} wounds left (${pf(damagedUsed.p)} of games) its reply is at −1 to hit.`:damagedNote(dU)].filter(Boolean);
+    const notes=[typeof damagedUsed!=="undefined"&&damagedUsed?`${dU.name}'s damaged profile is applied: with ${damagedUsed.lo}-${damagedUsed.hi} wounds left (${pf(damagedUsed.p)} of games) its reply is at −1 to hit.`:damagedNote(dU),order!=="datasheet"&&second.mode!=="none"?(order==="keep"?"Casualties remove the most common weapons first, so survivors keep the special weapons (from the full unit's loadout; one limited weapon per model assumed).":"Casualties remove the special weapons first (the rarest weapons in the full unit's loadout; one limited weapon per model assumed)."):null].filter(Boolean);
     const sf={A:strikeFirstNames(game,A.unit),B:strikeFirstNames(game,B.unit)};
     const BL=((game==="aos"?(AOS(deps)||{}).attack:AC(deps))||{}).BUFFS||[];
     const bl=w=>Object.entries(own(w)).map(([k,v])=>{const f=BL.find(x=>x.key===k);if(!f)return k;const l=f.label.replace(/\s*\(.*\)$/,"");return f.type==="pick"?l+" "+((f.opts.find(o=>o[0]===String(v))||[])[1]||v):l;});
     const buffed=[bl("A").length?A.unit.name+": "+bl("A").join(", "):"",bl("B").length?B.unit.name+": "+bl("B").join(", "):""].filter(Boolean).join("; ");
     return {status:"ok",version:VERSION,game,attack,reply,targetFirst,charged,buffed,
       names:{A:A.unit.name,B:B.unit.name},models:{A:nA,B:nB},wounds:{A:targetFirst?s1.wounds:(s2&&s2.wounds),B:targetFirst?(s2&&s2.wounds):s1.wounds},
-      order:[first.who,second.who],first:s1,second:s2,strikeFirst:sf,notes,
+      order:[first.who,second.who],first:s1,second:s2,strikeFirst:sf,notes,casualties:order,
       expectedLeft:{[first.who]:first.n-(s2&&s2.status==="ok"?s2.expectedModels:0),[second.who]:second.n-s1.expectedModels}};
   }
 
@@ -189,7 +208,7 @@ ${nmod.length?`<p class="src">Not included (a condition, choice, aura or rule th
   // Panel controller (browser). ctx(): {game, armies:[names], rulesFor(name)->Promise<rules>, deps}
   const DEFAULTS={"40k":{A:["Orks","Boyz",20],B:["Necrons","C’tan Shard of the Nightbringer",1]},aos:{A:["Orruk Warclans","Ardboyz",10],B:["Soulblight Gravelords","Blood Knights",5]}};
   function mount(el,ctx,esc){
-    const st={game:null,buffs:{A:{},B:{}},A:{army:"",unit:"",models:null},B:{army:"",unit:"",models:null},attack:"charge",reply:"melee",first:"attacker",rules:{},busy:false};
+    const st={game:null,buffs:{A:{},B:{}},A:{army:"",unit:"",models:null},B:{army:"",unit:"",models:null},attack:"charge",reply:"melee",first:"attacker",casualties:"datasheet",rules:{},busy:false};
     const load=async army=>{if(!army)return null;if(!st.rules[st.game+"|"+army])st.rules[st.game+"|"+army]=Promise.resolve(ctx().rulesFor(army)).catch(()=>null);return st.rules[st.game+"|"+army];};
     const unitsOf=r=>(r&&r.units||[]).filter(u=>(u.weapons||[]).length).slice().sort((a,b)=>a.name.localeCompare(b.name));
     async function reset(){
@@ -210,7 +229,7 @@ ${nmod.length?`<p class="src">Not included (a condition, choice, aura or rule th
       }
       const both=st.attack!=="shoot"&&st.reply==="melee";if(!both)st.first="attacker";
       let res=null;
-      if(st.A.u&&st.B.u){try{res=run({game:st.game,attacker:{unit:st.A.u,models:st.A.models},target:{unit:st.B.u,models:st.B.models},attack:st.attack,reply:st.reply,first:st.first,buffs:st.buffs},c.deps);}catch(e){res={status:"error",reason:String(e.message||e)};}}
+      if(st.A.u&&st.B.u){try{res=run({game:st.game,attacker:{unit:st.A.u,models:st.A.models},target:{unit:st.B.u,models:st.B.models},attack:st.attack,reply:st.reply,first:st.first,buffs:st.buffs,casualties:st.casualties},c.deps);}catch(e){res={status:"error",reason:String(e.message||e)};}}
       const armySel=w=>`<label>${w==="A"?"Attacker's army":"Target's army"}<select data-sc="${w}-army">${(c.armies||[]).map(a=>`<option${a===st[w].army?" selected":""}>${esc(a)}</option>`).join("")}</select></label>`;
       const unitSel=w=>`<label>${w==="A"?"Attacking unit":"Target unit"}<select data-sc="${w}-unit">${opts[w].map(u=>`<option${u.name===st[w].unit?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label>`;
       const modelsIn=w=>`<label>Models<input type="number" min="1" max="60" value="${st[w].models}" data-sc="${w}-models" aria-label="${w==="A"?"Attacking":"Target"} models"><span class="src" style="text-transform:none;letter-spacing:0;font-weight:400">Datasheet size${st[w].sizes.length>1?"s":""}: ${st[w].sizes.join(" or ")}</span></label>`;
@@ -224,6 +243,7 @@ ${nmod.length?`<p class="src">Not included (a condition, choice, aura or rule th
 <fieldset class="whatif"><legend>Target</legend>${armySel("B")}${unitSel("B")}${modelsIn("B")}${buffBox("B")}</fieldset></div>
 <div class="grid2"><label>Attack<select data-sc="attack"><option value="charge"${st.attack==="charge"?" selected":""}>Charge, then fight</option><option value="fight"${st.attack==="fight"?" selected":""}>Fight (already in combat)</option><option value="shoot"${st.attack==="shoot"?" selected":""}>Shoot</option></select></label>
 <label>Target's reply<select data-sc="reply"><option value="melee"${st.reply==="melee"?" selected":""}>Fights back</option><option value="ranged"${st.reply==="ranged"?" selected":""}>Shoots back (its next turn)</option><option value="none"${st.reply==="none"?" selected":""}>No reply</option></select></label>
+${st.game!=="aos"&&st.reply!=="none"?`<label>Survivors' weapons (the defender removes the casualties)<select data-sc="casualties"><option value="datasheet"${st.casualties==="datasheet"?" selected":""}>Datasheet loadout for that many models</option><option value="keep"${st.casualties==="keep"?" selected":""}>Keep the special weapons (common ones die first)</option><option value="lose"${st.casualties==="lose"?" selected":""}>Lose the special weapons first</option></select></label>`:""}
 ${both?`<label>Who strikes first<select data-sc="first"><option value="attacker"${st.first==="attacker"?" selected":""}>Attacker</option><option value="target"${st.first==="target"?" selected":""}>Target (${st.game==="aos"?"STRIKE-FIRST":"Fights First"})</option></select></label>`:""}</div>
 ${odd("A")}${odd("B")}
 <div class="sc-out" aria-live="polite">${res?html(res,esc):'<p class="src">Choose both units.</p>'}</div>`;
