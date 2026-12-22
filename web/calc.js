@@ -522,36 +522,62 @@
     if (pm.every(p => k(p) === k(pm[0]))) return null;
     return pm;
   }
-  // Saves for one weapon from state S: dist over (saveable, mortal) counts -> new state and expected failed saves
+  // Saves for one weapon from state S: dist over (saveable, mortal) counts -> new state and expected failed saves.
+  // Works on flat arrays (row = models destroyed, column = wounds left) from the first occupied row down, since
+  // damage never moves a target back up.
   function groupSaves(S, dist, needAt, dmgAt, dmgMAt, caps, W, M) {
-    const lo = Math.min(...needAt), hi = Math.max(...needAt);
+    const lo = Math.min(...needAt), hi = Math.max(...needAt), Z = W + 1, size = (M + 1) * Z;
+    let top = 0;
+    while (top < M && S[top].every(x => !x)) top++;
+    const hits = pmfs => pmfs.map(pmf => { const o = []; pmf.forEach((p, d) => { if (p) o.push(d, p); }); return o; });
+    const normal = hits(dmgAt), mortal = hits(dmgMAt), hpt = top * Z, end = M * Z;
+    const blank = () => new Float64Array(size);
+    const add = (a, b, k) => { for (let i = hpt; i < size; i++) a[i] += k * b[i]; };
+    const alive = s => { let t = 0; for (let i = hpt; i < end; i++) t += s[i]; return t; };
+    // one attack that gets through on the models where need > face (face null: on every model); no spill
+    const wound = (s, dmg, face) => {
+      const out = blank();
+      for (let l = 0; l < Z; l++) out[end + l] = s[end + l];
+      for (let d = top; d < M; d++) {
+        const row = d * Z;
+        if (face != null && !(face < needAt[d])) { for (let l = 0; l < Z; l++) out[row + l] += s[row + l]; continue; }
+        const dm = dmg[d], over = d + 1 === M ? end : row + Z + caps[d + 1];
+        for (let left = 1; left <= W; left++) {
+          const p = s[row + left]; if (!p) continue;
+          for (let i = 0; i < dm.length; i += 2) out[left > dm[i] ? row + left - dm[i] : over] += p * dm[i + 1];
+        }
+      }
+      return out;
+    };
     const byN = new Map();
     let maxN = 0;
     for (const [k, p] of dist) { if (p < 1e-15) continue; const [n, mm] = k.split(",").map(Number); maxN = Math.max(maxN, n); const r = byN.get(n) || byN.set(n, new Map()).get(n); r.set(mm, (r.get(mm) || 0) + p); }
     // faces below every group's need: always damage
-    const chain = [S], fails = [0];
-    for (let c = 1; c <= maxN; c++) { fails.push(fails[c - 1] + aliveMass(chain[c - 1], M)); chain.push(applyWound(chain[c - 1], dmgAt, caps, W, M, false)); }
-    let T = new Map(); // key "r,mm" -> {s, f}
-    const put = (map, r, mm, s, k, f) => { const key = r + "," + mm; let e = map.get(key); if (!e) map.set(key, e = {r, mm, s: zeroState(M, W), f: 0}); addInto(e.s, s, k); e.f += f; };
+    const s0 = blank();
+    for (let d = top; d <= M; d++) for (let l = 0; l < Z; l++) s0[d * Z + l] = S[d][l];
+    const chain = [s0], fails = [0];
+    for (let c = 1; c <= maxN; c++) { fails.push(fails[c - 1] + alive(chain[c - 1])); chain.push(wound(chain[c - 1], normal)); }
+    let T = new Map(); // dice left and mortal wounds -> {r, mm, s, f}
+    const put = (map, r, mm, s, k, f) => { const key = r * 100003 + mm; let e = map.get(key); if (!e) map.set(key, e = {r, mm, s: blank(), f: 0}); add(e.s, s, k); e.f += f; };
     for (const [n, mms] of byN) binom(n, (lo - 1) / 6).forEach((b, c) => { if (b < 1e-15) return; for (const [mm, p] of mms) put(T, n - c, mm, chain[c], p * b, p * b * fails[c]); });
     for (let f = lo; f < hi; f++) {
-      const N = new Map(), failsOn = d => f < needAt[d];
+      const N = new Map();
       for (const e of T.values()) {
         const bn = binom(e.r, 1 / (7 - f));
         let cur = e.s, acc = 0;
         for (let c = 0; c <= e.r; c++) {
           if (bn[c] > 1e-15) put(N, e.r - c, e.mm, cur, bn[c], bn[c] * e.f + bn[c] * acc);
-          if (c < e.r) { for (let d = 0; d < M; d++) if (failsOn(d)) for (const x of cur[d]) acc += x; cur = applyWound(cur, dmgAt, caps, W, M, false, failsOn); }
+          if (c < e.r) { for (let d = top; d < M; d++) if (f < needAt[d]) for (let l = 0; l < Z; l++) acc += cur[d * Z + l]; cur = wound(cur, normal, f); }
         }
       }
       T = N;
     }
     // remaining dice pass; then mortal wounds
-    const out = zeroState(M, W), byMM = new Map();
+    const out = blank(), byMM = new Map();
     let failed = 0;
-    for (const e of T.values()) { failed += e.f; const s = byMM.get(e.mm) || byMM.set(e.mm, zeroState(M, W)).get(e.mm); addInto(s, e.s, 1); }
-    for (const [mm, s0] of byMM) { let s = s0; for (let j = 0; j < mm; j++) s = applyWound(s, dmgMAt, caps, W, M, false); addInto(out, s, 1); }
-    return {state: out, failed};
+    for (const e of T.values()) { failed += e.f; const s = byMM.get(e.mm) || byMM.set(e.mm, blank()).get(e.mm); add(s, e.s, 1); }
+    for (const [mm, s1] of byMM) { let s = s1; for (let j = 0; j < mm; j++) s = wound(s, mortal); add(out, s, 1); }
+    return {state: Array.from({length: M + 1}, (_, d) => Array.from(out.subarray(d * Z, d * Z + Z))), failed};
   }
   // One weapon against a perModel target from state: split by the Toughness in force, saves by group.
   function mixedStep(state, w, target, game, mods, firers, pm, caps, W, M, cache) {
@@ -716,10 +742,22 @@
    * is E[N] x E[damage per step] ("effective wounds", overkill included). Blast/Cleave are refused: their attack count depends on the
    * target's current size. Stops at opts.maxSteps and then reports a lower bound.
    */
+  // Army breakdown, the list profile and swap checks ask for the same pairs again and again: keep the answers.
+  const KEPT = new Map(), KEEP = 6000;
   function toDestroy(weapon, target, game, mods = {}, opts = {}) {
+    const key = JSON.stringify([weapon, target, game, mods, opts]);
+    let r = KEPT.get(key);
+    if (!r) {
+      r = toDestroyNow(weapon, target, game, mods, opts);
+      if (KEPT.size >= KEEP) KEPT.delete(KEPT.keys().next().value);
+      KEPT.set(key, r);
+    }
+    return {...r};
+  }
+  function toDestroyNow(weapon, target, game, mods, opts) {
     if (game !== "aos" && weapon.lethal && weapon.mortal && !mods.lethalRoll && !opts.noLethalChoice) {
       // [LETHAL HITS] is a choice (24.23): keep whichever destroys the target sooner
-      const a = toDestroy(weapon, target, game, mods, {...opts, noLethalChoice: true}), b = toDestroy(weapon, target, game, {...mods, lethalRoll: true}, {...opts, noLethalChoice: true});
+      const a = toDestroyNow(weapon, target, game, mods, {...opts, noLethalChoice: true}), b = toDestroyNow(weapon, target, game, {...mods, lethalRoll: true}, {...opts, noLethalChoice: true});
       return b.expected < a.expected - 1e-9 ? {...b, lethalHitsUsed: false} : a;
     }
     const A = game !== "aos" && !opts.fixedOrder ? allocationOrders(target, false) : null;
@@ -731,6 +769,44 @@
     const t = reorderTarget(target, order), r = toDestroyFixed(weapon, t, game, mods, opts);
     r.allocation = {order: orderSummary(t), chosen: "defender's order with the least expected damage from one activation, of " + A.orders.length};
     return r;
+  }
+  /* Repeat one attack or activation until the target is dead (alive <= tol) or maxSteps. A step is linear in
+   * the state, so after a few direct steps the same step is run once from each live (models destroyed, wounds
+   * left) state and kept as a sparse table; every later step only multiplies by that table. The result is the
+   * same chain, not an approximation. "stuck": the first step left a full-strength target untouched. */
+  function runChain(state, step, caps, W, M, tol, maxSteps) {
+    const live = caps.reduce((t, c) => t + c, 0), direct = Math.max(1, Math.ceil(live / 3));
+    let expected = 0, alive = 1, steps = 0, median = null;
+    const count = a => { alive = a; steps++; if (median == null && alive <= 0.5) median = steps; };
+    while (alive > tol && steps < Math.min(direct, maxSteps)) {
+      expected += alive;
+      state = step(state);
+      const a = aliveMass(state, M);
+      if (steps === 0 && a > 1 - 1e-15 && state[0][caps[0]] > 1 - 1e-15) return {stuck: true};
+      count(a);
+    }
+    if (!(alive > tol && steps < maxSteps)) return {expected, alive, steps, median};
+    // states in the order damage moves through them: fewer destroyed first, then more wounds left
+    const at = [], id = new Map();
+    for (let d = 0; d < M; d++) for (let l = caps[d]; l >= 1; l--) { id.set(d + "," + l, at.length); at.push([d, l]); }
+    const from = [], to = [], prob = [];
+    at.forEach(([d, l], i) => {
+      const one = zeroState(M, W); one[d][l] = 1;
+      const r = step(one);
+      for (let e = d; e < M; e++) for (let k = caps[e]; k >= 1; k--) if (r[e][k]) { from.push(i); to.push(id.get(e + "," + k)); prob.push(r[e][k]); }
+    });
+    const n = prob.length, F = Int32Array.from(from), T = Int32Array.from(to), P = Float64Array.from(prob);
+    let cur = Float64Array.from(at, ([d, l]) => state[d][l]), next = new Float64Array(at.length);
+    while (alive > tol && steps < maxSteps) {
+      expected += alive;
+      next.fill(0);
+      for (let i = 0; i < n; i++) next[T[i]] += cur[F[i]] * P[i];
+      [cur, next] = [next, cur];
+      let a = 0;
+      for (const x of cur) a += x;
+      count(a);
+    }
+    return {expected, alive, steps, median};
   }
   function toDestroyFixed(weapon, target, game, mods = {}, opts = {}) {
     const per = opts.per === "activation" ? "activation" : "attack";
@@ -748,16 +824,9 @@
       // "effective wounds" shortcut (Wald's identity) needs a constant step, so it is not reported here
       const cache = {out: new Map()};
       let state = zeroState(M, W); state[0][caps[0]] = 1;
-      let expected = 0, alive = 1, steps = 0, median = null, any = false;
-      while (alive > tol && steps < maxSteps) {
-        expected += alive;
-        state = mixedStep(state, w, target, game, mods, firers, pm, caps, W, M, cache).state;
-        steps++;
-        const a2 = aliveMass(state, M);
-        if (steps === 1 && a2 > 1 - 1e-15 && state[0][caps[0]] > 1 - 1e-15) return {status: "impossible", reason: "This weapon cannot damage the target", per, expected: Infinity};
-        alive = a2; any = true;
-        if (median == null && alive <= 0.5) median = steps;
-      }
+      const run = runChain(state, st => mixedStep(st, w, target, game, mods, firers, pm, caps, W, M, cache).state, caps, W, M, tol, maxSteps);
+      if (run.stuck) return {status: "impossible", reason: "This weapon cannot damage the target", per, expected: Infinity};
+      const {expected, alive, steps, median} = run, any = steps > 0;
       const done = alive <= tol;
       return {status: done ? "exact" : "lower-bound", per, firers, expected, median, steps, aliveAfterCap: done ? 0 : alive, perStepDamage: null, effectiveWounds: null, mixed: any};
     }
@@ -775,21 +844,17 @@
     const maxU = Math.max(...outcomes.map(o => o.u)), spill = game === "aos";
     let state = Array.from({length: M + 1}, () => new Array(W + 1).fill(0));
     state[0][caps[0]] = 1;
-    let expected = 0, alive = 1, steps = 0, median = null;
-    while (alive > tol && steps < maxSteps) {
-      expected += alive;
-      const chain = [state];
+    const {expected, alive, steps, median} = runChain(state, st => {
+      const chain = [st];
       for (let i = 1; i <= maxU; i++) chain.push(applyWound(chain[i - 1], dmg, caps, W, M, spill));
-      const next = state.map(r => r.map(() => 0));
+      const next = st.map(r => r.map(() => 0));
       for (const o of outcomes) {
         let s = chain[o.u];
         for (let j = 0; j < o.mm; j++) s = applyWound(s, dmg, caps, W, M, spill);
-        for (let a = 0; a <= M; a++) for (let b = 0; b <= W; b++) next[a][b] += o.p * s[a][b];
+        addInto(next, s, o.p);
       }
-      state = next; steps++;
-      alive = 1 - state[M].reduce((x, y) => x + y, 0);
-      if (median == null && alive <= 0.5) median = steps;
-    }
+      return next;
+    }, caps, W, M, tol, maxSteps);
     const done = alive <= tol;
     return {status: done ? "exact" : "lower-bound", per, firers, expected, median, steps, aliveAfterCap: done ? 0 : alive,
             perStepDamage, effectiveWounds: expected * perStepDamage};

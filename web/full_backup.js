@@ -1,6 +1,6 @@
 /* One backup file (phase 2 R5, review item 15, WC-055). Holds the coaching
  * record plus this device's replays and map revisions, saved attackers and
- * targets, and reminder settings. Importing merges the record exactly as the
+ * targets, List creator saved lists, and reminder settings. Importing merges the record exactly as the
  * record backup does, adds local entries this device lacks, and never replaces
  * one that differs: those are reported as conflicts and kept as they are here.
  * Older coaching-record backups still import. Exposes WHFullBackup. */
@@ -8,7 +8,7 @@
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
   const FORMAT = "pip-full-backup", VERSION = 1;
-  const PREFIXES = ["pip-replay-v1:"], EXACT = ["wh-saved-v1", "rem40k-v1", "rem40k-used-v1"];
+  const PREFIXES = ["pip-replay-v1:"], EXACT = ["wh-saved-v1", "wh-lc-saved-v1", "rem40k-v1", "rem40k-used-v1"];
   const included = k => typeof k === "string" && (EXACT.includes(k) || PREFIXES.some(p => k.startsWith(p)));
   function localEntries(storage) {
     const out = {};

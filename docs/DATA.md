@@ -1748,3 +1748,16 @@ unchanged. Listhammer was not read (its robots.txt still disallows Claude; see 2
 - **Checks:** 55 Python tests and 168 JS test scripts pass, and the staged page passes `tools/smoke.js` at 400px and
   1280px. `tools/a11y.js` fails on 3 target-size findings: the per-unit selects in the 40K table view (Orks example)
   are 23px tall. The page published from fe1169b has the same 3, so this refresh did not cause them; not fixed here.
+
+## Page fixes from the 22 December list (2026-12-22)
+
+- **Analyse matchup no longer locks the page (40K).** On the example lists, building the prompt took about 26 s in one
+  block, nearly all of it `WHCalc.toDestroy` on units whose models differ. The chain is the same, but after a few direct
+  steps the step is run once from each live state and kept as a sparse table, the group save step works on flat arrays,
+  and answers are kept for repeat questions. All 8,270 calculator calls recorded from the example matchup give the
+  same results to 2 parts in 10^12 (`steps`, a count nothing reads, can differ by one or two at the cut-off). The rest is
+  done in slices with a progress line (`WHArmyBreakdown.warm`). `tests/js/kernel_chain.test.js`.
+- **Today survives a game switch.** Switching game on an activity page, or tapping the link you are on, opens it again
+  (`WHNav.reopen`). `tests/js/game_switch.test.js`.
+- **Backups include List creator saved lists** (`wh-lc-saved-v1`).
+- **The Ork example list** drops one Gretchin unit: 1,980 points on the 2026-12-15 export (it was 2,025).

@@ -411,6 +411,30 @@
     return {...match,found:[...found,...(change?.add||[]).map(e=>({...e,group:null,role:null}))]};
   }
 
+  /* The slow part of compute() (each enemy weapon against each unit), done a slice at a time so the page can
+   * draw and respond. WHCalc.toDestroy keeps the answers, so compute() afterwards is quick. progress(done, total)
+   * runs after each slice; stop() returning true ends early (the lists changed). */
+  async function warm(matchA,matchB,deps={},{progress,stop,slice=40}={}){
+    const C=dep(deps,"calc","WHCalc"),A=unitFacts(matchA,deps),B=unitFacts(matchB,deps),jobs=[];
+    for(const [own,opp] of [[A,B],[B,A]])for(const U of own)if(U.defence.status!=="flagged")
+      for(const P of enemyWeapons(opp))if(C.profileEligible(P.weapon,U.defence.target,"40k"))
+        jobs.push([P.weapon,U.defence.target,{per:"attack"}],[P.weapon,U.defence.target,{per:"activation",firers:P.firers}]);
+    const clock=()=>typeof performance!=="undefined"?performance.now():Date.now();
+    let since=clock();
+    for(let i=0;i<jobs.length;i++){
+      const [w,t,o]=jobs[i];
+      try{C.toDestroy(w,t,"40k",{},o);}catch(e){/* compute() reports it on the row */}
+      if(clock()-since>=slice){
+        progress?.(i+1,jobs.length);
+        await new Promise(r=>setTimeout(r,0));
+        if(stop?.())return false;
+        since=clock();
+      }
+    }
+    progress?.(jobs.length,jobs.length);
+    return true;
+  }
+
   // ---------------------------------------------------------------- all facts
   function compute(setup,matchA,matchB,deps={}){
     const cache=deps.cache||new Map();
@@ -584,6 +608,6 @@
   }
 
   const api={VERSION,ROLE_RULES,SHARE,leaderBuffs,weaponsOf,meleePick,defenceOf,unitFacts,volleyDamage,outputTable,durability,roleCoverage,secondaryFit,threats,
-    editMatch,compute,swapImpact,factsBlock,checkClaims,html,swapHtml,claimsHtml};
+    editMatch,compute,warm,swapImpact,factsBlock,checkClaims,html,swapHtml,claimsHtml};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHArmyBreakdown=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
