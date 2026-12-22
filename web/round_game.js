@@ -142,9 +142,14 @@
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
     const aosArrive=aos&&cfg.ingress===true,reserveRound=cfg.reserveRound??2;
     const reserveRules=aos?lib("WHAoSReserves","./aos_reserves.js"):null;
+    // AoS charge rules (2026-12-22): a third charge dice, bonuses on arrival abilities, auras that start once their
+    // bearer has charged, and charges that can start beyond 12" when the roll could cover it. cfg.chargeRules:false is
+    // the replay before.
+    const chargeRules=aos&&cfg.chargeRules!==false;
     if(aosArrive){
       need([1,2,3].includes(reserveRound),"Choose round 1, 2 or 3 for reserve arrivals.");
-      checks.add(reserveRules.CORE+" Arrival rounds are a practice choice (from round "+reserveRound+"); charge bonuses on arrival abilities are not applied.");
+      checks.add(reserveRules.CORE+" Arrival rounds are a practice choice (from round "+reserveRound+");"+
+        (chargeRules?" an arrival ability's own bonus to charge rolls lasts for that turn.":" charge bonuses on arrival abilities are not applied."));
     }
     const leader=(a,b)=>a.id.localeCompare(b.id,"en",{numeric:true});
     // AoS spells and prayers (2026-12-19, opt-in cfg.spells). In the active army's hero phase each WIZARD attempts one
@@ -189,7 +194,7 @@
           const rolls=sp.clauses.filter(c=>(c.kind==="mortal"||c.kind==="mortalDice")&&(c.who?.ref??"target")==="target");
           const rollsOk=rolls.length&&sp.target?.side==="enemy"&&rolls.every(c=>!c.rollAt&&!c.cond?.length&&(c.kind==="mortal"||Number.isFinite(+c.count)||c.count==="models")&&
             (c.amount==="ROLL"||/^(\d+|D3|D6)$/.test(String(c.amount))));
-          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence"||c.kind==="order"||c.kind==="charge"||c.kind==="power")&&["target","self"].includes(c.who?.ref??"target")&&
+          const effects=sp.clauses.filter(c=>(c.kind==="attack"||c.kind==="defence"||c.kind==="order"||c.kind==="charge"||chargeRules&&c.kind==="chargeDice"||c.kind==="power")&&["target","self"].includes(c.who?.ref??"target")&&
             !c.cond?.length&&!c.rollAt&&!c.range&&DUR.test(c.dur||"")&&(c.who?.ref==="self"||ranged&&["enemy","friendly"].includes(sp.target?.side)));
           // M6: Heal (X) on the spell's friendly target or the caster (core 21.0: remove that many damage points)
           const heals=sp.clauses.filter(c=>c.kind==="heal"&&["target","self"].includes(c.who?.ref??"target")&&!c.cond?.length&&!c.rollAt&&/^(\d+|D3|D6)$/.test(String(c.amount))&&
@@ -232,6 +237,19 @@
             if(/Declare:/i.test(a.text||"")||!/charge rolls/i.test(a.text||""))continue;
             for(const c of M.readEffect(a.text).clauses)if(c.kind==="charge"&&c.range&&["friendly","enemy"].includes(c.who?.ref)&&!c.cond?.length&&!c.dur)
               ca.push({name:a.name,side:c.who.ref,kw:c.who.kw||null,range:c.range,value:c.value});
+          }
+          // The bearer's own third dice, its aura that gives one, and auras that need the bearer to have charged this turn.
+          if(chargeRules)for(const a of (g.members||[]).flatMap(e=>e.unit?.abilities||[])){
+            if(/Declare:/i.test(a.text||"")||!/charge rolls/i.test(a.text||""))continue;
+            const yours=/your charge phase/i.test(a.more?.condition||"");
+            for(const c of M.readEffect(a.text).clauses){
+              const passing=!c.dur||/this turn|rest of the (?:turn|phase)/i.test(c.dur),after=(c.cond||[]).length===1&&/^If this unit charged this turn$/i.test(c.cond[0]);
+              if(!passing||(c.cond||[]).length&&!after)continue;
+              if(c.kind==="chargeDice"&&c.who.ref==="self"&&!after&&!c.range)token.chargeDie={name:a.name,once:/once per turn \(army\)/i.test(a.more?.condition||""),yours};
+              else if(c.kind==="chargeDice"&&["friendly","enemy"].includes(c.who.ref)&&c.range&&!after)
+                (token.chargeDiceAuras||=[]).push({name:a.name,side:c.who.ref,kw:c.who.kw||null,range:c.range,value:c.value,yours});
+              else if(c.kind==="charge"&&after&&c.range&&["friendly","enemy"].includes(c.who?.ref))ca.push({name:a.name,side:c.who.ref,kw:c.who.kw||null,range:c.range,value:c.value,after:true});
+            }
           }
           if(ca.length)token.chargeAuras=ca;
           // Battle Damaged (2026-12-22): a single-model unit's weapon uses a lower Attacks characteristic while it has
@@ -424,7 +442,7 @@
           if(!entry){describe("reserve",u,"No clear placement "+reserveRules.describeShape(u.arrival.shape)+". Retry next turn.");continue;}
           u.pos=copy(entry.pos);u.goal=entry.goal;u.waiting=null;u.moved=true;u.arrived=turn;
           describe("arrival",u,u.arrival.name+" ("+u.arrival.source+") · "+entry.reason+" Set up this turn: no normal move, but it may charge."+
-            (u.arrival.chargeBonus?" Its +1 to charge rolls is not applied here.":""),{goal:u.goal,ability:u.arrival.name,enemyDistance:entry.enemyDistance});
+            (u.arrival.chargeBonus?chargeRules?" +"+u.arrival.chargeBonus+" to its charge rolls this turn.":" Its +"+u.arrival.chargeBonus+" to charge rolls is not applied here.":""),{goal:u.goal,ability:u.arrival.name,enemyDistance:entry.enemyDistance});
         }
         return;
       }
@@ -712,14 +730,37 @@
     }
     // The best charge for u: the closest reachable enemy, the path and the lane check.
     function chargePlan(u,k){
-      const opponents=live(other(k));
-      const options=opponents.filter(v=>rangedTo(u,v)<=12+(aos?contact:0)).map(v=>({v,path:graph.route(u.pos,v.pos)}))
-        .filter(x=>x.path&&x.path.distance<=12+contact+1e-8)
+      const opponents=live(other(k)),far=chargeRules?Math.max(1,6*chargeDice(u,k).n+chargeMod(u).value):12;
+      const options=opponents.filter(v=>rangedTo(u,v)<=far+(aos?contact:0)).map(v=>({v,path:graph.route(u.pos,v.pos)}))
+        .filter(x=>x.path&&x.path.distance<=far+contact+1e-8)
         .sort((a,b)=>a.path.distance-b.path.distance);
       if(!options.length)return null;
       const {v,path}=options[0],length=Math.max(0,path.distance-contact);
       const t=travel(path,length,opponents.filter(x=>x!==v),contact);
       return {v,path,length,t,blocked:t.blocker||!graph.visible(t.points.at(-1),v.pos)?(t.blocker||"terrain"):null};
+    }
+    // How many dice u rolls for a charge: 2, one more (maximum 3) or one fewer (minimum 1). A "once per turn (army)" dice
+    // goes to the first unit that charges with it.
+    const extraDieUsed=new Set();
+    const dieKey=(u,k)=>turn+"|"+k+"|"+u.chargeDie.name;
+    function chargeDice(u,k){
+      const stomp=u.stomped&&!(active===u.stomped.side&&turn>u.stomped.from)?u.stomped:null;
+      let up=null,down=stomp;
+      if(chargeRules){
+        if(u.chargeDie&&!(u.chargeDie.yours&&active!==k)&&!(u.chargeDie.once&&extraDieUsed.has(dieKey(u,k))))up={name:u.chargeDie.name,once:u.chargeDie.once};
+        for(const e of u.magic||[])if(e.role==="chargeDice"){if(e.value>0)up||={name:e.name};else down||={name:e.name};}
+        for(const w of live("own").concat(live("enemy")))for(const a of w.chargeDiceAuras||[]){
+          if(a.yours&&active!==w.side)continue;
+          if((a.side==="friendly")!==(w.side===u.side)||u.manifestation&&w.side===u.side||pointDistance(u.pos,w.pos)>a.range+1e-8||!fitsU(u,a.kw,null))continue;
+          if(a.value>0)up||={name:a.name+" ("+w.id+")"};else down||={name:a.name+" ("+w.id+")"};
+        }
+      }
+      return {n:2+(up?1:0)-(down?1:0),up,down,stomp};
+    }
+    // chance that n dice plus a modifier reach the distance needed
+    function chargeOdds(n,mod,need){
+      let pmf=[1];for(let i=0;i<n;i++){const x=Array(pmf.length+6).fill(0);pmf.forEach((p,s)=>{for(let f=1;f<=6;f++)x[s+f]+=p/6;});pmf=x;}
+      return pmf.reduce((t,p,s)=>t+(s+mod>=need?p:0),0);
     }
     // M7: modifiers to u's charge roll from spell effects on it, charge auras of units and manifestations within range.
     function chargeMod(u){
@@ -727,9 +768,10 @@
       let value=0;const from=[];
       const add=(n,name)=>{value+=n;from.push((n>0?"+":"\u2212")+Math.abs(n)+" "+name);};
       for(const e of u.magic||[])if(e.role==="charge")add(e.value,e.name);
+      if(chargeRules&&u.arrived===turn&&u.arrival?.chargeBonus)add(u.arrival.chargeBonus,u.arrival.name);
       for(const w of live("own").concat(live("enemy")))for(const a of w.chargeAuras||[]){
         const own=w.side===u.side;
-        if((a.side==="friendly")!==own||u.manifestation&&own||pointDistance(u.pos,w.pos)>a.range+1e-8||!fitsU(u,a.kw,null))continue;
+        if((a.side==="friendly")!==own||u.manifestation&&own||pointDistance(u.pos,w.pos)>a.range+1e-8||!fitsU(u,a.kw,null)||a.after&&!w.charged)continue;
         add(a.value,a.name+" ("+w.id+")");
       }
       if(mansOn)for(const m of liveMans())for(const a of m.man.auras.filter(x=>x.kind==="charge")){
@@ -742,7 +784,8 @@
     function chargeRoll(u,k,plan,tag="charge",prefix=""){
       const {v,t,length}=plan,cm=chargeMod(u);
       // N2: a STOMPED-style keyword from a manifestation: 1 fewer charge dice (minimum 1) until its owner's next turn
-      const stomp=u.stomped&&!(active===u.stomped.side&&turn>u.stomped.from)?u.stomped:null,nd=stomp?1:2;
+      const cd=chargeDice(u,k),{stomp}=cd,nd=cd.n;
+      if(cd.up?.once)extraDieUsed.add(dieKey(u,k));
       const dice=[...Array(nd).keys()].map(i=>1+Math.floor(draw(seed,turn,u.key,tag,i)*6));
       // 40K also checks the nominated target against the full roll.
       // Reaching engagement range alone cannot satisfy that check.
@@ -763,11 +806,11 @@
       }
       if(success){shift(u,t,"charge");u.charged=true;}
       const crush=success&&!aos?crushingImpact(u,k,v):null;
-      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(stomp?" (one dice: "+stomp.name+")":"")+(cm.from.length?" "+cm.from.join(" ")+" = "+(sum(dice)+cm.value):"")+
+      describe("charge",u,prefix+"Charge → "+v.id+" · "+required+"+ needed, rolled "+dice.join(" + ")+(nd<2?" (one dice: "+cd.down.name+")":nd>2?" (three dice: "+cd.up.name+")":"")+(cm.from.length?" "+cm.from.join(" ")+" = "+(sum(dice)+cm.value):"")+
         (reroll?(crr?". Command Re-roll (1 CP): re-rolled ":". Forward to Victory (1 CP): re-rolled ")+reroll.join(" + "):"")+
         (success?". Reached the target.":". Stay at the end of the normal move."),
         {target:v.id,dice,required,success,distance:length,gap,...(cm.from.length?{chargeMod:cm.value,chargeFrom:cm.from}:{}),...(reroll?{reroll,command:crr?"Command Re-roll":"Forward to Victory",cost:1,...(crr?{stratagem:"Command Re-roll"}:{})}:{}),
-          ...(prefix?{counter:true}:{}),...(stomp?{stomped:stomp.name}:{})});
+          ...(prefix?{counter:true}:{}),...(stomp?{stomped:stomp.name}:{}),...(chargeRules&&(cd.up||cd.down)?{chargeDice:nd,diceFrom:[cd.up?.name,cd.down?.name].filter(Boolean)}:{})});
       if(crush)describe("stratagem",u,crush.text,crush.facts);
     }
     // 40K mortal wounds on v (Feel No Pain from its card); returns {damage, saved, lost}
@@ -874,12 +917,13 @@
       }
     }
     // Counter-charge (2 CP, enemy charge phase): one friendly unit not in combat that did not use a RUN ability
-    // charges as if it were its charge phase. Used when the side has 2 CP and its closest charge needs 7 or less.
+    // charges as if it were its charge phase. Used when the side has 2 CP and its closest charge has at least the
+    // chance of a 7 on two dice (21 in 36).
     function counterCharge(){
       const z=other(active);
       if(!canSpend(z,"Counter-charge","charge",2))return;
       const ready=live(z).filter(u=>!u.manifestation&&u.melee&&u.ran!==turn&&!engaged(u).length).map(u=>({u,plan:chargePlan(u,z)}))
-        .filter(x=>x.plan&&!x.plan.blocked&&x.plan.length<=7).sort((a,b)=>a.plan.length-b.plan.length||leader(a.u,b.u));
+        .filter(x=>x.plan&&!x.plan.blocked&&(chargeRules?chargeOdds(chargeDice(x.u,z).n,chargeMod(x.u).value,Math.max(2,Math.ceil(x.plan.length-1e-8)))>=21/36-1e-9:x.plan.length<=7)).sort((a,b)=>a.plan.length-b.plan.length||leader(a.u,b.u));
       if(!ready.length||!spend(z,"Counter-charge","charge",2,0,ready[0].u))return;
       chargeRoll(ready[0].u,z,ready[0].plan,"counter","Counter-charge (2 CP) · ");
     }
@@ -1150,7 +1194,7 @@
           if(!w||!on(w))continue;
           const until=/until the start of your next turn/i.test(c.dur||"");
           const label=magic.clauseText(c);
-          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...(c.mods||{})},...(c.kind==="order"?{order:c.order}:{}),...(c.kind==="charge"||c.kind==="power"?{value:c.value}:{}),scope:c.scope||null,friendly:w.side===k,
+          w.magic=[...(w.magic||[]),{name:sp.name,label,role:c.kind,mods:{...(c.mods||{})},...(c.kind==="order"?{order:c.order}:{}),...(c.kind==="charge"||c.kind==="chargeDice"||c.kind==="power"?{value:c.value}:{}),scope:c.scope||null,friendly:w.side===k,
             ...(until?{untilSide:k,from:turn}:{turn})}];
           applied.push(w.id+": "+label+(until?" until the start of "+(k==="own"?"your":"the opponent’s")+" next turn":" for the rest of the turn"));
         }

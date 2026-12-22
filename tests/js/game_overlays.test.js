@@ -25,7 +25,7 @@ for (const game of ["40k", "aos"]) test(game + " · charge odds from base edges"
   assert.equal(nobz.ways, 0);
   assert.equal(d.reserve, 9);
   assert.ok(Math.abs(d.control - (3 + 20 / 25.4)) < 1e-9);
-  assert.equal(d.unsupported.length, 2);
+  assert.equal(d.unsupported.length, game === "aos" ? 1 : 2);
 });
 
 test("touching bases and missing scenes", () => {
@@ -49,6 +49,44 @@ test("view toggles layers and lists odds", () => {
     box.checked = true;
     box.dispatchEvent(new dom.window.Event("change", {bubbles: true}));
     assert.match(svg(), /overlay-screen/);
-    assert.match(doc.querySelector("[data-overlay-unsupported]").textContent, /Line of sight · not modelled/);
+    assert.match(doc.querySelector("[data-overlay-unsupported]").textContent, /Fall-back moves · not modelled for 40K/);
   } finally { delete global.WHGameScreen; }
+});
+
+test("sight lines: clear past a footprint, undecided over one, decorative terrain ignored", () => {
+  const wall = {name: "Ruin", x: 15, y: 15, w: 2, h: 12, kind: "impassable"}, at = (t, s = scene("40k", 12)) => O.layers(s, [], 6, t).sight.find(x => x.unitId === "B");
+  assert.deepEqual([at([]).clear, at([]).of], [2, 2]);
+  const over = at([wall]);
+  assert.equal(over.clear, 0); assert.deepEqual(over.over, ["Ruin"]);
+  assert.equal(at([{...wall, kind: "decorative"}]).clear, 2);
+  // the footprint ends at y = 21: only the lower model sees past it
+  const part = at([{...wall, h: 6}]);
+  assert.equal(part.clear, 1); assert.deepEqual(part.over, []);
+});
+
+test("AoS retreat: the whole unit ends more than 3″ from every enemy, off terrain and other bases", () => {
+  const s = scene("aos", 1), run = (allowance, terrain = [], sc = s) => { const d = O.layers(sc, [], allowance, terrain); return O.retreat(d.own, d.allies, d.foes, d.terrain, allowance); };
+  assert.equal(O.retreat(...(d => [d.own, d.allies, d.foes, d.terrain, 6])(O.layers(scene("aos", 8)))).engaged, false);
+  const r = run(6);
+  assert.ok(r.engaged && r.best.l >= 2 && r.best.l <= 3, "about 2″ straight back from a 1″ gap");
+  const d = O.layers(s), foes = d.foes.flatMap(f => f.discs);
+  for (const e of r.ends) for (const m of d.own) for (const f of foes)
+    assert.ok(Math.hypot(m.pos[0] + e.v[0] - f.pos[0], m.pos[1] + e.v[1] - f.pos[1]) - m.r - f.r > 3);
+  assert.equal(run(1.5).best, null);
+  // walled in on every side but the enemy's
+  const box = [{name: "W", x: 7, y: 15, w: 1, h: 12}, {name: "N", x: 7, y: 17, w: 8, h: 1}, {name: "S", x: 7, y: 24, w: 8, h: 1}];
+  assert.equal(run(12, box).best, null);
+});
+
+test("the retreat toggle shows only for AoS and draws the shifted bases", () => {
+  const dom = new JSDOM('<div id="m"></div><div id="h"></div>'), doc = dom.window.document, $ = q => doc.querySelector(q);
+  const tick = k => { const b = $('[data-overlay="' + k + '"]'); b.checked = true; b.dispatchEvent(new dom.window.Event("change", {bubbles: true})); };
+  O.mount($("#m"), $("#h"), scene("40k"), {}, []);
+  assert.equal($('[data-overlay="retreat"]'), null);
+  O.mount($("#m"), $("#h"), scene("aos", 1), {}, [{name: "Hill <b>", x: 12, y: 30, w: 4, h: 4}]);
+  tick("retreat"); tick("sight");
+  assert.equal(doc.querySelectorAll(".overlay-retreat").length, 2);
+  assert.match($("[data-overlay-retreat]").textContent, /shift \d(\.5)?″ .*D3 mortal damage/);
+  assert.match($("[data-overlay-sight]").textContent, /Boyz · 2 of 2 models/);
+  assert.equal(doc.querySelectorAll(".overlay-terrain").length, 1);
 });

@@ -92,10 +92,15 @@
           reason:"Arrival set-up in the "+(a.phase||"unknown")+" phase is not played; the replay sets units up only in the movement phase."};continue;}
         if(shape.kind==="near"){flagged||={status:"flagged",reserve:into,name:a.name,source,
           reason:"Arrival near another unit (“wholly within "+shape.within+"″ of "+shape.of+"”) is not placed by the replay."};continue;}
-        return {status:"read",reserve:into,name:a.name,source,phase:a.phase,shape,chargeBonus:/add 1 to charge rolls/i.test(t),text:t};
+        return {status:"read",reserve:into,name:a.name,source,phase:a.phase,shape,chargeBonus:arrivalCharge(t),text:t};
       }
     }
     return flagged||{status:"flagged",reserve:sources[0],reason:"No readable arrival set-up (edge, anywhere or enemy territory, more than N″ from enemy units) for "+sources[0].name+"."};
+  }
+  // "Then, add 1 to charge rolls for this unit for the rest of the turn" on the set-up ability itself, with no condition.
+  function arrivalCharge(text){
+    const m=clean(text).match(/(?:^|[.:] )(?:Then, )?(?:for the rest of the turn, )?add (\d) to charge rolls for (?:this|that) unit(?: for the rest of the turn)?(?:\.|$)/i);
+    return m?+m[1]:0;
   }
   const describeShape=s=>s.kind==="edge"?"wholly within "+s.within+"″ of a battlefield edge, more than "+s.away+"″ from enemy units":
     s.kind==="territory"?"wholly within enemy territory, more than "+s.away+"″ from enemy units":
@@ -141,7 +146,7 @@
       reason:describeShape(shape)+". Next route to "+pick.m.id+" · "+pick.length.toFixed(1)+"″. Check the whole unit’s placement at the table."};
   }
   const CORE="AoS core rules 24.0–24.1 (our summary): a unit set up outside deployment cannot use MOVE abilities in that movement phase but may charge; units set up in reserve by a DEPLOY ability and still in reserve at the start of battle round four are destroyed.";
-  const api={arrival,reserveAbility,reserveSources,picks,shapeOf,place,describeShape,CORE};
+  const api={arrival,arrivalCharge,reserveAbility,reserveSources,picks,shapeOf,place,describeShape,CORE};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHAoSReserves=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

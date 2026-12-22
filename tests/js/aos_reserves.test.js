@@ -35,7 +35,7 @@ test("own warscroll reserve and arrival: edge shape, DEPLOY ability",()=>{
 test("battle trait reserve picks by keyword, arrival linked by location; non-MONSTER respected",()=>{
   const a=R.arrival(raiders,traits);
   assert.equal(a.status,"read");assert.equal(a.name,"Lightning Drop");assert.deepEqual(a.shape,{kind:"anywhere",away:9});
-  assert.equal(a.chargeBonus,true);assert.equal(a.reserve.source,"Battle Traits · Battle Traits");
+  assert.equal(a.chargeBonus,1);assert.equal(a.reserve.source,"Battle Traits · Battle Traits");
   assert.equal(R.arrival(giant,traits).reserve,null,"MONSTER excluded");
   assert.equal(R.picks("Declare: Pick a friendly DEATH or GRAVE unit that has not been deployed.",{keywords:["GRAVE"]}),true);
   assert.equal(R.picks("Declare: Pick a friendly DEATH or GRAVE unit that has not been deployed.",{keywords:["OTHER"]}),false);

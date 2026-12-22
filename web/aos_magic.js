@@ -102,6 +102,8 @@
   function strip(s){
     const o={cond:[],dur:null,range:null,companion:false,side:null,kw:null,rollAt:null,damagedAt:null};let m,again=true;
     s=s.replace(/\.$/,"").trim();
+    // "... while they are wholly within 12" of this unit, to a maximum of 3": read the limit with the effect it limits
+    s=s.replace(/( while they are (?:wholly )?within \d+" of this unit)(, to a (?:maximum|minimum) of \d)$/i,"$2$1");
     while(again){again=false;
       if((m=s.match(/^(In addition|Then|Otherwise),\s*/i))){s=s.slice(m[0].length);again=true;}
       if((m=s.match(/^(For the rest of the (?:battle round|turn|phase|battle)|Until the start of your next turn|Until the end of the (?:turn|phase)|This (?:turn|phase))[,:]?\s*/i))){o.dur=m[1].toLowerCase();s=s.slice(m[0].length);again=true;}
@@ -202,6 +204,9 @@
     if((m=RS(`^(add|subtract) (\\d+) (?:to|from) the control scores of (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"control",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=RS(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (enemy|friendly) (?:(${KW}) )?units$`)))return {kind:"charge",who:{ref:m[3].toLowerCase(),kw:kwOf(m[4])},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) charge rolls for (?:the target|this unit|that unit|it)$`)))return {kind:"charge",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
+    // one charge dice more (to a maximum of 3) or fewer (to a minimum of 1)
+    if((m=RS(`^(add|subtract) 1 (?:to|from) the number of dice rolled when making charge rolls for (?:(the targets?|this unit|that unit|it)|(enemy|friendly) (?:(${KW}) )?units), to a (maximum of 3|minimum of 1)$`))&&(m[1]==="add")===/^max/.test(m[5]))
+      return {kind:"chargeDice",who:m[2]?(m[2]==="this unit"?{ref:"self"}:{ref:"target"}):{ref:m[3],kw:kwOf(m[4])},value:SIGN(m[1])};
     // power level (Magic 1.1): N10, 2026-12-20
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) (?:(the target|this unit|that unit|it|the caster)['’]s|its) (?:casting )?power level(?:, to a (?:minimum|maximum) of \\d+)?$`)))return {kind:"power",who:m[3]?who(m[3])||{ref:"target"}:{ref:"it"},value:SIGN(m[1])*+m[2]};
     if((m=R(`^(add|subtract) (\\d+) (?:to|from) the power level of (?:each target|the target)$`)))return {kind:"power",who:{ref:"target"},value:SIGN(m[1])*+m[2]};
@@ -298,6 +303,7 @@
     else if(c.kind==="heal")s="Heal ("+c.amount+") "+tgt;
     else if(c.kind==="control")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the control scores of "+(c.who.ref==="target"?"the target":c.who.ref+" units");
     else if(c.kind==="charge")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to charge rolls for "+(c.who.ref==="target"?"the target":c.who.ref+" units");
+    else if(c.kind==="chargeDice")s=(c.value>0?"1 more charge dice (maximum 3)":"1 fewer charge dice (minimum 1)")+" for "+(c.who.ref==="target"?"the target":c.who.ref==="self"?"this unit":c.who.ref+" units");
     else if(c.kind==="damagedPower")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to its power level with "+c.damagedAt+" or more damage points";
     else if(c.kind==="power")s=(c.value>0?"+":"−")+Math.abs(c.value)+" to the power level of "+tgt;
     else if(c.kind==="extra")s=c.what;
