@@ -1,7 +1,8 @@
 /* Tabletop mode (phase 2 R5, review item 14): #table opens a phone-sized view
  * for use during a game. It shows the newest playbook's battle card, one
- * coaching focus for the army you train, a link to your reminders, and a
- * one-tap bookmark (round and phase) on today's game. A bookmark made here
+ * coaching focus for the army you train, the score by round, command points,
+ * what your army can do in the chosen phase (with once-per-battle ticks), and
+ * a one-tap bookmark (round and phase) on today's game. A bookmark made here
  * says only when it was made; write what you did in Today › After a game.
  * Exposes WHTabletop. */
 (function (root) {
@@ -9,7 +10,8 @@
   const node = typeof module !== "undefined" && module.exports;
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const PHASES = {"40k": ["Command", "Movement", "Shooting", "Charge", "Fight"], aos: ["Hero", "Movement", "Shooting", "Charge", "Combat", "Priority roll"]};
-  let state = {round: 1, phase: ""};
+  let state = {round: 1, phase: "", turn: "your"};
+  const SHEET = () => root.WHScoreSheet || (node && require("./score_sheet.js"));
   // Today's game for this system: the saved next game if dated today, else the newest game dated today.
   function todaysGame(R, game) {
     const today = R.today(), next = R.record().profile.nextGame?.[game];
@@ -40,6 +42,27 @@
     const e = act && F ? F.emphasis(act, R.record().profile) : null;
     return {army: act, skill: e?.skills?.[0] || "", why: e?.why || ""};
   }
+  // The list this game is played with: the saved army version, else the army you train.
+  function armyText(R, game, g) {
+    const all = R.armies(game), a = (g?.army?.id && all.find(x => x.id === g.army.id)) || R.active(game);
+    const v = a && (a.versions.find(x => x.v === g?.army?.v && a.id === g?.army?.id) || a.versions.at(-1));
+    return v ? {game, faction: a.faction, detachments: v.detachments || "", text: v.text, mission: g?.mission || ""} : null;
+  }
+  const step = (path, value, label) => '<div class="tt-step"><button type="button" data-tt-add="' + path + '" data-by="-1" aria-label="' + esc(label) + ', one less">−</button>' +
+    '<input type="number" inputmode="numeric" min="0" max="60" data-tt-set="' + path + '" value="' + (value ?? "") + '" aria-label="' + esc(label) + '">' +
+    '<button type="button" data-tt-add="' + path + '" data-by="1" aria-label="' + esc(label) + ', one more">+</button></div>';
+  function scoreHtml(g, game) {
+    const X = SHEET(); if (!X) return "";
+    const s = X.clean(g.sheet), r = s.rounds[state.round - 1], i = state.round - 1, C = X.COLUMNS[game], t = X.totals(s);
+    return '<section><h3>Score</h3><p class="tt-total" role="status">You ' + t.me + ' – ' + t.opp + ' them</p>' +
+      '<div class="tt-row" role="group" aria-label="Round"><button type="button" data-tt-round="-1" aria-label="Previous round">−</button><span data-tt-roundval>Round ' + state.round + '</span><button type="button" data-tt-round="1" aria-label="Next round">+</button></div>' +
+      '<div class="tt-score"><span></span>' + C.map(([, l]) => '<b>' + esc(l) + '</b>').join("") +
+      [["me", "You"], ["opp", "Them"]].map(([w, l]) => '<b>' + l + '</b>' + C.map(([k, c]) => step(i + "." + w + "." + k, r[w][k], l + ", " + c + ", round " + state.round)).join("")).join("") + '</div>' +
+      X.checks(s, game).map(c => '<p class="warn">' + esc(c) + '</p>').join("") +
+      '<label>Why you fell behind this round (optional)' + X.whyHtml(i, r.why).replace("data-sheet", "data-tt-why") + '</label>' +
+      '<h3>Command points</h3><div class="tt-score"><b>You</b>' + step("cp.me", s.cp.me, "Your command points") + '<span></span><b>Them</b>' + step("cp.opp", s.cp.opp, "Their command points") + '<span></span></div>' +
+      '<button type="button" class="lnk" data-tt-cp>' + (game === "aos" ? "New battle round: both to 4 (underdog +1)" : "Command phase: both gain 1") + '</button></section>';
+  }
   function html(R, game) {
     const g = todaysGame(R, game), {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
     const card = pb && P ? P.cardText(pb, P.planArmy(pb)) : "";
@@ -49,9 +72,11 @@
     if (!phases.includes(state.phase)) state.phase = phases[0];
     return '<div class="pip-tabletop" data-tabletop><div class="tt-bar"><b>At the table · ' + (game === "aos" ? "AoS" : "40K") + '</b><a href="#today" class="lnk">Close</a></div>' +
       '<section><h3>Focus</h3><p>' + (f.skill ? '<b>' + esc(f.skill) + '</b>' + (f.why ? ' · ' + esc(f.why) : '') : 'Choose your army in Today to get a focus.') + '</p></section>' +
-      '<section><h3>Bookmark a moment</h3>' + (g ?
-        '<div class="tt-row" role="group" aria-label="Round"><button type="button" data-tt-round="-1" aria-label="Previous round">−</button><span data-tt-roundval>Round ' + state.round + '</span><button type="button" data-tt-round="1" aria-label="Next round">+</button></div>' +
+      (g ? scoreHtml(g, game) : "") +
+      '<section><h3>Now</h3>' + (g ?
         '<div class="tt-row tt-phases" role="group" aria-label="Phase">' + phases.map(p => '<button type="button" data-tt-phase="' + esc(p) + '" aria-pressed="' + (p === state.phase) + '">' + esc(p) + '</button>').join("") + '</div>' +
+        '<div class="tt-row" role="group" aria-label="Whose turn">' + [["your", "My turn"], ["opp", "Their turn"]].map(([k, l]) => '<button type="button" data-tt-turn="' + k + '" aria-pressed="' + (state.turn === k) + '">' + l + '</button>').join("") + '</div>' +
+        '<div data-tt-now aria-live="polite"><p class="src">Reading your rules…</p></div>' +
         '<button type="button" class="go" data-tt-mark' + (f.skill ? '' : ' disabled') + '>Bookmark this moment</button>' +
         '<p class="src" role="status" data-tt-msg>' + (g.bookmarks?.length ? g.bookmarks.length + " bookmark" + (g.bookmarks.length === 1 ? "" : "s") + " in this game." : "Write what you did after the game, in Today.") + '</p>'
         : '<p>No game saved for today.</p><button type="button" class="go" data-tt-start>Start today\'s game</button>') + '</section>' +
@@ -59,17 +84,48 @@
         (mu?.notes || []).filter(n => !/^No playbook/.test(n)).map(n => '<p class="src">' + esc(n) + '</p>').join("") + '</section>' : '') +
       (g && root.WHMatchupPractice?.summaryText(root.WHMatchupPractice.summary(R, g.id)) ? '<section><h3>From your practice</h3><p>' + esc(root.WHMatchupPractice.summaryText(root.WHMatchupPractice.summary(R, g.id))) + '</p></section>' : '') +
       '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
-      '<section><h3>Reminders</h3><p><a href="#reminders">Open your reminders by phase</a></p></section></div>';
+      '<section><h3>Reminders</h3><p><a href="#reminders">All reminders, with always-on rules</a></p></section></div>';
+  }
+  // "What you can do now" fills in after the rules load; a newer tap wins.
+  let asked = 0;
+  async function fillNow(host, R, game) {
+    const box = host.querySelector("[data-tt-now]"), g = todaysGame(R, game), M = root.WHReminders;
+    if (!box || !g) return;
+    const army = armyText(R, game, g), my = ++asked;
+    if (!army || !M?.atTable) { box.innerHTML = '<p class="src">Save your army in Today to see its rules here.</p>'; return; }
+    let items = null;
+    try { items = await M.atTable(army, state.phase, state.turn); } catch (e) { console.warn("table reminders", e); }
+    if (my !== asked || !box.isConnected) return;
+    const used = new Set(SHEET().clean(g.sheet).used);
+    box.innerHTML = !items ? '<p class="warn">The rules for this army could not be read.</p>' : !items.length ? '<p class="src">Nothing timed to this phase in your list.</p>' :
+      '<ul class="tt-rem">' + items.map(x => '<li class="' + (x.once && used.has(x.id) ? "is-used" : "") + '"><details><summary><b>' + esc(x.name) + '</b> <span class="src">' + esc([x.tag, x.src, x.step, x.timed ? "" : "check whose turn"].filter(Boolean).join(" · ")) + '</span></summary><p>' + esc(x.text || "See the core rules for its full wording.") + '</p></details>' +
+        (x.once ? '<label class="rm-used"><input type="checkbox" data-tt-used="' + esc(x.id) + '"' + (used.has(x.id) ? " checked" : "") + '> Used (once per battle)</label>' : "") + '</li>').join("") + '</ul>';
   }
   function mount(host, game) {
     const R = root.WHRecord;
     if (!host || !R) return;
+    const top = host.scrollTop;
     host.innerHTML = html(R, game);
+    host.scrollTop = top;
+    fillNow(host, R, game);
+    // one change to today's sheet, then redraw with focus kept on the same control
+    const edit = (fn, sel) => { const g = todaysGame(R, game); if (!g) return; const s = SHEET().clean(g.sheet); R.saveSheet(g.id, fn(s) || s); mount(host, game); if (sel) host.querySelector(sel)?.focus({preventScroll: true}); };
+    const put = (s, path, v) => { if (path.startsWith("cp.")) { s.cp[path.slice(3)] = Math.max(0, Math.min(60, Number(v) || 0)); return s; } return SHEET().put(s, path, v); };
+    const read = (s, path) => { if (path.startsWith("cp.")) return s.cp[path.slice(3)]; const [i, w, k] = path.split("."); return s.rounds[+i][w][k] ?? 0; };
+    host.onchange = e => {
+      const d = e.target.dataset;
+      if (d.ttSet) edit(s => put(s, d.ttSet, e.target.value));
+      else if (d.ttWhy) edit(s => SHEET().put(s, d.ttWhy, e.target.value));
+      else if (d.ttUsed) edit(s => { s.used = e.target.checked ? [...s.used, d.ttUsed] : s.used.filter(u => u !== d.ttUsed); });
+    };
     host.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
       if (d.ttRound) state.round = Math.max(1, Math.min(5, state.round + +d.ttRound));
       else if (d.ttPhase) state.phase = d.ttPhase;
+      else if (d.ttTurn) state.turn = d.ttTurn;
+      else if (d.ttAdd) { edit(s => put(s, d.ttAdd, Math.max(0, Math.min(60, read(s, d.ttAdd) + +d.by))), '[data-tt-add="' + d.ttAdd + '"][data-by="' + d.by + '"]'); return; }
+      else if (d.ttCp !== undefined) { edit(s => { s.cp = game === "aos" ? {me: 4, opp: 4} : {me: s.cp.me + 1, opp: s.cp.opp + 1}; }, "[data-tt-cp]"); return; }
       else if (d.ttStart !== undefined) R.saveGame({game, date: R.today(), next: true});
       else if (d.ttMark !== undefined) {
         const g = todaysGame(R, game), f = focusSkill(R, game, g);

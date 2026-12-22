@@ -66,6 +66,10 @@ nav{align-items:center;flex-wrap:wrap}
 .pip-tabletop .tt-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .pip-tabletop .tt-row button{min-height:44px;min-width:44px}
 .pip-tabletop [aria-pressed="true"]{outline:2px solid var(--brass)}
+.pip-tabletop .tt-score{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 8px;align-items:center}.pip-tabletop .tt-step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px}
+.pip-tabletop .tt-step button,.pip-tabletop .tt-step input{min-height:44px;min-width:0;text-align:center;font-size:1.05rem}.pip-tabletop .tt-total{font-size:1.5rem;font-weight:700;margin:4px 0}
+.pip-tabletop .tt-rem li{margin:8px 0}.pip-tabletop .tt-rem{list-style:none;padding:0;margin:0}.pip-tabletop .tt-rem .is-used{opacity:.6;text-decoration:line-through}
+.sheet input{width:4.2em;min-height:36px;text-align:right}.sheet select{min-width:9em}
 .pip-tabletop pre{white-space:pre-wrap;font-size:.9rem}
 nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 /* Accessibility pass (2026-12-16): visible focus everywhere, targets of at least 24px (44px on touch screens for stand-alone controls). */
@@ -278,6 +282,13 @@ ul.bl.a .hb i{background:var(--a)} ul.bl.b .hb i{background:var(--b)}
 .st-dots .dot.kill{box-shadow:0 0 0 2px var(--b) inset}
 #simbox:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 @media (max-width:860px){.st-body{grid-template-columns:1fr}}
+.side-head{display:none}.glance{margin:10px 0 0;font-weight:600}#answer:empty{display:none}
+@media (max-width:700px){
+  .side-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;width:100%;min-height:48px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+  .side-head b{font-family:var(--f-display);font-size:1.05rem}.side-head span{grid-column:1;color:var(--muted);font-size:.85rem}
+  .side-head i{grid-column:2;grid-row:1/3;font-style:normal;color:var(--brass);text-decoration:underline}
+  .side.is-min{padding:8px 14px}.side.is-min>:not(.side-head){display:none}.vs{display:none}
+}
 @media (max-width:760px){.duel{grid-template-columns:1fr}.vs{justify-self:center}.grid2{grid-template-columns:1fr}h1{font-size:1.7rem}}
 @media (prefers-reduced-motion:reduce){.bar div{transition:none}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
   .chip.warn { background: color-mix(in srgb, #c0392b 18%, transparent); }
@@ -420,6 +431,39 @@ fieldset.ot-pick{display:block}
     <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. The four coaching shortcuts work locally.</span>
   </div>
+  <p id="glance" class="glance" hidden></p>
+  <div id="answer">
+  <div class="coach" id="coach" hidden aria-live="polite"></div>
+  <div id="fcline" hidden></div>
+  <div id="rip-claims" hidden aria-live="polite"></div>
+  <div id="ab-claims" hidden aria-live="polite"></div>
+  <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
+
+  <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
+    <div class="st-top">
+      <h2>Step through the plan</h2>
+      <div class="st-nav"><button type="button" id="st-prev" aria-label="Previous move">&larr;</button><span id="st-count" aria-live="polite"></span><button type="button" id="st-next" aria-label="Next move">&rarr;</button></div>
+    </div>
+    <div class="st-rounds" id="st-rounds" role="group" aria-label="Jump to round"></div>
+    <div class="st-dots" id="st-dots"></div>
+    <p class="legend"><span class="key a"></span>Army A move <span class="key b"></span>Army B move <span class="key p"></span>Graded prediction · ← → keys step</p>
+    <div class="st-body">
+      <article id="st-card" class="mv"></article>
+      <div class="math"><h3>Dice maths</h3><div id="st-math"></div></div>
+    </div>
+    <h3 style="margin-top:16px">Graded predictions</h3>
+    <p class="note" style="margin-top:0">Each event forecast is Pip’s judgement. Conditional attack odds assume the listed models reach combat and resolve their attacks.</p>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
+  </section>
+
+  <section class="stepper" id="ranked" hidden aria-label="Ranked moves for each side, round by round">
+    <div class="st-top"><h2>Likeliest moves, round by round</h2></div>
+    <p class="note" style="margin-top:4px">Pip ranks the moves each side is likeliest to make at its key decision, with a chance for each and the reason. ★ marks the move Pip recommends. Chances are Pip's judgement, built on the page's move candidates; they have not been checked against real games yet.</p>
+    <div class="st-rounds" id="rk-rounds" role="group" aria-label="Choose round"></div>
+    <div id="rk-body" aria-live="polite"></div>
+    <div id="rk-check"></div>
+  </section>
+  </div>
   <div class="duel">
     <div class="side a">
       <label for="fa">Army A<select id="fa"></select></label>
@@ -502,7 +546,7 @@ fieldset.ot-pick{display:block}
     </div>
   </div>
   </details>
-  <div id="listcomp"></div>
+  <details class="mdet" id="listcomp-wrap" open><summary><b>List composition</b> <span class="src">each list's role scores and best answers to the other list</span> <span class="gtag t-maths">Maths</span></summary><div id="listcomp"></div></details>
   <details class="card" id="whatif" style="margin-top:14px"><summary><h3 style="display:inline">What if… compare a change to a list</h3></summary>
     <p class="src">Edit a copy of one list (swap a unit, change wargear or sizes, attach a different leader) and compare both versions against the same opponent, missions and layout. The page re-runs its own maths on each version; nothing is guessed.</p>
     <div class="coach-bar"><label>List to change<select id="wi-side"><option value="a">Army A</option><option value="b">Army B</option></select></label>
@@ -512,37 +556,6 @@ fieldset.ot-pick{display:block}
     <div id="wi-out"></div><div id="wi-pip" class="coach" hidden></div>
   </details>
 
-
-  <div class="coach" id="coach" hidden aria-live="polite"></div>
-  <div id="fcline" hidden></div>
-  <div id="rip-claims" hidden aria-live="polite"></div>
-  <div id="ab-claims" hidden aria-live="polite"></div>
-  <div class="coach-bar"><span class="note" id="plan-status" hidden style="margin:0"></span><button type="button" class="go sm" id="lock" hidden>Lock forecast for grading</button></div>
-
-  <section class="stepper" id="stepper" hidden tabindex="0" aria-label="Step-through plan. Use left and right arrow keys.">
-    <div class="st-top">
-      <h2>Step through the plan</h2>
-      <div class="st-nav"><button type="button" id="st-prev" aria-label="Previous move">&larr;</button><span id="st-count" aria-live="polite"></span><button type="button" id="st-next" aria-label="Next move">&rarr;</button></div>
-    </div>
-    <div class="st-rounds" id="st-rounds" role="group" aria-label="Jump to round"></div>
-    <div class="st-dots" id="st-dots"></div>
-    <p class="legend"><span class="key a"></span>Army A move <span class="key b"></span>Army B move <span class="key p"></span>Graded prediction · ← → keys step</p>
-    <div class="st-body">
-      <article id="st-card" class="mv"></article>
-      <div class="math"><h3>Dice maths</h3><div id="st-math"></div></div>
-    </div>
-    <h3 style="margin-top:16px">Graded predictions</h3>
-    <p class="note" style="margin-top:0">Each event forecast is Pip’s judgement. Conditional attack odds assume the listed models reach combat and resolve their attacks.</p>
-    <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Probability</th><th></th></tr></thead><tbody id="pred-body"></tbody></table></div>
-  </section>
-
-  <section class="stepper" id="ranked" hidden aria-label="Ranked moves for each side, round by round">
-    <div class="st-top"><h2>Likeliest moves, round by round</h2></div>
-    <p class="note" style="margin-top:4px">Pip ranks the moves each side is likeliest to make at its key decision, with a chance for each and the reason. ★ marks the move Pip recommends. Chances are Pip's judgement, built on the page's move candidates; they have not been checked against real games yet.</p>
-    <div class="st-rounds" id="rk-rounds" role="group" aria-label="Choose round"></div>
-    <div id="rk-body" aria-live="polite"></div>
-    <div id="rk-check"></div>
-  </section>
 
   <section class="stepper simsec" aria-label="Game simulation">
     <div class="st-top"><h2>Play the game out, move by move</h2></div>
@@ -908,6 +921,7 @@ fieldset.ot-pick{display:block}
 <script src="reasoning_cases.js"></script>
 <script src="field_tests.js"></script>
 <script src="reasoning.js"></script>
+<script src="score_sheet.js"></script>
 <script src="coach_record.js"></script>
 <script src="scenario_contract.js"></script>
 <script src="board_lessons.js"></script>
@@ -953,6 +967,7 @@ fieldset.ot-pick{display:block}
 <script src="round_summary.js"></script>
 <script src="round_ui.js"></script>
 <script src="field_context.js"></script>
+<script src="compact.js"></script>
 <script src="learning.js"></script>
 <script>
 const $ = s => document.querySelector(s);

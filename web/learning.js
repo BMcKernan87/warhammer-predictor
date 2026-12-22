@@ -129,6 +129,7 @@
       el.innerHTML=`<select aria-label="Comparison build for Army ${side.toUpperCase()}"><option value="">Choose a comparison build…</option>${builds.map(b=>opt(b.id,b.name+" · "+b.points)).join("")}</select>
       <button type="button" class="lnk" data-load="${side}">Load</button>${undo.has(keyFor(side))?`<button class="lnk" type="button" data-undo="${side}">Undo</button>`:""}`;
     }
+    root.WHCompact?.set?.(side,{n,type,ptLabel,warnings,faction:f,key:GAME+":"+f+"|"+text.length});
     return {n,type,ptLabel,warnings,review};
   }
   async function loadBuild(side,revert){
