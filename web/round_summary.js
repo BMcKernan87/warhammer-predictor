@@ -23,7 +23,7 @@
     }
     if(key==="strats"){
       const used=rows.filter(r=>r.spent).length,attempts=rows.reduce((n,r)=>n+r.spent,0),hits=rows.reduce((n,r)=>n+r.success,0);
-      return used?`You used ${attempts} core stratagem${attempts===1?"":"s"} in ${used}/${n} replays; ${hits} did damage, reached a target or changed the fight order. Check the CP each side had left at the next Command phase.`:
+      return used?`You used ${attempts} core stratagem${attempts===1?"":"s"} in ${used}/${n} replays; ${hits} did damage, reached a target, changed the fight order, brought in a reserve or gave cover. Check the CP each side had left at the next Command phase.`:
         "None of your core stratagems triggered. Try another approach or deployment before drawing a conclusion.";
     }
     if(["bravery","leap","fray"].includes(key)){

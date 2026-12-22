@@ -134,7 +134,7 @@
       if(!stratsOn(k)||cp[k]<price||stratUsed.has(key)||u&&u.shocked===true)return false;
       stratUsed.add(key);cp[k]-=price;return true;
     };
-    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Advance is not modelled, so Explosives' 'did not Advance' always holds. Fire Overwatch, Rapid Ingress, Smokescreen and Epic Challenge are not played.");
+    if(!aos&&(cfg.strats===true||cfg.ownStrats===true))checks.add("Core stratagems are spent by fixed rules: Command Re-roll on a failed charge roll that needed 9 or less, Explosives (the first eligible unit, at a visible enemy within 8″, on a marker first), Crushing Impact after a MONSTER or VEHICLE charge, and Counteroffensive (2 CP) when the enemy still has a charger to fight. Rapid Ingress is spent only while the side keeps 1 CP, Fire Overwatch and Smokescreen only while it keeps 2: Overwatch snap shoots (unmodified 6s hit) at an enemy that moved or arrived within 24″, on a marker first; Rapid Ingress brings one waiting reserve in rounds 2-3 when reserve arrivals are on; Smokescreen covers the SMOKE unit only, not units behind it. Advance is not modelled, so Explosives' 'did not Advance' always holds. Epic Challenge is not played, because the attack maths does not apply Precision.");
     const ingress=!aos&&cfg.ingress===true;
     // AoS (2026-12-19): declared reserves arrive with the set-up ability their warscroll or battle traits give
     // them (aos_reserves.js), in the owner's movement phase from cfg.reserveRound (1-3, default 2).
@@ -622,10 +622,14 @@
         if(spend(z,"All-out Defence",phase,1,1,v)){saveMod+=1;used.push("All-out Defence (1 CP, "+label(z)+"): +1 to save");}
         if(v.allOut===turn){saveMod-=1;notes.add(v.id+" used All-out Attack this turn: −1 to save.");}
       }
-      const mod=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
+      const mod0=b=>hitMod||saveMod?{...b,...(hitMod?{hit:(b?.hit||0)+hitMod}:{}),...(saveMod?{saveBonus:(b?.saveBonus||0)+saveMod}:{})}:b;
+      // Fire Overwatch snap shots (extra.snap); Smokescreen gives the SMOKE target the benefit of cover this phase
+      const mod=b=>extra.snap?{...mod0(b),snap:true}:mod0(b);
+      const smoke=!aos&&mode==="ranged"&&v.smoke===turn;
+      if(smoke)notes.add(v.id+" used Smokescreen: benefit of cover against this shooting (Ignores Cover removes it).");
       const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
         distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:mod(buff.buffs)},ledBuffs:{[k]:buff.led},
-        soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,mode),
+        soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,extra.snap?"overwatch":mode),...(smoke?{debuffs:{[z]:{cover:true}}}:{}),
         ...(spellsOn?{magic:{[k]:[...(u.magic||[]).filter(e=>e.role==="attack"),...(v.magic||[]).filter(e=>e.role==="defence"),
           ...(mansOn?manRules.auraEntries(liveMans(),u,v,fitsU):[])]}}:{})});
       const verb=extra.verb||(mode==="ranged"?"Shoot":"Fight");
@@ -652,6 +656,7 @@
         (previous-v.models)+" models lost"+(v.models?" ("+v.wounds+" wounds left).":" · group destroyed.")+
         (used.length?" "+used.join("; ")+".":""),
         {target:v.id,damage:hit.wounds,lost:previous-v.models,destroyed:!v.models,distance,notes:[...notes],
+          ...(extra.stratagem?{stratagem:extra.stratagem,cost:extra.cost||1}:{}),...(smoke?{smokescreen:true}:{}),
           ...(used.length||extra.command?{commands:[...(extra.command?[extra.command]:[]),...used.map(x=>x.split(" (")[0])]}:{})});
       if(!v.models&&v===ride?.vehicle&&ride.group.waiting==="embarked")emergency();
     }
@@ -777,6 +782,52 @@
       const r=mortal40k(v,hits,u,"explosives");
       describe("stratagem",u,"Explosives (1 CP) → "+v.id+" "+v.name+" · rolled "+dice.join(" ")+": "+mwText(v,r)+".",
         {stratagem:"Explosives",cost:1,target:v.id,dice,damage:r.damage,lost:r.lost,destroyed:r.destroyed});
+    }
+    // Fire Overwatch (1 CP, end of the opponent's Movement phase): an unengaged, non-TITANIC unit with ranged weapons
+    // snap shoots one visible enemy within 24" (and its range) that moved or was set up this phase: only unmodified
+    // 6s hit, not critical hits, no hit re-rolls. The weakest spend, so only while the side keeps 2 CP (for
+    // Counteroffensive or Smokescreen later in the turn); target on a marker, then nearest.
+    function overwatch(){
+      const z=other(active);if(!stratsOn(z)||cp[z]<3)return;
+      const opts=[];
+      for(const u of live(z)){
+        if(!u.ranged||engaged(u).length||u.shocked===true||kws(u).has("TITANIC"))continue;
+        for(const v of live(active)){
+          const d=rangedTo(u,v);
+          if(!(v.moved===true)||engaged(v).length||d>Math.min(24,u.range)+1e-8||loneOperative(v)&&d>12||!graph.visible(u.pos,v.pos))continue;
+          opts.push({u,v,d,on:markers.some(m=>cost(v,m)<=3)?1:0});
+        }
+      }
+      if(!opts.length)return;
+      opts.sort((a,b)=>b.on-a.on||a.d-b.d||leader(a.u,b.u));
+      const {u,v}=opts[0];
+      if(!strat(z,"Fire Overwatch","movement",1,u))return;
+      attack(u,v,"ranged",{snap:true,verb:"Fire Overwatch (1 CP, hits on unmodified 6s)",stratagem:"Fire Overwatch"});
+    }
+    // Rapid Ingress (1 CP, end of the opponent's Movement phase, not round one): one non-AIRCRAFT unit still in
+    // Strategic Reserves arrives by the ingress rules. Needs reserve arrivals on; spent only while the side keeps 1 CP.
+    function rapidIngress(){
+      const z=other(active);
+      if(!ingress||!stratsOn(z)||cp[z]<2||round<2||round>3)return;
+      for(const u of available.filter(x=>x.side===z&&x.waiting==="reserves"&&x.shocked!==true&&!kws(x).has("AIRCRAFT"))){
+        const entry=setup.ingress({...board,markers},u,available.filter(on),graph,round,o.boardDeps,{rapid:true});
+        if(!entry||!strat(z,"Rapid Ingress","movement",1,u))continue;
+        u.pos=copy(entry.pos);u.goal=entry.goal;u.waiting=null;u.moved=true;
+        describe("arrival",u,entry.reason,{goal:u.goal,stratagem:"Rapid Ingress",cost:1});
+        return;
+      }
+    }
+    // Smokescreen (1 CP, start of the opponent's Shooting phase): a SMOKE unit an enemy shooter can see in range gains
+    // cover for the phase, while the side keeps 2 CP. Only the SMOKE unit itself: cover it gives to units behind it is not modelled.
+    function smokescreen(){
+      const z=other(active);if(!stratsOn(z)||cp[z]<3)return;
+      const shooters=live(active).filter(w=>w.ranged&&!engaged(w).length&&w.ran!==turn);
+      const pick=live(z).filter(u=>kws(u).has("SMOKE")&&u.shocked!==true&&!engaged(u).length&&
+        shooters.some(w=>rangedTo(w,u)<=w.range&&graph.visible(w.pos,u.pos))).sort(leader)[0];
+      if(!pick||!strat(z,"Smokescreen","shooting",1,pick))return;
+      pick.smoke=turn;
+      describe("stratagem",pick,"Smokescreen (1 CP): "+pick.id+" "+pick.name+" has the benefit of cover this phase (enemy BS worsened by 1; Ignores Cover removes it).",
+        {stratagem:"Smokescreen",cost:1});
     }
     function charges(){
       for(const u of live(active)){
@@ -1407,7 +1458,7 @@
       score(active,"command");
       if(aos)for(const k of [active,other(active)])rally(k);
       if(aos){castSpells();magicalIntervention();}
-      disembark("tactical");if(aos)bridgeTeleports();move();if(aos){manifestationMoves();manifestationHops();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();if(!aos)explosives();shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
+      disembark("tactical");if(aos)bridgeTeleports();move();if(aos){manifestationMoves();manifestationHops();manifestationHeals("movement");redeploy();}disembark("rapid");arrivals();if(!aos){overwatch();rapidIngress();smokescreen();explosives();}shoot();if(aos)coveringFire();charges();if(aos)counterCharge();
       if(!aos)react();
       fight();
       if(aos){powerThrough();manifestationCombatPulses();manifestationHeals("end");}

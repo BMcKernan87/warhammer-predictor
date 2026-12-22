@@ -370,7 +370,9 @@
         if (indirectMin === 7) { pH = 0; cH = 1 / 6; }
         else if (indirectMin) { const m = Math.max(-1, Math.min(1, hm)), co = mods.critHitOn || 6; cH = (7 - co) / 6; pH = 0; for (let f = indirectMin; f < co; f++) if (f + m >= bs) pH += 1 / 6; }
         else [pH, cH] = roll(bs, hm, mods.rerollHits, mods.critHitOn || 6);
-      }
+        // Fire Overwatch snap shooting (core stratagem): only unmodified 6s hit, they are not critical hits, and hit rolls can't be re-rolled
+        if (mods.snap) { pH = 1 / 6; cH = 0; applied.push("Fire Overwatch: only unmodified 6s hit (not critical hits), no hit re-rolls"); }
+      } else if (mods.snap) applied.push("Fire Overwatch: Torrent still hits automatically");
     }
     const coverSave = t.save;
     if (Math.abs(hm) > 1 || Math.abs(wm) > 1) applied.push("modifiers capped at ±1");

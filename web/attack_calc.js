@@ -97,6 +97,7 @@
     if(b.lethal)m.lethal=true;if(b.sustained)m.sustained=b.sustained;if(b.dev)m.dev=true;
     if(b.indirect)m.indirect=true;if(b.indirect&&b.spotted)m.spotted=true;
     if(b.ignoresCover)m.ignoresCover=true;if(b.stationary)m.stationary=true;if(b.charged)m.charged=true;if(b.halfRange)m.halfRange=true;
+    if(b.snap)m.snap=true;
     return m;
   }
   function debuffTarget(t,d,melee){

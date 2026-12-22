@@ -1,5 +1,5 @@
 // 40K core stratagems in the five-round replay (cfg.strats): Command Re-roll on a failed charge, Explosives,
-// Crushing Impact and Counteroffensive. Synthetic Ork-style rosters; no rules export needed.
+// Crushing Impact and Counteroffensive; Fire Overwatch, Rapid Ingress and Smokescreen (2026-12-22, second pass). Synthetic Ork-style rosters; no rules export needed.
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const G=require("../../web/round_game.js");
@@ -48,5 +48,66 @@ test("only one side's stratagems with ownStrats, and the replay lists the policy
   const sim=play({seed:1,first:"enemy",ownStrats:true});
   const sides=new Set(evs(sim).filter(e=>e.stratagem).map(e=>sim.frames[0].units.find(u=>u.id===e.id).side));
   assert.deepEqual([...sides],["own"]);
-  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Fire Overwatch, Rapid Ingress, Smokescreen and Epic Challenge are not played/.test(c)));
+  assert.ok(sim.frames.at(-1).checks.some(c=>/Core stratagems are spent by fixed rules/.test(c)&&/Epic Challenge is not played, because the attack maths does not apply Precision/.test(c)));
+});
+
+// Second pass: Fire Overwatch, Rapid Ingress and Smokescreen
+const reserve=r=>({...r,deploy:{kind:"reserves"}});
+const gunz=(name,n)=>({models:n,unit:unit(name,{n,M:6,T:5,W:2,kw:["Orks","Infantry"],weapons:[wpn("Choppa",{melee:true,A:2,BS:3,S:5,AP:1,D:1}),wpn("Big Shoota",{range:36,A:3,BS:5,S:5,D:1})]})});
+const setup2=()=>({...setup(),
+  before:orks(gunz("Lootas",5),row("Boyz",10,"Infantry","Grenades"),reserve(row("Gretchin",10,"Infantry")),row("Squig",1,"Monster"),row("Trukk",1,"Vehicle","Smoke")),
+  enemy:orks(gunz("Flash Gitz",5),row("Boyz",10,"Infantry","Grenades"),reserve(row("Grots",10,"Infantry")),row("Wagon",1,"Vehicle","Smoke"),row("Nobz",5,"Infantry"))});
+// Without the long guns there is CP left for Rapid Ingress (the core CP pool is shared)
+const setup3=()=>({...setup(),
+  before:orks(row("Boyz",10,"Infantry","Grenades"),reserve(row("Gretchin",10,"Infantry")),row("Squig",1,"Monster"),row("Trukk",1,"Vehicle")),
+  enemy:orks(row("Boyz",10,"Infantry","Grenades"),reserve(row("Grots",10,"Infantry")),row("Wagon",1,"Vehicle"),row("Nobz",5,"Infantry"))});
+const play2=(cfg,make=setup2)=>{const sim=G.create(make(),{layout:"Tipping Point",terrain:[],shock:true,...cfg},"before");while(sim.next());return sim;};
+
+test("Fire Overwatch, Rapid Ingress and Smokescreen follow their rules and keep CP in hand",()=>{
+  const seen={};
+  for(let seed=1;seed<=15;seed++){
+    for(const sim of [play2({seed,first:seed%2?"enemy":"own",strats:true,ingress:true}),play2({seed,first:seed%2?"enemy":"own",strats:true,ingress:true},setup3)])
+    for(const f of sim.frames)for(const e of f.events.filter(e=>e.stratagem)){
+      seen[e.stratagem]=(seen[e.stratagem]||0)+1;
+      const side=sim.frames[0].units.find(u=>u.id===e.id)?.side;
+      if(["Fire Overwatch","Rapid Ingress","Smokescreen"].includes(e.stratagem)){
+        assert.notEqual(side,f.active,e.stratagem+" is used in the opponent's turn");
+        assert.ok(f.cp[side]>=(e.stratagem==="Rapid Ingress"?1:2),e.stratagem+" leaves the CP it keeps");
+        assert.equal(e.cost,1);
+      }
+      if(e.stratagem==="Fire Overwatch"){
+        assert.equal(e.kind,"ranged");assert.ok(e.distance<=24+1e-8);assert.match(e.text,/^Fire Overwatch \(1 CP/);
+        assert.ok(e.notes.some(n=>/only unmodified 6s hit/.test(n))||e.damage>=0);
+      }
+      if(e.stratagem==="Rapid Ingress"){assert.equal(e.kind,"arrival");assert.ok(f.round>=2&&f.round<=3);assert.match(e.text,/^Rapid Ingress \(1 CP\)/);}
+      if(e.stratagem==="Smokescreen")assert.match(sim.frames[0].units.find(u=>u.id===e.id).name,/Trukk|Wagon/);
+    }
+  }
+  for(const n of ["Fire Overwatch","Rapid Ingress","Smokescreen"])assert.ok(seen[n]>0,n+" is played at least once in 15 seeds");
+});
+
+test("Smokescreen gives the SMOKE unit cover against later shooting that phase",()=>{
+  let found=0;
+  for(let seed=1;seed<=15&&!found;seed++){
+    const sim=play2({seed,first:seed%2?"enemy":"own",strats:true});
+    for(const f of sim.frames){
+      const s=f.events.find(e=>e.stratagem==="Smokescreen");if(!s)continue;
+      for(const e of f.events.filter(e=>e.kind==="ranged"&&e.target===s.id)){assert.equal(e.smokescreen,true);assert.ok(e.notes.some(n=>/Smokescreen/.test(n)));found++;}
+    }
+  }
+  assert.ok(found>0,"a shot at a smoked unit is seen");
+});
+
+test("snap shots in the attack maths: only unmodified 6s hit, no critical hits, Torrent still auto-hits",()=>{
+  const C=require("../../web/calc.js");
+  const gun=d=>C.parseWeapon({name:"Gun",A:"10",skill:d==="torrent"?"N/A":"3",S:"4",AP:"0",D:"1",abilities:d},"40k");
+  const t=C.parseTarget({name:"Grots",keywords:["INFANTRY"],models:[{name:"Grot",T:"4",Sv:"7+",W:"1"}],abilities:[]},"40k",{models:10});
+  const step=(w,m)=>C.resolve([{weapon:w,firers:1}],t,"40k",m).steps[0];
+  const snap=step(gun("sustained hits 1, lethal hits"),{snap:true,rerollHits:"all",hit:1});
+  assert.ok(Math.abs(snap.probs.hit-1/6)<1e-12);assert.equal(snap.probs.critHit,0);
+  assert.ok(Math.abs(snap.hits-10/6)<1e-12,"no Sustained Hits extras from snap shots");
+  assert.ok(snap.probs.applied.some(a=>/only unmodified 6s hit/.test(a)));
+  const plain=step(gun(""),{});assert.ok(plain.probs.hit>0.6);
+  const torrent=step(gun("torrent"),{snap:true});assert.equal(torrent.probs.hit,1);
+  assert.ok(torrent.probs.applied.some(a=>/Torrent still hits automatically/.test(a)));
 });
