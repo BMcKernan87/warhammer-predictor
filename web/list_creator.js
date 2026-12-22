@@ -839,6 +839,7 @@
   }
 
   // ---------- the tool's own picks for what the user left unset ----------
+  const SAVE_KEY = "wh-lc-saved-v1", SAVE_MAX = 40;
   const KIND_NAME = {names: "rules that name another unit", gate: "rules for a rare keyword", grant: "keyword hand-offs", leader: "Leader gifts", crit: "critical-hit engines", any: "any"};
   // opts.kind "" = the tool picks one of the types that have an interaction it can use (in the theme, when there is one);
   // opts.theme "auto" = the tool picks one of the army's themes; "" = no theme. Seeded, so "Another list" moves on.
@@ -874,11 +875,16 @@
         <div class="rm-bar">
           <label class="chk"><input type="checkbox" id="lc-friendly" checked> Kind to the opponent</label>
           <label class="chk"><input type="checkbox" id="lc-rare" checked> Prefer units rarely seen at events</label>
+        </div>
+        <div class="rm-bar">
           <button type="button" class="go sm" id="lc-go">Build a list</button>
           <button type="button" class="lnk" id="lc-again">Another list</button>
-          <button type="button" class="go sm" id="lc-dive">Deep dive this army</button>
-          <button type="button" class="lnk" id="lc-dive-all">Deep dive every army</button>
-          <button type="button" class="go sm" id="lc-themes">Thematic lists</button>
+        </div>
+        <div class="rm-bar lc-gals" role="group" aria-label="Galleries">
+          <span class="note">Galleries:</span>
+          <button type="button" class="lnk" id="lc-dive">Deep dive this army</button>
+          <button type="button" class="lnk" id="lc-dive-all">Every army</button>
+          <button type="button" class="lnk" id="lc-themes">Thematic lists</button>
           <button type="button" class="lnk" id="lc-rors" hidden>Regiments of Renown</button>
         </div>
         <p class="note">A theme keeps the list to one part of the army's background as its rules name it: a sub-faction or order keyword, a named character with the units their rules tie to them, or an Army of Renown's roster. The rules data has no background text, so themes come from those names alone.</p>
@@ -886,6 +892,7 @@
       </div>
       <div id="lc-gallery"></div>
       <div id="lc-out"></div>
+      <div id="lc-saved"></div>
       <h3>Interactions in this army's rules</h3>
       <p class="note">Found by reading the rules text for five stated patterns. Pick one to build a list around it. Check the quoted wording before you rely on it: a text match is not a rules ruling.</p>
       <div id="lc-list"></div>`;
@@ -914,7 +921,7 @@
       const rr = g === "aos" ? regimentsOfRenown(rules) : [];
       q("lc-ror").innerHTML = `<option value="">None</option>${rr.length ? `<option value="auto">Let the tool choose</option>` : ""}${rr.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${cost(u, g)})</option>`).join("")}`;
       q("lc-ror-l").hidden = q("lc-rors").hidden = !rr.length;
-      st.res = null; q("lc-out").innerHTML = ""; renderList();
+      st.res = null; q("lc-out").innerHTML = ""; renderList(); renderSaved();
     }
     const quotes = it => it.quotes.map(x => `<blockquote class="lc-q"><b>${esc(x.source)}</b> “${esc(x.text)}”</blockquote>`).join("");
     const tagNiche = it => `<span class="tag" title="1 minus the square root of the units' share of event lists">uncommon ${Math.round(it.niche * 100)}</span>`;
@@ -937,6 +944,34 @@
       res.army = q("lc-f").value; res.rules = st.rules;
       res.picked = {theme: pick.auto.theme && pick.theme ? pick.theme.title : null, kind: pick.auto.kind ? pick.kind || "any" : null};
       show(res);
+    }
+    // ---- saved lists: kept in this browser only (localStorage), never sent anywhere ----
+    const store = () => { try { const S = ctx.storage || root.localStorage; S.getItem(SAVE_KEY); return S; } catch (e) { return null; } };
+    const savedAll = () => { try { return JSON.parse((store() || {getItem: () => null}).getItem(SAVE_KEY) || "[]"); } catch (e) { return []; } };
+    const savedPut = xs => { const S = store(); if (!S) return false; try { S.setItem(SAVE_KEY, JSON.stringify(xs.slice(0, SAVE_MAX))); return true; } catch (e) { return false; } };
+    function saveCurrent() {
+      const r = st.res; if (!r || !r.text) return;
+      const xs = savedAll().filter(x => x.text !== r.text);
+      const title = [r.army || r.faction, r.theme && r.theme.title, r.ror && r.ror.name, r.scope].filter(Boolean).join(" · ");
+      xs.unshift({game: ctx.game(), army: r.army || r.faction, scope: r.scope || "", title, text: r.text, total: r.total, points: r.points, fun: r.fun != null ? r.fun : funScore(r), at: new Date().toISOString().slice(0, 10)});
+      q("lc-st").textContent = savedPut(xs) ? `Saved: ${title}.` : "This browser won't keep saved lists (storage is off).";
+      renderSaved();
+    }
+    function renderSaved() {
+      const g = ctx.game(), xs = savedAll().map((x, i) => ({...x, i})).filter(x => x.game === g);
+      q("lc-saved").innerHTML = xs.length ? `<details class="card lc-saved"${st.savedOpen ? " open" : ""}><summary><b>Saved lists (${xs.length})</b></summary>
+        <p class="note">Kept in this browser only. At most ${SAVE_MAX} lists for both games together.</p>
+        <ol class="lc-gal">${xs.map(x => `<li class="lc-card"><b>${esc(x.title)}</b> <span class="tag">fun ${x.fun}</span><br><span class="note">${x.total} / ${x.points} points · saved ${esc(x.at)}</span><br>
+          <button type="button" class="lnk" data-lc-saved-open="${x.i}">Open</button> <button type="button" class="lnk" data-lc-saved-del="${x.i}">Delete</button></li>`).join("")}</ol></details>` : "";
+      const d = q("lc-saved").querySelector("details"); if (d) d.addEventListener("toggle", () => { st.savedOpen = d.open; });
+    }
+    function openSaved(i) {
+      const x = savedAll()[i]; if (!x) return;
+      st.res = {...x, ok: true, saved: true};
+      q("lc-out").innerHTML = `<div class="card lc-res"><h3>${esc(x.title)} · ${x.total} / ${x.points} points</h3>
+        <p class="note">A saved list, as it was built on ${esc(x.at)}. Rules changes since then aren't applied: use it in Matchup to check it against the current rules.</p>
+        <textarea id="lc-text" readonly spellcheck="false" aria-label="Saved list">${esc(x.text)}</textarea>
+        <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div></div>`;
     }
     function show(res) {
       const g = ctx.game(), rules = res.rules || st.rules;
@@ -967,7 +1002,7 @@
         ${res.rorNote ? `<p class="note">${esc(res.rorNote)}</p>` : ""}
         ${res.picks.some(p => p.wargear) ? `<p class="note lc-gear">Wargear picks: ${esc(res.picks.filter(p => p.wargear).map(p => p.wargear.map(w => `${w.weapon} on ${p.unit.name} (named by ${w.by})`).join("; ")).join("; "))}. The list names the option; the datasheet says how many models can take it.</p>` : ""}
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Generated list">${esc(res.text)}</textarea>
-        <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div>
+        <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button><button type="button" class="lnk" id="lc-save">Save list</button></div>
         <h4>${res.used[0].kind === "theme" ? "Theme" : "Built around"}</h4><ol class="lc-why">${item(res.used[0])}</ol>
         ${more.length ? `<details class="lc-more"><summary>${more.length} more interaction${more.length === 1 ? "" : "s"} in this list</summary><ol class="lc-why" start="2">${more.map(item).join("")}</ol></details>` : ""}
       </div>`;
@@ -1021,7 +1056,7 @@
       if (g === "aos") await renown();
       for (let i = 0; i < armies.length; i++) {
         if (ctx.game() !== g) break;
-        q("lc-st").textContent = `Deep dive every army: ${armies[i]} (${i + 1} of ${armies.length})…`;
+        q("lc-st").textContent = `Every army: ${armies[i]} (${i + 1} of ${armies.length})…`;
         await new Promise(r => setTimeout(r, 0));
         const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(armies[i])).catch(() => null), freq(g)]);
         if (!rules) continue;
@@ -1040,6 +1075,9 @@
       else if (t.id === "lc-dive-all") { st.seedNo += 1; diveAll(); }
       else if (t.id === "lc-themes") { st.seedNo += 1; themeAll(); }
       else if (t.id === "lc-rors") { st.seedNo += 1; rorAll(); }
+      else if (t.id === "lc-save") { saveCurrent(); }
+      else if (t.dataset.lcSavedOpen) { openSaved(+t.dataset.lcSavedOpen); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
+      else if (t.dataset.lcSavedDel) { const xs = savedAll(); const [gone] = xs.splice(+t.dataset.lcSavedDel, 1); savedPut(xs); renderSaved(); if (gone) q("lc-st").textContent = `Deleted: ${gone.title}.`; }
       else if (t.dataset.lcOpen) { const r = st.gallery && st.gallery[+t.dataset.lcOpen]; if (r) { show(r); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); } }
       else if (t.id === "lc-again") { st.seedNo += 1; run(null); }
       else if (t.dataset.lcSeed) { st.seedNo += 1; run(t.dataset.lcSeed); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }

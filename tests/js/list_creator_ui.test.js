@@ -51,6 +51,18 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-use-b").click();
   assert.equal(q("lc-ror-l").hidden, true, "no Regiments of Renown in 40K");
   assert.equal(used.side, "b"); assert.equal(used.res.army, "Testers"); assert.equal(used.res.text, q("lc-text").value);
+  // saved lists: kept in this browser; open hands the same text to Matchup; delete removes it
+  const built = q("lc-text").value;
+  q("lc-save").click(); q("lc-save").click();
+  assert.equal(JSON.parse(w.localStorage.getItem("wh-lc-saved-v1")).length, 1, "saving the same list twice keeps one");
+  assert.match(q("lc-saved").textContent, /Saved lists \(1\)/);
+  q("lc-again").click();
+  w.document.querySelector("[data-lc-saved-open]").click();
+  assert.equal(q("lc-text").value, built); assert.match(q("lc-out").textContent, /A saved list/);
+  q("lc-use-a").click(); assert.equal(used.side, "a"); assert.equal(used.res.text, built); assert.equal(used.res.army, "Testers");
+  w.document.querySelector("[data-lc-saved-del]").click();
+  assert.equal(q("lc-saved").textContent, ""); assert.equal(JSON.parse(w.localStorage.getItem("wh-lc-saved-v1")).length, 0);
+  q("lc-go").click();
   // AoS: the regiment check runs on the built list; Leader filter hidden
   game = "aos"; panel.refresh(); await tick(); await tick();
   assert.equal(q("lc-kind").querySelector('option[value="leader"]').hidden, true);
