@@ -1,6 +1,6 @@
 // Capture the page's exact Pip coach prompt for a pregame packet, headless (jsdom; same pin as CI).
 // usage: NODE_PATH=/tmp/wh-ui/node_modules node tools/prompt_capture.js <staged-web-dir> <packet.json> <out.json>
-// packet: {fa, fb, da:[detachments], db:[...], ma, mb, la, lb, ra, rb, ft, lay}. The staged dir needs the compiled rules bundle.
+// packet: {game ("40k" or "aos", default 40k), fa, fb, da:[detachments], db:[...], ma, mb, la, lb, ra, rb, ft, lay}. The staged dir needs the compiled rules bundle.
 "use strict";
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -38,6 +38,7 @@ const fire = (el, t = "change") => el.dispatchEvent(new w.Event(t, { bubbles: tr
 (async () => {
   for (let i = 0; i < 100 && !($("#fa") && $("#fa").options.length > 2); i++) await sleep(100);
   if (!$("#fa").options.length) throw Error("page did not boot: " + errors.join(" | "));
+  if (packet.game && packet.game !== "40k") { await w.eval(`setGame(${JSON.stringify(packet.game)})`); await sleep(800); }
   const pick = (sel, v) => {
     if (!v) return;
     const o = [...$(sel).options].find(o => o.value === v || o.textContent.trim() === v);

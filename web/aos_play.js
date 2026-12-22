@@ -106,7 +106,28 @@
       mortalAbility:(u.abilities||[]).filter(a=>/mortal damage/i.test(a.text||"")&&!/ward rolls cannot/i.test(a.text||"")).map(a=>a.name),
       runCharge:/use a RUN ability and still use CHARGE/i.test(ab),
       runShoot:/use a RUN ability and still use SHOOT/i.test(ab),
-      chargeMods:(u.abilities||[]).filter(a=>/charge rolls?/i.test(a.text||"")).map(a=>a.name)};
+      chargeMods:(u.abilities||[]).filter(a=>changesOwnCharge(a.text)).map(a=>a.name),
+      chargeDice:(u.abilities||[]).some(a=>EXTRA_CHARGE_DIE.test(String(a.text||"").trim()))?3:2,
+      chargeOnce:(u.abilities||[]).some(a=>EXTRA_CHARGE_DIE.test(String(a.text||"").trim())&&/once per turn \(army\)/i.test(a.more?.condition||""))};
+  }
+  // An ability is a charge rule for this side only when a sentence helps a charge roll: hindering an enemy's charge, or
+  // counting dice from the charge roll that was made (mortal damage), is not.
+  const changesOwnCharge=t=>String(t||"").split(/(?<=[.:])\s+|\n/).some(x=>/charge rolls?/i.test(x)&&!/subtract|halve|unmodified charge roll|equal to the charge roll/i.test(x));
+  // "Effect: [For the rest of the turn/phase,] add 1 to the number of dice rolled when making charge rolls for this unit,
+  // to a maximum of 3": no declaration or condition, so the unit's charge is 3D6 (chargeOnce: only one
+  // unit a turn, where the ability is once per turn for the army).
+  const EXTRA_CHARGE_DIE=/^Effect: (?:For the rest of the (?:turn|phase), )?add 1 to the number of dice rolled when making charge rolls for this unit, to a maximum of 3\.?$/i;
+  // Battle traits that let friendly units charge after running, strike first, or be set up again elsewhere. Their conditions are never assumed met.
+  function traitGrants(rules){
+    const out={runCharge:[],strikeFirst:[],redeploy:[]};
+    for(const r of (rules&&rules.faction_rules)||[]){
+      if(r.kind!=="Battle Traits")continue;const t=String(r.text||"");
+      if(/CHARGE abilities even if it used a RUN ability|use a RUN ability and still use CHARGE/i.test(t)&&!/enemy unit/i.test(t))out.runCharge.push(r.name);
+      if(/STRIKE-FIRST/.test(t)&&!/enemy[^.]{0,60}STRIKE-FIRST/i.test(t))out.strikeFirst.push(r.name);
+      if(/remove (?:the targets?|that unit|it) from the battlefield and set (?:it|them) up again/i.test(t))out.redeploy.push(r.name);
+    }
+    for(const k of Object.keys(out))out[k]=[...new Set(out[k])];
+    return out;
   }
   function unitFacts(match,side="A",deps={}){
     return (match?.found||[]).filter(e=>e&&e.unit).map((e,i)=>{
@@ -526,8 +547,8 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     if(!UA.length||!UB.length)return null;
     const gap=typeof deps.deployGap==="number"?deps.deployGap:null;
     const turn1=U=>{if(gap==null||U.move==null)return null;const t=threatOf(U),melee=U.weapons.some(w=>w.melee),d=Math.max(0,gap-U.move);
-      return {charge:melee?r3(chargeChance(d,2,0)):null,shoot:t.shoot!=null?t.shoot>=gap:null,
-        ...(melee&&U.traits.runCharge?{runCharge:r3(runChargeChance(d)),runChargeDouble:r3(runChargeChance(d,2,0,true))}:{})};};
+      return {charge:melee?r3(chargeChance(d,U.traits.chargeDice,0)):null,shoot:t.shoot!=null?t.shoot>=gap:null,
+        ...(melee&&U.traits.runCharge?{runCharge:r3(runChargeChance(d,U.traits.chargeDice)),runChargeDouble:r3(runChargeChance(d,U.traits.chargeDice,0,true))}:{})};};
     const out={version:VERSION,game:"aos",battleplan:deps.battleplan||null,gap,refs:{attacks:REF_ATTACKS.map(({id,label,desc})=>({id,label,desc}))},
       A:sideFacts(UA,UB,deps,cache),B:sideFacts(UB,UA,deps,cache),
       units:{A:UA.map(u=>({id:u.id,name:u.name})),B:UB.map(u=>({id:u.id,name:u.name}))},
@@ -667,18 +688,19 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
           return MG.enhancementsOf(rs,{found:U.map(u=>u.e)}).filter(x=>x.found).map(x=>({x,r:(rs.faction_rules||[]).find(r=>r.name===x.name&&r.cost_type==="Command")})).filter(o=>o.r)
             .map(({x,r})=>({from:x.unit+", "+x.kind.toLowerCase(),name:r.name,cp:num(r.points),phase:r.phase||""}));})()]
         .filter(c=>{const k=c.from+"|"+c.name;if(seen.has(k))return false;seen.add(k);return true;});
-      return {commands,strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
+      return {commands,traitGrants:traitGrants(deps.rules&&deps.rules[s]),strikeFirst:pick("strikeFirst"),strikeLast:pick("strikeLastEnemy"),reserve:pick("reserve"),redeploy:pick("redeploy"),heal:pick("heal"),
         mortalAbilities:pick("mortalAbility"),critMortal:crit,enemyWards:wards,shootInCombat:sic,anti,chargeDamage:charge,
         flyers:U.filter(u=>u.fly).map(u=>u.name),casters:U.filter(u=>u.caster).map(u=>u.name),heroes:U.filter(u=>u.hero).map(u=>u.name),
         formation:F?{name:F.name,renown:!!F.renown,effects:F.effects.map(e=>e.rule+": "+e.label+" for "+e.kw),unquantified:F.unquantified,text:F.text}:null,
         cards:cards(s)};
     };
     const gap=typeof deps.deployGap==="number"?deps.deployGap:null;
-    const reach=U=>U.filter(u=>u.move!=null&&u.weapons.some(w=>w.melee)).map(u=>({name:u.name,move:u.move,p:gap!=null?r3(chargeChance(Math.max(0,gap-u.move))):null,
-      ...(gap!=null&&u.traits.runCharge?{run:r3(runChargeChance(Math.max(0,gap-u.move))),double:r3(runChargeChance(Math.max(0,gap-u.move),2,0,true))}:{}),notes:threatOf(u).notes})).sort((a,b)=>(b.p??0)-(a.p??0));
+    const reach=(U,s)=>U.filter(u=>u.move!=null&&u.weapons.some(w=>w.melee)).map(u=>({name:u.name,move:u.move,dice:u.traits.chargeDice,once:u.traits.chargeOnce,p:gap!=null?r3(chargeChance(Math.max(0,gap-u.move),u.traits.chargeDice)):null,
+      ...(gap!=null&&(u.traits.runCharge||sides[s].traitGrants.runCharge.length)?{byTrait:!u.traits.runCharge,run:r3(runChargeChance(Math.max(0,gap-u.move),u.traits.chargeDice)),double:r3(runChargeChance(Math.max(0,gap-u.move),u.traits.chargeDice,0,true))}:{}),notes:threatOf(u).notes})).sort((a,b)=>(b.p??0)-(a.p??0));
+    const sides={A:per(UA,UB,"A"),B:per(UB,UA,"B")};
     return {version:VERSION,game:"aos",battleplan:bpName,gap,
       scoring:bp?bp.scoring:null,twists:bp?bp.twist:null,structure:(deck&&deck.structure)||[],season:(deck&&deck.season)||[],
-      A:per(UA,UB,"A"),B:per(UB,UA,"B"),reach:{A:reach(UA),B:reach(UB)},
+      ...sides,reach:{A:reach(UA,"A"),B:reach(UB,"B")},
       firstTurn:["A","B"].includes(setup&&setup.ft)?setup.ft:null,magic:deps.magic||null,
       units:{A:UA.map(slimUnit),B:UB.map(slimUnit)}};
   }
@@ -697,16 +719,18 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     if(pri.length)L.push("Priority and scoring rules: "+pri.join(" "));
     for(const s of ["A","B"]){
       const X=F[s],n=names[s];
-      L.push(`${n}: STRIKE-FIRST from ${li(X.strikeFirst)}; makes enemies STRIKE-LAST with ${li(X.strikeLast)}.`);
+      L.push(`${n}: STRIKE-FIRST from ${li(X.strikeFirst)}${X.traitGrants&&X.traitGrants.strikeFirst.length?" on its warscrolls; the battle trait "+X.traitGrants.strikeFirst.join(", ")+" can also give it (check its conditions)":""}; makes enemies STRIKE-LAST with ${li(X.strikeLast)}.`);
       L.push(`${n}: Crit (Mortal) weapons ${li(X.critMortal)}; other mortal-damage abilities ${li(X.mortalAbilities)}; enemy wards to get through: ${li(X.enemyWards)}.`);
       L.push(`${n}: Charge (+1 Damage) weapons ${li(X.chargeDamage)}; Anti weapons ${li(X.anti)}; Shoot in Combat: ${li(X.shootInCombat)}.`);
-      L.push(`${n}: reserves or deep-strike style set-up ${li(X.reserve)}; redeployment ${li(X.redeploy)}; healing or returning models ${li(X.heal)}; FLY ${li(X.flyers)}; wizards and priests ${li(X.casters)}.`);
+      L.push(`${n}: reserves or deep-strike style set-up ${li(X.reserve)}; redeployment ${li(X.redeploy)}${X.traitGrants&&X.traitGrants.redeploy.length?" on its warscrolls, and by the battle trait "+X.traitGrants.redeploy.join(", ")+" (check its conditions)":""}; healing or returning models ${li(X.heal)}; FLY ${li(X.flyers)}; wizards and priests ${li(X.casters)}.`);
       if(X.formation)L.push(`${n} ${X.formation.renown?"Army of Renown":"battle formation"} ${X.formation.name}: ${X.formation.effects.length?"applied in the attack calculator: "+X.formation.effects.join("; ")+". ":""}${X.formation.unquantified.length?"not quantified: "+X.formation.unquantified.join("; ")+". ":""}Text: ${X.formation.text.join(" ")}`);
       else L.push(`${n}: battle formation not given.`);
       if(X.commands&&X.commands.length)L.push(`${n} army commands (command point cost from the rules data; they share the round's CP with the core commands): ${X.commands.slice(0,8).map(c=>c.name+" ("+(c.cp??"?")+" CP, "+(c.phase||"phase not given")+"; "+c.from+")").join("; ")}${X.commands.length>8?" and "+(X.commands.length-8)+" more":""}.`);
       if(X.cards.length)L.push(`${n} battle tactic cards: ${X.cards.map(c=>c.name+" ("+(c.tactics||[]).map(t=>t[1]+": "+t[2]).join(" | ")+")").join("; ")}.`);
       const R=F.reach[s];
-      if(F.gap!=null&&R.length)L.push(`${n} turn-1 charge across ${F.gap}" (after a normal move, 2D6, ending within 1/2"): ${R.slice(0,6).map(r=>r.name+" "+pct(r.p)+(r.run!=null?" ("+pct(r.run)+" running first, "+pct(r.double)+" with At the Double)":"")+(r.notes.length?" ["+r.notes.join(", ")+"]":"")).join("; ")}.`);
+      if(F.gap!=null&&R.length)L.push(`${n} turn-1 charge across ${F.gap}" (after a normal move, 2D6, ending within 1/2"): ${R.slice(0,6).map(r=>r.name+" "+pct(r.p)+(r.dice===3?" on 3D6"+(r.once?" (one such charge a turn)":""):"")+(r.run!=null&&!r.byTrait?" ("+pct(r.run)+" running first, "+pct(r.double)+" with At the Double)":"")+(r.notes.length?" ["+r.notes.join(", ")+"]":"")).join("; ")}.`);
+      const T=X.traitGrants?X.traitGrants.runCharge:[],far=R.filter(r=>r.byTrait&&r.p<0.995).sort((a,b)=>b.double-b.p-(a.double-a.p));
+      if(F.gap!=null&&T.length&&far.length)L.push(`${n} turn-1 charge with the battle trait ${T.join(", ")} (one chosen unit can run and still charge; only if the trait's conditions are met): ${far.slice(0,6).map(r=>r.name+" "+pct(r.run)+" running first, "+pct(r.double)+" with At the Double (1 CP), against "+pct(r.p)+" without it").join("; ")}.`);
     }
     if(F.firstTurn)L.push(`First turn: Army ${F.firstTurn} (as entered). From round 2 the priority roll decides; a double turn is possible.`);
     const MG=MAGIC();if(F.magic&&MG)L.push(...MG.lines(F.magic,names));
@@ -718,7 +742,7 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
   }
   function ripHtml(F,names={A:"Army A",B:"Army B"},esc=ESC){
     if(!F)return "";
-    return `<ul class="plan">${ripLines(F,names).map(l=>`<li>${esc(l)}</li>`).join("")}</ul><p class="src">Read from the warscrolls and battle formations in the rules data and the page's General's Handbook summary (${esc(F.version)}). Abilities are listed by name; the page applies only the formation effects it can read exactly (in the attack calculator). Charge odds: 2D6 after a normal move, ending within 1/2" of the target; for a unit that can run and charge, also D6 + 2D6 after running, or 2D6 after a run of 6 with At the Double.</p>`;
+    return `<ul class="plan">${ripLines(F,names).map(l=>`<li>${esc(l)}</li>`).join("")}</ul><p class="src">Read from the warscrolls and battle formations in the rules data and the page's General's Handbook summary (${esc(F.version)}). Abilities are listed by name; the page applies only the formation effects it can read exactly (in the attack calculator). Charge odds: 2D6 (3D6 where an unconditional ability adds a die) after a normal move, ending within 1/2" of the target; for a unit that can run and charge, also D6 + 2D6 after running, or 2D6 after a run of 6 with At the Double.</p>`;
   }
   // Pip naming a rule the list doesn't have: STRIKE-FIRST, ward, reserve / deep strike set-up
   function ripCheckClaims(plan,F,match){

@@ -14,6 +14,11 @@ const rules={...R.rulesA,faction_rules:[...R.rulesA.faction_rules,
   const lord=m.found.find(e=>e.unit.name==="Blood Lord");assert.deepEqual(lord.enhs,["Bloodfast","Grave Ring"]);assert.equal(lord.enh,"Bloodfast");assert.deepEqual(lord.wargear,[]);
   assert.equal(m.found.find(e=>e.unit.name==="Night Knights").enhs,undefined);
 }
+// "(reinforced)" on the unit's own line doubles it, like the "Reinforced" bullet; it is not the role it joins as
+for(const t of ["Night Knights (reinforced)","Night Knights (Reinforced)\n  • Grave Ring","Night Knights\n  • Reinforced"]){
+  const k=LP.parse(rules,"Testers\nRegiment 1\nBlood Lord\n"+t,"aos").found.find(e=>e.unit.name==="Night Knights"),size=+R.knights.stats.UnitSize;
+  assert.equal(k.models,2*size,t);assert.equal(k.reinforced,true);assert.equal(k.joinAs,undefined);
+}
 const A={found:[{unit:R.knights,models:5},{unit:R.lord,models:1,warlord:true,enh:"Bloodfast",enhs:["Bloodfast","Grave Ring"]}]};
 
 // enhancements are read and offered only for the unit that carries them

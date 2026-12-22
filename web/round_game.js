@@ -971,7 +971,7 @@
     // k: the army casting; mi: {caster} for Magical Intervention (one attempt at -1 in the enemy hero phase).
     function castSpells(k=active,mi=null){
       if(!spellsOn||k==="own"&&cfg.ownMagic===false)return false;
-      const z=other(k),used=new Set(),unbinds=new Map(),mod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
+      const z=other(k),used=new Set(),unbinds=new Map(),baseMod=mi?-1:0,MI=mi?" (Magical Intervention, \u22121)":"";
       let acted=false;
       const die=(u,tag,i,f=6)=>1+Math.floor(draw(seed,turn,u.key,tag,i)*f);
       const amountOf=(u,tag,a,i)=>/^\d+$/.test(a)?+a:a==="D3"?die(u,tag,i,3):die(u,tag,i,6);
@@ -989,7 +989,9 @@
         const uses=()=>mi?1:powerNow(u,kind==="spell"?"WIZARD":"PRIEST")-(kind===skip?1:0);
         for(let use=0;use<uses();use++){
         if(mi&&use>0||!on(u))break;
-        const name=pieces.get(u.id).members[0]?.unit?.name;
+        const unit0=pieces.get(u.id).members[0]?.unit,name=unit0?.name;
+        // the caster's own always-on bonus to this kind of roll (Lord Kroak's +2)
+        const own0=magic.selfBonus?magic.selfBonus(unit0)[kind==="spell"?"spell":"prayer"]:0,mod=baseMod+own0;
         const fits=(sp,v)=>{const t=sp.target,vk=kws(v);
           return rangedTo(u,v)<=t.range+1e-8&&graph.visible(u.pos,v.pos)&&(!t.kw||t.kw.some(x=>vk.has(x)))&&(!t.not||!vk.has(t.not));};
         // Could fight or be fought this turn: an enemy within a move plus a 12" charge (or the target's own shooting range).
@@ -1049,8 +1051,8 @@
         const preP=kind==="spell"?(foeNear?pre.goesOff:pre.cast):pre.thisTurn;
         const odds=" ["+Math.round(preP*100)+"% before rolling"+(kind==="spell"?(foeNear?" that it is cast and not unbound":" to cast"):" to be answered this turn")+"]";
         used.add(sp.name);acted=true;
-        const base={spell:sp.name,magic:kind,cv:sp.cv,target:v?.id||u.id,odds:preP,...(mi?{intervention:true,mod}:{})};
-        const nm=sp.name+MI+" ("+what+" "+sp.cv+")"+odds,sg=mod?" − 1":"";
+        const base={spell:sp.name,magic:kind,cv:sp.cv,target:v?.id||u.id,odds:preP,...(mi?{intervention:true}:{}),...(mod?{mod}:{})};
+        const nm=sp.name+MI+" ("+what+" "+sp.cv+")"+odds,sg=mod?(mod>0?" + "+mod:" − "+-mod):"";
         let dice,head;
         if(kind==="spell"){
           dice=[die(u,tag,0),die(u,tag,1)];const total=dice[0]+dice[1]+mod;
@@ -1142,9 +1144,9 @@
       const priest=u=>[...kws(u)].some(x=>/^PRIEST\b/.test(x));
       const pick=live(z).filter(u=>!u.manifestation&&(wizard(u)||priest(u))).sort(leader).find(u=>{
         if(mansOn&&liveMans().some(m=>m.side!==z&&m.summoned!==turn&&!m.man.wildForm&&mDist(m,u.pos)<=30+1e-8))return true;
-        const name=pieces.get(u.id).members[0]?.unit?.name;
-        return spellBook[z].some(sp=>sp.casters.includes(name)&&(sp.kind==="spell"?wizard(u)&&(magic.castOdds(sp.cv,-1)?.cast||0)>=.4:
-          priest(u)&&(magic.chantOdds(sp.cv,-1,u.ritual||0)?.thisTurn||0)>=.4));
+        const unit0=pieces.get(u.id).members[0]?.unit,name=unit0?.name,own0=magic.selfBonus?magic.selfBonus(unit0):{spell:0,prayer:0};
+        return spellBook[z].some(sp=>sp.casters.includes(name)&&(sp.kind==="spell"?wizard(u)&&(magic.castOdds(sp.cv,own0.spell-1)?.cast||0)>=.4:
+          priest(u)&&(magic.chantOdds(sp.cv,own0.prayer-1,u.ritual||0)?.thisTurn||0)>=.4));
       });
       if(!pick||!spend(z,"Magical Intervention","hero",1,1,pick))return;
       if(!castSpells(z,{caster:pick})){
