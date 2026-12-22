@@ -11,13 +11,13 @@ function storage(seed = {}) {
 function record(st) { const s = W.create({storage: st, now: () => 1e12}); s.init(); return s; }
 
 test("export holds the record and only known local keys", () => {
-  const st = storage({"pip-replay-v1:map-1": '{"id":"map-1"}', "wh-saved-v1": "[]", "wh-lc-saved-v1": "[]", "llm-key": "secret", "pip-record-v2": "x"});
+  const st = storage({"pip-replay-v1:map-1": '{"id":"map-1"}', "wh-saved-v1": "[]", "wh-lc-saved-v1": "[]", "wh-collection-v1": "{}", "llm-key": "secret", "pip-record-v2": "x"});
   const s = record(st);
   s.saveArmy({game: "40k", faction: "Necrons", text: "10 Immortals"});
   const data = JSON.parse(FB.build(s.exportText(), st, {commit: "abc"}));
   assert.equal(data.format, "pip-full-backup");
   assert.equal(data.app, "abc");
-  assert.deepEqual(Object.keys(data.local).sort(), ["pip-replay-v1:map-1", "wh-lc-saved-v1", "wh-saved-v1"]);
+  assert.deepEqual(Object.keys(data.local).sort(), ["pip-replay-v1:map-1", "wh-collection-v1", "wh-lc-saved-v1", "wh-saved-v1"]);
   assert.equal(Object.keys(data.record.armies).length, 1);
 });
 

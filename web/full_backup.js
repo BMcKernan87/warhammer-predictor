@@ -8,7 +8,7 @@
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
   const FORMAT = "pip-full-backup", VERSION = 1;
-  const PREFIXES = ["pip-replay-v1:"], EXACT = ["wh-saved-v1", "wh-lc-saved-v1", "rem40k-v1", "rem40k-used-v1"];
+  const PREFIXES = ["pip-replay-v1:"], EXACT = ["wh-saved-v1", "wh-lc-saved-v1", "wh-collection-v1", "rem40k-v1", "rem40k-used-v1"];
   const included = k => typeof k === "string" && (EXACT.includes(k) || PREFIXES.some(p => k.startsWith(p)));
   function localEntries(storage) {
     const out = {};
