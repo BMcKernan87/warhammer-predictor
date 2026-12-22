@@ -419,7 +419,9 @@
     }
     // attacks distribution
     let atk = [1];
-    const one = dicePmf(w.attacks);
+    // AoS Battle Damaged (2026-12-22): the weapon's Attacks characteristic is set while the unit has N+ damage points
+    if (mods.attacksSet != null) applied.push(`Battle damaged: Attacks ${mods.attacksSet} (was ${w.attacks})`);
+    const one = dicePmf(mods.attacksSet != null ? String(mods.attacksSet) : w.attacks);
     const blastBonus = (w.blast || w.cleave) ? Math.floor((t.models || 1) / 5) * ((w.blast || 0) + (w.cleave || 0)) : 0;
     const bonusA = blastBonus + (mods.attacks || 0);
     // a negative modifier (AoS spells): characteristics cannot be modified below 1
