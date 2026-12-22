@@ -244,7 +244,7 @@
     const m={...a};
     for(const [k,v] of Object.entries(b||{})){
       if(k==="rerollHits"||k==="rerollWounds"){if((rrRank[v]||0)>(rrRank[m[k]||""]||0))m[k]=v;}
-      else if(k==="critEffect")m[k]=m[k]||v;
+      else if(k==="critEffect"||k==="attacksSet")m[k]=m[k]||v;
       else if(typeof v==="boolean")m[k]=m[k]||v;
       else m[k]=(m[k]||0)+v;
     }
@@ -269,6 +269,9 @@
     for(const x of list||[]){
       if(x.scope&&(x.scope==="melee")!==melee)continue;
       if(x.role==="attack"&&x.companionOnly&&!(weapon&&weapon.companion))continue;
+      // an effect on one named weapon (Battle Damaged): only that weapon; the whole-volley pass (weapon null) skips it
+      const wn=s=>String(s||"").toLowerCase().replace(/^the /,"").replace(/[’']/g,"'").trim();
+      if(x.weaponName&&!(weapon&&wn(weapon.name)===wn(x.weaponName)))continue;
       let hit=false;
       for(const [k,v] of Object.entries(x.mods)){
         if(x.role==="attack"){
@@ -276,6 +279,7 @@
           if(k==="hit"&&weapon&&weapon.companion&&x.side===attSide&&!x.companion&&!x.companionOnly){compSkip=true;continue;}
           if(k==="critEffect")att.critEffect=att.critEffect||v;
           else if(k==="rerollHits"||k==="rerollWounds")att[k]=att[k]==="all"?"all":v;
+          else if(k==="attacksSet")att[k]=v;
           else att[k]=(att[k]||0)+v;
           hit=true;
         } else {
@@ -385,7 +389,7 @@ ${R.notModelled.attacker.length?`<p class="src">Attacker abilities not included 
 ${R.notModelled.target.length?`<p class="src">Target abilities not included (conditions, choices, healing or auras; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
 <p class="src">${SCOPE_NOTE}</p>`;
   }
-  const KIND={spell:"Spell",prayer:"Prayer",aura:"Aura",trait:"Battle trait",manifestation:"Manifestation aura"};
+  const KIND={spell:"Spell",prayer:"Prayer",aura:"Aura",trait:"Battle trait",manifestation:"Manifestation aura",damaged:"Battle damaged"};
   function magicField(opts,ticked,key,st,c,esc){
     if(!c.magic)return "";
     const army=x=>"Army "+x.side+(x.side===st.side?" (attacker)":" (defender)");

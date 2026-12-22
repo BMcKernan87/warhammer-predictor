@@ -100,13 +100,15 @@
   }
   /* Strip conditions and durations off one sentence. Returns {core, cond[], dur, range, rangeOf, companion, side, kw} */
   function strip(s){
-    const o={cond:[],dur:null,range:null,companion:false,side:null,kw:null,rollAt:null};let m,again=true;
+    const o={cond:[],dur:null,range:null,companion:false,side:null,kw:null,rollAt:null,damagedAt:null};let m,again=true;
     s=s.replace(/\.$/,"").trim();
     while(again){again=false;
       if((m=s.match(/^(In addition|Then|Otherwise),\s*/i))){s=s.slice(m[0].length);again=true;}
       if((m=s.match(/^(For the rest of the (?:battle round|turn|phase|battle)|Until the start of your next turn|Until the end of the (?:turn|phase)|This (?:turn|phase))[,:]?\s*/i))){o.dur=m[1].toLowerCase();s=s.slice(m[0].length);again=true;}
       if((m=s.match(new RegExp(`^If the target is an? (friendly|enemy) (?:(${KW}) )?(?:or (${KW}) )?unit,\\s*`)))){o.side=m[1];o.kw=m[2]?[up(m[2]).trim(),...(m[3]?[up(m[3]).trim()]:[])]:null;s=s.slice(m[0].length);again=true;}
       if((m=s.match(/^If the (casting|chanting) roll(?: for this (?:spell|prayer))? was (\d+)\+,\s*/i))){o.rollAt={roll:m[1].toLowerCase(),at:+m[2]};s=s.slice(m[0].length);again=true;continue;}
+      // a monster's Battle Damaged table: "While this unit has 10 or more damage points, the Attacks characteristic of its X is 4"
+      if((m=s.match(/^While this unit has (\d+) or more damage points,\s*/i))){o.damagedAt=+m[1];s=s.slice(m[0].length);again=true;continue;}
       if((m=s.match(/^(If|While) ([^,:]{3,160}),\s*/i))){o.cond.push(m[0].replace(/,\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
       if((m=s.match(/^(If|While) ([^,:]{3,160}):\s*/i))){o.cond.push(m[0].replace(/:\s*$/,"").trim());s=s.slice(m[0].length);again=true;}
       if((m=s.match(/,? (for the rest of the (?:battle round|turn|phase|battle)|until the start of your next turn|until the end of the (?:turn|phase)|this (?:turn|phase))$/i))){o.dur=m[1].toLowerCase();s=s.slice(0,-m[0].length);again=true;}
@@ -114,6 +116,8 @@
       if((m=s.match(/,? while (?:they are|it is|those friendly units are|that unit is) (wholly )?within (\d+)" of (this unit|the caster|the chanter|them)$/i))){o.range=+m[2];o.wholly=!!m[1];s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (?:they are|it is) (.{3,120})$/i))&&!/within \d+" of this unit/.test(m[1])){o.cond.push("while "+m[1]);s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/,? while (they|it) (have|has) (.{3,120})$/i))){o.cond.push("while "+m[1]+" "+m[2]+" "+m[3]);s=s.slice(0,-m[0].length);again=true;}
+      // "... made by friendly X units that target an enemy unit that is contesting an objective you do not control"
+      if((m=s.match(/ that target (?:an enemy unit|enemy units) (that (?:is|are|has|have|charged) .{3,120})$/i))){o.cond.push("the target "+m[1].replace(/^that /,""));s=s.slice(0,-m[0].length);again=true;}
       if((m=s.match(/ that charged in the same turn(?= that target|$)/i))){o.cond.push("charged this turn");s=s.replace(m[0],"");again=true;}
       if((m=s.match(/,? while (?:they are|it is) (wholly )?within (\d+)" of (?:this unit|the caster|the chanter) and (.{3,80})$/i))){o.range=+m[2];o.wholly=!!m[1];o.cond.push("while "+m[3]);s=s.slice(0,-m[0].length);again=true;}
     }
@@ -191,7 +195,7 @@
     if((m=R(`^roll a (D3|D6)(?: for each target)?$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
     // "pick an enemy unit in combat with the target and roll a D3": the roll's damage goes to that enemy unit
     if((m=R(`^pick an enemy unit in combat with (?:the target|this unit) and roll a (D3|D6)$`)))return {kind:"dice",count:1,sides:m[1].toUpperCase()==="D3"?3:6};
-    if((m=R(`^on a (\\d)\\+[,:] inflict an amount of mortal damage on (?:that enemy unit|each target|that unit|it|the target) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
+    if((m=R(`^on a (\\d)\\+[,:]\\s*inflict an amount of mortal damage on (?:that enemy unit|the enemy target|each target|that unit|it|the target) equal to the roll$`)))return {kind:"each",need:+m[1],orMore:true,amount:"ROLL",single:true};
     // control scores and charge rolls: listed for Pip, not in the attack calculator
     // the keyword phrase ("friendly GITMOB CAVALRY units") is kept as who.kw (M7)
     const kwOf=x=>x?[up(x).trim()]:null;
@@ -216,6 +220,10 @@
       return {kind:"return",who:who(m[3].replace(/ unit$/,""))||{ref:"target"},amount:m[2].toUpperCase(),upTo:!!m[1],health:m[4]||null};
     if((m=R(`^(each target|the target|this unit|it) can (?:immediately )?move (?:a distance )?up to (\\d+|D6|D3|2D6)"?( and has FLY when it does so)?$`))||(m=R(`^(each target|the target|this unit|it) can move (\\d+|D6|D3|2D6)"$`)))
       return {kind:"move",who:who(m[1])||{ref:"target"},distance:m[2].toUpperCase(),fly:!!m[3]};
+    // Battle Damaged (2026-12-22): one weapon's Attacks characteristic while the unit has N or more damage points
+    // (the threshold comes from strip as damagedAt); an optional Control characteristic beside it
+    if((m=R(`^the Attacks characteristic of (?:its |this unit['’]s |the )?(.+?) is (\\d+|D3|D6|2D6)\\s*(?: and this unit has a Control characteristic of (\\d+))?$`))&&!/ for /.test(m[1]))
+      return {kind:"battleDamaged",who:{ref:"self"},weapon:m[1].trim(),attacks:m[2].toUpperCase(),control:m[3]?+m[3]:null};
     // healing
     if((m=R(`^heal \\((\\d+|D3|D6)\\) (the target|this unit|that unit|it|the caster)$`)))return {kind:"heal",who:who(m[2])||{ref:"target"},amount:m[1].toUpperCase()};
     return null;
@@ -235,18 +243,30 @@
     const sentences=parts;
     const clauses=[],unread=[];let pend=null;
     for(const raw of sentences){
-      const S=strip(raw),c=readCore(S.core);
+      let S=strip(raw),c=readCore(S.core),onRoll=null;
+      // "Roll a dice. On a 3+, <effect>": the effect happens on that one D6 roll, (7-N)/6 of the time (2026-12-22).
+      // Kept as a condition, so nothing applies it unasked; the attack calculator weights a ticked one by its chance.
+      const om=!c&&pend&&pend.count===1&&!pend.survive&&S.core.match(/^On a ([2-6])\+[,:]\s*(.+)$/i);
+      if(om){
+        const S2=strip(om[2]),c2=readCore(S2.core);
+        if(c2&&!["dice","each","upgrade","survive"].includes(c2.kind)){
+          const need=+om[1],sides=pend.sides||6,p=Math.max(0,sides+1-need)/sides;onRoll={need,sides,p};c=c2;
+          S={...S2,cond:["on a "+need+"+ on "+(sides===3?"a D3":"the dice")+" ("+Math.round(100*p)+"%)",...(pend.cond||[]),...S.cond,...S2.cond],dur:S2.dur||S.dur,range:S2.range??S.range,rollAt:S2.rollAt||S.rollAt};
+          pend=null;
+        }
+      }
+      if(c&&(c.kind==="battleDamaged")!==(S.damagedAt!=null))c=null;
       if(!c){unread.push(raw);pend=null;continue;}
-      if(c.kind==="dice"){pend=c;continue;}
+      if(c.kind==="dice"){pend={...c,cond:S.cond};continue;}
       if(c.kind==="each"){
-        if(c.single&&pend&&pend.count===1){clauses.push({kind:"mortalDice",who:{ref:"target"},count:1,sides:pend.sides||6,need:c.need,orMore:true,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;}
+        if(c.single&&pend&&pend.count===1){clauses.push({kind:"mortalDice",who:{ref:"target"},count:1,sides:pend.sides||6,need:c.need,orMore:true,amount:c.amount,cond:[...(pend.cond||[]),...S.cond],dur:S.dur,rollAt:S.rollAt});pend=null;continue;}
         if(!pend){unread.push(raw);continue;}
-        clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,sides:pend.sides||6,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:S.cond,dur:S.dur,rollAt:S.rollAt});pend=null;continue;
+        clauses.push({kind:"mortalDice",who:{ref:"target"},count:pend.count,sides:pend.sides||6,max:pend.max||null,need:c.need,orMore:c.orMore,amount:c.amount,cond:[...(pend.cond||[]),...S.cond],dur:S.dur,rollAt:S.rollAt});pend=null;continue;
       }
       if(pend&&pend.survive&&c.kind==="survive"){pend=null;clauses.push({...c,cond:S.cond,dur:S.dur});continue;}
       if(pend){unread.push("(dice roll with no stated result)");pend=null;}
       if(c.kind==="upgrade"){const last=[...clauses].reverse().find(x=>x.kind==="mortal");if(last&&S.rollAt){last.upgrade={roll:S.rollAt.roll,at:S.rollAt.at,amount:c.amount};continue;}unread.push(raw);continue;}
-      clauses.push({...c,cond:S.cond,dur:S.dur,range:S.range,wholly:!!S.wholly,companion:S.companion,side:S.side,kw:S.kw,rollAt:S.rollAt});
+      clauses.push({...c,cond:S.cond,dur:S.dur,range:S.range,wholly:!!S.wholly,companion:S.companion,side:S.side,kw:S.kw,rollAt:S.rollAt,...(onRoll?{onRoll}:{}),...(S.damagedAt!=null?{damagedAt:S.damagedAt}:{})});
     }
     if(pend)unread.push("(dice roll with no stated result)");
     return {declare:D,clauses,unread,sentences:sentences.length};
@@ -432,9 +452,18 @@
     const add=(src,c,affectsAttacker,castSide,extra)=>{
       if(c.kind!=="attack"&&c.kind!=="defence")return;
       if((c.kind==="attack")!==affectsAttacker)return;
+      // an effect that needs a D6 roll (c.onRoll) goes off that share of the time: its chance multiplies the casting chance
+      const x={...extra};if(c.onRoll&&x.p!=null){x.p*=c.onRoll.p;x.onRoll=c.onRoll;}
       out.push({id:src.id+"#"+out.length,src:src.id,name:src.name,side:castSide,role:c.kind,scope:c.scope,companionOnly:!!c.companionOnly,mods:c.mods,
-        label:clauseText(c),cond:c.cond||[],range:c.range||null,...extra});
+        label:clauseText(c),cond:c.cond||[],range:c.range||null,...x});
     };
+    // Battle Damaged on the attacker's own warscroll (2026-12-22): ticked by hand, because it needs N+ damage points
+    for(const a of (U&&U.abilities)||[]){
+      if(!/damage points/i.test(a.text||"")||/Declare:/i.test(a.text||""))continue;
+      for(const c of readEffect(a.text).clauses)if(c.kind==="battleDamaged"&&!c.cond.length)
+        out.push({id:"bd:"+a.name+"#"+out.length,src:"bd:"+U.name+":"+a.name,name:a.name,side:s,role:"attack",scope:null,companionOnly:false,mods:{attacksSet:c.attacks},weaponName:c.weapon,
+          label:c.weapon+" Attacks "+c.attacks+" while "+U.name+" has "+c.damagedAt+" or more damage points",cond:["this unit has "+c.damagedAt+" or more damage points"],range:null,kind:"damaged",p:1,always:false,from:U.name});
+    }
     for(const [side,X,own] of [[s,S,true],[o,O,false]]){
       const otherX=side===s?O:S;
       for(const sp of (X.known&&X.known.spells)||[]){
@@ -506,7 +535,7 @@
   /* Exact mixture over whether each ticked spell or prayer goes off (independent rolls): returns the scenarios
    * [{p, on:[ids]}]; auras and traits are always on. At most 6 chance-based options. */
   function scenarios(list){
-    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation")).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
+    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation"||x.onRoll)).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
     const out=[];
     for(let mask=0;mask<1<<ch.length;mask++){
       let p=1;const on=[...fixed];
@@ -520,7 +549,7 @@
   function mortalExpected(c,T){
     // expected mortal damage before wards on unit T (models, health per model)
     if(c.rollAt)return null; // only on a high roll: listed, not averaged
-    if(c.kind==="mortal")return diceMean(c.amount);
+    if(c.kind==="mortal"){const m=diceMean(c.amount);return m==null?null:m*(c.onRoll?c.onRoll.p:1);}
     if(c.kind!=="mortalDice"||c.count==="roll")return null;
     const n=c.count==="models"?T.models:c.count==="health"?Math.min(c.max||Infinity,T.health||0):+c.count;
     const S=c.sides||6;

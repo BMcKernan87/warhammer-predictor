@@ -189,3 +189,27 @@ console.log("aos_magic: ok");
   assert.ok(Math.abs(m.A.spells[0].odds.cast-30/36)<1e-12,"7 on 2D6 + 2 is 5 or more");
   assert.match(M.lines(m).join(" "),/cast 83%.*with \+2 from Glow Mage, Old Mastery/);
 }
+// ---- "Roll a dice. On a 3+, <effect>" (2026-12-22): the effect is read, kept as a condition, weighted by its chance
+{
+  let E=rd("Effect: Roll a dice. On a 3+, add 1 to hit rolls for combat attacks made by friendly units for the rest of the turn.");
+  assert.equal(E.unread.length,0,"both sentences read");
+  assert.equal(E.clauses.length,1);const c=E.clauses[0];
+  assert.equal(c.kind,"attack");assert.deepEqual(c.mods,{hit:1});assert.deepEqual(c.onRoll,{need:3,sides:6,p:4/6});
+  assert.match(c.cond[0],/^on a 3\+ on the dice \(67%\)$/);assert.equal(c.dur,"for the rest of the turn");
+  E=rd("Effect: Roll a D3. On a 2+: The target has STRIKE-LAST for the rest of the turn.");
+  assert.equal(E.clauses[0].kind,"order");close(E.clauses[0].onRoll.p,2/3,"2+ on a D3");
+  // a condition on the roll sentence carries to the effect, mortal damage included
+  E=rd("Effect: If this unit is in combat, roll a dice. On a 3+, inflict D3 mortal damage on the target.");
+  assert.ok(E.clauses[0].cond.some(x=>/in combat/.test(x)),"the roll's condition is kept");
+  E=rd("Effect: Roll a dice. On a 4+, inflict 2 mortal damage on the target.");
+  assert.equal(E.clauses[0].kind,"mortalDice");
+  // without a stated roll it stays unread
+  E=rd("Effect: On a 3+, add 1 to hit rolls for combat attacks made by friendly units.");
+  assert.equal(E.clauses.length,0);assert.equal(E.unread.length,1);
+  // a heroic trait read this way is not always on, and its chance enters the weighted mixture
+  const tr={id:"t",name:"Lucky",unit:false,clauses:rd("Effect: Roll a dice. On a 3+, add 1 to wound rolls for attacks made by friendly units.").clauses,source:"Heroic Traits"};
+  const U={name:"Spears",keywords:["INFANTRY"]},T={name:"Foes",keywords:["INFANTRY"]};
+  const op=M.options(U,T,"A",{A:{traits:[tr]},B:{}},{});
+  assert.equal(op.length,1);close(op[0].p,4/6,"trait weighted by its roll");assert.equal(op[0].always,false);
+  const sc=M.scenarios(op);close(sc.reduce((a,x)=>a+x.p,0),1,"mixture sums to 1");close(sc.find(x=>x.on.length===1).p,4/6,"on 4/6 of the time");
+}

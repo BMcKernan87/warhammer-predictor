@@ -232,6 +232,14 @@
               ca.push({name:a.name,side:c.who.ref,kw:c.who.kw||null,range:c.range,value:c.value});
           }
           if(ca.length)token.chargeAuras=ca;
+          // Battle Damaged (2026-12-22): a single-model unit's weapon uses a lower Attacks characteristic while it has
+          // N or more damage points. On unless cfg.battleDamaged is false; a Control characteristic change is not applied.
+          if(cfg.battleDamaged!==false&&g.models===1&&(g.members||[]).length===1){
+            const bd=[];
+            for(const a of g.members[0].unit?.abilities||[])if(/damage points/i.test(a.text||"")&&!/Declare:/i.test(a.text||""))
+              for(const c of M.readEffect(a.text).clauses)if(c.kind==="battleDamaged"&&!c.cond?.length)bd.push({name:a.name,weapon:c.weapon,attacks:c.attacks,at:c.damagedAt,control:c.control});
+            if(bd.length){token.battleDamaged=bd;checks.add("Battle Damaged tables are applied to single-model units ("+bd.map(b=>b.weapon+" Attacks "+b.attacks+" from "+b.at+" damage points").join("; ")+" on "+g.name+"). A Control characteristic change in the same table is not applied.");}
+          }
         }
         if(!wounds||g.models>50||!Number.isFinite(g.move)||g.move<0){
           token.excluded="Check movement, defensive allocation or group size";
@@ -626,12 +634,16 @@
       // Fire Overwatch snap shots (extra.snap); Smokescreen gives the SMOKE target the benefit of cover this phase
       const mod=b=>extra.snap?{...mod0(b),snap:true}:mod0(b);
       const smoke=!aos&&mode==="ranged"&&v.smoke===turn;
+      // AoS Battle Damaged: damage points on a single model = its Health minus the wounds it has left
+      const damaged=aos&&u.battleDamaged?u.battleDamaged.filter(b=>u.max-u.wounds>=b.at).map(b=>({role:"attack",name:b.name,label:b.weapon+" Attacks "+b.attacks+" ("+b.at+"+ damage points)",
+        mods:{attacksSet:b.attacks},weaponName:b.weapon,scope:null})):[];
+      if(damaged.length)notes.add(u.id+" is battle damaged ("+(u.max-u.wounds)+" damage points): "+damaged.map(d=>d.label).join("; ")+".");
       if(smoke)notes.add(v.id+" used Smokescreen: benefit of cover against this shooting (Ignores Cover removes it).");
       const hit=E.activate({game:o.game,mode,first:k,[k]:actor,[z]:target,[k+"Wounds"]:u.wounds,[z+"Wounds"]:v.wounds,
         distance,charged:u.charged?k:v.charged?z:null,buffs:{[k]:mod(buff.buffs)},ledBuffs:{[k]:buff.led},
         soloBuffs:{[k]:buff.solo==null?buff.solo:mod(buff.solo)},formations:{[k]:buff.formation},deps:o.deps,roll:draw(seed,turn,u.key,extra.snap?"overwatch":mode),...(smoke?{debuffs:{[z]:{cover:true}}}:{}),
-        ...(spellsOn?{magic:{[k]:[...(u.magic||[]).filter(e=>e.role==="attack"),...(v.magic||[]).filter(e=>e.role==="defence"),
-          ...(mansOn?manRules.auraEntries(liveMans(),u,v,fitsU):[])]}}:{})});
+        ...(spellsOn||damaged.length?{magic:{[k]:[...damaged,...(spellsOn?[...(u.magic||[]).filter(e=>e.role==="attack"),...(v.magic||[]).filter(e=>e.role==="defence"),
+          ...(mansOn?manRules.auraEntries(liveMans(),u,v,fitsU):[])]:[])]}}:{})});
       const verb=extra.verb||(mode==="ranged"?"Shoot":"Fight");
       if(hit.status!=="ok"){
         const why=u.id+" vs "+v.id+" · "+hit.reason;
