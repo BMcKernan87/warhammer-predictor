@@ -767,7 +767,7 @@ fieldset.ot-pick{display:block}
   <div id="replay-open" hidden></div>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
-  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip skips non-battle-report videos, empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation.</p>
+  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip shows what it will import first and leaves out empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation. You decide on files whose names don't show a matchup.</p>
   <div class="card gx">
     <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,text/plain,text/markdown"></label>
     <label for="gx-title">Title (optional)<input id="gx-title" placeholder="e.g. Dark Angels vs Necrons"></label></div>
@@ -859,51 +859,28 @@ fieldset.ot-pick{display:block}
 <script src="army_rules.js"></script>
 <script src="roster_review.js"></script>
 <script src="free_wargear.js"></script>
+<script src="replay_loader.js"></script>
 <script src="replay_practice.js"></script>
 <script src="game_map.js"></script>
-<script src="game_map_view.js"></script>
 <script src="game_record.js"></script>
 <script src="game_interchange.js"></script>
 <script src="game_models.js"></script>
-<script src="game_formation_view.js"></script>
 <script src="game_screen.js"></script>
-<script src="game_screen_view.js"></script>
 <script src="game_traffic.js"></script>
 <script src="game_detour.js"></script>
-<script src="game_detour_view.js"></script>
-<script src="game_reach.js"></script>
-<script src="game_reach_view.js"></script>
 <script src="game_reply.js"></script>
-<script src="game_reply_view.js"></script>
-<script src="game_pressure.js"></script>
-<script src="game_pressure_view.js"></script>
-<script src="game_overlays.js"></script>
-<script src="game_loss.js"></script>
-<script src="game_loss_view.js"></script>
 <script src="game_move.js"></script>
 <script src="game_checkpoint.js"></script>
-<script src="game_checkpoint_view.js"></script>
-<script src="game_move_view.js"></script>
 <script src="game_sequence.js"></script>
-<script src="game_sequence_view.js"></script>
-<script src="game_model_view.js"></script>
 <script src="game_reviews.js"></script>
-<script src="game_camera.js"></script>
-<script src="game_frame_match.js"></script>
-<script src="game_frame_motion.js"></script>
-<script src="game_frame_identity.js"></script>
-<script src="game_frame_media.js"></script>
-<script src="game_frame_scan.js"></script>
-<script src="game_frame_queue.js"></script>
-<script src="game_frame_review.js"></script>
 <script src="game_map_editor.js"></script>
 <script src="game_branch.js"></script>
 <script src="decision_compare.js"></script>
-<script src="game_branch_ui.js"></script>
 <script src="game_decision.js"></script>
 <script src="game_guide.js"></script>
 <script src="game_stepper.js"></script>
 <script src="game_import.js"></script>
+<script src="forecast_ledger.js"></script>
 <script src="app2.js"></script>
 <script src="sim.js"></script>
 <script src="kte.js"></script>
@@ -1421,6 +1398,7 @@ function route() {
   const view = ["predict", "tactics", "reminders", "lists", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   if(typeof WHLearning!=="undefined") WHLearning.route(view);
+  if (view === "games" && typeof WHReplayTools !== "undefined") WHReplayTools.ahead();
   document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view && (view !== "predict" || v === "predict" || !window.WHNav?.activity("#" + v))) a.setAttribute("aria-current", "page"); else if (a.dataset.view) a.removeAttribute("aria-current"); });
 }
 const PIP_SVG = `<svg class="pip" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="36" rx="9" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><circle cx="17.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="30.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="18.6" cy="19" r="1" fill="var(--panel)"/><circle cx="31.6" cy="19" r="1" fill="var(--panel)"/><path d="M17 29 q7 6 14 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="36" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="24" cy="37.5" r="2" fill="var(--ink)" opacity=".8"/></svg>`;

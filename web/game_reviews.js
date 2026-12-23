@@ -69,10 +69,14 @@
       finally { syncing = false; }
       return status();
     }
-    function heads(g,ref = R.identity(g)) {
+    function all(ref) {
       read();
-      const versions = [...docs.values()].filter(d => d.revisionId === ref.revisionId && d.gameId === ref.gameId &&
+      return [...docs.values()].filter(d => d.revisionId === ref.revisionId && d.gameId === ref.gameId &&
         d.sourceHash === ref.sourceHash && Array.isArray(d.parents));
+    }
+    // An archived map only exists so that links to it keep opening. It is never a copy to choose between.
+    function heads(g,ref = R.identity(g)) {
+      const versions = all(ref).filter(d => !d.archived);
       const parents = new Set(versions.flatMap(d => d.parents));
       return versions.filter(d => !parents.has(d.id)).sort((a,b) => a.id.localeCompare(b.id));
     }
@@ -88,7 +92,7 @@
       if (initial.length === 1) {
         try { select(initial[0]); } catch { message = "A saved map needs review. The original is shown."; }
       }
-      function save(edits,step,mode = "edit",parents = [current.id],restoreId) {
+      function save(edits,step,mode = "edit",parents = [current.id]) {
         const data = clone(edits);
         data.observations = data.observations.map(o => o.id ? o : {...o,
           id:"fix-" + uid(),sourceHash:ref.sourceHash,sourceRef:o.sourceRef || step.ts || step.eventId,
@@ -97,7 +101,7 @@
         const versions = heads(g,ref);
         if (mode !== "resolve" && ((versions.length && !versions.some(v => v.id === current.id)) || versions.length > 1))
           throw new Error("A newer map is available. Compare saved copies before editing.");
-        const row = {...ref,id:restoreId && !docs.has(restoreId) ? restoreId : "map-" + uid(),edits:data,parents,at:Date.now()};
+        const row = {...ref,id:"map-" + uid(),edits:data,parents,at:Date.now()};
         if (mode === "edit") { undo.push(current.edits); redo = []; }
         if (mode === "undo") { redo.push(current.edits); undo.pop(); }
         if (mode === "redo") { undo.push(current.edits); redo.pop(); }
@@ -120,7 +124,7 @@
         },
         resolve:row => save(row.edits,null,"resolve",heads(g).map(d => d.id)),
         reviewed:() => R.apply(g,current.edits),
-        backup:() => R.exportText(g,current.edits,current.id)
+        backup:() => R.exportText(g,current.edits,current.id,all(ref))
       };
     }
     // Local archives are kept out of the shared games collection. Transcripts
@@ -144,13 +148,21 @@
       return games;
     }
     async function restore(text) {
-      const {record,edits,mapRevision} = R.restore(text);
+      const {record,edits,mapRevision,maps = []} = R.restore(text);
       const g = R.revision({...record,source_hash:R.identity(record).sourceHash});
       R.validate(g,edits);
-      const versions = heads(g);
-      if ((edits.board || edits.observations.length) && !versions.some(v => R.fingerprint(v.edits) === R.fingerprint(edits))) {
-        const state = session(g);
-        await state.save(edits,null,"resolve",["original"],mapRevision);
+      const ref = R.identity(g), add = async row => {
+        if (docs.has(row.id)) return;
+        docs.set(row.id,row); cache(row); await sync(row);
+      };
+      for (const m of maps) await add({...ref,...clone(m)});
+      // Backups made before every map was included name only the open one. Undone maps count too: a bookmark can point at them.
+      const edited = edits.board || edits.observations.length;
+      if (mapRevision ? !docs.has(mapRevision) : edited) {
+        const versions = heads(g), same = versions.some(v => R.fingerprint(v.edits) === R.fingerprint(edits));
+        if (mapRevision || !same)
+          await add({...ref,id:mapRevision || "map-" + uid(),edits:clone(edits),parents:["original"],at:Date.now(),
+            ...(same || (!edited && versions.length) ? {archived:true} : {})});
       }
       return {record:g,message:remember(g)};
     }
@@ -164,7 +176,9 @@
       if (unresolved.length) message += " " + unresolved.length + " unmatched edits remain on the earlier revision.";
       return message;
     }
-    return {session,connect,refresh,heads,records,remember,forget,restore,carry};
+    // Whether a saved link's map is here to open.
+    const has = (ref,id) => id === undefined || id === "original" || all(ref).some(d => d.id === id);
+    return {session,has,connect,refresh,heads,records,remember,forget,restore,carry};
   }
   const api = {create};
   if (node) module.exports = api; else root.WHGameReviews = api;

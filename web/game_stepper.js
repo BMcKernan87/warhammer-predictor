@@ -44,31 +44,49 @@
         spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null,...resourceSnapshot(e)});
     return out;
   }
+  /* One score per round. Repeats collapse, a side nobody stated stays null, and a side with two different totals is a
+   * conflict that counts for neither. */
+  function roundScores(g) {
+    const rounds = new Map();
+    for (const r of Array.isArray(g?.round_vp) ? g.round_vp : []) {
+      const round = num(r?.round);
+      if (!Number.isInteger(round)) continue;
+      const row = rounds.get(round) || rounds.set(round,{a:new Set(),b:new Set()}).get(round);
+      for (const k of ["a","b"]) if (num(r[k]) !== null) row[k].add(num(r[k]));
+    }
+    const one = s => s.size === 1 ? [...s][0] : null;
+    return [...rounds].sort((x,y) => x[0]-y[0]).map(([round,r]) => ({round,a:one(r.a),b:one(r.b),
+      ...(r.a.size > 1 || r.b.size > 1 ? {conflict:{a:[...r.a],b:[...r.b]}} : {})}));
+  }
   // What is known when step i is on screen: scores of completed rounds and units
   // destroyed in completed rounds. The final result only at the last step.
   function known(g, list, i) {
     const s = list[i], last = i === list.length - 1, round = s.round;
     const done = r => last || (Number.isInteger(r) && r >= 0 && r < round);
-    const vp = {a: 0, b: 0, rounds: 0, partial: false};
-    for (const r of Array.isArray(g?.round_vp) ? g.round_vp : []) {
-      const n = int(r?.round);
-      if (!done(n)) continue;
-      const a = num(r.a), b = num(r.b);
-      if (a === null || b === null) { vp.partial = true; continue; }
-      vp.a += a; vp.b += b; vp.rounds++;
+    // Each side adds up on its own: one side's missing score never hides the other's.
+    const vp = {a: 0, b: 0, rounds: 0, partial: false, missing: {a: [], b: []}, conflicts: [], seen: {a: false, b: false}}, scored = new Set();
+    for (const r of roundScores(g).filter(r => done(r.round))) {
+      scored.add(r.round);
+      if (r.a !== null || r.b !== null) vp.rounds++;
+      if (r.conflict) vp.conflicts.push(r.round);
+      for (const k of ["a", "b"]) if (r[k] === null) vp.missing[k].push(r.round); else { vp[k] += r[k]; vp.seen[k] = true; }
     }
+    for (let n = 1; n < round + (last ? 1 : 0); n++) if (!scored.has(n)) { vp.missing.a.push(n); vp.missing.b.push(n); }
+    vp.partial = !!(vp.missing.a.length || vp.missing.b.length);
     const destroyed = (Array.isArray(g?.destroyed) ? g.destroyed : []).filter(d => d && side(d.side) && str(d.unit) && done(int(d.round)))
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
-    if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false});
+    if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false,missing:{a:[],b:[]},conflicts:[]});
     const fin = g?.final || {};
     return {round, vp, destroyed, ...(s.commandPoints ? {commandPoints:{...s.commandPoints}} : {}),
       final: last ? {a: num(fin.a), b: num(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
   }
+  // A unit's name without its model count.
+  const bare = u => str(u, 120).replace(/^\d+\s*x?\s+/i, "").replace(/\s*\(.*\)$/, "").replace(/\s*[x×]\s*\d+$/i, "").trim();
   // One boundary for answer choices, visible facts and coaching. Never pass
   // the raw record, unrevealed events or reserve arrival rounds to a coach.
   function units(g, k, cutoff = 0, list = steps(g), frame = null) {
     const seen = new Map();
-    const add = u => { const n = str(u, 120).replace(/^\d+\s*x?\s+/i, "").replace(/\s*\(.*\)$/, "").replace(/\s*[x×]\s*\d+$/i, "").trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); };
+    const add = u => { const n = bare(u); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); };
     for (const u of Array.isArray(g?.armies?.[k]?.list) ? g.armies[k].list : []) add(u);
     for (const u of frame?.units || []) if (u.side === k) add(u.name);
     for (const e of list.slice(1,Math.max(0,cutoff) + 1)) if (e.side === k) add(e.unit);
@@ -94,10 +112,35 @@
     if (!at || !records) return null;
     return {...records.identity(g), mapRevision, eventId:list[at].eventId, cutoffId:list[at-1].eventId};
   }
-  const norm = s => str(s, 200).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  function matches(guess, actual) {
+  const norm = s => bare(s).normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    .split(" ").map(w => w.length > 3 ? w.replace(/[sz]$/, "") : w).join(" ");
+  // The same unit name, allowing for counts, plurals and names the record itself lists as aliases.
+  // Part of a name is never enough: "Terminators" could be several units.
+  function matches(guess, actual, aliases = null) {
     const a = norm(guess), b = norm(actual);
-    return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+    if (!a || !b) return false;
+    return a === b || Object.entries(aliases && typeof aliases === "object" ? aliases : {}).some(([name, also]) => {
+      const all = [name, ...(Array.isArray(also) ? also : [])].filter(x => typeof x === "string").map(norm);
+      return all.includes(a) && all.includes(b);
+    });
+  }
+  // What a guess can pick. Squads that share a name are listed one by one with their number on the map.
+  function guessOptions(frame, names, k) {
+    const units = (frame?.units || []).map((u, n) => ({id: u.id, name: u.name, side: u.side, badge: n + 1})).filter(u => u.side === k);
+    return names.flatMap(name => {
+      const same = units.filter(u => norm(u.name) === norm(name));
+      return same.length < 2 ? [{value: name, name, id: same[0]?.id || null, label: name}]
+        : same.map(u => ({value: "unit:" + u.id, name, id: u.id, label: name + " · number " + u.badge + " on the map"}));
+    });
+  }
+  // {right} is true, false, or null when the record doesn't say which unit acted clearly enough to grade.
+  function gradeGuess(pick, s, options, aliases = null) {
+    const id = s.spatial?.unitId, acted = id && options.find(o => o.id === id);
+    if (acted) return {right: pick.id === id};
+    const named = options.filter(o => matches(o.name, s.unit, aliases));
+    if (!named.length) return {right: null, why: `the record calls it "${s.unit || "an unnamed unit"}", which isn't one of the listed units`};
+    if (!named.some(o => o.value === pick.value)) return {right: false};
+    return named.length > 1 ? {right: null, why: "the record doesn't say which of the squads with this name acted"} : {right: true};
   }
   function label(g, k) { return k ? str(g?.armies?.[k]?.faction, 60) || "Army " + k : "Both armies"; }
 
@@ -143,6 +186,9 @@
     const ref = n => ({...identity, mapRevision:review?.current.id || "original",
       eventId:list[n].eventId, cutoffId:list[n-1]?.eventId || "start"});
     let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
+    // While guessing: the furthest move shown, where a longer jump was heading, and guesses set aside.
+    let reached = 0, leap = null;
+    const drafts = new Map();
     const tally = {tried: 0, unit: 0};
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
       ${practice ? '<p class="src" data-practice-heading>Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' :
@@ -227,16 +273,29 @@
         ${s.result ? `<p><b>Result</b> · ${esc(s.result)}</p>` : ""}${s.ts ? `<p class="src">${guide && practice ? "Transcript time "+esc(s.ts) : timestamp(s,g)}</p>` : ""}`;
     }
     function guessCard(s) {
-      const options = allowed.choices[s.side] || [];
+      const options = guessOptions(allowed.frame, allowed.choices[s.side] || [], s.side);
       return `<h4>Next · ${s.round ? "Round " + s.round : "Before the game"} · ${who(s.side) || "Side not stated"} · ${esc(s.phase)}</h4>
         <p>Which unit acts next, and what does it do?</p>
-        <label>Unit<select data-step-unit><option value="">Pick a unit</option>${options.map(u => `<option>${esc(u)}</option>`).join("")}<option value="?">Something else</option></select></label>
+        <label>Unit<select data-step-unit><option value="">Pick a unit</option>${options.map(u => `<option value="${esc(u.value)}">${esc(u.label)}</option>`).join("")}<option value="?">Something else</option></select></label>
         <label>What it does<input data-step-plan maxlength="200" placeholder="Moves onto, shoots, charges…"></label>
-        <div class="coach-bar"><button type="button" class="go sm" data-step-reveal>Show the move</button></div>`;
+        <p class="src" role="status" data-step-leap>${leapNote()}</p>
+        <div class="coach-bar"><button type="button" class="go sm" data-step-reveal>Show the move</button>
+        <button type="button" class="lnk" data-step-skip>Skip this guess</button>
+        <button type="button" class="lnk" data-step-leap-go${leap === null ? " hidden" : ""}>Skip to there without guessing</button>
+        <button type="button" class="lnk" data-step-cancel>Cancel</button></div>`;
+    }
+    const leapNote = () => leap === null ? "" : `You asked for ${list[leap].round ? "round " + list[leap].round : "deployment"}${leap === list.length - 1 ? ", the end" : ""}. The moves in between haven't been shown yet, so this one comes first.`;
+    // One side's running score, with what the record leaves open said next to it.
+    function sideScore(vp, k) {
+      const gaps = vp.missing[k].filter(r => !vp.conflicts.includes(r)), clash = vp.conflicts.filter(r => vp.missing[k].includes(r));
+      const known = vp.seen[k];
+      const say = rs => "round" + (rs.length > 1 ? "s " : " ") + rs.join(", ");
+      const notes = [gaps.length && say(gaps) + " unknown", clash.length && say(clash) + " recorded two ways"].filter(Boolean).join("; ");
+      return esc(names[k.toUpperCase()]) + " " + (known ? vp[k] : "unknown") + (notes && (known || clash.length) ? " (" + notes + ")" : "");
     }
     function knownHTML(k) {
-      const s = list[i];
-      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds ? `${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} after ${k.vp.rounds} round${k.vp.rounds === 1 ? "" : "s"}${k.vp.partial ? " (some rounds not stated)" : ""}` : "No completed round scores yet";
+      const s = list[i], done = Math.max(1, i === list.length - 1 ? s.round : s.round - 1);
+      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds || k.vp.conflicts.length ? `${sideScore(k.vp, "a")} · ${sideScore(k.vp, "b")} after ${done} round${done === 1 ? "" : "s"}` : "No completed round scores yet";
       const lost = k.destroyed.length ? k.destroyed.map(d => `${esc(d.unit)} (${who(d.side)}, round ${d.round ?? "?"})`).join(" · ") : "None yet";
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
@@ -455,8 +514,20 @@
       body.hidden = false;
       if (pending !== null) {
         body.innerHTML = guessCard(list[pending]);
-        body.querySelector("[data-step-reveal]").onclick = reveal;
-      } else body.innerHTML = card(s);
+        const draft = drafts.get(pending);
+        if (draft) {
+          body.querySelector("[data-step-unit]").value = draft.unit;
+          body.querySelector("[data-step-plan]").value = draft.plan;
+        }
+        body.querySelector("[data-step-reveal]").onclick = () => reveal();
+        body.querySelector("[data-step-skip]").onclick = () => reveal(true);
+        body.querySelector("[data-step-leap-go]").onclick = () => skipTo(leap);
+        body.querySelector("[data-step-cancel]").onclick = () => { setAside(); draw(false); box.focus({preventScroll: true}); };
+      } else {
+        body.innerHTML = card(s);
+        reached = Math.max(reached, i);
+        if (!practice && i) opts.progress?.({eventId: list[i].eventId, move: i + 1, done: i === list.length - 1, mapRevision: review?.current.id || "original"});
+      }
       info.innerHTML = knownHTML(allowed.known);
       drawMap();
       if (practice) return;
@@ -477,28 +548,53 @@
       box.querySelector('[data-step-go="next"]').disabled = i === list.length - 1 || pending !== null;
       if (focus) (body.querySelector("select") || box).focus({preventScroll: true});
     }
-    function reveal() {
-      const s = list[pending], pick = body.querySelector("[data-step-unit]").value;
-      if (pick && pick !== "?") { tally.tried++; if (matches(pick, s.unit)) tally.unit++; }
+    function reveal(skip = false) {
+      const s = list[pending], value = body.querySelector("[data-step-unit]").value;
+      const options = guessOptions(allowed.frame, allowed.choices[s.side] || [], s.side), pick = !skip && options.find(o => o.value === value);
+      const grade = pick ? gradeGuess(pick, s, options, g.aliases) : null;
+      if (grade && grade.right !== null) { tally.tried++; if (grade.right) tally.unit++; }
       const plan = body.querySelector("[data-step-plan]").value.trim();
-      i = pending; pending = null; draw(false);
-      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${pick && pick !== "?" ? (matches(pick, s.unit) ? "You named the unit." : "Not the unit you picked (" + esc(pick) + ").") : "No unit picked."}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
+      drafts.delete(pending);
+      i = pending; pending = leap = null; draw(false);
+      const verdict = skip ? "Skipped, so not graded." : !grade ? "No unit picked." : grade.right === null ? `Not graded: ${esc(grade.why)}. You picked ${esc(pick.label)}.` :
+        grade.right ? "You named the unit." : "Not the unit you picked (" + esc(pick.label) + ").";
+      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
       box.focus({preventScroll: true});
+    }
+    // Leave a pending guess, keeping what was typed for when the player comes back to it.
+    function setAside() {
+      if (pending === null) return;
+      drafts.set(pending, {unit: body.querySelector("[data-step-unit]")?.value || "", plan: body.querySelector("[data-step-plan]")?.value || ""});
+      pending = leap = null;
+    }
+    function skipTo(n) {
+      setAside(); i = n; draw(false);
+      body.insertAdjacentHTML("afterbegin", '<p class="src" data-step-verdict>Skipped ahead. Nothing on the way was graded.</p>');
+      box.focus({preventScroll: true});
+    }
+    // Every control that moves forward passes here. While guessing, a move that hasn't been shown is asked for first.
+    function gated(n) {
+      if (!guessing || n <= reached) return false;
+      const far = n > reached + 1 ? n : null;
+      if (pending === null) { i = reached; pending = reached + 1; leap = far; draw(true); return true; }
+      leap = far;
+      body.querySelector("[data-step-leap]").textContent = leapNote();
+      body.querySelector("[data-step-leap-go]").hidden = leap === null;
+      controls.querySelector("[data-step-seek]").value = String(i);
+      phases.value = String(groups.filter(x => x <= i).at(-1));
+      return true;
     }
     function go(to, auto = false) {
       if (destroyed || practice) return;
       if (!auto) stop();
       pausedAt = null;
-      if (pending !== null && to === "prev") { pending = null; draw(false); return; }
-      if (pending !== null && to !== "next") pending = null;
-      if (to === "first") i = 0;
-      else if (to === "last") i = list.length - 1;
-      else if (to === "prev") i = Math.max(0, i - 1);
-      else if (to === "next") {
-        if (i >= list.length - 1) return;
-        if (guessing && list[i + 1].kind === "event") { pending = i + 1; draw(true); return; }
-        i++;
-      } else if (typeof to === "number") i = Math.max(0, Math.min(list.length - 1, to));
+      if (pending !== null && to === "prev") { setAside(); draw(false); return; }
+      const n = to === "first" ? 0 : to === "last" ? list.length - 1 : to === "prev" ? i - 1 : to === "next" ? i + 1 : Number(to);
+      if (!Number.isInteger(n) || (to === "next" && n >= list.length)) return;
+      const at = Math.max(0, Math.min(list.length - 1, n));
+      if (gated(at)) return;
+      setAside();
+      i = at;
       draw(false);
     }
     box.addEventListener("click", e => {
@@ -524,8 +620,9 @@
       play.textContent = "Play";
     }
     function pauseBefore(n) {
-      stop(); pending = null;
-      if (!list[n]) return;
+      stop();
+      if (!list[n] || gated(n - 1)) return;
+      setAside();
       pausedAt = n; i = n-1; draw(false);
     }
     function tick() {
@@ -555,8 +652,9 @@
     controls.querySelector("[data-step-seek]").oninput = e => { focusUnit = null; go(Number(e.target.value)); };
     controls.querySelector("[data-step-guess]").onchange = e => {
       guessing = e.target.checked;
+      if (guessing) reached = i; // moves after this one are asked for, even if they were seen before
       updateRouteJump();
-      if (!guessing && pending !== null) { pending = null; draw(false); }
+      if (!guessing && pending !== null) { setAside(); draw(false); }
     };
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
@@ -606,7 +704,7 @@
     return {steps:list, stop, retryMove, retrySequence, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
-  const api = {steps, known, units, matches, view, reference, decisions, render};
+  const api = {steps, roundScores, gradeGuess, guessOptions, known, units, matches, view, reference, decisions, render};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameStepper = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -22,7 +22,7 @@ test("held-out, non-game, empty, repeated, War Room and already-imported files a
   assert.equal(by.Jq9LVGvumSQ, "", "a War Room video with no other copy is imported");
   assert.equal(by["w92mZKpJgok"] === "" || by["w92mZKpJgok"] === "another copy of the same video", true);
   assert.equal(r.filter(x => /w92mZKpJgok/.test(x.name) && !x.skip).length, 1);
-  assert.match(by["1GEMdzhU8tc"], /not a battle report/);
+  assert.match(by["1GEMdzhU8tc"], /may not be a battle report/);
   assert.match(by.C82uP7U2sZ8, /too short/);
   assert.match(by["9FysrCdSrv0"], /blind evaluation/);
   assert.match(by["5-8gHq90Mx0"], /already imported/);
