@@ -336,7 +336,9 @@
     if(!T||!T.defence)return {status:"error",reason:"Choose a target."};
     if(T.defence.status==="flagged")return {status:"flagged",reason:"Target not resolved exactly: "+T.defence.reason};
     const sel=opts.sel||defaultSelection(U,T,mode,deps);let volley=[];
-    for(const p of profiles(U,mode)){const n=Math.max(0,Math.min(p.max,Math.floor(+sel[p.key]||0)));if(n)volley.push({weapon:p.weapon,firers:n,key:p.key,w:p.w});}
+    const ps=profiles(U,mode),allocation=C.profileAllowances(ps,sel);
+    if(allocation.error)return {status:"error",reason:allocation.error};
+    for(const p of ps){const n=allocation.counts[p.key];if(n)volley.push({weapon:p.weapon,firers:n,key:p.key,w:p.w});}
     volley=withChampion(U,volley);
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
     const F=opts.formation||null,buffs=opts.buffs||{},debuffs=opts.debuffs||{},tgt=T.defence.target;
@@ -425,6 +427,7 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       // a pinned weapon choice applies only if it still names this unit's weapons
       if(st.pinSel){st.pinSel=false;st.sel=SVm().validSelection(st.sel,ps);}
       if(!st.sel||st.selKey!==selKey){st.sel=defaultSelection(A,T,st.mode,c.deps);st.selKey=selKey;}
+      const allowance=CALC(c.deps).profileAllowances(ps,st.sel);
       const sb=SB();if(sb){const v=sb.view("aos");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();
       // spells, prayers, auras and battle traits that can change this attack (aos_magic.js)
@@ -438,13 +441,14 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
 <label>Attacking unit<select data-k="att">${own.map((u,i)=>`<option value="${i}"${i===st.att?" selected":""}>${esc(u.name)}${u.models>1?" ("+u.models+")":""}</option>`).join("")}</select></label>
 <label>Target (Army ${other})<select data-k="tgt">${opp.map((u,i)=>`<option value="${i}"${i===st.tgt?" selected":""}>${esc(u.name)}${u.models>1?" ("+u.models+")":""}</option>`).join("")}</select></label></div>
 ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num">Models using it</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.name)}</td><td class="num"><input type="number" min="0" max="${p.max}" value="${st.sel[p.key]??0}" data-w="${esc(p.key)}" aria-label="${esc(p.name)} models"></td></tr>`).join("")}</tbody></table></div>`:`<p class="src">This unit has no ${st.mode==="melee"?"melee":"ranged"} weapons.</p>`}
+<div aria-live="polite">${allowance.messages.map(t=>`<p class="src">${esc(t)}</p>`).join("")}${allowance.error?`<p class="miss" role="alert">${esc(allowance.error)}</p>`:""}</div>
 <fieldset class="whatif"><legend>Buffs (battle traits, formation, commands, spells, prayers, auras)</legend>${BUFFS.map(f=>field("b",f,st.buffs[f.key])).join("")}</fieldset>
 <fieldset class="whatif"><legend>Enemy debuffs</legend>${DEBUFFS.map(f=>field("d",f,st.debuffs[f.key])).join("")}</fieldset>
 ${magicField(mopts,ticked,mkey,st,c,esc)}
 ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: one ticked there is ticked here, and back.</p>`:""}
-<div class="ac-out">${ps.length?attackHtml(R,esc):""}</div>`;
+<div class="ac-out">${ps.length&&!allowance.error?attackHtml(R,esc):""}</div>`;
       el.querySelectorAll("[data-k]").forEach(s=>s.addEventListener("change",()=>{const k=s.dataset.k;st[k]=k==="att"||k==="tgt"?+s.value:s.value;if(k==="side"){st.att=0;st.tgt=0;}st.pinMsg="";draw();}));
-      el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,+s.value||0);draw();}));
+      el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,Math.min(+s.max,Math.floor(+s.value||0)));draw();}));
       el.querySelectorAll("[data-m]").forEach(s=>s.addEventListener("change",()=>{st.mg[s.dataset.m]=s.checked;draw();}));
       el.querySelectorAll("[data-cv]").forEach(s=>s.addEventListener("change",()=>{const v=parseInt(s.value);if(v>=2&&v<=12)st.cv[s.dataset.cv]=v;else delete st.cv[s.dataset.cv];draw();}));
       el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;

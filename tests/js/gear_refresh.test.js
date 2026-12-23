@@ -24,3 +24,21 @@ assert.equal(panel.querySelector('[data-w]').max,'2');
 assert.equal(panel.querySelector('[data-w]').value,'2');
 assert.deepEqual(SV.validSelection({a:5,b:4},[{key:'a',max:2}]),{a:2});
 dom.window.close();
+
+{
+  const page=new JSDOM(), panel=page.window.document.createElement('div');
+  const weapons=['Plasma – standard','Plasma – supercharge'].map(n=>X.wpn(n,{}));
+  const match={A:{found:[{unit:X.unit('Plasma',{weapons}),models:5}]},B:X.B};
+  AC.mount(panel,()=>({names:{},match,saved,deps:{loadout:X.loadout}}),String).draw();
+  function set(i,n){
+    const input=panel.querySelectorAll('[data-w]')[i];input.value=n;
+    input.dispatchEvent(new page.window.Event('change'));
+  }
+  set(1,5);
+  assert.match(panel.querySelector('[role=alert]').textContent,/5 shared uses/);
+  assert.equal(panel.querySelector('.ac-out').textContent,'');
+  set(1,3);set(0,2);
+  assert.match(panel.textContent,/0 of 5 uses remaining/);
+  assert.ok(panel.querySelector('.ac-out table'));
+  page.window.close();
+}
