@@ -166,6 +166,19 @@ async function run(late){
       assert.equal(q("#pip-stage").hidden,false);
       assert.match(q(".pip-drill h3").textContent,/One response across two lanes/);
       assert.equal(q(".pip-feedback"),null);
+      const R=w.WHRecord;
+      assert.equal(R.armies("40k").length,0,"samples are never saved on load");
+      R.saveArmy({game:"40k",faction:"Necrons",text:"6 Canoptek Wraiths",detachments:"Awakened Dynasty"});
+      R.saveArmy({game:"40k",faction:"Necrons",text:"10 Immortals",detachments:"Awakened Dynasty"});
+      await w.WHLearning.open("learn");
+      const enemy=q("#lb").value;
+      change("[data-army-choice]","0");
+      q("[data-army-lessons]").click();
+      await new Promise(ok=>w.setTimeout(ok,15));
+      assert.equal(q("#la").value,"6 Canoptek Wraiths");
+      assert.equal(q("#lb").value,enemy);
+      assert.match(q("#pip-title").textContent,/Necrons/);
+      assert.ok(q("#pip-book-box"));
     }
     assert.deepEqual(errors,[]);
   } finally {

@@ -161,6 +161,36 @@
     if(ability)return `<details><summary>${safe(ability.source)} · ${safe(ability.name||"Rule")}</summary><p>${safe(ability.text)}</p></details>`;
     return `<span class="src">Timing unresolved · check the unit rules</span>`;
   }
+  function armyPicker(el,c){
+    const R=root.WHRecord;
+    if(!R?.armies||c.benchmark)return;
+    const active=R.active(c.game), current=active?.current??active?.versions.at(-1)?.v;
+    const choices=R.armies(c.game).flatMap(army=>army.versions.map(v=>({army,v})));
+    const selected=choices.findIndex(x=>x.army.id===active?.id&&x.v.v===current);
+    const label=active?active.name+" · v"+current:"None selected";
+    const opponent=c.setup["l"+c.opp]?.trim()?c.enemyName:"None loaded";
+    el.insertAdjacentHTML("afterbegin",`<section class="pip-card" data-army-picker><h3>My armies</h3>
+      <p>Active training army · <b>${safe(label)}</b><br>Loaded opponent · ${safe(opponent)} (Army ${c.opp.toUpperCase()})</p>
+      ${choices.length?`<div class="tools"><label>Saved army and version<select data-army-choice>
+        ${choices.map(({army,v},i)=>opt(String(i),army.name+" · "+army.faction+" · v"+v.v,String(selected))).join("")}
+        </select></label><button type="button" class="go sm" data-army-lessons>Load into Army ${c.side} and open lessons</button></div>`:
+        '<p class="note">Save a roster to start a training history. Example armies stay unsaved unless you choose to save.</p>'}
+      <button type="button" class="lnk" data-army-save ${c.setup["l"+c.k]?.trim()?"":"disabled"}>Save Army ${c.side} (${safe(c.ownName)}) as my army</button>
+      <p role="status" data-army-msg></p></section>`);
+    const load=el.querySelector("[data-army-lessons]");
+    if(load)load.onclick=async()=>{
+      const x=choices[+el.querySelector("[data-army-choice]").value];
+      if(!x)return;
+      load.disabled=true;
+      try{await loadArmy(c.k,x.army,x.v.v);q("pip-book-box")?.querySelector("summary")?.focus();}
+      finally{load.disabled=false;}
+    };
+    el.querySelector("[data-army-save]").onclick=()=>{
+      const army=R.saveArmy({game:c.game,faction:c.ownName,detachments:c.setup["d"+c.k],text:c.setup["l"+c.k]});
+      if(army){saved(c.k,{...army,text:c.setup["l"+c.k]});rendered="";refresh();}
+      el.querySelector("[data-army-msg]").textContent=army?R.savedLabel?.()||"Army saved.":"Check your list before saving.";
+    };
+  }
   function learn(el,c){
     const aos=c.game==="aos",units=c.own;
     const planKey=keyFor(c.k),sig=JSON.stringify([c.ownName,c.setup["l"+c.k],units.map(u=>u.name),c.benchmark]);
@@ -214,7 +244,7 @@
       if(d.out!=null)plan.out[t.checked?"add":"delete"](units[d.out].id);
       update();
     };
-    q("pip-reset").onclick=()=>{plans.delete(planKey);learn(el,c);};
+    q("pip-reset").onclick=()=>{plans.delete(planKey);learn(el,c);armyPicker(el,c);};
     update();
     root.WHArmyBook?.render(q("pip-book"),c,{start,job});
   }
@@ -343,6 +373,7 @@
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
     else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
     else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
+    if(mode==="learn")armyPicker(el,c);
     rendered=key+mode;
   }
   function refresh(){
@@ -366,15 +397,17 @@
   }
   // Today hands over one exercise by id, or loads the saved army into a side.
   function start(id){requestedTest="id:"+id;mode="practice";rendered="";refresh();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
-  async function loadArmy(side,army){
-    const v=army?.versions?.[army.versions.length-1];
+  async function loadArmy(side,army,version){
+    const v=version!=null?army?.versions?.find(x=>x.v===version):
+      army?.versions?.find(x=>x.v===army.current)||army?.versions?.at(-1);
     if(!v||state().benchmark)return;
     if(army.game!==GAME)await setGame(army.game);
     clearTimeout(mt);clearMatchAdvice();
     q("f"+side).value=army.faction;
     await fillDets(q("d"+side),army.faction,v.detachments||"");
     ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";
-    saved(side,{text:v.text,faction:army.faction,name:army.name});
+    if(army.id)root.WHRecord?.setActive?.(GAME,army.id,v.v);
+    saved(side,{text:v.text,faction:army.faction,name:army.name+(v.v?" · v"+v.v:"")});
     rendered="";await refreshMatches();render();refresh();
   }
   async function open(action){
@@ -413,7 +446,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable};
+  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,loadArmy};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
