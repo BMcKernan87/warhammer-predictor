@@ -1399,7 +1399,10 @@ function predict(x) {
   const w = m.coef[iA].map((v, j) => v - m.coef[iB][j]), b0 = m.intercept[iA] - m.intercept[iB];
   const xs = m.features.map(f => x[f]), full = b0 + w.reduce((t, v, j) => t + v * xs[j], 0), sig = t => 1 / (1 + Math.exp(-t));
   const contrib = m.features.map((f, j) => ({f, x: xs[j], d: sig(full) - sig(full - w[j] * xs[j])}));
-  return {p, pdec: sig(full), contrib};
+  // Conditional odds in a fixed order. Unlike leave-one-out effects, these stages reconcile.
+  let zAB = b0;
+  const stages = [{f: "baseline", p: sig(zAB)}, ...m.features.map((f, j) => ({f, p: sig(zAB += w[j] * xs[j])}))];
+  return {p, pdec: sig(full), contrib, stages};
 }
 function benchmarkMode(){return !!$("#benchmark-mode")?.checked;}
 function benchmarkNotice(s){return s.benchmark?"PIP BENCHMARK MODE: pregame-only inputs. Do not search for or identify the actual game, use prior conversation knowledge, or reconstruct its outcome from reference material. Disclose any recognition or inability to remain blind. Current rules are supplied, not a historical snapshot. No tournament prior is supplied; any winner probability is unvalidated judgement. Assess coaching separately from winner prediction.":"";}
@@ -1927,6 +1930,30 @@ async function refreshMatches() {
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
 }
+function explainForecast(s, local, world, meta, game) {
+  const pc = v => (100 * v).toFixed(1) + "%";
+  const det = game === "aos" ? "battle formation" : "detachment";
+  const labels = {baseline: "Starting odds", faction_diff: "After faction strengths", detachment_diff: "After " + det + " choices"};
+  const table = rows => '<div class="scroll"><table><thead><tr><th>Step</th><th class="num">Chance for ' + esc(s.fa) + '</th></tr></thead><tbody>' +
+    rows.map(([label, value]) => '<tr><td>' + esc(label) + '</td><td class="num">' + pc(value) + '</td></tr>').join("") + '</tbody></table></div>';
+  const outcome = p => '<p>Including draws · ' + esc(s.fa) + ' ' + pc(p.A) + ' · draw ' + pc(p.draw) + ' · ' + esc(s.fb) + ' ' + pc(p.B) + '</p>';
+  const german = '<p><b>German army model</b> · fitted through ' + esc(meta.model_through || meta.through || "unknown date") +
+    '. The historical data includes ' + esc(meta.games ?? "an unknown number of") + ' games through ' + esc(meta.through || "unknown date") +
+    '. The steps show the chance of winning a decisive game with equal player skill.</p>' +
+    table(local.stages.map(step => [labels[step.f] || step.f, step.p])) + outcome(local.p);
+  if (!world) return german;
+  const record = f => f.name + " " + pc(f.wr) + " over " + f.games + " games";
+  const rows = [["From overall faction win rates", world.pf]];
+  if (world.h?.games && Number.isFinite(world.h.wr))
+    rows.push(["After " + world.h.games + " head-to-head games at " + pc(world.h.wr) + " and 30 games of weight on overall rates", world.p0]);
+  if (world.sk) rows.push(["After player skill · " + world.sk.la + " vs " + world.sk.lb, world.A / (1 - world.draw)]);
+  return '<p><b>Worldwide faction history</b> · ' + esc(record(world.a)) + ' · ' + esc(record(world.b)) +
+    '. The steps show the chance of winning a decisive game. ' + (world.sk ? "Player skill is included." : "Assumes equal player skill.") +
+    ' Rosters and ' + det + 's do not affect these steps.</p>' + table(rows) +
+    '<p class="src">The German army model supplies the draw estimate of ' + pc(world.draw) + '. We split the remaining ' + pc(1 - world.draw) +
+    ' between the two armies using the final step above.</p>' + outcome(world) +
+    '<details><summary>Compare the German army model separately</summary>' + german + '</details>';
+}
 function render() {
   if(typeof missionStatus==="function") missionStatus();
   if(typeof syncReplayPractice==="function") syncReplayPractice();
@@ -1956,19 +1983,17 @@ function render() {
     const WC = WORLD_CHECK[GAME];
     if (useW) {
       const favA = ea >= eb, h = wfc.h;
-      $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
+      $("#call").innerHTML = s.fa === s.fb && !wfc.sk ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
       $("#vnote").textContent = `Forecast from worldwide results (${worldPeriod(GAME, WORLD_SYNC[GAME])}; ${WORLD_SYNC[GAME].events.toLocaleString()} events): the head-to-head win rate, pulled toward each army's overall win rate when there are few games. Tested on ${WC.n.toLocaleString()} German games it never saw, it picked ${pct(WC.acc)} of winners (the German army model: ${pct(WC.acc_army)}). Assumes evenly matched players; who plays still matters most.`;
       if (wfc.sk) { const SK = SKILL[GAME].check; $("#vnote").textContent = $("#vnote").textContent.replace(/Assumes evenly matched players[^.]*\.\s*/, "") + ` Player skill applied (${wfc.sk.la} vs ${wfc.sk.lb}): ${pct(wfc.p0 * (1 - wfc.draw))} for ${s.fa} on armies alone becomes ${pct(wfc.A)}. Adding skill picked ${pct(SK.acc)} of ${SK.n.toLocaleString()} German games it never saw, against ${pct(SK.acc_world)} on armies alone.`; }
     } else
     $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : !armyHasSkill() ? `<b>Even game</b> on army alone. The model leans ${esc(favA ? s.fa : s.fb)} ${pct(favA ? ea : eb)} to ${pct(favA ? eb : ea)}, but in testing it couldn't pick ${GAME === "aos" ? "Age of Sigmar" : ""} winners better than chance.` : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
-    if (!useW) $("#vnote").textContent = armyHasSkill() ? `Data forecast from army and ${GAME === "aos" ? "battle formation" : "detachment"} only, assuming evenly matched players. On its own it picks ${pct(D.walk.models.army_only.accuracy)} of winners.`
-      : `Treat this as an even game: in testing, Age of Sigmar army and battle formation alone picked ${pct(D.walk.models.army_only.accuracy)} of winners, no better than always picking the more common result (${pct(D.walk.models.base_rate.accuracy)}). Faction balance is tight; who plays matters far more.`;
-    const LBL = {faction_diff: "Faction strength", detachment_diff: "Detachment choice"};
-    $("#whybox").innerHTML = `<p class="note" style="margin-top:0">Starting from an even game, each factor shifts ${esc(s.fa)}'s chance of winning a decisive game by:</p><div class="scroll"><table><thead><tr><th>Factor</th><th class="num">Effect on A</th></tr></thead><tbody>` +
-      r.contrib.map(c => { const p = c.d * 100, cls = Math.abs(p) < .05 ? "zero" : p > 0 ? "pos" : "neg"; return `<tr><td>${LBL[c.f]}</td><td class="num ${cls}">${p >= 0 ? "+" : ""}${p.toFixed(1)} pts</td></tr>`; }).join("") + `</tbody></table></div>`;
+    if (!useW) $("#vnote").textContent = "German army history covers factions and " + (GAME === "aos" ? "battle formations" : "detachments") + " at equal skill. " +
+      (D.walk ? "In walk-forward testing the model picked " + pct(D.walk.models.army_only.accuracy) + " of winners. The common-result baseline picked " + pct(D.walk.models.base_rate.accuracy) + "." : "No walk-forward results are available.");
+    $("#whybox").innerHTML = explainForecast(s, r, useW ? wfc : null, D.meta, GAME);
     const fx = (f, v) => `<b>${esc(f)}</b>: ${pct(v.wr)} over ${v.n} games (95% range ${pct(v.lo)}–${pct(v.hi)})${v.adj != null ? `; ${pct(v.adj)} against an average army after adjusting for player skill` : ""}.`;
     const h = D.h2h[`${s.fa} vs ${s.fb}`];
-    $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
+    $("#evidence").innerHTML = `<p class="src">German tournament data through ${esc(D.meta.through || "unknown date")}</p><p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
   }
   renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
   if(typeof wiRefresh==="function") wiRefresh();
