@@ -487,7 +487,10 @@ fieldset.ot-pick{display:block}
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
       <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
-      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
+      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><label>Variant name for Army A<input id="variant-a" maxlength="100" placeholder="Optional name"></label>
+        <button type="button" class="lnk" id="sa">Save as new</button>
+        <button type="button" class="lnk" id="update-a" disabled>Update saved variant</button>
+        <span class="src" role="status" id="sa-st"></span></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
@@ -499,7 +502,10 @@ fieldset.ot-pick{display:block}
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
       <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
-      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
+      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><label>Variant name for Army B<input id="variant-b" maxlength="100" placeholder="Optional name"></label>
+        <button type="button" class="lnk" id="sb">Save as new</button>
+        <button type="button" class="lnk" id="update-b" disabled>Update saved variant</button>
+        <span class="src" role="status" id="sb-st"></span></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
@@ -1427,10 +1433,19 @@ function entryFor(fac) {
 }
 // ---------- saved army lists (shared db collection "lists") ----------
 let LISTS = [];
+const variantId = {a:null,b:null};
+function selectVariant(side,id,name) {
+  variantId[side]=id;
+  $("#variant-"+side).value=name || "";
+  $("#update-"+side).disabled=!id;
+  $("#update-"+side).textContent=id ? "Update "+name : "Update saved variant";
+}
 async function initLists() {
   for (const side of ["a", "b"]) {
     $("#p" + side).addEventListener("change", e => { const id = e.target.value; e.target.value = ""; loadSavedList(side, id); });
     $("#s" + side).addEventListener("click", () => saveList(side));
+    $("#update-"+side).addEventListener("click", () => saveList(side,true));
+    $("#f"+side).addEventListener("change", () => selectVariant(side,null,""));
   }
   const db = await DBP; if (!db) { document.querySelectorAll(".listbar").forEach(b => b.hidden = true); return; }
   db.collection("lists").onSnapshot(s => {
@@ -1442,7 +1457,11 @@ async function loadSavedList(side, id) {
   const x = LISTS.find(l => l.id === id); if (!x) return;
   if (x.game && x.game !== GAME) await setGame(x.game);
   $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-  ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = "";
+  ATTACH[side] = {...(x.attachments || {})};
+  $("#l" + side).value = x.text; $("#r" + side).value = x.deployment || "";
+  LASTLIST[side]=x.text;
+  selectVariant(side,x.id,x.name || x.faction);
+  $("#s"+side+"-st").textContent="Loaded "+(x.name || x.faction)+".";
   if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
   await refreshMatches(); render();
 }
@@ -1451,17 +1470,33 @@ function fillListPickers() {
   const mine = LISTS.filter(l => (l.game || "40k") === GAME);
   const opts = `<option value="">Load a saved list…</option>` + mine.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
   $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
+  for (const side of ["a","b"]) if (variantId[side] && !mine.some(x => x.id===variantId[side])) selectVariant(side,null,"");
   const box = $("#saved-lists"); if (!box || typeof WHSavedItems === "undefined") return;
   box.hidden = !LISTS.length; $("#saved-lists-n").textContent = mine.length; $("#saved-lists-body").innerHTML = WHSavedItems.listsHtml(mine);
 }
-async function saveList(side) {
+async function saveList(side,update=false) {
   const db = await DBP, st = $("#s" + side + "-st"), text = $("#l" + side).value.trim(), fac = $("#f" + side).value;
   if (!db || !text) { st.textContent = text ? "Saving needs you signed in." : "Paste a list first."; return; }
-  const m = side === "a" ? MATCH.a : MATCH.b, n = m.found.length;
-  const name = `${fac}${detVal($("#d" + side)) ? " · " + detVal($("#d" + side)) : ""} (${n} units)`;
-  const id = slug(fac) + "-" + (await sha256(text)).slice(0, 8);
-  try { await db.doc("lists/" + id).set({name, game: GAME, faction: fac, detachments: detVal($("#d" + side)), text, saved: new Date().toISOString()}); st.textContent = "Saved."; }
+  const prior=LISTS.find(x=>x.id===variantId[side]);
+  if (update && (!prior || (prior.game || "40k")!==GAME || prior.faction!==fac)) {
+    st.textContent="Load a saved variant for this army before updating.";
+    return;
+  }
+  const detachments=detVal($("#d"+side)), deployment=$("#r"+side).value;
+  const name=$("#variant-"+side).value.trim() || `${fac}${detachments ? " · "+detachments : ""} (${MATCH[side].found.length} units)`;
+  const controls=[$("#s"+side),$("#update-"+side)];
+  controls.forEach(b=>b.disabled=true);
+  try {
+    const id=update ? prior.id : "list-"+(crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"));
+    const row={name,game:GAME,faction:fac,detachments,text,deployment,attachments:{...ATTACH[side]},saved:new Date().toISOString()};
+    await db.doc("lists/"+id).set(row);
+    if (GAME===row.game && $("#f"+side).value===fac) {
+      selectVariant(side,id,name);
+      st.textContent=(update?"Updated ":"Saved ")+name+".";
+    }
+  }
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
+  finally { controls[0].disabled=false; controls[1].disabled=!variantId[side]; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
 function matchKey(s) { return JSON.stringify([GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim(),s.ra||"",s.rb||"",s.ska||"",s.skb||"",ATTACH]); }
