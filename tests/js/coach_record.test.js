@@ -86,11 +86,11 @@ test("recommendations come with reasons: follow-up, confident miss, due revisit,
   tick(21 * 3600e3);
   r = s.recommend("40k", items);
   assert.ok(r.some(x => x.kind === "variant" && items[x.index] === items[1]), "the solved position's changed fact is due");
-  const g = s.saveGame({game: "40k", date: "2026-12-20", opponent: "Orks", goal: "Keep a fallback", next: true});
+  const g = s.saveGame({game: "40k", date: s.today(), opponent: "Orks", goal: "Keep a fallback", next: true});
   const f = s.bookmark(g.id, {round: 2, phase: "Charge", did: "Charged the Boyz with the Wraiths", skill: "Roles"});
   r = s.recommend("40k", items);
   assert.equal(r[0].kind, "game");
-  assert.match(r[0].reason, /Follow-up from your game on 2026-12-20: Charged the Boyz/);
+  assert.ok(r[0].reason.includes(`Follow-up from your game on ${g.date}: Charged the Boyz`));
   assert.equal(items[r[0].index].skill, "Roles");
   answer(s, items[4], true);
   assert.ok(s.assignments("40k").find(a => a.id === f.id).done, "answering that skill closes the follow-up");

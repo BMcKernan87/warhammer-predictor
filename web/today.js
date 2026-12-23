@@ -253,22 +253,63 @@
   }
 
   // Where you lose points: averages over your own score sheets (score_sheet.js).
-  function lossCard(c) {
-    return root.WHScoreSheet ? `<div class="pip-card" data-today-loss><h3>Where you lose points</h3>${root.WHScoreSheet.patternHtml(R().games(c.game), c.game)}</div>` : "";
+  const V = () => root.WHScoreView || (node && require("./score_view.js"));
+  const lossFilter = {}; // per system, until the page closes
+  const lossHTML = (S, game, items) => "<h3>Where you lose points</h3>" + V().html(S, game, lossFilter[game], items, new Set(S.attempts(game).map(a => a.id)));
+  function lossCard(c, items = []) {
+    return root.WHScoreSheet && V() ? `<div class="pip-card" data-today-loss>${lossHTML(R(), c.game, items)}</div>` : "";
+  }
+  function bindLoss(el, game, items) {
+    const card = el.querySelector("[data-today-loss]"), S = R();
+    if (!card) return;
+    const draw = sel => { card.innerHTML = lossHTML(S, game, items); if (sel) card.querySelector(sel)?.focus({preventScroll: true}); };
+    card.redraw = () => draw();
+    card.onchange = e => {
+      const k = e.target.dataset.lossFilter; if (!k) return;
+      e.stopPropagation();
+      lossFilter[game] = {...(lossFilter[game] || V().blank()), [k]: k === "finished" ? e.target.checked : e.target.value};
+      draw(`[data-loss-filter="${k}"]`);
+    };
+    card.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.lossClear !== undefined) { e.stopPropagation(); lossFilter[game] = V().blank(); draw("[data-loss-filter]"); }
+      else if (b.dataset.lossOpen) {
+        e.stopPropagation();
+        const ui = reviewing[game] ||= {query: "", open: "", all: false, message: ""};
+        ui.open = b.dataset.lossOpen; ui.mark = b.dataset.lossMark || "game";
+        if (el.reviewRedraw) el.reviewRedraw(); else root.location.hash = "#review";
+      }
+    });
+  }
+  // One bookmark, with its details to fill in or correct after play. Saving keeps the same bookmark and follow-up.
+  function markHTML(g, b, game, skills) {
+    const list = [...new Set([b.skill, ...skills])];
+    return `<li data-mark="${b.at}" tabindex="-1">Round ${esc(b.round || "?")} · ${esc(b.phase)}${b.score ? " · " + esc(b.score) : ""} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span>
+      <details><summary>${b.quick ? "Add what you decided" : "Edit this bookmark"}</summary><form data-today-markfix="${esc(g.id)}" data-at="${b.at}" class="pip-fields">
+        <label>Round<input name="round" inputmode="numeric" maxlength="2" value="${esc(b.round)}"></label>
+        <label>Phase<select name="phase">${[...new Set([b.phase, ...PHASES[game]])].map(p => opt(p, p, b.phase)).join("")}</select></label>
+        <label>Score then<input name="score" maxlength="40" value="${esc(b.score || "")}" placeholder="e.g. 32–28"></label>
+        <label>What I did<input name="did" maxlength="400" required value="${esc(b.quick ? "" : b.did)}"></label>
+        <label>What I considered instead<input name="alternative" maxlength="400" value="${esc(b.alternative || "")}"></label>
+        <label>What I knew<input name="known" maxlength="400" value="${esc(b.known || "")}"></label>
+        <label>What I didn't know<input name="unknown" maxlength="400" value="${esc(b.unknown || "")}"></label>
+        <label>Skill to practise<select name="skill">${list.map(s => opt(s, s, b.skill)).join("")}</select></label>
+        <div class="tools"><button type="submit" class="go sm">Save this bookmark</button></div></form></details></li>`;
   }
   // One game's review: result, score by round, bookmarks and the postgame lesson. Today and Review both use it.
   function gameReview(S, g, game, skills, today, attempts, open) {
+    const past = g.date <= today;
     return `<details${open ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
         ${matchupLine(S, g, false)}
         <form data-today-result="${esc(g.id)}" class="pip-fields">
-          <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
-          <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
+          ${past ? `<label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
+          <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>` : `<p class="src" style="grid-column:1/-1">Planned for ${esc(g.date)}. Its result, score and bookmarks open on that day.</p>`}
           ${lessonReview(g, today, attempts)}
           <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
             ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>${g.tableLesson.ref?.course ? "" : ` <button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}" data-study>Study this replay</button>`}` : ""}
           </div>${status}</form>
-        ${root.WHScoreSheet ? `<details data-today-sheet="${esc(g.id)}"><summary>Score by round${g.sheet ? (t => t.recorded ? ` · ${t.me}–${t.opp}` : "")(root.WHScoreSheet.totals(g.sheet)) : ""}</summary>${root.WHScoreSheet.tableHtml(g.sheet, game)}</details>` : ""}
-        ${skills.length ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
+        ${root.WHScoreSheet && past ? `<details data-today-sheet="${esc(g.id)}"><summary>Score by round${g.sheet ? (t => t.recorded ? ` · ${t.me}–${t.opp}` : "")(root.WHScoreSheet.totals(g.sheet)) : ""}</summary>${root.WHScoreSheet.tableHtml(g.sheet, game)}</details>` : ""}
+        ${skills.length && past ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
           <p class="src" style="grid-column:1/-1">Bookmark one hard decision. Write what you knew at the time, not what happened after.</p>
           <label>Round<input name="round" inputmode="numeric" maxlength="2"></label>
           <label>Phase<select name="phase">${PHASES[game].map(p => opt(p, p, "")).join("")}</select></label>
@@ -279,8 +320,8 @@
           <label>What I didn't know<input name="unknown" maxlength="400"></label>
           <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
           <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>` : ""}
-        ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
-        ${g.bookmarks?.length && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
+        ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => markHTML(g, b, game, skills)).join("")}</ul>` : ""}
+        ${past && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
       </details>`;
   }
   function reviewCard(c, items) {
@@ -441,17 +482,21 @@
     const ui = reviewing[game] ||= {query: "", open: "", all: false, message: ""};
     const items = P()?.cases(c) || [], skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
     const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
-    el.innerHTML = V.html(S, game, ui, {loss: lossCard(c), review: g => gameReview(S, g, game, skills, S.today(), attempts, true)});
+    el.innerHTML = V.html(S, game, ui, {loss: lossCard(c, items), review: g => gameReview(S, g, game, skills, S.today(), attempts, true)});
     ui.message = "";
     mountPostgame(el, game, items);
     const redraw = focus => { renderReview(el, c, h); if (focus) el.querySelector(focus)?.focus({preventScroll: focus !== "[data-review-game] h3"}); };
     bindTable(el, game, () => redraw());
+    bindLoss(el, game, items);
+    el.reviewRedraw = () => redraw();
+    if (ui.mark) { const at = ui.mark; ui.mark = ""; const m = el.querySelector(`[data-mark="${at}"]`) || el.querySelector("[data-review-game] h3"); m?.scrollIntoView?.({block: "center"}); m?.focus({preventScroll: true}); }
     const list = () => { el.querySelector("[data-review-list]").innerHTML = V.listHTML(V.search(V.rows(S, game), ui.query), ui.open, ui.all); };
     el.oninput = e => { if (e.target.dataset.reviewSearch !== undefined) { ui.query = e.target.value; ui.all = false; list(); } };
     el.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.reviewOpen) { ui.open = b.dataset.reviewOpen; redraw("[data-review-game] h3"); }
-      else if (b.dataset.reviewClose !== undefined) { ui.open = ""; redraw("[data-review-search]"); }
+      if (b.dataset.reviewOpen) { ui.open = b.dataset.reviewOpen; ui.scroll = root.scrollY; redraw("[data-review-game] h3"); }
+      else if (b.dataset.reviewClose !== undefined) { const was = ui.open; ui.open = ""; redraw(); (el.querySelector(`[data-review-open="${was}"]`) || el.querySelector("[data-review-search]"))?.focus({preventScroll: true}); if (Number.isFinite(ui.scroll)) root.scrollTo?.(0, ui.scroll); }
+      else if (b.dataset.reviewAlltodo !== undefined) { ui.allTodo = true; redraw(); el.querySelectorAll("[data-review-todo] [data-review-open]")[V.PAGE]?.focus({preventScroll: true}); }
       else if (b.dataset.reviewAll !== undefined) { ui.all = true; list(); }
       else if (b.dataset.todayStart) h.start?.(b.dataset.todayStart);
     };
@@ -465,9 +510,11 @@
       if (!/^\d{4}-\d\d-\d\d$/.test(v("date"))) return say("Choose the date the game was played. Nothing was saved.");
       if (!fix && v("date") > S.today()) return say("That date has not come yet. Plan it as your next game in Today. Nothing was saved.");
       const army = V.army(v("army")), row = {game, date: v("date"), opponent: v("opponent"), mission: v("mission"), result: v("result"), army};
+      if (row.date > S.today() && row.result) return say("A game dated " + row.date + " has not been played yet, so it can't have a result. Nothing was saved.");
       const g = S.saveGame(fix ? {...old, ...row, fixArmy: true} : row);
-      if (!g) return say("This game is linked to a cue, so its date can't change. Nothing was saved.");
-      ui.open = g.id; ui.query = ""; ui.message = (fix ? "Correction saved. " : "Game logged. ") + S.savedLabel();
+      if (!g) return say(row.date > S.today() ? "This game already has a result, score or bookmark, so it can't move to a day that has not come. Nothing was saved." : "This game is linked to a cue, so its date can't change. Nothing was saved.");
+      ui.open = g.id; if (!fix || !V.search(V.rows(S, game).filter(r => r.id === g.id), ui.query).length) ui.query = ""; // keep the search while it still finds this game
+      ui.message = (fix ? "Correction saved. " : "Game logged. ") + S.savedLabel();
       redraw("[data-review-msg]");
     };
   }
@@ -477,7 +524,7 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
-      ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
+      ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
     // M7: the open matchup session, for the planned game
     const mpHost = el.querySelector("[data-today-mp-host]");
@@ -536,6 +583,8 @@
       }
     };
     bindTable(el, c.game, redraw);
+    el.reviewRedraw = null;
+    bindLoss(el, c.game, items);
   }
 
   // Keep the tabletop journey usable without the practice deck.
@@ -593,7 +642,7 @@
       const sheet = S.saveSheet(g.id, X.put(g.sheet, e.target.dataset.sheet, e.target.value)), t = sheet && X.totals(sheet);
       if (!sheet) { host.querySelector("[data-sheet-total]").textContent = "Not saved: this game has changed or been removed. Reopen it."; return; }
       host.querySelector("[data-sheet-total]").textContent = `Saved. Total ${t.me}–${t.opp}.` + X.checks(sheet, game).map(x => " " + x).join("");
-      const loss = el.querySelector("[data-today-loss]"); if (loss) loss.innerHTML = "<h3>Where you lose points</h3>" + X.patternHtml(S.games(game), game);
+      const loss = el.querySelector("[data-today-loss]"); loss?.redraw?.();
     };
     el.onsubmit = e => {
       e.preventDefault();
@@ -614,11 +663,16 @@
           S.saveGame({...g, result: v("result"), goalMet: v("goalMet"), lessonUpdated,
             ...(f.elements.lessonOutcome ? {lessonOutcome: v("lessonOutcome"), lessonNote: v("lessonNote")} : {})})) {
           done("Review recorded.", g.id);
-        } else message.textContent = "This game or cue has changed. Reopen it before saving your review.";
+        } else message.textContent = g && g.date > S.today() && v("result") ? "This game has not been played yet, so it can't have a result." : "This game or cue has changed. Reopen it before saving your review.";
       } else if (f.dataset.todayMark) {
         if (!v("did").trim()) return;
         S.bookmark(f.dataset.todayMark, {round: v("round"), phase: v("phase"), score: v("score"), did: v("did"), alternative: v("alternative"), known: v("known"), unknown: v("unknown"), skill: v("skill")});
         redraw();
+      } else if (f.dataset.todayMarkfix) {
+        if (!v("did").trim()) return;
+        const at = +f.dataset.at, id = f.dataset.todayMarkfix, x = Object.fromEntries(["round", "phase", "score", "did", "alternative", "known", "unknown", "skill"].map(k => [k, v(k)]));
+        if (S.editBookmark(id, at, x)) done("Bookmark saved.", id);
+        else f.insertAdjacentHTML("beforeend", '<p class="miss" role="alert">This game or bookmark has changed. Reopen it before saving.</p>');
       }
     };
   }
