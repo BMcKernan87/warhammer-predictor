@@ -286,7 +286,7 @@
           <label>Skill to practise<select name="skill">${skills.map(s => opt(s, s, "")).join("")}</select></label>
           <div class="tools"><button type="submit" class="go sm">Bookmark and add a follow-up</button></div></form></details>` : ""}
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
-        ${g.bookmarks?.length && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
+        ${(g.bookmarks?.length || g.result || g.sheet || g.review) && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
       </details>`;
     if (selected) return `<div class="pip-card" data-review-detail><h3>Game details</h3>${review(selected)}
       <p class="src">${open.filter(a => a.gameId === selected.id).length} pending follow-ups from this game.</p></div>`;

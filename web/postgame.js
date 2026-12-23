@@ -39,16 +39,23 @@
   }
   // M5: the plan this game was played with, from the game's linked playbook, so the review starts from it.
   function planHTML(g) {
-    const mu = root.WHRecord?.matchup?.(g.id), pb = mu?.playbook;
-    if (!pb) return "";
+    const mu = root.WHRecord?.matchup?.(g.id), opening = mu?.game?.openingPlan || g.openingPlan;
+    const pb = opening?.playbook, current = mu?.currentPlaybook;
     const row = (label, v) => v ? '<li><b>' + esc(label) + '</b> · ' + esc(v) + '</li>' : "";
-    return '<div class="pip-postgame-plan" data-pg-plan><p><b>Your plan going in</b> (playbook vs ' + esc(pb.opponent) + ')</p><ul class="plan">' +
-      row("Plan", pb.plan) + row("If it failed", pb.failure) + row("Endgame task", pb.endgame) + row("Facts you had not checked", pb.unverified) + '</ul>' +
-      '<p class="src">Compare each decision with this plan: did you follow it, change it on its trigger, or drop it?</p></div>';
+    const details = (p, mission) => '<ul class="plan">' + row("Opponent", p.opponent) + row("Mission", mission) +
+      row("Plan", p.plan) + row("First opening", p.firstOpen) + row("Their reply", p.firstReply) + row("Revision", p.firstRevise) +
+      row("Second opening", p.secondOpen) + row("Their reply", p.secondReply) + row("Revision", p.secondRevise) +
+      row("If it failed", p.failure) + row("Endgame task", p.endgame) + row("Facts you had not checked", p.unverified) + '</ul>';
+    const latest = current && (current.id !== pb?.id || current.updated !== pb?.updated)
+      ? '<details><summary>Current playbook · separate from the opening</summary>' + details(current, current.mission) + '</details>' : "";
+    return '<div class="pip-postgame-plan" data-pg-plan>' + (pb
+      ? '<p><b>Your plan going in</b></p>' + details(pb, opening.mission) +
+        '<p class="src">Which decisions followed your plan? What made you change course?</p>'
+      : '<p class="src">' + (opening ? "No playbook was linked when play began." : "No original plan snapshot was recorded for this game.") + '</p>') + latest + '</div>';
   }
   function html(g, items, seen) {
     const marks = g.bookmarks || [], r = g.review || {};
-    if (!marks.length) return "";
+    if (!marks.length) return planHTML(g);
     const chosen = new Set(r.decisions?.length ? r.decisions : marks.slice(0, 3).map(b => b.at));
     const diceFor = at => (r.dice || []).find(d => d.at === at) || {};
     const ex = exercises(items, marks.filter(b => chosen.has(b.at)).map(b => b.skill), seen);

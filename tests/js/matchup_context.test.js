@@ -109,3 +109,26 @@ test("Prepare's battle card links the playbook to the next game", () => {
   assert.match(q("[data-prep-gamelink]").textContent, /Linked to your next game/);
   assert.match(q("[data-prep-msg]").textContent, /Linked to your game on/);
 });
+
+test("review keeps the original game plan through edits, removal and backup", () => {
+  const {s, pb} = setup(), PG = require("../../web/postgame.js");
+  global.WHRecord = s;
+  try {
+    const a = s.savePlaybook({...pb, firstOpen:"Hold home",firstReply:"Contest right",secondOpen:"Screen",secondReply:"Charge",endgame:"Flank"});
+    const g = s.saveGame({game:"40k",date:s.today(),next:true,playbookId:a.id});
+    s.saveSheet(g.id, {rounds:[{me:{p:0}}]});
+    const b = s.savePlaybook({...a,plan:"New plan"});
+    const html = PG.planHTML(g);
+    assert.match(html, /Your plan going in.*Take and Hold.*Hold two, kill the Trukks.*Hold home.*Contest right.*Screen.*Charge.*Flank.*Current playbook.*New plan/);
+    const second = s.saveGame({game:"40k",date:s.today(),playbookId:b.id});
+    s.saveGame({...second,result:"draw"});
+    assert.equal(s.matchup(second.id).playbook.plan,"New plan");
+    s.removePlaybook(b.id);
+    s.saveGame({...g,result:"win"});
+    assert.match(PG.html(s.matchup(g.id).game,[],new Set()), /Hold two, kill the Trukks/);
+    assert.doesNotMatch(PG.planHTML(g), /New plan/);
+    const t = W.create({storage:mem()}); t.init(); t.importText(s.exportText());
+    assert.equal(t.matchup(g.id).playbook.plan,a.plan);
+    assert.match(PG.planHTML({id:"legacy",result:"loss"}),/No original plan snapshot/);
+  } finally {delete global.WHRecord;}
+});

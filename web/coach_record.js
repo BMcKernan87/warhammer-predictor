@@ -258,6 +258,7 @@
     if (!Object.keys(moved).length) return b;
     const nb = clone(b), fix = ref => { const to = ref && moved[ref.id]?.[ref.v]; if (to !== undefined) ref.v = to; };
     for (const kind of ["attempts", "games", "playbooks"]) for (const row of Object.values(nb[kind] || {})) fix(row?.army);
+    for (const g of Object.values(nb.games || {})) fix(g?.openingPlan?.playbook?.army);
     for (const [id, map] of Object.entries(moved)) {
       const x = nb.armies[id], y = out.armies[id], taken = new Set();
       x.versions = x.versions.map(v => {
@@ -336,6 +337,7 @@
           (old && incoming && old.attemptId !== incoming.attemptId))) throw Error("Conflicting game or lesson.");
       const g = out.games[id] = clone(newer(y, x));
       if (y?.bundle || x.bundle) g.bundle = clone(y?.bundle || x.bundle);
+      if (y?.openingPlan || x.openingPlan) g.openingPlan = clone(!x.openingPlan || (y?.openingPlan && y.openingPlan.at <= x.openingPlan.at) ? y.openingPlan : x.openingPlan);
       if (old || incoming) g.tableLesson = clone(newer(old, incoming));
     }
     const profile = clone(newer(out.profile, b.profile || null) || out.profile);
@@ -737,7 +739,13 @@
     // Link a game to a playbook ("" clears it). Fills an empty opponent and mission from the playbook, and
     // takes the playbook's army and version while the game has nothing recorded yet. A playbook for another
     // system, or written for a different saved army once the game has started, is refused.
-    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet); }
+    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet || g.tableLesson?.outcome || g.tableLesson?.note); }
+    // Capture an opening only at the first recorded action. Historical games without one stay unknown.
+    function captureOpening(g, before, at) {
+      if (g.openingPlan || (before && started(before))) return;
+      const pb = rec.playbooks?.[g.playbookId];
+      g.openingPlan = {at, mission: g.mission || pb?.mission || "", playbook: pb ? clone(pb) : null};
+    }
     function applyPlaybook(g, playbookId) {
       if (!playbookId) { delete g.playbookId; return true; }
       const pb = rec.playbooks?.[playbookId];
@@ -753,18 +761,19 @@
     function matchup(gameId) {
       const g = rec.games[gameId];
       if (!g) return null;
-      const pb = g.playbookId ? rec.playbooks?.[g.playbookId] || null : null;
+      const currentPlaybook = g.playbookId ? rec.playbooks?.[g.playbookId] || null : null;
+      const pb = g.openingPlan ? g.openingPlan.playbook : currentPlaybook;
       const army = g.army?.id ? rec.armies[g.army.id] || null : null;
       const version = army ? army.versions.find(v => v.v === g.army.v) || null : null;
       const notes = [];
-      if (g.playbookId && !pb) notes.push("The playbook for this game was deleted.");
+      if (g.playbookId && !currentPlaybook) notes.push("The playbook for this game was deleted.");
       if (!g.playbookId) notes.push("No playbook is linked to this game.");
       if (g.army?.id && !army) notes.push("The army for this game is no longer saved.");
       if (!g.army) notes.push("No saved army was recorded for this game.");
       if (army && version && army.versions.at(-1).v > version.v) notes.push(`Played with ${army.name || army.faction} v${version.v}; your latest is v${army.versions.at(-1).v}.`);
       if (pb?.army?.id && g.army?.id && (pb.army.id !== g.army.id || (pb.army.v != null && pb.army.v !== g.army.v)))
         notes.push(pb.army.id !== g.army.id ? "The playbook was written for a different army." : `The playbook was written for v${pb.army.v}; this game uses v${g.army.v}.`);
-      return clone({game: g, playbook: pb, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
+      return clone({game: g, playbook: pb, currentPlaybook, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
         opponent: g.opponent || pb?.opponent || "", mission: g.mission || pb?.mission || "", notes});
     }
     function plannedGame(id) {
@@ -1103,6 +1112,7 @@
         if (x.playbookId !== undefined && x.playbookId !== (old.playbookId || "")) {
           if (!applyPlaybook(g, x.playbookId)) return null;
         }
+        if (started(g)) captureOpening(g, prior, t);
         rec.games[id] = g;
         if (x.next) rec.profile.nextGame = {...rec.profile.nextGame, [x.game]: {date: g.date, opponent: g.opponent, gameId: id}};
         rec.profile.updated = t;
@@ -1133,6 +1143,7 @@
         if (!g || !str(b.did, 400) || !str(b.skill, 60)) return null;
         const t = now(), mark = {at: t, round: str(String(b.round ?? ""), 10), phase: str(b.phase, 40), score: str(b.score, 40),
           did: str(b.did, 400), alternative: str(b.alternative, 400), known: str(b.known, 400), unknown: str(b.unknown, 400), skill: str(b.skill, 60)};
+        captureOpening(g, g, t);
         g.bookmarks = [...(g.bookmarks || []), mark].slice(-20); g.updated = t;
         const a = {id: newId("follow"), game: g.game, gameId, skill: mark.skill, note: mark.did, created: t, done: null, updated: t};
         rec.assignments[a.id] = a;
@@ -1145,6 +1156,7 @@
         if (!X || !refreshLocal()) return null;
         const g = rec.games[gameId];
         if (!g) return null;
+        captureOpening(g, g, now());
         g.sheet = X.clean(sheet);
         g.updated = Math.max(now(), (g.updated ?? -1) + 1);
         dirty.add("profile"); save();
@@ -1160,6 +1172,7 @@
         const t = now(), decisions = (Array.isArray(x.decisions) ? x.decisions : []).filter(at => marks.has(at)).slice(0, 3);
         const dice = (Array.isArray(x.dice) ? x.dice : []).filter(d => isObj(d) && marks.has(d.at) && Number.isInteger(d.need) && Number.isInteger(d.rolled) && [1, 2, 3].includes(d.dice))
           .slice(0, 3).map(d => ({at: d.at, dice: d.dice, need: d.need, rolled: d.rolled}));
+        captureOpening(g, g, t);
         g.review = {decisions, assumptions: str(x.assumptions, 400), worked: str(x.worked, 400), failed: str(x.failed, 400), dice,
           lesson: str(x.lesson, 300), exercises: (Array.isArray(x.exercises) ? x.exercises : []).map(e => str(e, 120)).filter(Boolean).slice(0, 2),
           created: g.review?.created || t, updated: t};
