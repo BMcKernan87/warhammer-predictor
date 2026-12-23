@@ -872,29 +872,57 @@
   /* Reads typed or pasted lines into {owned: {unit: models}, lines: [{text, unit, models}], missed: [text]}.
    * Accepted: "20 Boyz", "20x Boyz", "Boyz x20", "Boyz (20 models)", "Boyz 20", or a name alone (one unit at its
    * smallest size). A number in brackets alone is read as points and ignored, so a pasted army list counts one
-   * unit per line. A number smaller than the unit's size counts as that many units ("2 Gore-gruntas" = 2 units). */
+   * unit per line. Small unqualified quantities are provisional unit counts until the player answers the preview. */
   function parseCollection(rules, text, game) {
     const units = fieldable(rules, game), byNorm = new Map(units.map(u => [norm(u.name), u]));
     const find = name => { const n = norm(name); if (!n) return null; if (byNorm.has(n)) return byNorm.get(n);
       const sing = n.replace(/s$/, ""); for (const [k, u] of byNorm) if (k === sing || k.replace(/s$/, "") === n) return u;
       const hits = units.filter(u => norm(u.name).includes(n) || (n.length >= 6 && n.includes(norm(u.name)))); return hits.length === 1 ? hits[0] : null; };
     const owned = {}, lines = [], missed = [];
-    for (let raw of String(text || "").split(/\r?\n/)) {
-      let t = raw.replace(/^[\s•◦*\-–]+/, "").replace(/\s+/g, " ").trim(); if (!t) continue;
-      let n = null, m;
-      if ((m = t.match(/^(.*?)\s*\((\d+) models?\)/i))) { t = m[1] + t.slice(m[0].length); n = +m[2]; }
+    let header = null;
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      let t = raw.replace(/^[\s•◦*\-–]+/, "").replace(/\s+/g, " ").trim();
+      if (!t) { header = null; continue; }
+      const bullet = /^\s*[•◦*\-–]/.test(raw), indent = raw.length - raw.trimStart().length;
+      const child = header && (indent > header.indent || (bullet && !header.bullet));
+      if (!child) header = null;
+      if (child && /^(?:Attached as:|Warlord$|Enhancements?:|Wargear:)/i.test(t)) continue;
       t = t.replace(/\(\s*\+?\d+\s*(?:pts|points)?\s*\)|\[\s*\d+\s*(?:pts|points)?\s*\]|\b\d+\s*(?:pts|points)\b/gi, " ").replace(/\s+/g, " ").trim();
-      if (n == null && (m = t.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; t = m[2]; }
-      else if (n == null && (m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { n = +m[2]; t = m[1]; }
-      else if (n == null && (m = t.match(/^(.+?)\s+(\d+)$/))) { n = +m[2]; t = m[1]; }
+      let n = null, kind = "", perUnit = null, m;
+      if ((m = t.match(/^(.+?)\s*\(?(\d+)\s+(models?|units?)(?:\s+of\s+(\d+)(?:\s+models?)?)?\)?$/i))) {
+        t = m[1]; n = +m[2]; kind = m[3][0].toLowerCase(); perUnit = m[4] ? +m[4] : null;
+      } else if ((m = t.match(/^(\d+)\s+(models?|units?)(?:\s+of)?(?:\s+(\d+)(?:\s+models?)?)?\s+(.+)$/i))) {
+        n = +m[1]; kind = m[2][0].toLowerCase(); perUnit = m[3] ? +m[3] : null; t = m[4];
+      } else if ((m = t.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; t = m[2]; }
+      else if ((m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { n = +m[2]; t = m[1]; }
+      else if ((m = t.match(/^(.+?)\s+(\d+)$/))) { n = +m[2]; t = m[1]; }
       const u = find(t.replace(/\s*\((?:general|warlord)\)/i, ""));
-      if (!u) { missed.push(raw.trim()); continue; }
-      const size = models(u, game), mod = n == null ? size : n < size ? n * size : n;
-      owned[u.name] = (owned[u.name] || 0) + mod; lines.push({text: raw.trim(), unit: u.name, models: mod});
+      if (!u || n === 0 || perUnit === 0) { missed.push(raw.trim()); continue; }
+      const size = models(u, game);
+      // The exported child count describes the unit above it, even after intervening equipment lines.
+      const replaces = child && header.line.unit === u.name && n != null && kind !== "u";
+      const uncertain = !replaces && !kind && n != null && n < size;
+      const mod = n == null ? size : kind === "u" || uncertain ? n * (perUnit || size) : n;
+      if (!Number.isSafeInteger(mod)) { missed.push(raw.trim()); continue; }
+      if (replaces) {
+        header.line.models = mod;
+        delete header.line.choice;
+        header = null;
+      } else {
+        const line = {text: raw.trim(), unit: u.name, models: mod};
+        if (uncertain) line.choice = {individual: n, fullUnits: mod};
+        lines.push(line);
+        header = {line, indent, bullet};
+      }
     }
-    return {owned, lines, missed};
+    for (const line of lines) owned[line.unit] = (owned[line.unit] || 0) + line.models;
+    return {owned, lines, missed, ambiguous: lines.filter(l => l.choice)};
   }
-  const collectionText = (owned, rules, game) => Object.entries(owned || {}).sort((a, b) => a[0].localeCompare(b[0])).map(([n, k]) => `${k} ${n}`).join("\n");
+  function collectionText(owned, rules, game) {
+    const sizes = new Map((rules ? fieldable(rules, game) : []).map(u => [u.name, models(u, game)]));
+    return Object.entries(owned || {}).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, n]) => n < sizes.get(name) ? name + " (" + n + " models)" : n + " " + name).join("\n");
+  }
   const KIND_NAME = {names: "rules that name another unit", gate: "rules for a rare keyword", grant: "keyword hand-offs", leader: "Leader gifts", crit: "critical-hit engines", any: "any"};
   // opts.kind "" = the tool picks one of the types that have an interaction it can use (in the theme, when there is one);
   // opts.theme "auto" = the tool picks one of the army's themes; "" = no theme. Seeded, so "Another list" moves on.
@@ -933,7 +961,7 @@
           <label class="chk"><input type="checkbox" id="lc-own-only"> Only models I own</label>
         </div>
         <details class="lc-coll" id="lc-coll"><summary><b>My models</b> <span class="note" id="lc-coll-n"></span></summary>
-          <p class="note">Type or paste the models you own for this army, one unit per line: "20 Boyz", "Boyz x20", "3 Trukk" or a pasted army list (one unit per line). A number smaller than the unit's size counts as that many units. Kept in this browser only.</p>
+          <p class="note">Type or paste the models you own for this army, one unit per line: "20 Boyz", "Boyz x20", "3 Trukk" or a pasted army list (one unit per line). For small quantities, specify "Hunter Pack (2 models)" or "2 units of Hunter Pack". Kept in this browser only.</p>
           <label for="lc-coll-text" class="note">Models you own</label>
           <textarea id="lc-coll-text" spellcheck="false" rows="6"></textarea>
           <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-save">Save my models</button><button type="button" class="lnk" id="lc-coll-clear">Clear this army</button></div>
@@ -1070,6 +1098,10 @@
     function saveColl() {
       if (!st.rules) return;
       const g = ctx.game(), army = q("lc-f").value, P = parseCollection(st.rules, q("lc-coll-text").value, g);
+      if (P.ambiguous.length) {
+        q("lc-coll-st").textContent = "Specify models or units for " + P.ambiguous.map(l => l.text).join(", ") + ".";
+        return;
+      }
       const ok = collPut(g, army, P.owned);
       if (ok) resetResults();
       renderColl();
