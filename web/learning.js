@@ -131,7 +131,7 @@
       ${f==="Orks"?`<button type="button" class="lnk" data-naz-pair="${side}">Compare Nazdreg · three vs five</button><div data-pair-host></div>`:""}`;
     }
     root.WHCompact?.set?.(side,{n,type,ptLabel,warnings,faction:f,key:GAME+":"+f+"|"+text.length});
-    return {n,type,ptLabel,warnings,review};
+    return {n,type,ptLabel,warnings,review,rows,checks};
   }
   async function loadBuild(side,revert){
     const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===q("pip-load-"+side).querySelector("select").value);
@@ -446,6 +446,61 @@
     if(mode==="learn")armyPicker(el,c);
     rendered=key+mode;
   }
+  function rosterChecks(a,b) {
+    const host=q("pip-roster-checks");
+    if(!host)return;
+    const groups=new Map(), actions=[];
+    function add(group,side,label,id,line){
+      const key=side+"|"+id+"|"+label;
+      const items=groups.get(group)||new Map();
+      if(items.has(key))return;
+      const ix=actions.push({side,id,line})-1;
+      items.set(key,'<button type="button" class="lnk" data-check="'+ix+'">Army '+side.toUpperCase()+' · '+safe(label)+'</button>');
+      groups.set(group,items);
+    }
+    for(const [side,info] of [["a",a],["b",b]]){
+      const m=MATCH[side], field="l"+side;
+      const row=e=>"matched-"+side+"-"+m.found.indexOf(e);
+      if(!m.found.length && !m.missed.length)add("Import",side,"Add a list",field);
+      for(const line of m.missed)add("Import",side,"Unmatched · "+line,field,line);
+      for(const x of m.loose||[])add("Import",side,"Confirm "+x.line+" as "+x.unit,field,x.line);
+      for(const r of info.rows){
+        const name=r.e.key||r.e.unit.name;
+        if(r.amount==null)add("Prices",side,name+" · missing price",row(r.e));
+        else if(r.supplied&&r.priced!==r.amount)add("Prices",side,name+" · supplied "+r.amount+", catalog "+(r.priced??"unknown"),row(r.e));
+        for(const issue of m.issues?.[r.e.key]||[])add(/not attached/.test(issue)?"Optional advice":"Eligibility",side,name+" · "+issue,row(r.e));
+      }
+      for(const issue of info.checks?.issues||[]){
+        if(Object.values(m.issues||{}).flat().some(i=>issue.includes(i)))continue;
+        const entry=m.found.find(e=>issue.includes(e.unit.name)||(e.enh&&issue.includes(e.enh)));
+        add("Eligibility",side,issue,entry?row(entry):/detachment/i.test(issue)?"d"+side+"-sum":field);
+      }
+      const conflict=typeof pendingImport==="function" && pendingImport(side);
+      if(conflict?.mission)add("Import",side,"Resolve mission","m"+side);
+      if(conflict?.detachment || info.warnings.some(w=>w.startsWith("Selector differs")))add("Import",side,"Resolve detachment","d"+side+"-sum");
+    }
+    const count=actions.length-(groups.get("Optional advice")?.size||0);
+    const heading=count ? count+" item"+(count===1?"":"s")+" to review across both armies" : "Both lists read · "+a.ptLabel+" vs "+b.ptLabel;
+    const html='<strong>'+safe(heading)+'</strong>'+[...groups].map(([name,items])=>
+      '<details'+(name!=="Optional advice"&&count<=3?" open":"")+'><summary>'+name+' ('+items.size+')</summary><ul>'+
+      [...items.values()].map(x=>"<li>"+x+"</li>").join("")+"</ul></details>").join("");
+    if(host.dataset.rendered!==html){host.innerHTML=html;host.dataset.rendered=html;}
+    host.dataset.count=String(count);
+    host.onclick=event=>{
+      const action=actions[event.target.closest("[data-check]")?.dataset.check];
+      if(!action)return;
+      const {side,id,line}=action;
+      const field=q(id)||q("l"+side);
+      field.closest(".side.is-min")?.querySelector(".side-head")?.click();
+      for(let p=field.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+      field.focus({preventScroll:true});
+      if(line && field.setSelectionRange){
+        const i=field.value.indexOf(line);
+        if(i>=0)field.setSelectionRange(i,i+line.length);
+      }
+      field.scrollIntoView?.({block:"center"});
+    };
+  }
   function refresh(){
     if(!ready||!IDX||!D||!RS.a&&!RS.b)return;
     const s=state(),side=q("pip-side"),k=side.value.toLowerCase();
@@ -454,6 +509,7 @@
     lastSetup=GAME;
     side.options[0].textContent="A · "+s.fa;side.options[1].textContent="B · "+s.fb;
     const a=roster("a",s),b=roster("b",s),ours=k==="a"?a:b;
+    rosterChecks(a,b);
     const primary=GAME==="aos"?aosPlan(s.lay):primaryFor(s["m"+k],s["m"+(k==="a"?"b":"a")]);
     q("pip-context").textContent=[ours.type,ours.ptLabel,primary||"Scoring unresolved",
       s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
@@ -521,7 +577,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,loadArmy};
+  const api={rosterChecks,init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,loadArmy};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

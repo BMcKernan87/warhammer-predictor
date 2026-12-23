@@ -1242,7 +1242,7 @@ function gauntletCtx(h = {}) {
 }
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
-  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
+  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : m.missed.length || m.loose?.length || c.missing?.length ? "Partial list · review the import and prices" : "List checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
 // how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
 // Hidden in rules-only benchmark mode (urFreqFor returns null there) and when the army has no list data.
@@ -1286,7 +1286,7 @@ function showMatches(el, m, side) {
   };
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
-  el.innerHTML = (m.found.map((x, i) => `<div class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+  el.innerHTML = (m.found.map((x, i) => `<div id="matched-${side}-${i}" tabindex="-1" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
     (m.found.length ? listCheckHtml(m, side) : "") +
     (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(esc).join("; ")}</div>` : "") +
     ((m.loose || []).length ? `<div class="miss">Read by one word only, check these: ${m.loose.map(x => esc(x.line) + " → " + esc(x.unit)).join("; ")}</div>` : "");
