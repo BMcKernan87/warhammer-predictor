@@ -89,7 +89,7 @@
     const queue = [];
     const want = (skill, reason) => { if (skill && skills.has(lc(skill)) && !queue.some(x => lc(x.skill) === lc(skill))) queue.push({skill, reason}); };
     // 1. Decisions you missed in earlier practice for this game, not yet answered right since.
-    const mine = attempts.filter(a => a.matchup === gameId && typeof a.ok === "boolean").sort((a, b) => a.at - b.at);
+    const mine = attempts.filter(a => a.dispute?.status !== "open" && a.matchup === gameId && typeof a.ok === "boolean").sort((a, b) => a.at - b.at);
     for (const a of mine.filter(a => !a.ok && !mine.some(b => b.at > a.at && b.ok && lc(b.skill) === lc(a.skill))))
       want(a.skill, `You missed “${a.title || a.skill}” in practice for this game. Try it on a new position.`);
     // 2. Open follow-ups from earlier games with this army.
@@ -122,7 +122,7 @@
   function summary(S, gameId) {
     const g = S.matchup(gameId)?.game;
     if (!g) return null;
-    const rows = S.attempts(g.game).filter(a => a.matchup === gameId && typeof a.ok === "boolean");
+    const rows = S.attempts(g.game).filter(a => a.dispute?.status !== "open" && a.matchup === gameId && typeof a.ok === "boolean");
     const last = new Map();
     for (const a of rows.sort((x, y) => x.at - y.at)) last.set(lc(a.skill), a);
     const missed = [...last.values()].filter(a => !a.ok);

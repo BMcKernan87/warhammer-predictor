@@ -134,3 +134,14 @@ test("Today offers Practice this matchup on the planned game and opens the sessi
     assert.equal(MP.tagFor("40k", calls[0]), null, "this game requires the gunline roster");
   } finally { MP.clear(); Object.assign(g0, keep); for (const k of Object.keys(keep)) if (keep[k] === undefined) delete g0[k]; }
 });
+
+test("96: an open challenge suspends matchup, assignment and progress credit exactly once",()=>{
+  const {s,g,nec}=setup();
+  s.bookmark(g.id,{did:"Held back",skill:"Timing"});
+  const a=s.addAttempt({game:"40k",id:"Timing0",source:"drill",skill:"Timing",ok:true,matchup:g.id},
+    {title:"Screen or score?",army:{id:nec.id,v:1}});
+  const counts=()=>[Number(!!s.assignments("40k")[0].done),MP.summary(s,g.id).ok,s.progress("40k").followUpsDone];
+  assert.deepEqual(counts(),[1,1,1]);
+  s.dispute(a.attemptId,{reason:"rules"});assert.deepEqual(counts(),[0,0,0]);
+  s.withdraw(a.attemptId);s.withdraw(a.attemptId);assert.deepEqual(counts(),[1,1,1]);
+});

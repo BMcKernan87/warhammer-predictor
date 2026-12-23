@@ -160,7 +160,16 @@ check(0);
 const timed=api.history("40k").at(-1).timed;
 assert.equal(timed.limit,60);assert.ok(timed.used>=0&&timed.used<5);
 assert.match(el.textContent,/answered in \d+ s of 60/);
-q("[data-retry]").click();q("[name=clock]").value="";q("[name=clock]").dispatchEvent(new w.Event("change"));
+q("[data-retry]").click();
+const attemptCount=api.history("40k").length;
+q("[name=pip-choice]").checked=true;
+q("[name=reason]").value="Screen the marker";q("[name=confidence]").value="90";
+for(const value of ["90",""]){
+  q("[name=clock]").value=value;q("[name=clock]").dispatchEvent(new w.Event("change"));
+  assert.ok(q("[name=pip-choice]").checked);
+  assert.equal(q("[name=reason]").value,"Screen the marker");assert.equal(q("[name=confidence]").value,"90");
+  assert.equal(api.history("40k").length,attemptCount);
+}
 assert.equal(q("[data-clock]").textContent,"");
 const detached=browser(false).WHPractice;
 assert.equal(detached.record(one).saved,false);

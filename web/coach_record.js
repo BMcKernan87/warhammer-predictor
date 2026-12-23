@@ -404,6 +404,9 @@
   // An open challenge takes an answer out of progress, evidence and recommendations.
   const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
   // Only a first answer on a position the record knows was new settles a miss or a follow-up.
+  // A dispute suspends the original evidence. Withdrawal can reveal it once, without
+  // duplicating history or displacing another answer that settled the assignment.
+  const credit = (rec,a) => a.done && !disputed(rec.attempts[a.done.attemptId]) ? a.done : null;
   const confirmedNew = a => a.seen === "new" && !a.retry && !a.legacy;
   function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
     const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
@@ -421,7 +424,7 @@
     };
     const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && confirmedNew(x) && lc(x.skill) === lc(r.skill));
     // 1. Follow-ups from a recorded game come first.
-    for (const a of Object.values(rec.assignments).filter(a => a.game === game && !a.done).sort((a, b) => a.created - b.created)) {
+    for (const a of Object.values(rec.assignments).filter(a => a.game === game && !credit(rec,a)).sort((a, b) => a.created - b.created)) {
       const g = rec.games[a.gameId];
       push(bySkill(a.skill), "game", "Follow-up from your game" + (g?.date ? " on " + g.date : "") + ": " + (str(a.note, 120) || a.skill) + ".");
     }
@@ -503,7 +506,7 @@
       goalsMet: games.filter(g => g.goalMet === "yes").length, goalsRated: games.filter(g => g.goalMet && g.goalMet !== "unsure").length,
       bookmarks: games.reduce((n, g) => n + (g.bookmarks?.length || 0), 0),
       followUps: Object.values(rec.assignments).filter(a => a.game === game).length,
-      followUpsDone: Object.values(rec.assignments).filter(a => a.game === game && a.done).length};
+      followUpsDone: Object.values(rec.assignments).filter(a => a.game === game && credit(rec,a)).length};
   }
 
   // ---------- the store ----------
@@ -994,7 +997,7 @@
             // the drill's list is not a saved army: compare factions instead
             return !meta.faction || !rec.armies[g] || norm(rec.armies[g].faction) === norm(meta.faction);
           };
-          const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
+          const open = Object.values(rec.assignments).filter(x => x.game === game && !credit(rec,x) && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
           if (open) {
             if (entry.ok === true && seen === "new") open.done = {attemptId, at: a.at, ok: true};
             else open.tries = {count: (open.tries?.count || 0) + 1, last: {attemptId, at: a.at, ok: entry.ok ?? null, seen}};
@@ -1357,7 +1360,7 @@
         return clone(row);
       },
       removePlaybook(id) { if (!rec.playbooks?.[id]) return false; beforePlaybookChange(id); delete rec.playbooks[id]; dirty.add("profile"); save(); return true; },
-      assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
+      assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(a=>clone({...a,done:credit(rec,a)})); },
       recommend(game, items, limit, opts) { return recommend(rec, game, items, now(), limit, opts); },
       progress(game) { return progress(rec, game); },
       // Backup

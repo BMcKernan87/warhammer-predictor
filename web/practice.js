@@ -671,11 +671,13 @@
       const r=dispute(game,attemptId,{reason:box.querySelector("[name=dispute-reason]").value,note:box.querySelector("[name=dispute-note]").value});
       status.textContent=r.saved?"Challenge saved. This answer is left out of your progress until you withdraw it.":"The challenge could not be saved.";
       send.hidden=!!r.saved;undo.hidden=!r.saved;
+      if(r.saved)form.querySelector("[data-last-history]").innerHTML=progressHTML(game);
     };
     undo.onclick=()=>{
       const r=dispute(game,attemptId,null);
       status.textContent=r.saved?"Challenge withdrawn. This answer counts again.":"The challenge could not be withdrawn.";
       send.hidden=!r.saved;undo.hidden=!!r.saved;
+      if(r.saved)form.querySelector("[data-last-history]").innerHTML=progressHTML(game);
     };
   }
   let clock=0,ticking=null;
@@ -720,14 +722,19 @@
       input("position").onchange=()=>draw(+input("position").value,true);
       // Timed decision (WC-047): the clock paces you; it never locks the answer.
       clearInterval(ticking);ticking=null;
-      const shown=Date.now(),face=form.querySelector("[data-clock]");
+      let shown=Date.now();
+      const face=form.querySelector("[data-clock]");
       const tick=()=>{
         if(!clock||!form.isConnected){clearInterval(ticking);ticking=null;face.textContent="";return;}
         const left=clock-Math.floor((Date.now()-shown)/1000);
         face.textContent=left>0?left+" seconds left":"Time is up. Commit to your best answer.";
         if(left<=0){clearInterval(ticking);ticking=null;}
       };
-      input("clock").onchange=()=>{clock=+input("clock").value||0;draw(i,false);};
+      input("clock").onchange=()=>{
+        clearInterval(ticking); ticking=null;
+        clock=+input("clock").value||0; shown=Date.now();
+        tick(); if(clock)ticking=setInterval(tick,1000);
+      };
       if(clock){tick();ticking=setInterval(tick,1000);}
       form.onsubmit=e=>{
         e.preventDefault();
