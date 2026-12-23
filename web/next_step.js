@@ -25,6 +25,7 @@
     const open = unfinished(o), n = o.issues || 0, base = {army: o.army || null, open: open[0] || null};
     if (n && !o.sample) return {...base, key: "issues", label: `Review ${WORDS[n] || n} list issue${n === 1 ? "" : "s"}`, why: "Lines or limits in the lists on screen need an answer first."};
     if (open[0]) return {...base, key: open[0].kind, label: {drill: "Resume practice", game: "Record how it went", follow: "Do your follow-up"}[open[0].kind], why: open[0].text + "."};
+    if (o.own && !o.enemy) return {...base, key: "opponent", label: "Add opponent", why: `${o.own} is in. The plan needs the list it plays against.`};
     if (!o.own || !o.enemy) return {...base, key: "paste", label: "Paste your army list", why: "The page reads it on this device. No account or assistant is needed."};
     if (o.army) return {...base, key: "today", label: "Start today’s session", why: "One short exercise picked for the army you train."};
     if (o.sample) return {...base, key: "sample", label: "Try the sample", why: `Opens the plan for ${o.own} into ${o.enemy}, worked out on this page. No assistant is used.`};

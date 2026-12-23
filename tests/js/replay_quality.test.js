@@ -62,7 +62,9 @@ test("40 and 41 on the page: a set result is kept, and a grade names the revisio
   assert.match(pick.options[1].textContent, /sides reversed/);
   await p.change('[data-outcome="f1"]', "draw"); await p.wait(20);
   same(p.db.docs["grades/f1"].outcome.result, "draw");
-  assert.match(p.q("#lwin").textContent, /Pip, adjusted for the lists10 \/ 1/);
+  assert.match(p.q("#lwin").textContent, /No game here is known to have been forecast before it was played.*Kept apart/s);
+  await p.change('[data-start="f1"]', "2026-11-01T10:00"); await p.wait(20);
+  assert.match(p.q("[data-win-main]").textContent, /Pip, adjusted for the lists10 \/ 1/);
   p.q('[data-g="f1"]').value = R.identity(g).revisionId;
   await p.run('gradeWithClaude("f1")'); await p.wait(20);
   const saved = p.db.docs["grades/f1"];

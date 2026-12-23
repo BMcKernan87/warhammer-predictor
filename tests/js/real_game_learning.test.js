@@ -34,10 +34,11 @@ test("an experiment: games with the same army since it started, and with the new
   assert.equal(r.version, null);assert.equal(r.since.n, 0);assert.equal(r.enough, false);
   s.saveGame({game: "40k", date: "2026-12-19", opponent: "Tau", result: "win"}); // still v1
   s.saveArmy({game: "40k", faction: "Necrons", text: "10 Immortals\n3   Lokhust Heavy Destroyers"}); // v2, whitespace differs
+  assert.equal(s.saveGame({game: "40k", date: "2026-12-20", opponent: "Orks", result: "draw"}), null, "tomorrow's game has no result yet");
+  assert.equal(s.experimentRecord(x.id).since.n, 1);
+  s.setDay(22);
   s.saveGame({game: "40k", date: "2026-12-20", opponent: "Orks", result: "draw"});
   s.saveGame({game: "40k", date: "2026-12-21", opponent: "Orks", result: "win"});
-  assert.equal(s.experimentRecord(x.id).since.n, 1, "a result dated in the future does not count yet");
-  s.setDay(22);
   r = s.experimentRecord(x.id);
   assert.equal(r.army.id, a.id);assert.equal(r.version, 2);
   assert.deepEqual(r.since, {n: 3, win: 2, loss: 0, draw: 1, played: 3, scheduled: 0, graded: 0});

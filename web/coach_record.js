@@ -849,7 +849,7 @@
             // M10: first answers on positions new to you (unfamiliar decisions), results and postgame lessons per version
             newAnswers: answers.filter(x => typeof x.ok === "boolean" && x.seen === "new" && !x.retry).length,
             newRight: answers.filter(x => x.ok === true && x.seen === "new" && !x.retry).length,
-            results: {win: games.filter(g => g.result === "win").length, loss: games.filter(g => g.result === "loss").length, draw: games.filter(g => g.result === "draw").length},
+            results: Object.fromEntries(["win", "loss", "draw"].map(r => [r, games.filter(g => g.result === r && g.date <= day(now())).length])),
             lessons: games.filter(g => g.review?.lesson).sort((x, y) => x.date.localeCompare(y.date)).map(g => ({date: g.date, opponent: g.opponent || "", lesson: g.review.lesson}))};
         });
       },
@@ -1145,6 +1145,8 @@
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
           army: prior && !x.fixArmy ? old.army : x.army === false ? null : x.army ? clone(x.army) : active ? {id: active, v: activeVersion(x.game)} : null,
           updated: Math.max(t, (old.updated ?? -1) + 1)};
+        // A game that has not been played has no result, score or bookmarks to count.
+        if (g.date > day(t) && (g.result || g.goalMet || (prior && started(g)))) return null;
         if (old.tableLesson && (g.date !== old.date ||
             (x.tableLesson && x.tableLesson.attemptId !== old.tableLesson.attemptId))) return null;
         if (x.lessonOutcome !== undefined || x.lessonNote !== undefined) {
@@ -1198,19 +1200,39 @@
         if (!g || !str(b.did, 400) || !str(b.skill, 60)) return null;
         const t = now(), mark = {at: t, round: str(String(b.round ?? ""), 10), phase: str(b.phase, 40), score: str(b.score, 40),
           did: str(b.did, 400), alternative: str(b.alternative, 400), known: str(b.known, 400), unknown: str(b.unknown, 400), skill: str(b.skill, 60)};
+        if (g.date > day(t)) return null;
+        while ((g.bookmarks || []).some(b => b.at === mark.at)) mark.at++; // `at` is the bookmark's id
+        if (b.quick === true) mark.quick = true;
         begin(g);
         g.bookmarks = [...(g.bookmarks || []), mark].slice(-20); g.updated = t;
-        const a = {id: newId("follow"), game: g.game, gameId, skill: mark.skill, note: mark.did, created: t, done: null, updated: t};
+        const a = {id: newId("follow"), game: g.game, gameId, mark: mark.at, skill: mark.skill, note: mark.did, created: t, done: null, updated: t};
         rec.assignments[a.id] = a;
         dirty.add("profile"); save();
         return clone(a);
+      },
+      // Fill in or correct a bookmark in place (burndown 103). It keeps its id (`at`) and its one follow-up.
+      editBookmark(gameId, at, b) {
+        const g = rec.games[gameId], old = g?.bookmarks?.find(x => x.at === at);
+        if (!old || !isObj(b) || !refreshLocal()) return null;
+        const live = rec.games[gameId], was = live.bookmarks?.find(x => x.at === at); if (!was) return null;
+        const t = now(), mark = {...was};
+        for (const [k, n] of [["round", 10], ["phase", 40], ["score", 40], ["did", 400], ["alternative", 400], ["known", 400], ["unknown", 400], ["skill", 60]])
+          if (b[k] !== undefined) mark[k] = str(String(b[k] ?? ""), n);
+        if (!mark.did || !mark.skill) return null;
+        delete mark.quick;
+        live.bookmarks = live.bookmarks.map(x => x.at === at ? mark : x);
+        live.updated = Math.max(t, (live.updated ?? -1) + 1);
+        const follow = Object.values(rec.assignments).find(a => a.gameId === gameId && (a.mark === at || (a.mark === undefined && a.created === at && a.note === was.did)));
+        if (follow && !follow.done) Object.assign(follow, {skill: mark.skill, note: mark.did, updated: Math.max(t, (follow.updated ?? -1) + 1)});
+        dirty.add("profile"); save();
+        return clone(mark);
       },
       // Score sheet (points by round, command points, rules used): cleaned by WHScoreSheet, stored on the game.
       saveSheet(gameId, sheet) {
         const X = root.WHScoreSheet || (node && require("./score_sheet.js"));
         if (!X || !refreshLocal()) return null;
         const g = rec.games[gameId];
-        if (!g) return null;
+        if (!g || g.date > day(now())) return null;
         begin(g);
         g.sheet = X.clean(sheet);
         g.updated = Math.max(now(), (g.updated ?? -1) + 1);
@@ -1222,11 +1244,12 @@
       // lesson and two exercises. Stored on the game, so it syncs with it.
       saveGameReview(gameId, x) {
         const g = rec.games[gameId];
-        if (!g || !isObj(x) || !str(x.lesson, 300)) return null;
+        if (!g || !isObj(x) || !str(x.lesson, 300) || g.date > day(now())) return null;
         const marks = new Set((g.bookmarks || []).map(b => b.at));
         const t = now(), decisions = (Array.isArray(x.decisions) ? x.decisions : []).filter(at => marks.has(at)).slice(0, 3);
-        const dice = (Array.isArray(x.dice) ? x.dice : []).filter(d => isObj(d) && marks.has(d.at) && Number.isInteger(d.need) && Number.isInteger(d.rolled) && [1, 2, 3].includes(d.dice))
-          .slice(0, 3).map(d => ({at: d.at, dice: d.dice, need: d.need, rolled: d.rolled}));
+        const dice = (Array.isArray(x.dice) ? x.dice : []).filter(d => isObj(d) && marks.has(d.at) && Number.isInteger(d.need) && [1, 2, 3].includes(d.dice) &&
+            (d.rolled == null || (Number.isInteger(d.rolled) && d.rolled >= d.dice && d.rolled <= d.dice * 6)) && (d.mod == null || (Number.isInteger(d.mod) && Math.abs(d.mod) <= 20)))
+          .slice(0, 3).map(d => ({at: d.at, dice: d.dice, need: d.need, rolled: d.rolled ?? null, ...(d.mod ? {mod: d.mod} : {})}));
         begin(g);
         g.review = {decisions, assumptions: str(x.assumptions, 400), worked: str(x.worked, 400), failed: str(x.failed, 400), dice,
           lesson: str(x.lesson, 300), exercises: (Array.isArray(x.exercises) ? x.exercises : []).map(e => str(e, 120)).filter(Boolean).slice(0, 2),

@@ -38,8 +38,45 @@
   };
   // Clip time for a time in the full recording. Below zero, the moment came before the clip starts.
   const clipTime = (broadcast, start = 0) => broadcast == null ? null : +(broadcast-start).toFixed(3);
-  const sourceRef = (image, start = 0) => (image.seconds == null ? "Still" : "Video " + image.seconds + "s" +
-    (start ? " (recording " + clock(image.seconds+start) + ")" : "")) + " · SHA-256 " + image.hash;
+  /* A clip can also have parts taken out of the middle, such as an intermission (#126). `cuts` are those parts in the
+   * full recording's time. Each kept stretch has its own offset; a moment inside a removed part has no clip time. */
+  function timeline(start = 0, cuts = []) {
+    const parts = [];
+    let from = start, clip = 0;
+    for (const [a,b] of cuts) { parts.push({from,to:a,clip}); clip = +(clip+a-from).toFixed(3); from = b; }
+    parts.push({from,to:Infinity,clip});
+    const joins = parts.slice(1).map(p => p.clip);
+    return {
+      joins,
+      removed:t => t != null && cuts.some(([a,b]) => t >= a && t < b),
+      toClip(t) {
+        if (t == null) return null;
+        if (t < start) return clipTime(t,start);
+        const p = parts.find(p => t >= p.from && t < p.to);
+        return p ? +(p.clip+t-p.from).toFixed(3) : null;
+      },
+      toRecording:t => { const p = parts.findLast(p => t >= p.clip) || parts[0]; return +(p.from+t-p.clip).toFixed(3); },
+      // The latest clip time a step may show. Inside a removed part, that is the last picture before the join.
+      limit(t) {
+        const at = this.toClip(t);
+        if (at != null || t == null) return at;
+        return +(parts.find(p => t < p.from).clip-.001).toFixed(3);
+      },
+      between:(a,b) => a != null && b != null && joins.some(j => j > Math.min(a,b) && j <= Math.max(a,b))
+    };
+  }
+  // "45:00-58:00, 1:20:00-1:24:30": in order, apart, and after the clip starts. null when it can't be read that way.
+  function parseCuts(raw, start = 0) {
+    const rows = String(raw || "").split(",").map(s => s.trim()).filter(Boolean).map(s => s.split(/\s*[-–]\s*/).map(seconds));
+    let last = start;
+    for (const r of rows) {
+      if (r.length !== 2 || r.some(v => v == null) || r[0] <= last || r[1] <= r[0]) return null;
+      last = r[1];
+    }
+    return rows;
+  }
+  const sourceRef = (image, start = 0, cuts = []) => (image.seconds == null ? "Still" : "Video " + image.seconds + "s" +
+    (start || cuts.length ? " (recording " + clock(timeline(start,cuts).toRecording(image.seconds)) + ")" : "")) + " · SHA-256 " + image.hash;
   const percent = n => +(100*n).toFixed(1) + "%";
 
   // A reference is one reviewed, hand-marked patch from the preceding step.
@@ -61,7 +98,8 @@
       let previous = anchor?.index === index-1 ? anchor : null;
       // The step's transcript time counts from the start of the full recording; a trimmed clip has its own clock.
       const broadcast = seconds(step.ts);
-      let start = previous?.video?.clipStart || 0, limit = clipTime(broadcast,start);
+      let start = previous?.video?.clipStart || 0, cuts = previous?.video?.cuts || [];
+      let line = timeline(start,cuts), limit = line.limit(broadcast);
       const doc = host.ownerDocument;
       const panel = doc.createElement("details");
       panel.className = "pip-frame";
@@ -72,6 +110,7 @@
         <label>Screenshot or video<input type="file" data-frame-file accept="image/png,image/jpeg,video/mp4,video/webm"></label>
         <div data-frame-video hidden>
           <label>Clip starts at, in the full recording<input type="text" data-frame-start inputmode="numeric" placeholder="0 if it isn't trimmed"></label>
+          <label>Parts removed from the clip, in the full recording<input type="text" data-frame-cuts placeholder="45:00-58:00 if there was a break"></label>
           <p class="src" role="status" data-frame-sync></p>
           <label>Video time at this step<input type="text" data-frame-time inputmode="decimal" placeholder="Seconds or MM:SS"></label>
           <button type="button" class="lnk" data-frame-read>Show this frame</button>
@@ -109,7 +148,9 @@
               <label class="pip-out" data-frame-return hidden><input type="checkbox" data-frame-active>I also verified that this unit is active again.</label>
               <label class="pip-out" data-frame-verification hidden><input type="checkbox" data-frame-verify>I verified this numbered squad. Similar squads can swap places off camera.</label>
               <label class="pip-out"><input type="checkbox" data-frame-confirm>I checked the unit, board edges, region and timing at this step.</label>
+              <div data-frame-batch hidden></div>
               <div class="coach-bar">
+                <button type="button" class="lnk" data-frame-more disabled>Keep this mark and add another squad</button>
                 <button type="button" class="go sm" data-frame-save disabled>Accept estimate</button>
                 <button type="button" class="lnk" data-frame-skip>Leave unchanged</button>
               </div>
@@ -133,6 +174,7 @@
       const say = text => { q("message").textContent = text; };
       let image, point, matched, reader = previous?.video, busy = false, disposed = false;
       let board = full, picking = false, corner, cursorPoint;
+      let batch = []; // squads already marked and checked in this same picture (#125), saved together
       let times = [], tracking = false, generation = 0, checkedSamples = 0;
       const identity = root.WHGameFrameIdentity;
       let other = null, identityTimes = [], identityResult = null;
@@ -150,7 +192,7 @@
         // Reuse only the selected time. Explicitly bypass all automatic
         // identity and point suggestions for a queue selection.
         queue = root.WHGameFrameQueue.mount(q("queue"),{
-          reader,reference:image,board,limit,clipStart:start,
+          reader,reference:image,board,limit,clipStart:start,recording:line.toRecording,cuts:line.joins,
           active:() => live() && panel.open && editor?.open !== false && !picking && !busy && !tracking,
           onBusy(value) {
             scanning = value;
@@ -170,24 +212,31 @@
       }
       function syncNote() {
         const t = seconds(q("time").value), end = reader?.duration;
-        q("sync").textContent = limit != null && limit < 0 ? "This step is at " + clock(broadcast) + ", before the clip starts, so the clip can't show it yet." :
-          (broadcast == null ? "" : "This step is at " + clock(broadcast) + (start ? " in the recording and " + clock(limit) + " in this clip. " : ". ") +
+        q("sync").textContent = line.removed(broadcast) ? "This step is at " + clock(broadcast) + ", inside a part removed from this clip, so the clip can't show it. Only pictures from before the join at " + clock(limit) + " can be used." +
+          (t != null ? " Chosen frame · " + clock(t) + " in the clip, " + clock(line.toRecording(t)) + " in the recording." : "") :
+          limit != null && limit < 0 ? "This step is at " + clock(broadcast) + ", before the clip starts, so the clip can't show it yet." :
+          (broadcast == null ? "" : "This step is at " + clock(broadcast) + (start || cuts.length ? " in the recording and " + clock(limit) + " in this clip. " : ". ") +
             (Number.isFinite(end) && limit >= end ? "The clip ends at " + clock(end) + ", before this step. Choose an earlier frame or another clip. " : "")) +
-          (start && t != null ? "Chosen frame · " + clock(t) + " in the clip, " + clock(t+start) + " in the recording." : "");
+          ((start || cuts.length) && t != null ? "Chosen frame · " + clock(t) + " in the clip, " + clock(line.toRecording(t)) + " in the recording." : "");
       }
       function setStart() {
         const raw = q("start").value.trim(), next = raw ? seconds(raw) : 0;
         if (next == null) { say("Enter the clip's start as HH:MM:SS, MM:SS or seconds."); return; }
+        const parts = parseCuts(q("cuts").value,next);
+        if (!parts) { say("Write each removed part as its start and end in the full recording, such as 45:00-58:00, in order and after the clip starts."); return; }
         resetImage();
-        start = next;
-        if (reader) reader.clipStart = start;
-        limit = clipTime(broadcast,start);
+        start = next; cuts = parts;
+        line = timeline(start,cuts);
+        if (reader) { reader.clipStart = start; reader.cuts = cuts; }
+        limit = line.limit(broadcast);
         videoControls();
-        say("Clip start set. Show a frame to continue.");
+        say("Clip times set. Show a frame to continue.");
       }
       function videoControls() {
         q("video").hidden = reader?.kind !== "video";
-        q("time").value = limit == null || limit < 0 ? "" : String(limit);
+        // A moment that was cut out has no picture. Leave the time empty rather than offer a nearby one as this step.
+        q("time").value = limit == null || limit < 0 || line.removed(broadcast) ? "" : String(limit);
+        q("cuts").value = cuts.map(c => c.map(clock).join("-")).join(", ");
         q("start").value = start ? clock(start) : "";
         syncNote();
         q("clear").hidden = !anchor && !reader;
@@ -199,6 +248,7 @@
         if (!keepQueue) { queue?.destroy(); queue = null; }
         times = identityTimes = [];
         other = null;
+        if (batch.length) { batch = []; drawBatch(); }
         cancelTrack();
         image = point = null;
         board = full;
@@ -241,10 +291,40 @@
         const u = unit();
         return live() && !busy && !tracking && !scanning && !picking && image && region(point,q("orientation").value,board) &&
           Object.hasOwn(names,q("region").value) && u && (u.status === "active" || q("active").checked) &&
+          !batch.some(b => b.unit.id === u.id || (identity && !identity.separated(b.point,point,image.height))) &&
           (!needsVerification(u) || q("verify").checked) &&
           q("confirm").checked && (!matched || (anchor && u.id === anchor.unitId && anchor.orientation === q("orientation").value));
       }
-      const enable = () => { q("save").disabled = !canSave(); };
+      // Nothing half-marked may be left behind: either the open mark is complete, or there is none.
+      const blank = () => !point && !q("unit").value && !busy && !tracking && !scanning && !picking && live();
+      const enable = () => {
+        const ok = canSave();
+        q("save").disabled = !(ok || (batch.length && blank()));
+        q("save").textContent = batch.length ? "Save " + (batch.length+(ok ? 1 : 0)) + " squad" + (batch.length+(ok ? 1 : 0) === 1 ? "" : "s") + " as one change" : "Accept estimate";
+        q("more").disabled = !ok;
+      };
+      function drawBatch() {
+        const host = q("batch");
+        host.hidden = !batch.length;
+        host.replaceChildren();
+        for (const o of q("unit").options) o.disabled = batch.some(b => b.unit.id === o.value);
+        for (const el of q("photo").querySelectorAll("[data-frame-kept]")) el.remove();
+        if (!batch.length) return;
+        const title = doc.createElement("p"), ul = doc.createElement("ul");
+        title.textContent = "Marked in this picture";
+        for (const b of batch) {
+          const li = doc.createElement("li"), drop = doc.createElement("button"), pin = doc.createElement("span");
+          li.textContent = b.label + " · " + names[b.value] + " ";
+          drop.type = "button"; drop.className = "lnk"; drop.textContent = "Remove"; drop.dataset.frameDrop = b.unit.id;
+          drop.setAttribute("aria-label","Remove the mark for " + b.label);
+          drop.onclick = () => { batch = batch.filter(x => x !== b); drawBatch(); preview(); q("unit").focus(); };
+          li.append(drop); ul.append(li);
+          pin.dataset.frameKept = b.unit.id; pin.title = b.label;
+          pin.style.left = percent(b.point[0]); pin.style.top = percent(b.point[1]);
+          q("photo").append(pin);
+        }
+        host.append(title,ul);
+      }
       function preview() {
         q("confirm").checked = q("verify").checked = false;
         const u = unit(), estimate = q("region").value;
@@ -261,6 +341,7 @@
           picking ? "Finish marking the board or cancel." :
           !u ? "Choose a squad by its number. Similar names need your review." :
           !point ? "Mark the unit in the image." :
+          batch.some(b => identity && !identity.separated(b.point,point,image.height)) ? "This spot is already marked for another squad." :
           !region(point,"normal",board) ? "The mark is outside the board. Check the edges or mark the unit again." :
           !q("orientation").value ? "Confirm the full board orientation before estimating." :
           matched && q("orientation").value !== anchor?.orientation ? "The viewpoint changed. Mark this unit yourself." :
@@ -430,13 +511,15 @@
           q("before").hidden = false;
           q("prior").textContent = previous.name + " · " + names[previous.value] + " · Frame " + previous.hash.slice(0,12) +
             (previous.other ? " · Gold circle marks your squad. Blue square marks the other squad." : "");
+          // Two sides of a removed part are different moments and may be different views. Nothing carries across.
+          const joined = reader?.kind === "video" && line.between(previous.seconds,image.seconds);
           const later = previous.seconds == null || image.seconds == null || image.seconds > previous.seconds;
           const eligible = prior?.status === "active" && later && image.hash !== previous.hash;
-          const retained = eligible && reader?.kind === "video" && reader === previous.video &&
+          const retained = eligible && !joined && reader?.kind === "video" && reader === previous.video &&
             previous.pixels.height === image.height;
           const duplicate = prior && (!previous.unique || !unique(frame,prior.id));
           const checked = previousCheck();
-          const guarded = duplicate || previous.other || checked;
+          const guarded = joined || duplicate || previous.other || checked;
           if (retained && identity && checked !== "failed") identityTimes = identity.times(previous.seconds,image.seconds);
           const match = eligible && !guarded ? root.WHGameFrameMatch.match(previous.pixels,image,previous.point) : null;
           if (match?.point) {
@@ -445,7 +528,7 @@
             mark(match.point,true);
           } else {
             if (duplicate) q("unit").value = "";
-            const reason = checked === "failed" ? "Squad identity unresolved." :
+            const reason = joined ? "A part of the recording was removed between these two frames." : checked === "failed" ? "Squad identity unresolved." :
               guarded ? "Check the previous squad number and compare the two views." :
               match?.reason || "No eligible later view.";
             q("match").textContent = reason + " Mark manually or leave unchanged.";
@@ -576,7 +659,7 @@
       q("identity").onclick = () => inspect(true);
       function working(value) {
         busy = value;
-        for (const key of ["file","time","start","read","clear"]) q(key).disabled = value;
+        for (const key of ["file","time","start","cuts","read","clear"]) q(key).disabled = value;
         enable();
       }
       async function load(replace,manualBoard) {
@@ -594,7 +677,7 @@
             reader = opened;
             videoControls();
             if (reader.kind === "video") {
-              start = 0; limit = broadcast; videoControls();
+              start = 0; cuts = []; line = timeline(); limit = broadcast; videoControls();
               say(limit == null ? "Choose a time known at this step." : "Use the replay time or an earlier frame from the same timeline.");
               return;
             }
@@ -602,6 +685,9 @@
           if (!reader) return;
           if (reader.kind === "video" && limit != null && limit < 0) { say("This clip starts after the current step, so none of it can be shown yet."); return; }
           const time = reader.kind === "video" ? seconds(q("time").value) : null;
+          if (reader.kind === "video" && line.removed(broadcast) && time > limit) {
+            say("This step falls inside a part removed from the clip. Choose a frame from before the join at " + clock(limit) + ", or use a screenshot."); return;
+          }
           if (reader.kind === "video" && (time == null || time >= reader.duration || (limit != null && time > limit))) {
             say("Choose a valid time within the video" + (limit == null ? "." : " up to " + limit + "s."));
             return;
@@ -645,7 +731,7 @@
       editor?.addEventListener("toggle",editorToggle);
       q("file").onchange = () => load(true);
       q("read").onclick = () => load(false);
-      q("start").onchange = setStart;
+      q("start").onchange = q("cuts").onchange = setStart;
       q("time").oninput = () => { resetImage(); syncNote(); say("Show the new frame before accepting an estimate."); };
       q("unit").onchange = () => {
         cancelScan();
@@ -666,10 +752,10 @@
       q("active").onchange = q("region").onchange = preview;
       q("verify").onchange = q("confirm").onchange = enable;
       q("clear").onclick = q("skip").onclick = forget;
-      q("save").onclick = () => {
-        if (!canSave()) return;
+      // One reviewed squad: what will be stored, and what the next step may compare against.
+      function reviewed() {
         const u = unit(), value = q("region").value, orientation = q("orientation").value;
-        const ref = sourceRef(image,start);
+        const ref = sourceRef(image,start,cuts);
         const comparison = matched && identityResult ? anchor.other : other;
         const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
           ...(matched && checkedSamples ?
@@ -685,17 +771,37 @@
         const updates = [position];
         if (u.status !== "active") updates.unshift({kind:"status",subjectId:u.id,value:"active",precision:"unknown",
           provenance:"user-observation",sourceRef:ref,evidence:"I confirmed this unit was active at this step."});
+        return {unit:u,label:[...q("unit").options].find(o => o.value === u.id).textContent,point,value,orientation,board,matched,other,ref,evidence,updates};
+      }
+      q("more").onclick = () => {
+        if (!canSave()) return;
+        batch.push(reviewed());
+        point = other = null; matched = false; times = identityTimes = [];
+        cancelTrack();
+        q("unit").value = q("region").value = "";
+        q("confirm").checked = q("active").checked = q("verify").checked = false;
+        q("match").textContent = "Kept. Choose the next squad and mark it in the same picture.";
+        drawBatch();
+        boardControls();
+        q("unit").focus();
+      };
+      q("save").onclick = () => {
+        const list = [...batch,...(canSave() ? [reviewed()] : blank() ? [] : [null])];
+        if (!list.length || list.includes(null)) return;
+        const updates = list.flatMap(b => b.updates), last = list.at(-1);
         const retained = edits.observations.filter(o => !(o.occurredAtEventId === step.eventId &&
-          o.availableAtEventId === step.eventId && o.subjectId === u.id && updates.some(row => row.kind === o.kind)));
+          o.availableAtEventId === step.eventId && updates.some(row => row.subjectId === o.subjectId && row.kind === o.kind)));
         const {width,height,data,seconds,hash,canvas} = image;
         canvas.onclick = canvas.onkeydown = null;
         canvas.removeAttribute("tabindex");
         canvas.setAttribute("aria-label","Previous frame with the reviewed mark");
-        const video = !matched && reader?.kind === "video" ? reader : null;
-        if (matched) closeReader();
+        const video = !last.matched && reader?.kind === "video" ? reader : null;
+        if (last.matched) closeReader();
         if (anchor?.video !== video) clear();
-        anchor = matched ? null : {index,eventId:step.eventId,unitId:u.id,unique:!!unique(frame,u.id),orientation,point,board,value,name:u.name,canvas,
-          pixels:{width,height,data},hash,seconds,video,ref,evidence,other,checks:new Map()};
+        const u = last.unit;
+        anchor = last.matched ? null : {index,eventId:step.eventId,unitId:u.id,unique:!!unique(frame,u.id),orientation:last.orientation,point:last.point,board:last.board,
+          value:last.value,name:u.name,canvas,pixels:{width,height,data},hash,seconds,video,ref:last.ref,evidence:last.evidence,other:last.other,checks:new Map()};
+        batch = [];
         save({...edits,observations:[...retained,...updates]});
       };
       return () => {
@@ -709,7 +815,7 @@
     }
     return {mount,clear};
   }
-  const api = {session,region,seconds,validBoard,clipTime,clock,sourceRef};
+  const api = {timeline,parseCuts,session,region,seconds,validBoard,clipTime,clock,sourceRef};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameFrameReview = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

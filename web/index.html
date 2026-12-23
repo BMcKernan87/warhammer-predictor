@@ -238,7 +238,8 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .lv-map{width:100%;max-height:78vh;background:var(--panel);border:1px solid var(--line);touch-action:manipulation;cursor:crosshair}.lv-za{fill:var(--a);opacity:.14}.lv-zb{fill:var(--b);opacity:.14}
 .lv-m circle{fill:none;stroke:var(--brass);stroke-width:.25}.lv-m .dot{fill:var(--brass)}.lv-m text{font-size:1.7px;fill:var(--ink);font-weight:700}.lv-t circle{fill:var(--a);stroke:var(--panel);stroke-width:.2}.lv-t.lv-b circle{fill:var(--b)}.lv-t.on circle{stroke:var(--ink);stroke-width:.6}.lv-t text{font-size:1.45px;fill:var(--panel);font-weight:700;pointer-events:none}
 .lv-side ul{list-style:none;margin:0;padding:0}.lv-side li{padding:6px;border-top:1px solid var(--line)}.lv-side li.on{outline:2px solid var(--brass)}.lv-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lv-ctl input{width:4.5em}.lv-ctl select{width:auto}
-.lv-end path,.lv-end line{fill:none;stroke:var(--ink);stroke-width:.3}.lv-end line{stroke-dasharray:.8 .6;stroke-width:.18}.lv-end text{font-size:1.7px;fill:var(--ink);font-weight:700}.lv-ask{border:1px solid var(--brass);border-radius:6px;padding:10px 12px;margin:8px 0}
+.lv-place{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:6px}.lv-place b,.lv-place p{flex-basis:100%;margin:0}.lv-place input{width:6em}
+.lv-foot{pointer-events:none}.lv-foot circle{fill:none;stroke:var(--ink);stroke-width:.14}.lv-foot .bad{fill:none;stroke:var(--bad,#b3261e);stroke-width:.3}.lv-end path,.lv-end line{fill:none;stroke:var(--ink);stroke-width:.3}.lv-end line{stroke-dasharray:.8 .6;stroke-width:.18}.lv-end text{font-size:1.7px;fill:var(--ink);font-weight:700}.lv-ask{border:1px solid var(--brass);border-radius:6px;padding:10px 12px;margin:8px 0}
 .lv-wall{fill:var(--muted);fill-opacity:.35;stroke:var(--muted);stroke-width:.2}.lv-terr{margin:8px 0}.lv-terr label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}.lv-terr label.chk input{width:18px;height:18px;margin:0;flex:none}.lv-terr textarea{width:100%;font-family:var(--f-mono)}.lv-still{cursor:default}.lv-opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;min-height:44px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;cursor:pointer}.lv-reply{border-left:3px solid var(--brass);padding-left:8px;margin:6px 0}#lv-panel tr.on{background:var(--brass-soft)}
 .lv-ctl .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:620px){.lv-grid{grid-template-columns:1fr}}
@@ -391,14 +392,17 @@ fieldset.ot-pick{display:block}
 <details id="assistant-settings">
 <summary>AI and prompt settings</summary>
 <div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, copy the prompt to ChatGPT and paste its answer)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">ChatGPT (or another assistant): copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
+<div class="llmset" id="llm-switch-row" hidden><label for="llm-switch">When Claude is at its limit</label><select id="llm-switch"><option value="ask">Ask me before sending to ChatGPT</option><option value="auto">Send to ChatGPT through my key</option><option value="manual">Never send: I copy and paste</option></select></div>
+<p class="src" id="llm-saved" role="status"></p>
 <details class="llmkeys" id="llm-keys" hidden><summary>Local copy: your API keys (<span id="llm-k-sum">no keys saved</span>)</summary>
-  <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first; if Claude hits a limit, ChatGPT answers instead; if both are out, the page asks you to paste an answer. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
+  <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first. If Claude hits a limit, the page does what you chose above: ask you, use ChatGPT, or leave it to you to copy and paste. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
   <div class="llmkgrid">
     <label>Anthropic API key<input type="password" id="llm-k-anthropic" autocomplete="off" spellcheck="false"></label>
     <label>Claude model<input type="text" id="llm-m-claude" placeholder="claude-opus-5-5" autocomplete="off" spellcheck="false"></label>
     <label>OpenAI API key<input type="password" id="llm-k-openai" autocomplete="off" spellcheck="false"></label>
     <label>ChatGPT model<input type="text" id="llm-m-openai" placeholder="gpt-6.2-astra" autocomplete="off" spellcheck="false"></label>
   </div>
+  <label class="pip-out"><input type="checkbox" id="llm-k-visit"> For this visit only: forget them when this page closes</label>
   <div class="coach-bar"><button type="button" class="go sm" id="llm-k-save">Save keys</button><button type="button" class="lnk" id="llm-k-forget">Forget keys</button><span class="src" id="llm-k-status" role="status"></span></div>
 </details>
 </details>
@@ -439,6 +443,7 @@ fieldset.ot-pick{display:block}
   </div>
   <div id="pip-setup">
   <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
+  <div id="rules-failed" class="roster-review" role="alert" hidden></div>
   <div id="roster-review" class="roster-review" hidden></div>
   <div class="coach-bar">
     <button class="go sm" id="go" type="button">Analyse matchup</button>
@@ -446,6 +451,12 @@ fieldset.ot-pick{display:block}
     <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
   </div>
+  <details id="send-preview" class="coach-extra"><summary>See what is sent to the assistant</summary>
+    <p class="src">Analyse sends your two lists, the setup, the rules those units use and the page's own numbers. A second request sends the written analysis back for the step-by-step plan. Saved games and practice history stay on this page.</p>
+    <div id="send-notes"></div>
+    <button type="button" class="lnk" id="send-show">Show the exact text</button> <span class="src" id="send-status" role="status"></span>
+    <div id="send-parts"></div>
+  </details>
   <div id="glance" class="glance" hidden></div>
   <div id="answer">
   <div class="coach" id="coach" hidden aria-live="polite"></div>
@@ -777,10 +788,11 @@ fieldset.ot-pick{display:block}
   <div id="replay-open" hidden></div>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
-  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip shows what it will import first and leaves out empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation. You decide on files whose names don't show a matchup.</p>
+  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) or caption file (.srt or .vtt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip shows what it will import first and leaves out empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation. You decide on files whose names don't show a matchup.</p>
   <div class="card gx">
-    <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,text/plain,text/markdown"></label>
+    <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
     <label for="gx-title">Title (optional)<input id="gx-title" placeholder="e.g. Dark Angels vs Necrons"></label></div>
+    <label for="gx-url" style="margin-top:10px">YouTube link (optional, lets a revealed move open the video at its time)<input id="gx-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>
     <label for="gx-text" style="margin-top:10px">…or paste the transcript<textarea id="gx-text" placeholder="Paste a full transcript"></textarea></label>
     <div class="coach-bar"><button type="button" class="go sm" id="gx-go">Extract game record</button><span class="note" id="gx-status" style="margin:0"></span></div>
   </div>
@@ -870,6 +882,9 @@ fieldset.ot-pick{display:block}
 <script src="roster_review.js"></script>
 <script src="free_wargear.js"></script>
 <script src="replay_loader.js"></script>
+<script src="captions.js"></script>
+<script src="quote_check.js"></script>
+<script src="game_join.js"></script>
 <script src="replay_practice.js"></script>
 <script src="game_map.js"></script>
 <script src="game_record.js"></script>
@@ -898,6 +913,7 @@ fieldset.ot-pick{display:block}
 <script src="board.js"></script>
 <script src="unitreview.js"></script>
 <script src="llm.js"></script>
+<script src="outgoing.js"></script>
 <script src="whatif.js"></script>
 <script src="evidence.js"></script>
 <script src="engagement.js"></script>
@@ -936,6 +952,7 @@ fieldset.ot-pick{display:block}
 <script src="field_tests.js"></script>
 <script src="reasoning.js"></script>
 <script src="score_sheet.js"></script>
+<script src="score_view.js"></script>
 <script src="coach_record.js"></script>
 <script src="scenario_contract.js"></script>
 <script src="board_lessons.js"></script>
@@ -1022,6 +1039,28 @@ function withUniversal(data, ens) {
   AOS_MERGED.set(data, merged);
   return merged;
 }
+/* One rules file, fetched once. A download that fails is remembered by its faction's name until the player asks again:
+ * the other army carries on, and nothing already typed is lost (burndown 148). */
+const RULES_FAILED = new Map(); // "40k/ORK" -> "Orks"
+function rulesFile(key, name) {
+  return fetch(`rules/${key}.json`).then(r => { if (r.ok === false) throw Error("HTTP " + r.status); return r.json(); }).catch(e => { RULES_FAILED.set(key, name); throw Error(`the ${name} rules did not download (${e.message})`); });
+}
+// The rules of an army in setup, or null while its file is missing
+const rulesOrNull = army => rulesFor(army).catch(() => null);
+function showFailedRules() {
+  const el = $("#rules-failed"); if (!el) return; const names = [...RULES_FAILED.values()];
+  el.hidden = !names.length; const sig = names.join("|"); if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  el.innerHTML = names.length ? `<b>${esc(names.join(" and "))}</b>: the rules file${names.length === 1 ? "" : "s"} did not download, so ${names.length === 1 ? "that army is" : "those armies are"} not read yet. Both lists stay as you typed them, and you can keep editing. <button type="button" class="go sm" id="rules-retry">Try ${esc(names.join(" and "))} again</button>` : "";
+  const b = $("#rules-retry"); if (b) b.onclick = retryRules;
+}
+async function retryRules() {
+  const b = $("#rules-retry"); if (b) { b.disabled = true; b.textContent = "Downloading…"; }
+  const again = [...RULES_FAILED.keys()]; RULES_FAILED.clear();
+  for (const k of again) delete RULES[k];
+  for (const name of Object.keys(AOS_COMBINED)) if (again.some(k => k.startsWith("aos/"))) delete RULES["aos/" + name];
+  for (const k of ["a", "b"]) { const box = $("#d" + k); if (box.dataset.keep !== undefined) await fillDets(box, $("#f" + k).value, box.dataset.keep); }
+  delete $("#rules-failed").dataset.sig; clearTimeout(mt); await refreshMatches(); render();
+}
 async function rulesFor(army) {
   const data = await rulesForArmy(army);
   return GAME === "aos" && data ? withUniversal(data, await aosUniversal()) : data;
@@ -1030,7 +1069,7 @@ async function rulesForArmy(army) {
   const g = GAME, list = IDX[g].factions;
   if (g === "aos" && AOS_COMBINED[army]) {
     const key = "aos/" + army;
-    if (!RULES[key]) RULES[key] = Promise.all(AOS_COMBINED[army].map(id => RULES["aos/" + id] || (RULES["aos/" + id] = fetch(`rules/aos/${id}.json`).then(r => r.json())))).then(parts => {
+    if (!RULES[key]) RULES[key] = Promise.all(AOS_COMBINED[army].map(id => RULES["aos/" + id] || (RULES["aos/" + id] = rulesFile("aos/" + id, IDX.aos.factions.find(f => f.id === id)?.faction || army)))).then(parts => {
       const seen = new Set(), units = [];
       for (const p of parts) for (const u of p.units) if (!seen.has(u.name)) { seen.add(u.name); units.push(u); }
       return {game: "aos", faction: army, id: army, units, faction_rules: parts.flatMap(p => p.faction_rules || [])};
@@ -1041,7 +1080,7 @@ async function rulesForArmy(army) {
   if (!f && g === "40k" && CHAPTERS.includes(army)) { f = list.find(x => x.id === "SM"); chapter = army; }
   if (!f) return null;
   const key = g + "/" + f.id;
-  if (!RULES[key]) RULES[key] = Promise.all([fetch(`rules/${key}.json`).then(r => r.json()), g === "40k" ? rulesExtra() : null]).then(([d, x]) => mergeExtra(d, x && x.factions[f.id]));
+  if (!RULES[key]) RULES[key] = Promise.all([rulesFile(key, f.faction), g === "40k" ? rulesExtra() : null]).then(([d, x]) => mergeExtra(d, x && x.factions[f.id]));
   const data = await RULES[key];
   if (!chapter) return data;
   const others = CHAPTERS.filter(c => c !== chapter);
@@ -1067,7 +1106,9 @@ function armyList() {
   return [...new Set([...w, ...CHAPTERS])].sort();
 }
 async function fillDets(box, army, keep) {
-  const r = await rulesFor(army);
+  let r; try { r = await rulesFor(army); delete box.dataset.keep; }
+  catch (e) { // keep the choice until the file is here
+    box.dataset.keep = keep || ""; box.innerHTML = `<p class="src">${GAME === "aos" ? "Battle formations" : "Detachments"} appear when the ${esc(army)} rules have downloaded.</p>`; $("#" + box.id + "-sum").textContent = keep || "Waiting for the rules"; showFailedRules(); return; }
   let opts = [];
   if (r && GAME === "40k") opts = r.detachments.map(d => [d.name, d.force_disposition]);
   if (r && GAME === "aos") opts = AOS_RENOWN[army] ? [[AOS_RENOWN[army], "Army of Renown"]] : [...new Set(r.faction_rules.filter(x => x.kind === "Battle Formations").map(x => x.group))].map(g => [g, ""]);
@@ -1079,7 +1120,7 @@ async function fillDets(box, army, keep) {
     || `<p class="src">No ${GAME === "aos" ? "battle formations" : "detachments"} found.</p>`;
   detSummary(box);
 }
-function detVal(box) { return [...box.querySelectorAll("input:checked")].map(i => i.value).filter(Boolean).join(" + "); }
+function detVal(box) { return box.dataset.keep !== undefined ? box.dataset.keep : [...box.querySelectorAll("input:checked")].map(i => i.value).filter(Boolean).join(" + "); }
 function detSummary(box) { const v = detVal(box); $("#" + box.id + "-sum").textContent = v || "Not specified"; }
 const detName = v => String(v || "").split(" + ").map(x => x.replace(/ \([^)]*\)$/, "")).join(" + ");
 
@@ -1088,7 +1129,7 @@ const CHAOS40 = ["Chaos Space Marines", "Death Guard", "Thousand Sons", "World E
 async function alliesFor(army) {
   if (GAME !== "40k") return [];
   const names = CHAOS40.some(c => norm(c) === norm(army)) ? ALLIES["40k"].chaos : ["Aeldari", "Drukhari", "Necrons", "Orks", "Tyranids", "Genestealer Cults", "T'au Empire", "Leagues of Votann"].some(c => norm(c) === norm(army)) ? [] : ALLIES["40k"].imperium;
-  return (await Promise.all(names.filter(n => norm(n) !== norm(army)).map(rulesFor))).filter(Boolean);
+  return (await Promise.all(names.filter(n => norm(n) !== norm(army)).map(rulesOrNull))).filter(Boolean);
 }
 let ATTACH = {a: {}, b: {}}; // user overrides, kept across list edits: leader key -> bodyguard key or "none" (key = unit name #nth copy)
 function unitKeys(found) { const c = {}; return found.map(e => `${e.unit.name}#${(c[e.unit.name] = (c[e.unit.name] || 0) + 1)}`); }
@@ -1097,7 +1138,7 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
   const keys = unitKeys(res.found); res.found.forEach((e, i) => e.key = keys[i]);
   if (side) for (const [lk, bk] of Object.entries(overrides || ATTACH[side])) {
     const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
-    if (!L) continue;
+    if (!L) continue; delete L.askLead; // chosen by hand in the unit's own menu
     const oldG = L.group; L.group = null; L.role = null;
     // a bodyguard left with no leaders goes back to being a plain unit
     if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
@@ -1193,11 +1234,12 @@ function showRosterRow(side, kind, at, key) {
 }
 function reviewRows() {
   return ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
-    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
+    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, at: r.e.at, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
     return Object.assign(WHRosterReview.build({side, faction: s["f" + side], match: m, check, prices, entryIssues: Object.entries(m.issues || {}).flatMap(([key, ts]) => ts.map(text => ({key, text}))), conflicts: pastedConflicts(side)}), {n: m.found.length}); });
 }
 function renderRosterReview() {
-  const host = $("#roster-review"); if (!host || typeof WHRosterReview === "undefined") return;
+  const host = $("#roster-review"); if (["a", "b"].some(listPending)) return; // the next reading draws it
+  if (!host || typeof WHRosterReview === "undefined") return;
   WHRosterReview.render(host, reviewRows(), {go: showRosterRow, pasted: usePasted,
     edit: async (side, f) => { const box = $("#l" + side); box.value = f(box.value); clearTimeout(mt); await refreshMatches(); render(); }});
 }
@@ -1317,7 +1359,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.sizeAssumed && e.models > 1 ? `Size assumed: ${e.models}` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -1602,12 +1644,23 @@ function referenceExamples() {
 // Ranked moves: what Pip writes for every side and round (coach answer) and converts to JSON (plan).
 const RANKED_MOVES_SPEC = `For each side, the key decision at Deployment, Reserves, and rounds 1 to 5: the 2 to 4 moves a strong player of that army is likeliest to make there, ranked from likeliest to least likely. One table per round: Side | Rank | Move (name units, with their A:U# / B:U# references) | Chance | Why (one sentence, citing a page fact or rule, tagged). Chances are [Judgement]: how likely that player is to choose it, adding to at most 100% per decision so the rest is "something else". Spread them honestly: the top option is usually 35-60%, and only higher when the lists leave one sensible choice. Mark Pip's recommended move with ★; it need not be the likeliest, and when it isn't, say why in its Why. Start from MOVE CANDIDATES and give the page id (e.g. A-r2-1) after the move when it matches; add moves the page didn't list where the lists call for them. Respect timing rules (Deep Strike and strategic reserves arrive from round 2 unless a listed rule says otherwise). Rounds 3 to 5 depend on what has happened: state the assumed situation in a few words ("if A leads on primary") and rank for that.`;
 const GP_SCHEMA = (`{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"],COACH_IDENTITY},"role":"<one sentence: this list's identity in this matchup>",COACH_MATCHUP"game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`).replace(",COACH_IDENTITY", COACH() ? ","+COACH().SCHEMA_IDENTITY.replace(/,$/, "") : "").replace("COACH_MATCHUP", COACH() ? COACH().SCHEMA_MATCHUP : "");
+/* Build a request from a copy of the setup without the notes the player left out (outgoing.js). While it is built, the
+ * placement reader works from the same copy; afterwards the page's own placements are read again. */
+let SENDING = null;
+function sendingAs(s, build) {
+  if (typeof WHOutgoing === "undefined" || !WHOutgoing.chosen().size || SENDING) return build(s);
+  const match = MATCH, out = SENDING = WHOutgoing.strip(s, match);
+  const finish = text => { SENDING = null; if (typeof urDeployPlan === "function") for (const k of ["a", "b"]) urDeployPlan(k); return typeof text === "string" ? WHOutgoing.scrub(text, s, match) : text; };
+  let text; try { text = build(out); } catch (e) { finish(); throw e; }
+  return text && text.then ? text.then(finish, e => { finish(); throw e; }) : finish(text);
+}
+const sentMatches = () => SENDING ? WHOutgoing.matches(MATCH) : MATCH;
 function evidenceFor(s, composition = "", engagements = "") {
   const checks = {};
   for (const side of ["a","b"]) {
     try { checks[side] = listCheck(MATCH[side],side); } catch (e) { checks[side] = null; }
   }
-  return PipEvidence.build({game:GAME,setup:s,matches:MATCH,index:IDX||{},release:RELEASE,checks,calculated:{composition,engagements}});
+  return PipEvidence.build({game:GAME,setup:s,matches:sentMatches(),index:IDX||{},release:RELEASE,checks,calculated:{composition,engagements}});
 }
 let LAST_EVIDENCE = null;
 function showProvenance() {
@@ -1615,6 +1668,30 @@ function showProvenance() {
   const snap = IDX && IDX[GAME];
   el.textContent = (RELEASE && RELEASE.commit ? "Build "+RELEASE.commit.slice(0,12)+(RELEASE.dirty?" (dirty source)":"") : "Build unverified (release manifest unavailable)")+
     " · Rules export "+(snap?.last_update||"unknown")+" · "+(snap?.snapshot_sha256||RELEASE?.rules_snapshot_sha256?.[GAME]?"compiled snapshot hashed":"snapshot hash unavailable");
+}
+// The request as it would go out now, and the notes that can be left out of it.
+function sendNotes() {
+  const host = $("#send-notes"); if (!host || typeof WHOutgoing === "undefined") return;
+  const out = WHOutgoing.chosen(), list = WHOutgoing.notes(state(), MATCH);
+  host.innerHTML = list.length ? `<p><b>Your own notes.</b> Untick one to leave it out of every request. Your setup keeps it.</p>${list.map(n => `<label class="pip-out"><input type="checkbox" data-send-note="${n.id}"${out.has(n.id) ? "" : " checked"}> <span>${esc(n.label)}<br><span class="src">${esc(n.text.length > 160 ? n.text.slice(0, 160) + "…" : n.text)}</span></span></label>`).join("")}` : '<p class="src">No notes of your own in this setup.</p>';
+}
+async function sendPreview() {
+  const st = $("#send-status"), btn = $("#send-show"), host = $("#send-parts"); btn.disabled = true; st.textContent = "Putting the request together…";
+  try {
+    await loadMeta(); await refreshMatches(); sendNotes();
+    const s = state(), key = matchKey(s), text = await coachPrompt(s, t => { st.textContent = t; });
+    if (key !== matchKey(state())) throw Error("the setup changed; show it again");
+    const parts = WHOutgoing.sections(text), k = n => n < 1000 ? n + " characters" : Math.round(n / 1000) + "k characters";
+    host.innerHTML = `<p class="src">${k(text.length)} in ${parts.length} parts.</p><div class="scroll" style="max-height:18em;overflow:auto" tabindex="0" aria-label="Parts of the request"><table><thead><tr><th>Part</th><th class="num">Size</th></tr></thead><tbody>${parts.map(p => `<tr><td>${esc(p.title)}</td><td class="num">${k(p.chars)}</td></tr>`).join("")}</tbody></table></div><label>Exact text<textarea readonly rows="12" id="send-text"></textarea></label>`;
+    $("#send-text").value = text; st.textContent = "";
+  } catch (e) { host.replaceChildren(); st.textContent = "Couldn't put it together (" + (e.message || e) + ")."; }
+  finally { btn.disabled = false; }
+}
+function initSendPreview() {
+  const box = $("#send-preview"); if (!box) return;
+  box.addEventListener("toggle", () => { if (box.open) sendNotes(); });
+  $("#send-show").addEventListener("click", sendPreview);
+  $("#send-notes").addEventListener("change", e => { const id = e.target.dataset.sendNote; if (!id) return; WHOutgoing.choose(id, !e.target.checked); $("#send-parts").replaceChildren(); $("#send-status").textContent = e.target.checked ? "It will be sent again." : "Left out from now on. Your setup still has it."; });
 }
 async function exportEvidence() {
   const status = $("#evidence-status"), btn = $("#export-evidence");
@@ -1911,7 +1988,8 @@ function initArmyBreakdown(){
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):AOS_ON()?WHAoS.tactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null,typeof aosPlan==="function"?aosPlan(s.lay):null):"";}
-function gamePlanPrompt(s) {
+const gamePlanPrompt = s => sendingAs(s, gamePlanText);
+function gamePlanText(s) {
   return `You are Pip. ${PIP_PERSONA}
 Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
 ${benchmarkNotice(s)}
@@ -2077,17 +2155,25 @@ function promptList(s,side){
   const headers=new Set(MATCH[side]?.setupLines||[]);
   return (s["l"+side]||"").split(/\r?\n/).filter(line=>!headers.has(line.trim())).join("\n").trim();
 }
-let rosterRevision=0;
-async function refreshMatches() {
-  const revision=++rosterRevision;
+let rosterRevision=0, READING=null;
+/* Read both lists as they stand now. When a newer reading starts before this one is done, whoever asked for this one waits
+ * for the newer one, so nothing goes on with a list that has been replaced (burndown 143). */
+function refreshMatches() {
+  const p=readLists(++rosterRevision).then(()=>p===READING?undefined:READING);
+  READING=p; return p;
+}
+async function readLists(revision) {
   if (typeof urFreqLoad === "function") await urFreqLoad();
   if (GAME === "40k") await ufwLoad();
-  const s = state(), [ra, rb, aa, ab] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb), alliesFor(s.fa), alliesFor(s.fb)]);
+  const s = state(), [ra, rb, aa, ab] = await Promise.all([rulesOrNull(s.fa), rulesOrNull(s.fb), alliesFor(s.fa), alliesFor(s.fb)]);
+  showFailedRules();
   if(revision!==rosterRevision) return;
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
+  for(const k of ["a","b"]){LISTREAD[k]=s["l"+k];const box=$("#pip-roster-"+k);if(box)delete box.dataset.updating;}
   for(const side of ["a","b"])reconcileImport(side,s,MATCH[side]);
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
+  ["a","b"].forEach(markPending); // typed again while this was being read
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
 }
@@ -2156,7 +2242,8 @@ function render() {
   if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
 
-async function coachPrompt(s, onText) {
+const coachPrompt = (s, onText) => sendingAs(s, out => coachPromptText(out, onText));
+async function coachPromptText(s, onText) {
   if(typeof loadDeck==="function")await loadDeck(GAME);
   const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
   let comp = "", maths = ""; try { const X = await urBoth(); comp = urCompositionText(X); UR.keys = urKeyMaths(X); maths = urMathsText(X, UR.keys); } catch (e) { comp = urCompositionText(null); }
@@ -2228,13 +2315,13 @@ SUPPLIED RULES FROM WAHAPEDIA (edition-matched secondary source; official verifi
 ${armyRulesBrief(ra, detName(s.da), MATCH.a)}
 == Army A unit datasheets ==
 ${ua.map(unitBrief).join("\n\n") || "(no units matched)"}
-${MATCH.a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.a.missed.join("; ") : ""}
+${sentMatches().a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + sentMatches().a.missed.join("; ") : ""}
 ${(MATCH.a.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.a.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 == Army B army rules ==
 ${armyRulesBrief(rb, detName(s.db), MATCH.b)}
 == Army B unit datasheets ==
 ${ub.map(unitBrief).join("\n\n") || "(no units matched)"}
-${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.b.missed.join("; ") : ""}
+${sentMatches().b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + sentMatches().b.missed.join("; ") : ""}
 ${(MATCH.b.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.b.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 
 ${forecast}
@@ -2309,22 +2396,25 @@ async function runCoach() {
   btn.disabled = true; btn.textContent = "Analysing…"; out.hidden = false; out.innerHTML = '<p class="empty">Reading both lists against the datasheets…</p>';
   const show = (t, final) => { out.innerHTML = pipSay("Here's how I'd play this one, and why.", "Pip's analysis") + WHMarkdown.html(t) + (final && UR.both ? urPanelsHtml(UR.both, UR.keys) : ""); renderBattleCards(out); out.querySelectorAll("table").forEach(t => { if (!t.parentElement.classList.contains("scroll")) { const w = document.createElement("div"); w.className = "scroll"; t.replaceWith(w); w.appendChild(t); } }); };
   try {
-    await refreshMatches();
+    do { clearTimeout(mt); await refreshMatches(); } while (["a", "b"].some(listPending)); render(); // the lists as they are now, not the last ones shown
+    const lost = [["a", "fa"], ["b", "fb"]].filter(([k, f]) => !RS[k] && $("#" + f).value && RULES_FAILED.size).map(([, f]) => $("#" + f).value);
+    if (lost.length) throw Error(`the ${lost.join(" and ")} rules have not downloaded; use Try again above`);
     const s=state(), key=matchKey(s), prompt=await coachPrompt(s, t => { if (key===matchKey(state())) out.innerHTML = '<p class="empty" role="status">' + esc(t) + '</p>'; });
     if(key!==matchKey(state()))throw Error("Matchup changed during preparation; analyse again.");
     const evidence=LAST_EVIDENCE, promptHash=await sha256(prompt);
     const res = await sample(prompt, {modelTier: "complex", cache: false, onText: ({text}) => {if(key===matchKey(state()))show(text);}});
     if(key!==matchKey(state()))throw Error("Matchup changed during analysis; analyse again.");
     show(res.text + (res.truncated ? "\n\n_(The answer was cut short. Run it again for a complete version.)_" : ""), true);
-    note.textContent = LLM.last === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
-    if (!res.truncated) await buildPlan(s, res.text, {packet:evidence,prompt_sha256:promptHash});
+    const by = LLM.last;
+    note.textContent = by === "chatgpt" ? "Analysis by ChatGPT through your OpenAI key (not Claude), using the same prompt with official Wahapedia datasheets. Expert-style reasoning, not a guarantee." : by === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
+    if (!res.truncated) await buildPlan(s, res.text, {packet:evidence,prompt_sha256:promptHash,answered_by:by});
   } catch (e) {
     out.textContent = e && e.code === "cancelled" ? "Cancelled. Press Analyse to try again." : e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
 }
 const EXAMPLES = {
   "40k": {fa: "Orks", fb: "Necrons", da: "Brute Bosses + Bully Boyz + Green Tide", db: "Awakened Dynasty", ma: "Take and Hold", mb: "Take and Hold", lay: "",
-    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
+    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading the 20 Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
     lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading Skorpekh Destroyers\nTechnomancer supporting Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
@@ -2414,7 +2504,16 @@ function setMission(el, v) {
   el.value = v;
 }
 let mt;
-const relist = () => { clearTimeout(mt); mt = setTimeout(async () => { await refreshMatches(); render(); }, 300); };
+// The text each side was last read from. While a box holds something newer, its total is out of date and says so.
+const LISTREAD={a:null,b:null};
+const listPending=side=>LISTREAD[side]!==null&&$("#l"+side).value!==LISTREAD[side];
+function markPending(side){
+  const el=$("#pip-roster-"+side);if(!el||!listPending(side))return;
+  el.dataset.updating="";el.dataset.last="";el.innerHTML='<p class="src" role="status"><b>Updating…</b> Reading your changes.</p>';
+  const rr=$("#roster-review"),u=$("#u"+side);if(rr){rr.dataset.sig="";rr.innerHTML='<p class="src">Updating…</p>';}
+  if(u)u.innerHTML='<p class="src">Updating…</p>';
+}
+const relist = e => { if(e?.target?.id)markPending(e.target.id.slice(1)); clearTimeout(mt); mt = setTimeout(async () => { await refreshMatches(); render(); }, 300); };
 async function boot() {
   let d40, daos;
   [d40, daos, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("data_aos.json").then(r => r.json()).catch(() => null), fetch("rules/index.json").then(r => r.json())]);
@@ -2435,7 +2534,7 @@ async function boot() {
   });
   $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
-  if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
+  if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => WHForecastLedger.counted(shownGrade(id)), counts: WHForecastLedger.counted,
     local: {
       remove: id => { const g = mapReviews.records().find(x => WHGameRecord.identity(x).revisionId === id); if (!g) throw {message: "it is no longer here"}; mapReviews.forget(g); renderGames(); return g; },
       restore: g => { mapReviews.remember(g); renderGames(); }},
@@ -2446,7 +2545,7 @@ async function boot() {
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   ["#ra", "#rb"].forEach(id => $(id).addEventListener("change", () => { UR.both = null; UR.keys = null; render(); }));
   $("#go").addEventListener("click", runCoach);
-  $("#export-evidence").addEventListener("click", exportEvidence);
+  $("#export-evidence").addEventListener("click", exportEvidence); initSendPreview();
   for (const [id, g] of [["#g40k","40k"],["#gaos","aos"]]) $(id).addEventListener("click", async () => { if (g===GAME) return; await setGame(g); if (GAME===g) window.WHNav?.reopen?.(); });
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);

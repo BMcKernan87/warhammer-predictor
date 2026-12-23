@@ -12,7 +12,7 @@
   const PHASES = {"40k": ["Command", "Movement", "Shooting", "Charge", "Fight"], aos: ["Hero", "Movement", "Shooting", "Charge", "Combat", "Priority roll"]};
   // Round, phase and turn are kept for each game, so two games on one day don't share them (burndown 28).
   const KEY = "wh-table-v1", fresh = () => ({round: 1, phase: "", turn: "your"});
-  let state = fresh(), stateId = "";
+  let state = fresh(), stateId = "", extra = "";
   const kept = () => { try { return JSON.parse(root.localStorage.getItem(KEY) || "{}") || {}; } catch (_) { return {}; } };
   function keep(change) { try { const a = kept(); change(a); root.localStorage.setItem(KEY, JSON.stringify(a)); } catch (_) { /* this visit only */ } }
   function use(g) { const id = g ? g.id : ""; if (id === stateId) return; if (stateId || !id) state = {...fresh(), ...kept()[id]}; else state = {...state, ...kept()[id]}; stateId = id; }
@@ -67,7 +67,31 @@
       X.checks(s, game).map(c => '<p class="warn">' + esc(c) + '</p>').join("") +
       '<label>Why you fell behind this round (optional)' + X.whyHtml(i, r.why).replace("data-sheet", "data-tt-why") + '</label>' +
       '<h3>Command points</h3><div class="tt-score"><b>You</b>' + step("cp.me", s.cp.me, "Your command points") + '<span></span><b>Them</b>' + step("cp.opp", s.cp.opp, "Their command points") + '<span></span></div>' +
-      '<button type="button" class="lnk" data-tt-cp>' + (game === "aos" ? "New battle round: both to 4 (underdog +1)" : "Command phase: both gain 1") + '</button></section>';
+      cpHtml(X, s, game) + '</section>';
+  }
+  // Once per window (burndown 101): a paid window says so instead of offering the points again.
+  function cpHtml(X, s, game) {
+    const paid = X.cpGranted(s, X.cpWindow(game, state.round, state.turn)), last = s.cpLog?.at(-1), aos = game === "aos";
+    const when = aos ? "round " + state.round : "round " + state.round + ", " + (state.turn === "opp" ? "their" : "your") + " Command phase";
+    return (aos && !paid ? '<label>Who gets this round\'s extra point?<select data-tt-extra>' + [["", "Nobody"], ["me", "You"], ["opp", "Them"]].map(([v, l]) => '<option value="' + v + '"' + (v === extra ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label>' : "") +
+      '<button type="button" class="lnk" data-tt-cp' + (paid ? " disabled" : "") + '>' + (aos ? "New battle round: both to 4" + (extra && !paid ? ", " + (extra === "me" ? "you" : "they") + " to 5" : "") : "Command phase: both gain 1") + '</button>' +
+      '<p class="src" role="status" data-tt-cpmsg>' + (paid ? "Command points for " + when + " are already added." : "") + '</p>' +
+      (last ? '<button type="button" class="lnk" data-tt-cpundo>Undo the last command points: back to ' + last.me + '–' + last.opp + '</button>' : "");
+  }
+  // The goal and cue chosen for this game, with the lesson it came from (burndown 102). The army focus stays separate.
+  function chosenHtml(R, g) {
+    const l = g.tableLesson, a = l && R.attempts(g.game).find(x => x.attemptId === l.attemptId);
+    if (!g.goal && !l) return "";
+    const q = a?.course && root.WHGameCourse?.source?.(a);
+    const src = a ? [a.course ? "Army practice" : "Replay", a.course?.faction || a.replay?.faction, q?.title || a.skill].filter(Boolean).join(" · ") : l ? "a lesson no longer in this record" : "";
+    return '<div data-tt-chosen class="pip-table-lesson">' + (g.goal ? '<p><b>Goal for this game</b> · ' + esc(g.goal) + '</p>' : "") +
+      (l ? '<p><b>Cue for this game</b> · ' + esc(l.text) + '<br><span class="src">From ' + esc(src) + '</span></p>' : "") + '</div>';
+  }
+  // The score when a moment is bookmarked. A side with nothing recorded is unknown, never 0.
+  function scoreNow(g) {
+    const X = SHEET(); if (!X || !g.sheet) return "";
+    const s = X.clean(g.sheet), known = w => s.rounds.some(r => r[w].p != null || r[w].s != null), t = X.totals(s);
+    return known("me") || known("opp") ? (known("me") ? t.me : "?") + "–" + (known("opp") ? t.opp : "?") : "";
   }
   function html(R, game) {
     const g = todaysGame(R, game); use(g);
@@ -84,7 +108,7 @@
       (g ? scoreHtml(g, game) : "") +
       '<section><h3>Now</h3>' + (g ?
         '<div class="tt-row tt-phases" role="group" aria-label="Phase">' + phases.map(p => '<button type="button" data-tt-phase="' + esc(p) + '" aria-pressed="' + (p === state.phase) + '">' + esc(p) + '</button>').join("") + '</div>' +
-        '<div class="tt-row" role="group" aria-label="Whose turn">' + [["your", "My turn"], ["opp", "Their turn"]].map(([k, l]) => '<button type="button" data-tt-turn="' + k + '" aria-pressed="' + (state.turn === k) + '">' + l + '</button>').join("") + '</div>' +
+        '<div class="tt-row" role="group" aria-label="Whose turn">' + [["your", "My turn"], ["opp", "Their turn"]].map(([k, l]) => '<button type="button" data-tt-turn="' + k + '" aria-pressed="' + (state.turn === k) + '">' + l + '</button>').join("") + '</div>' + chosenHtml(R, g) +
         '<div data-tt-now aria-live="polite"><p class="src">Reading your rules…</p></div>' +
         '<button type="button" class="go" data-tt-mark' + (f.skill ? '' : ' disabled') + '>Bookmark this moment</button>' +
         '<p class="src" role="status" data-tt-msg>' + (g.bookmarks?.length ? g.bookmarks.length + " bookmark" + (g.bookmarks.length === 1 ? "" : "s") + " in this game." : "Write what you did after the game, in Today.") + '</p>'
@@ -133,6 +157,7 @@
     host.onchange = e => {
       const d = e.target.dataset;
       if (d.ttGame !== undefined) { keep(a => { a.chosen = {...a.chosen, [game]: e.target.value}; }); mount(host, game); return; }
+      if (d.ttExtra !== undefined) { extra = e.target.value; mount(host, game); host.querySelector("[data-tt-extra]")?.focus({preventScroll: true}); return; }
       if (d.ttSet) edit(s => put(s, d.ttSet, e.target.value));
       else if (d.ttWhy) edit(s => SHEET().put(s, d.ttWhy, e.target.value));
       else if (d.ttUsed) edit(s => { s.used = e.target.checked ? [...s.used, d.ttUsed] : s.used.filter(u => u !== d.ttUsed); });
@@ -140,16 +165,17 @@
     host.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
-      if (d.ttRound) state.round = Math.max(1, Math.min(5, state.round + +d.ttRound));
+      if (d.ttRound) { state.round = Math.max(1, Math.min(5, state.round + +d.ttRound)); extra = ""; }
       else if (d.ttPhase) state.phase = d.ttPhase;
       else if (d.ttTurn) state.turn = d.ttTurn;
       else if (d.ttAdd) { edit(s => put(s, d.ttAdd, Math.max(0, Math.min(60, read(s, d.ttAdd) + +d.by))), '[data-tt-add="' + d.ttAdd + '"][data-by="' + d.by + '"]'); return; }
-      else if (d.ttCp !== undefined) { edit(s => { s.cp = game === "aos" ? {me: 4, opp: 4} : {me: s.cp.me + 1, opp: s.cp.opp + 1}; }, "[data-tt-cp]"); return; }
+      else if (d.ttCp !== undefined) { edit(s => SHEET().cpGrant(s, game, state.round, state.turn, extra), "[data-tt-cpundo]"); extra = ""; return; }
+      else if (d.ttCpundo !== undefined) { edit(s => SHEET().cpUndo(s), "[data-tt-cp]"); return; }
       else if (d.ttStart !== undefined) R.saveGame({game, date: R.today(), next: true});
       else if (d.ttMark !== undefined) {
         const g = todaysGame(R, game), f = focusSkill(R, game, g);
         if (!g || !f.skill) return;
-        R.bookmark(g.id, {round: String(state.round), phase: state.phase, did: "Bookmarked at the table · round " + state.round + ", " + state.phase, skill: f.skill});
+        R.bookmark(g.id, {round: String(state.round), phase: state.phase, score: scoreNow(g), quick: true, did: "Bookmarked at the table · round " + state.round + ", " + state.phase, skill: f.skill});
         mount(host, game);
         host.querySelector("[data-tt-msg]").textContent = "Bookmarked round " + state.round + ", " + state.phase + ". Add what you did in Today after the game.";
         return;

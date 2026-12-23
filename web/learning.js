@@ -128,7 +128,8 @@
         <ul class="plan">${review.map(x=>`<li>${safe(x.e.key||x.e.unit.name)} · supplied ${x.amount}, catalog ${x.priced??"unresolved"}${x.e.enh&&x.base?" (base "+x.base+")":""}</li>`).join("")}</ul>
         <p class="src">The export takes precedence. Compare sizes, upgrades, equipment and repeat costs before deciding which price applies.</p></details>`:""}`;
     const target=q("pip-roster-"+side);
-    if(target.innerHTML!==html&&target.dataset.last!==html){target.innerHTML=html;target.dataset.last=html;}
+    const waiting=typeof listPending==="function"&&listPending(side); // the text has changed since: the total stays marked as updating
+    if(!waiting&&target.innerHTML!==html&&target.dataset.last!==html){target.innerHTML=html;target.dataset.last=html;}
     const sheet=q("pip-sheet-"+side);
     if(warnings.length&&sheet.dataset.last!==text)sheet.open=true;
     sheet.dataset.last=text;
@@ -229,7 +230,7 @@
   const store=()=>{try{return root.localStorage;}catch(_){return null;}};
   function takeStep(key){
     const side=q("pip-side").value.toLowerCase();
-    if(key==="paste"){root.WHCompact?.open?.(side);const box=q("l"+side);box.scrollIntoView?.({block:"center"});box.focus({preventScroll:true});box.select?.();}
+    if(key==="paste"||key==="opponent"){const k=key==="paste"?side:side==="a"?"b":"a";root.WHCompact?.open?.(k);const box=q("l"+k);box.scrollIntoView?.({block:"center"});box.focus({preventScroll:true});box.select?.();}
     else if(key==="ask"){q("go").scrollIntoView?.({block:"center"});q("go").focus({preventScroll:true});}
     else if(key==="issues"){const r=q("roster-review"),d=r.querySelector("details");if(d)d.open=true;r.scrollIntoView?.({block:"start"});(r.querySelector("button")||r).focus?.({preventScroll:true});}
     else if(key==="drill"){const x=root.WHNextStep.drill.get(store(),GAME);if(x&&["A","B"].includes(x.side))q("pip-side").value=x.side;start(q("pip-next").dataset.id);}

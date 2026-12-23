@@ -17,6 +17,8 @@
     const db=await options.db();if(!db)throw {message:"sign in to claude.ai first"};
     const ref=db.doc(col+"/"+id),snap=await ref.get();
     if(!snap.exists)throw {message:"it is no longer saved"};
+    // ask the store as well: the grades may not have reached this page yet
+    if(col==="forecasts"&&options.counts){const g=await db.doc("grades/"+id).get();if(g.exists&&options.counts(g.data()))throw {message:"a graded forecast stays in the ledger"};}
     const data=clone(snap.data());
     await ref.delete();
     store[col+"/"+id]=data;options.removed&&options.removed(col,id);

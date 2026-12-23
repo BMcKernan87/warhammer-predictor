@@ -51,7 +51,7 @@ const L = require("../../web/llm.js");
   assert.equal(last.body.model, "gpt-6.2-astra");
 
   // askFor with both keys: Claude 429 -> ChatGPT answers, labelled as ChatGPT
-  store[L.LLM_KEYS.anthropic] = "sk-ant-test"; store[L.LLM_KEYS.openai] = "sk-oa-test";
+  store[L.LLM_KEYS.anthropic] = "sk-ant-test"; store[L.LLM_KEYS.openai] = "sk-oa-test"; store["llm-switch"] = "auto";
   calls.length = 0;
   script = [[429, {error: {type: "rate_limit_error", message: "limit"}}], [200, {status: "completed", output_text: '{"from":"gpt"}'}]];
   const ask = await L.askFor();

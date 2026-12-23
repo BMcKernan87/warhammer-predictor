@@ -163,9 +163,9 @@
     const unresolved = (line, name, lineIndex, variants) => {
       (res.ambiguous ||= []).push({line, name, lineIndex, choices: variants.map(u => u.name)});
     };
-    const miss = (line, at, suggestion) => {
+    const miss = (line, at, suggestion, more = {}) => {
       res.missed.push(line);
-      res.missedAt.push({line, at, suggest:suggestion});
+      res.missedAt.push({line, at, suggest:suggestion, ...more});
       if (suggestion) (res.suggestions ||= []).push({line,suggestion});
     };
     const finish = () => {
@@ -182,6 +182,7 @@
         cur.dup = seen.has(cur.unit.name);
         seen.add(cur.unit.name);
       }
+      if (!cur.models && !cur.count) cur.sizeAssumed = true; // no count in the list: shown as a default, not as read
       if (!cur.models) cur.models = cur.count || defaultModels(cur.unit, game, cur.reinforced);
       delete cur.count; delete cur.lineCount; res.found.push(cur); cur = null;
     };
@@ -221,7 +222,9 @@
       if (!isBullet && game === "aos" && HEADER.test(body)) { regiment = /^(general's regiment|regiment \d+)/i.test(body) ? (regCount += 1) : /^auxiliary units?/i.test(body) ? "aux" : /^regiments? of renown/i.test(body) ? "ror" : null; }
       if (!isBullet && HEADER.test(body)) { finish(); if (!/^attached/i.test(body)) inGroup = false; continue; }
       // ----- bullets belong to the current unit -----
-      const unitBullet = isBullet && !/^◦/.test(line) && !/^\d+\s*x\s+/i.test(body) && !/^(attached as|enhancements?|warlord|general|reinforced)\b/i.test(body) && (() => {
+      // a bullet with a price that names a datasheet in full is a squad, count or not ("• 10x Boyz (85 points)", burndown 51)
+      const priced = isBullet && !cont && !/^◦/.test(line) && PTS.test(body) && exactUnit(idx, body.replace(PTS, "").trim()) && !(cur && (cur.unit.weapons || []).some(w => norm(w.name) === norm(body.replace(PTS, "").replace(/^\d+\s*x\s+/i, ""))));
+      const unitBullet = priced || isBullet && !/^◦/.test(line) && !/^\d+\s*x\s+/i.test(body) && !/^(attached as|enhancements?|warlord|general|reinforced)\b/i.test(body) && (() => {
         const nm = body.replace(PTS, "").replace(/^\d{1,2}\s+/, "").replace(/\s*\([^)]*\)\s*$/, "").trim(), u = matchName(idx, nm);
         return u ? nameKey(u.name).join(" ") === nameKey(nm).join(" ") : variantsOf(idx,nm).length > 1;
       })();
@@ -270,6 +273,11 @@
       if (!pm && ptsAos == null && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
+      // "0 Boyz" is a mistake, not a squad of the usual size (53)
+      if (count === 0) { finish(); miss(line, lineIndex, null, {zero: true}); continue; }
+      // "10 Boyz and 11 Gretchin": two datasheets on one line. The player confirms the split (52). A datasheet's own "and" is left alone.
+      const two = !exactUnit(idx, name) && !/\b(?:leading|attached to|joins|joined to|supporting)\b|\+ leads?\b/i.test(name) && name.match(/^(.+?)\s+(?:and|&)\s+(.+)$/i);
+      if (two && exactUnit(idx, two[1]) && exactUnit(idx, two[2])) { finish(); miss(line, lineIndex, null, {split: [(count != null ? count + " " : "") + two[1].trim(), two[2].trim()], priced: pts != null}); continue; }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
       let lm = name.match(/^(.+?)\s+(?:leading|attached to|joins|joined to|\+ leads?)\s+(.+)$/i), support = false; if (lm) { name = lm[1].trim(); leads = lm[2].trim(); }
       // 40K: "leading 10x Sternguard Veteran Squad (Furious Assault enhancement)": the enhancement is the led unit's own
@@ -333,7 +341,9 @@
     // simple "X leading Y" syntax: put both in a new group
     // The bodyguard may be listed on its own line or only named inline ("Abaddon leading 5 Chosen").
     for (const e of [...res.found]) if (e.leads && e.group == null) {
-      const lc = e.leads.match(/^(\d{1,2})\s*x?\s+(.+)$/i), lname = lc ? lc[2].trim() : e.leads, lcount = lc ? +lc[1] : null;
+      // "leading the 20 Boyz" points at a squad listed elsewhere by its size, wherever it stands in the list (54)
+      const the = e.leads.match(/^the\s+(\d{1,2})\s*x?\s+(.+)$/i), lc = !the && e.leads.match(/^(\d{1,2})\s*x?\s+(.+)$/i), lname = the ? the[2].trim() : lc ? lc[2].trim() : e.leads, lcount = lc ? +lc[1] : null;
+      if (lcount === 0) { miss(e.line, e.at, null, {zero: true}); continue; }
       const info = {};
       let lu = matchName(idx, lname, info);
       if (info.variants) {
@@ -345,7 +355,10 @@
         }
       }
       // a model count after "leading" defines the bodyguard here; without one, it refers to a unit listed elsewhere
-      let t = lu && !lcount ? res.found.find(o => o !== e && o.group == null && !o.leads && o.unit === lu) : null;
+      const free = lu && !lcount ? res.found.filter(o => o !== e && o.group == null && !o.leads && o.unit === lu) : [], sized = the ? free.filter(o => o.models === +the[1]) : [];
+      let t = sized[0] || free[0] || null;
+      // squads of different sizes: the first one stands in until the player says which
+      if (!sized.length && new Set(free.map(o => o.models)).size > 1) e.askLead = {name: lu.name, squads: free.map(o => ({models: o.models, at: o.at}))};
       if (!t && lu && e.joinLead) { const g = res.found.find(o => o !== e && o.group != null && o.role === "bodyguard" && o.unit === lu); if (g) { e.group = g.group; e.role = e.support ? "support" : "leader"; continue; } }
       if (!t && !lu) t = res.found.find(o => o !== e && o.group == null && !o.leads && norm(o.unit.name) === norm(lname));
       if (!t && lu) {

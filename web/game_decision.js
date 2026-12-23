@@ -122,7 +122,7 @@
         <p>${esc(guide.pause.question)}</p><p class="src">Plan for ${esc(army)} from the current board. Either side could act next.</p>
         <div class="coach-bar"><button type="button" class="lnk" data-guide-skip>${guide.resume ? "Back to review" : "Skip this pause"}</button>
         ${guide.study ? '<button type="button" class="lnk" data-guide-study>Open in Study</button>' : ""}</div></div>` :
-        `<p class="src">${cue(game,army)}</p>`}
+        `${branch?.missed ? '<p class="src" data-decision-missed>You have seen what was played here, so this is saved as practice you had already seen. It does not change your guess count. Say what you would do and what the reply would be before you compare.</p>' : ""}<p class="src">${cue(game,army)}</p>`}
       <div data-alternatives></div>
       <form data-decision-plan>
         <div class="row2">

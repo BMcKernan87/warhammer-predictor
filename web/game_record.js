@@ -131,6 +131,35 @@
     }
     return result;
   }
+  // Where an orphaned correction might belong now. Ranked by squad and time, never applied without the player's choice.
+  function candidates(before, after, list, oldEdits, edits, at = Infinity) {
+    const a = stepper().steps(before), b = stepper().steps(after), old = apply(before,oldEdits), fresh = apply(after,edits);
+    const end = Math.min(b.length-1,at), all = end === b.length-1, frames = new Map(), rows = [];
+    const lower = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    const pool = (o,j) => { if (!frames.has(j)) frames.set(j,map().frame(fresh,b,j)); return group(frames.get(j),o); };
+    const secs = s => /^\[?\d+(:\d\d)+/.test(s || "") ? s.replace(/[\[\]]/g,"").split(":").reduce((n,v) => 60*n+parseFloat(v),0) : null;
+    // The player's own note about a later moment is held back too, by round and by time where both are known.
+    const ahead = (x,y) => x.round > y.round || (x.round === y.round && secs(x.ts) != null && secs(y.ts) != null && secs(x.ts) > secs(y.ts));
+    let later = 0;
+    for (const o of list) {
+      const i = a.findIndex(e => e.eventId === o.occurredAtEventId), was = a[i];
+      const subject = was && group(map().frame(old,a,i),o).find(u => u.id === o.subjectId);
+      if (!subject || (!all && ahead(was,b[end]))) { later++; continue; }
+      const same = u => lower(u.name) === lower(subject.name) && (objective(o) || u.side === subject.side);
+      const options = [];
+      for (let j = 0; j <= end; j++) {
+        const e = b[j], named = j > 0 && (objective(o) ? lower(e.objective) === lower(subject.name) :
+          [e.unit,e.target].some(n => lower(n) === lower(subject.name)));
+        const score = (named ? 4 : 0) + (was.ts && e.ts === was.ts ? 4 : 0) + (e.round === was.round ? 2 : 0) + (e.phase === was.phase ? 1 : 0);
+        const subjects = score < 4 ? [] : pool(o,j).filter(same).map(u => ({id:u.id,name:u.name,side:u.side || null,number:pool(o,j).indexOf(u)+1}));
+        if (subjects.length) options.push({step:j,event:e,subjects,score});
+      }
+      options.sort((x,y) => y.score-x.score || x.step-y.step);
+      if (!options.length && !all) { later++; continue; }
+      rows.push({observation:o,subject:{name:subject.name,side:subject.side || null},from:{step:i,round:was.round,phase:was.phase,ts:was.ts,event:was.event},options:options.slice(0,6)});
+    }
+    return {rows,later};
+  }
   function exportText(g, edits = empty(),mapRevision,maps = []) {
     validate(g,edits);
     return JSON.stringify({format:"pip-reviewed-game",version:1,...identity(g),record:g,edits,mapRevision,
@@ -162,6 +191,6 @@
     }
     return result;
   }
-  const api = {empty,identity,eventIds,revision,apply,validate,reconcile,exportText,restore,fingerprint};
+  const api = {empty,identity,candidates,steps:g => stepper().steps(g),eventIds,revision,apply,validate,reconcile,exportText,restore,fingerprint};
   if (node) module.exports = api; else root.WHGameRecord = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

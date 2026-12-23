@@ -13,7 +13,8 @@ let WHATIF = {};        // per-item what-if overrides
 function catalogue(m, side) {
   return m.found.map((e,i)=>`${side}:U${i+1} | ${e.unit.name} | weapons: ${e.unit.weapons.map(w=>w.name+(/melee/i.test(w.type||"")?" (melee)":" (ranged)")).join("; ")}`).join("\n");
 }
-function planPrompt(s, analysis) {
+const planPrompt = (s, analysis) => sendingAs(s, out => planPromptText(out, analysis)); // without the notes the player left out
+function planPromptText(s, analysis) {
   return `You turn a Warhammer matchup analysis into a structured, step-by-step plan that a page will display one move at a time and check with exact dice maths.
 
 ${benchmarkNotice(s)}
@@ -323,8 +324,9 @@ async function buildPlan(s, analysis, evidence = null) {
   try {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if(key!==matchKey(state()))throw Error("Matchup changed while generating plan; analyse again.");
+    const planBy = LLM.last;
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
-    PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME, answered_by: {analysis: evidence?.answered_by || null, plan: planBy}};
     if (typeof WHMoves !== "undefined") {
       PLAN.ranked_moves = WHMoves.normalise(j.ranked_moves);
       const mc = typeof mcFacts === "function" ? mcFacts(s) : null;
@@ -378,12 +380,16 @@ async function lockForecast() {
   if (!db) { btn.textContent = "Saving needs you signed in to claude.ai"; return; }
   if (!PLAN || PLAN.locked_id) return;
   if(PLAN.match_key&&PLAN.match_key!==matchKey(state())){btn.textContent="Matchup changed; analyse again before locking";return;}
+  { const c = WHForecastLedger.check(PLAN.forecast), st = $("#plan-status");
+    if (c.error) { st.hidden = false; tripleForm(st, PLAN.forecast, PLAN.setup, `This forecast can't be locked yet. ${c.error}`, (v, k) => {
+      const as_given = Object.fromEntries(["p_a", "p_draw", "p_b"].map(x => [x, PLAN.forecast[x] ?? null])), top = WHForecastLedger.pick(k.p);
+      Object.assign(PLAN.forecast, v, {as_given}, top ? {winner: top} : {}); renderForecastLine(); st.textContent = "Chances put right. " + (k.note ? k.note + " " : "") + "You can lock it now."; btn.focus(); }); return; } }
   btn.disabled = true; btn.textContent = "Locking…";
   const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it,{});
     return {id: it.id, statement: it.statement, success: it.success || "", failure: it.failure || "", deadline: it.deadline || "", type: it.type || "",
             probability: r.p ?? null, prob_source: r.src, judgement: r.p ?? null, conditional_attack_probability:r.conditional??null, calc: it.calc || null}; });
   const s = PLAN.setup;
-  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
+  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach", answered_by: PLAN.answered_by || null,
     setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: s.da, db: s.db, ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb, attachments: {a: {...ATTACH.a}, b: {...ATTACH.b}}},
     ranked_check: PLAN.ranked_check || null, rules_in_play: PLAN.rules_in_play || null,
     army_breakdown: PLAN.army_breakdown || null, game_plans: PLAN.game_plans || null,
@@ -394,10 +400,20 @@ async function lockForecast() {
   try {
     await db.doc("forecasts/" + id).set({...body, id, hash});
     btn.textContent = `Locked · ${hash.slice(0, 12)}`;
-    $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played.`;
+    $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played, and say there when the game starts so it counts as made before play.`;
   } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 
+/* A forecast whose three chances don't work can be put right in place (#132). host: where the form goes; done(values) saves. */
+function tripleForm(host, fc, s, why, done) {
+  const v = x => Number.isFinite(+x) && x !== "" && x != null && typeof x !== "boolean" ? +(100 * x).toFixed(1) : "";
+  host.innerHTML = `<form class="triple" data-triple><p class="miss" role="alert">${esc(why)}</p><div class="coach-bar">${[["p_a", s.fa || "Army A"], ["p_draw", "Draw"], ["p_b", s.fb || "Army B"]].map(([k, l]) => `<label>${esc(l)} %<input type="number" min="0" max="100" step="any" name="${k}" value="${v(fc?.[k])}"></label>`).join("")}<button type="submit" class="go sm">Save these chances</button></div></form>`;
+  host.querySelector("form").onsubmit = e => {
+    e.preventDefault(); const f = e.target.elements, next = Object.fromEntries(["p_a", "p_draw", "p_b"].map(k => [k, f[k].value === "" ? NaN : +(f[k].value / 100).toFixed(4)])), c = WHForecastLedger.check(next);
+    if (!c.p) { host.querySelector("[role=alert]").textContent = c.error || "Fill in all three chances."; return; }
+    done(next, c);
+  };
+}
 function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}${fc.p_draw != null ? ` · draw ${pct(fc.p_draw)}` : ""}` : "—"; }
 function renderForecastLine() {
   const el = $("#fcline"); if (!el || !PLAN) return;
@@ -412,7 +428,7 @@ function renderForecastLine() {
 
 // ---------------- Games: transcript extractor ----------------
 let GAMES = [], FORECASTS = [], GRADES = {};
-function extractPrompt(text, title) {
+function extractPrompt(text, title, part = "") {
   return `Extract a structured game record from this Warhammer battle-report transcript (machine speech recognition: unit names may be misheard; correct them only when obvious). Report only what the speakers say happened. Never guess missing values: use null. Do not include player names or any personal details.
 
 Reply with only one JSON object:
@@ -424,10 +440,11 @@ Reply with only one JSON object:
  "reserves":[{"side":"A","unit":"","arrived_round":2}],
  "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
  "destroyed":[{"side":"B","unit":"","round":2,"by":"<attacking unit or null>"}],
+ "vp_basis":"round"|"running"|null,
  "round_vp":[{"round":1,"a":null,"b":null}],
  "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
  "decisive":["<the 2-4 decisions players said mattered most>"]}
-Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends.
+Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends. "vp_basis" says what round_vp holds: "round" when the speakers give the points earned in that round, "running" when they read out the total so far; null when that isn't clear. Never convert one into the other. Scores are whole numbers. Copy "ts" exactly as the transcript shows it.
 
 Optional map evidence: add a top-level "spatial" object only when the transcript supports it. It has version:1 and may have width, height, evidence, units, objectives, terrain and zones. Use these row shapes; omit unsupported fields or use null for unknown positions/regions:
 units: [{"id":"A1","side":"A","name":"<unit>","pos":null,"region":null,"evidence":"<short exact transcript quote>","status":"active|reserve"}]
@@ -442,15 +459,31 @@ An event may add "spatial":{"unitId":"A1","targetId":"B1","to":[0,0],"region":"c
 
 Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", or null. Use one only when explicitly stated and the viewpoint is unambiguous. Map own/enemy deployment to the correct army only if identified. Ambiguous left/right, "over here", "toward centre", or a target's location cannot establish the acting unit's destination. Most transcripts should produce an unscaled schematic with unknown positions. Preserve missing information rather than manufacture a complete map.
 
-${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
+${title ? "Title hint: " + title + "\n" : ""}${part ? part + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
-const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = name => !!window.WHGameImport?.isHeldOut(name);
+const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = (...parts) => !!window.WHGameImport?.heldOutIn(...parts);
+const HELD_TEXT = "That game is kept private for the blind evaluation, so it is not imported here.";
+const NOT_TRANSCRIPT = "This is a VTT simulation, not a transcript. Use \"Import a VTT replay or restore a backup\" above.";
+// One record from a transcript of any length. One that is too long for a request is read in overlapping parts and joined (game_join.js).
+async function readRecord(sample, text, title, cap, say = () => {}) {
+  const words = WHCaptions.toText(text), ask = (t, brief = "") => sample.json(extractPrompt(t, title, brief), {modelTier: "complex", cache: false});
+  const size = t => new TextEncoder().encode(t).length;
+  if (size(extractPrompt(words, title)) <= cap) return ask(words);
+  const room = cap - size(extractPrompt("", title)) - 12000; // space for the squad list later parts are given
+  if (room < 8000) throw {message: "this view allows too little text for one request"};
+  return WHGameJoin.run(await sha256(text) + "|" + title, words, room, ask, (n, of) => say(`Reading part ${n} of ${of}…`));
+}
 let extractStop = false;
 // One extraction: returns {status: "new" or "unchanged", text}. Shared by the single and multi-file paths.
-async function extractOne(sample, db, text, title, source, selected) {
-  const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
+async function extractOne(sample, db, text, title, source, selected, {cap = 262144, url = "", say} = {}) {
+  const link = window.WHGameImport?.videoUrl(url) || window.WHGameImport?.statedUrl(text) || selected?.source_url || null;
+  if (heldOut(text, title, source, url, link, selected)) throw {message: HELD_TEXT, held: true}; // before anything is sent
+  const g = await readRecord(sample, text, title, cap, say);
   if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
+  if (heldOut(g)) throw {message: HELD_TEXT, held: true};
+  delete g.source_url; if (link) g.source_url = link;
+  const odd = WHGameStepper.roundScores(g).reduce((n, r) => n + (r.invalid?.length || 0), 0) + ["a", "b"].filter(k => g.final?.[k] != null && WHGameStepper.vpValue(g.final[k]) === null).length;
   g.extracted = new Date().toISOString(); g.source = source; g.source_hash = await sha256(text);
   const previous = selected || replayRecords().find(x => x.source_hash === g.source_hash && x.game === g.game);
   const record = WHGameRecord.revision(g, previous), id = record.id;
@@ -460,6 +493,7 @@ async function extractOne(sample, db, text, title, source, selected) {
   let msg;
   if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
   else { msg = mapReviews.remember(record); renderGames(); }
+  if (odd) msg += ` ${odd} score${odd === 1 ? " is" : "s are"} not a whole number of points, so ${odd === 1 ? "it shows" : "they show"} as missing.`;
   if (previous) {
     try { msg += " " + await mapReviews.carry(previous, record); }
     catch { msg += " The original corrections are preserved. Check the new map separately."; }
@@ -496,10 +530,11 @@ function runMany(sample, db, files, cap, btn, out) {
       x.note = "reading…"; draw(false);
       try {
         const text = await x.file.text();
+        if (heldOut(text)) { end(x, "skipped", "kept private for the blind evaluation"); continue; }
+        if (WHCaptions.kind(text) === "simulation") { end(x, "skipped", NOT_TRANSCRIPT); continue; }
         const hash = await sha256(text);
         if (replayRecords().some(g => g.source_hash === hash)) { end(x, "unchanged", "this transcript is already imported"); continue; }
-        if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { end(x, "skipped", "above the size limit for one request; split it in two"); continue; }
-        const done = await extractOne(sample, db, text, "", "file: " + x.name);
+        const done = await extractOne(sample, db, text, "", "file: " + x.name, null, {cap, say: t => { x.note = t; draw(false); }});
         end(x, done.status, done.text);
       } catch (e) { end(x, "failed", String(e.code || e.message || "unknown")); }
     }
@@ -524,26 +559,38 @@ async function runExtract(options = {}) {
   let text = $("#gx-text").value.trim();
   const f = files[0];
   if (f) text = await f.text();
-  if (f && !selected && heldOut(f.name)) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  const url = selected ? "" : ($("#gx-url")?.value || "").trim(), title = selected ? selected.title : $("#gx-title").value.trim();
+  if (heldOut(f?.name, title, url, text, selected)) { out.textContent = HELD_TEXT; return; }
+  if (WHCaptions.kind(text) === "simulation") { out.textContent = NOT_TRANSCRIPT; return; }
+  if (url && !window.WHGameImport.videoUrl(url)) { out.textContent = "That isn't a YouTube video link. Correct it, or leave it empty: the link is optional."; $("#gx-url").focus(); return; }
   if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   if (selected && await sha256(text) !== selected.source_hash) {
     out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
   }
-  const title = selected ? selected.title : $("#gx-title").value.trim(), bytes = new TextEncoder().encode(extractPrompt(text, title)).length;
-  if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected)).text;
-    $("#gx-text").value = ""; $("#gx-file").value = "";
-  } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
+    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected, {cap, url, say: t => { out.textContent = t; }})).text;
+    $("#gx-text").value = ""; $("#gx-file").value = ""; if ($("#gx-url")) $("#gx-url").value = "";
+  } catch (e) {
+    out.textContent = e.failed ? e.message + " Nothing was saved. " : e.held ? HELD_TEXT : "Extraction failed (" + (e.code || e.message || "unknown") + ").";
+    if (e.failed) {
+      const again = document.createElement("button");
+      again.type = "button"; again.className = "go sm"; again.dataset.gxPart = "";
+      again.textContent = `Retry part ${e.failed.join(" and ")}`;
+      again.onclick = () => runExtract(options);
+      out.append(again);
+    }
+  }
   finally { btn.disabled = false; }
 }
 const mapReviews = window.WHGameReviews?.create();
 let activeReplay = null;
 function replayRecords() {
-  if (!mapReviews) return GAMES;
+  const kept = g => !window.WHGameImport?.heldOutIn?.(g); // held-out games stay out of replays, coaching and grading; the archive still lists what was saved earlier
+  if (!mapReviews) return GAMES.filter(kept);
   const byRevision = new Map();
   for (const g of [...GAMES,...mapReviews.records()]) {
+    if (!kept(g)) continue;
     const id = WHGameRecord.identity(g).revisionId;
     if (!byRevision.has(id)) byRevision.set(id,g);
   }
@@ -689,12 +736,16 @@ const replayTools = (g, practice, again) => typeof WHReplayTools === "undefined"
   WHReplayTools.need(practice || g?.simulation ? ["viewer"] : ["viewer", "frames"], again);
 const REPLAY_FILTER = {game: "", army: "", mission: "", source: ""};
 const replayMissions = g => [...new Set([g.missions?.A, g.missions?.B].filter(Boolean))].join(" / ");
-function filterReplays(el, facts) {
+// A game shows when any of its revisions fits, with the newest one that fits in front (burndown 119).
+function filterReplays(el, facts, fill) {
   let shown = 0;
+  const fits = n => !Object.entries(REPLAY_FILTER).some(([k, v]) => v && ![].concat(facts[n][k]).includes(v));
   for (const card of el.querySelectorAll("[data-replay-card]")) {
-    const d = facts[card.dataset.replayCard];
-    card.hidden = Object.entries(REPLAY_FILTER).some(([k, v]) => v && ![].concat(d[k]).includes(v));
-    if (!card.hidden) shown++;
+    const all = card.dataset.replayGroup.split(",").map(Number), hit = all.find(fits);
+    card.hidden = hit === undefined;
+    if (card.hidden) continue;
+    shown++;
+    if (String(hit) !== card.dataset.replayCard) { card.dataset.replayCard = String(hit); fill(card, hit, all); }
   }
   const none = el.querySelector("[data-replay-none]");
   if (none) none.hidden = shown > 0;
@@ -765,15 +816,18 @@ function replayMenu() {
           const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
         }).join("")}</details>` : ""}`;
+  const versions = (n,all) => { const rest = all.filter(m => m !== n);
+    return `${n === all[0] ? "" : '<p class="src" data-older-match>An earlier version of this game matches your filters. The newest one doesn\'t.</p>'}${card(games[n],n)}
+      ${rest.length ? `<details><summary>${n === all[0] ? "Earlier" : "Other"} versions of this game (${rest.length})</summary>${rest.map(m => `<div class="replay-older">${card(games[m],m)}</div>`).join("")}</details>` : ""}`; };
+  const fill = (box,n,all) => { box.innerHTML = versions(n,all); };
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' +
     (groups.size > 1 ? `<div class="replay-filters">${picker("game","System")}${picker("army","Army")}${picker("mission","Mission")}${picker("source","Source")}</div><p class="empty" data-replay-none hidden>No replay matches these filters.</p>` : "") +
-    [...groups.values()].map(([n,...older]) => `<div class="card" data-replay-card="${n}">${card(games[n],n)}
-      ${older.length ? `<details><summary>Earlier versions of this game (${older.length})</summary>${older.map(m => `<div class="replay-older">${card(games[m],m)}</div>`).join("")}</details>` : ""}</div>`).join("") : "";
+    [...groups.values()].map(all => `<div class="card" data-replay-card="${all[0]}" data-replay-group="${all.join(",")}">${versions(all[0],all)}</div>`).join("") : "";
   if (groups.size < 2) for (const k of Object.keys(REPLAY_FILTER)) REPLAY_FILTER[k] = "";
-  filterReplays(el, facts);
+  filterReplays(el, facts, fill);
   el.onchange = e => {
     const key = e.target.dataset?.replayFilter;
-    if (key) { REPLAY_FILTER[key] = e.target.value; filterReplays(el, facts); }
+    if (key) { REPLAY_FILTER[key] = e.target.value; filterReplays(el, facts, fill); }
   };
   const missing = missingPracticeBoards(games);
   if (missing) {
@@ -877,8 +931,12 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     <div data-replay-stage></div>${!practice && !g.simulation && g.source_hash ? `
     <details class="card"><summary>Enrich this map from its original transcript</summary>
       <p class="src">The source must match this game. A new extraction keeps this revision and carries forward only unambiguous edits.</p>
-      <label>Original transcript<input type="file" data-enrich-source accept=".md,.txt,text/plain,text/markdown"></label>
-      <button type="button" class="lnk" data-enrich>Check source and extract</button></details>` : ""}
+      <label>Original transcript<input type="file" data-enrich-source accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
+      <button type="button" class="lnk" data-enrich>Check source and extract</button></details>
+    <details class="card" data-quote-check><summary>Check the map's quotes against its transcript</summary>
+      <p class="src">Choose the original transcript. Pip looks up each quote the map uses up to the move on screen. The transcript stays in this page while the replay is open and is not saved.</p>
+      <label>Original transcript<input type="file" data-quote-source accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
+      <p class="src" role="status" data-quote-status></p><div data-quote-list></div></details>` : ""}
     <div data-replay-message class="src" role="status"></div>`;
   const out = host.querySelector("[data-replay-message]");
   host.querySelector("[data-replay-close]").onclick = closeReplay;
@@ -889,8 +947,31 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     if (!file && !$("#gx-text").value.trim()) { out.textContent = "Select the original transcript or paste it under Transcript import first."; return; }
     runExtract({record:g,file,button:enrich,out});
   };
+  // Quotes are looked up only as far as the move on screen, again each time the player steps.
+  let quotes = null, quoteStep = 0;
+  const quoteList = host.querySelector("[data-quote-list]"), quoteTimes = {}, quoteDraw = () => {
+    if (quotes && quoteList) { const now = review.reviewed(); quoteList.innerHTML = WHQuoteCheck.html(quotes,now,WHGameStepper.steps(now),quoteStep,quoteTimes); }
+  };
+  if (quoteList) {
+    host.querySelector("[data-quote-source]").onchange = async e => {
+      const file = e.target.files[0], say = host.querySelector("[data-quote-status]");
+      quotes = null; quoteList.replaceChildren();
+      if (!file) return;
+      const text = await file.text();
+      if (await sha256(text) !== g.source_hash) { say.textContent = "That file is not the transcript this replay was made from."; return; }
+      quotes = WHQuoteCheck.load(text); say.textContent = "Checked up to the move on screen."; quoteDraw();
+    };
+    quoteList.onchange = e => {
+      const key = e.target.dataset.quoteTime; if (key === undefined) return;
+      const t = WHCaptions.seconds(e.target.value);
+      if (t === null) { host.querySelector("[data-quote-status]").textContent = "Write the time as 12:05 or 1:12:05."; return; }
+      quoteTimes[key] = t; quoteDraw();
+    };
+  }
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
+    shown:n => { if (n !== quoteStep) { quoteStep = n; quoteDraw(); } },
     practice,target,review,branch,guide,guideSide,guideSkill,
+    earlier: g.parentRevision ? replayRecords().find(x => WHGameRecord.identity(x).revisionId === g.parentRevision) : null,
     progress:p => savePlace(WHGameRecord.identity(g).revisionId,p),
     study:function study(step,pin) { if (replayTools(g,false,() => study(step,pin)) && openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)
@@ -904,7 +985,10 @@ async function restoreReplay(e) {
   if (!file || !mapReviews) return;
   try {
     if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
-    const text = await file.text(), data = JSON.parse(text);
+    const text = await file.text();
+    if (["srt","webvtt"].includes(WHCaptions.kind(text))) throw new Error("This is a caption file, not a VTT simulation. Add it under Transcript import instead.");
+    const data = JSON.parse(text);
+    if (heldOut(file.name,data?.record,data)) throw new Error(HELD_TEXT);
     if (data?.format === "coach-replay") {
       const game = WHGameRecord.revision(WHGameInterchange.convert(text));
       WHGameRecord.validate(game);
@@ -934,7 +1018,7 @@ function renderGames() {
       <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
-      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${(g.round_vp || []).length ? `<p class="src">${({round: "Points from each round", running: "Running score after each round"})[WHGameStepper.scoreBasis(g)] || "Scores as recorded; the record doesn't say whether they are per round or running totals"}</p><div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}${r.invalid ? ' <span class="miss">a value here is not a score; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
@@ -965,6 +1049,15 @@ function ledgerStats() {
   });
   return {rows, brier: brier(rows), calc: rows.filter(r => r.src === "calculated"), judg: rows.filter(r => r.src !== "calculated"), brierOf: brier, bins};
 }
+// Edits to grades that the database hasn't confirmed (#135). Totals only ever come from GRADES, what is really stored.
+const PENDING_GRADES = {};
+function withGrade(cur, change, at = new Date().toISOString()) {
+  const next = {...cur, ...change.extra, items: {...(cur?.items || {})}, updated: at};
+  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
+  for (const [k, v] of Object.entries(change.items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at}; }
+  return next;
+}
+const shownGrade = fid => PENDING_GRADES[fid] ? withGrade(GRADES[fid], PENDING_GRADES[fid]) : GRADES[fid];
 function renderLedger() {
   const st = ledgerStats(), n = st.rows.length, all = FORECASTS.reduce((t, f) => t + (f.predictions || []).length, 0);
   const graded = FORECASTS.reduce((t, f) => t + (f.predictions || []).filter(p => gradeOf(f.id, p.id)).length, 0);
@@ -980,25 +1073,45 @@ function renderLedger() {
   const FL = WHForecastLedger, recorded = replayRecords();
   // only records of this pairing in this system can grade a forecast
   const gopts = f => { const c = FL.candidates(f, recorded); return `<option value="">${c.length ? "Choose a game record…" : "No record of this pairing yet"}</option>` + c.map(({g, map}) => { const ref = WHGameRecord.identity(g); return `<option value="${esc(ref.revisionId)}" data-map="${map}">${esc(FL.gameLabel(g, ref) + (map === "reversed" ? " · sides reversed" : ""))}</option>`; }).join(""); };
-  const outcomeOpts = f => [["", "not recorded"], ["A", (f.setup?.fa || "Army A") + " (A) won"], ["draw", "draw"], ["B", (f.setup?.fb || "Army B") + " (B) won"]].map(([v, t]) => `<option value="${v}"${(GRADES[f.id]?.outcome?.result || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const outcomeOpts = (f, G) => [["", "not recorded"], ["A", (f.setup?.fa || "Army A") + " (A) won"], ["draw", "draw"], ["B", (f.setup?.fb || "Army B") + " (B) won"]].map(([v, t]) => `<option value="${v}"${(G?.outcome?.result || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  // Two calls on one game count once. Without a shared game record only the player can say that they are the same game.
+  const pairKey = f => [f.game || "40k", ...[f.setup?.fa, f.setup?.fb].sort()].join("|");
+  const sameBattle = (f, G) => { if (G?.record) return ""; const o = FORECASTS.filter(x => x.id !== f.id && pairKey(x) === pairKey(f)); if (!o.length || !G?.outcome) return "";
+    return `<label>Same game as another forecast?<select data-battle="${esc(f.id)}"><option value="">No, a game of its own</option>${o.map(x => { const k = GRADES[x.id]?.record?.gameId || GRADES[x.id]?.battle || x.id; return `<option value="${esc(k)}"${G.battle === k ? " selected" : ""}>Same game as ${esc(x.id)}</option>`; }).join("")}</select></label>`; };
+  const TIMING = {before: "Made before play", after: "Made during or after the game", unknown: "Not known whether it was made before play"};
+  const localTime = iso => { const d = new Date(iso); return isNaN(d) ? "" : new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const timingRow = (f, G) => `<details class="src" data-timing="${esc(f.id)}"><summary>${TIMING[FL.timing(f, G)]}</summary><div class="coach-bar"><label>The game started<input type="datetime-local" data-start="${esc(f.id)}" value="${G?.timing?.start ? localTime(G.timing.start) : ""}"></label>
+      <label>When this was locked<select data-seen="${esc(f.id)}">${[["", "not said"], ["no", "I knew nothing of the game"], ["yes", "I had seen some of it, or the result"]].map(([v, t]) => `<option value="${v}"${(G?.timing?.seen || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label></div></details>`;
+  const pendingNote = f => { const p = PENDING_GRADES[f.id]; return !p ? "" : p.error ? `<p class="miss" role="alert" data-pending="${esc(f.id)}">Not saved (${esc(p.error)}). The totals above still use what was saved before. <button type="button" class="lnk" data-retry-grade="${esc(f.id)}">Save again</button> <button type="button" class="lnk" data-drop-grade="${esc(f.id)}">Drop this change</button></p>` : `<p class="src" data-pending="${esc(f.id)}">Saving…</p>`; };
+  const badTriple = f => { const c = FL.check(GRADES[f.id]?.correction || f.forecast); return c.error ? `<div data-fix="${esc(f.id)}"><p class="miss">${esc(c.error)} It isn't scored until that is put right. <button type="button" class="lnk" data-fix-open="${esc(f.id)}">Put it right</button></p></div>` : c.note ? `<p class="src">${esc(c.note)}</p>` : ""; };
   const gradedBy = f => { const r = GRADES[f.id]?.record; if (!r) return ""; const now = recorded.filter(g => WHGameRecord.identity(g).gameId === r.gameId), here = now.some(g => WHGameRecord.identity(g).revisionId === r.revisionId);
     return `<p class="src" data-graded-by>Graded against ${esc(r.label || r.revisionId)}${r.reversed ? " · sides reversed" : ""}.${now.length > (here ? 1 : 0) ? " Another revision of this game exists; these grades still belong to the one named here." : here ? "" : " That record is no longer in Games."}</p>`; };
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
-    const s = f.setup || {}, fc = f.forecast || {};
+    const s = f.setup || {}, fc = {...f.forecast, ...(GRADES[f.id]?.correction || {})}, G = shownGrade(f.id), good = !FL.check(fc).error;
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
-      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
+      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null && good ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}${typeof WHSavedItems !== "undefined" && WHSavedItems.canRemove("forecasts", f.id) ? WHSavedItems.button("forecasts", f.id, f.id) : ""}
       <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts(f)}</select><select data-gm="${esc(f.id)}" aria-label="Which side of the record is Army A" hidden><option value="">Mirror match: which side is Army A?</option><option value="same">Army A is the record's side A</option><option value="reversed">Army A is the record's side B</option></select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
-      <label style="margin-top:10px">Result of the game<select data-outcome="${esc(f.id)}">${outcomeOpts(f)}</select></label>${GRADES[f.id]?.outcome?.by ? `<span class="src">set by ${esc(GRADES[f.id].outcome.by)}</span>` : ""}${gradedBy(f)}
+      <label style="margin-top:10px">Result of the game<select data-outcome="${esc(f.id)}">${outcomeOpts(f, G)}</select></label>${G?.outcome?.by ? `<span class="src">set by ${esc(G.outcome.by)}</span>` : ""}${pendingNote(f)}${badTriple(f)}${timingRow(f, G)}${sameBattle(f, G)}${gradedBy(f)}
       <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
-      ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
+      ${(f.predictions || []).map(p => { const g = G?.items?.[p.id] || {};
         return `<tr><td>${esc(p.id)}</td><td>${esc(p.statement)}${p.calc_note ? `<div class="src">${esc(p.calc_note)}</div>` : ""}</td>
         <td class="num">${p.probability != null ? pct(p.probability) : "—"}<div class="src">${esc(p.prob_source || "")}</div></td>
         <td><select data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}</div></td>
         <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
   }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
-  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
+  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: shownGrade(fid)?.items?.[pid]?.evidence || ""}}); }));
+  const on = (sel, type, f) => document.querySelectorAll(sel).forEach(x => x.addEventListener(type, () => f(x)));
+  on("[data-retry-grade]", "click", b => flushGrade(b.dataset.retryGrade));
+  on("[data-drop-grade]", "click", b => { delete PENDING_GRADES[b.dataset.dropGrade]; renderLedger(); });
+  on("[data-battle]", "change", x => saveGrade(x.dataset.battle, {}, {battle: x.value || null}));
+  on("[data-start],[data-seen]", "change", x => { const id = x.dataset.start || x.dataset.seen, t = {...shownGrade(id)?.timing}, d = x.dataset.start && x.value ? new Date(x.value) : null;
+    if (x.dataset.start) t.start = d && !isNaN(d) ? d.toISOString() : null; else t.seen = x.value || null;
+    saveGrade(id, {}, {timing: t.start || t.seen ? t : null}); });
+  on("[data-fix-open]", "click", b => { const id = b.dataset.fixOpen, f = FORECASTS.find(x => x.id === id), G = GRADES[id];
+    tripleForm(document.querySelector(`[data-fix="${id}"]`), G?.correction || f.forecast, f.setup || {}, (G?.outcome ? "The result is already recorded, so this will count as made after the game. " : "") + "The locked numbers stay in the file; these are kept beside them.",
+      v => saveGrade(id, {}, {correction: {...v, at: new Date().toISOString()}})); });
   document.querySelectorAll("[data-outcome]").forEach(sel => sel.addEventListener("change", () => saveGrade(sel.dataset.outcome, {}, {outcome: sel.value ? {result: sel.value, by: "you", at: new Date().toISOString()} : null})));
   document.querySelectorAll("[data-g]").forEach(sel => sel.addEventListener("change", () => { document.querySelector(`[data-gm="${sel.dataset.g}"]`).hidden = sel.selectedOptions[0]?.dataset.map !== "mirror"; }));
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
@@ -1008,23 +1121,51 @@ function renderLedger() {
 // Winner forecasts compared on the games whose outcome (A, draw or B) is recorded: forecast_ledger.js
 function renderWinnerCompare() {
   const el = $("#lwin"); if (!el) return;
-  const L = WHForecastLedger, {rows, old} = L.outcomes(FORECASTS, GRADES), both = rows.filter(r => r.pip && r.data);
-  const row = (label, key) => { const t = L.tally(both, key); return `<tr><td>${label}</td><td class="num">${t.n}</td><td class="num">${t.right} / ${t.n}</td><td class="num">${t.score.toFixed(2)}</td></tr>`; };
+  const L = WHForecastLedger, {rows, old, invalid} = L.outcomes(FORECASTS, GRADES), every = rows.filter(r => r.pip && r.data), games = L.battles(every);
+  const was = el.querySelector("[data-win-pick]")?.value || "", options = L.periods(games), sys = g => g === "aos" ? "Age of Sigmar" : "40K";
+  const chosen = options.some(p => p.game + "|" + p.period === was) ? was : "", inPick = r => !chosen || (r.f.game || "40k") + "|" + L.period(r.f) === chosen;
+  const both = games.filter(r => r.timing === "before" && inPick(r));
+  const row = (label, key) => { const t = L.tally(both, key); return `<tr><td>${label}</td><td class="num">${t.n}</td><td class="num">${t.right} / ${t.picks}</td><td class="num">${t.none}</td><td class="num">${t.score.toFixed(2)}</td></tr>`; };
+  const gap = c => c.diff === null ? "—" : Math.abs(c.diff) < .005 ? "level" : `${Math.abs(c.diff).toFixed(2)} ${c.diff < 0 ? "better" : "worse"}`;
+  const when = p => p.period || "no rules date recorded";
   const left = old.length ? `<p class="src">${old.length} older grade${old.length === 1 ? "" : "s"} left out: ${old.length === 1 ? "it says" : "they say"} only whether the pick was right, which can't tell a draw from a loss. Set the game's result on the forecast to include ${old.length === 1 ? "it" : "them"}.</p>` : "";
-  el.innerHTML = (both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked result</th><th class="num">Brier</th></tr></thead><tbody>
+  const picker = options.length > 1 || chosen ? `<label>Games from<select data-win-pick><option value="">every system and rules date</option>${options.map(p => { const v = p.game + "|" + p.period; return `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${sys(p.game)}, ${esc(when(p))}</option>`; }).join("")}</select></label>` : "";
+  // Games forecast late, or at a time nobody recorded, are for learning. They say nothing about how well games are called in advance.
+  const others = [["after", "Made during or after the game"], ["unknown", "Not known whether before play"]].map(([k, l]) => [l, L.compare(games.filter(r => r.timing === k && inPick(r)))]).filter(([, c]) => c.n);
+  const split = L.periods(games.filter(r => r.timing === "before" && inPick(r)));
+  const apart = others.length ? `<h4>Kept apart</h4><div class="scroll"><table data-win-other><thead><tr><th>Forecasts</th><th class="num">Games</th><th class="num">Data Brier</th><th class="num">Pip Brier</th></tr></thead><tbody>${others.map(([l, c]) => `<tr><td>${l}</td><td class="num">${c.n}</td><td class="num">${c.data.score.toFixed(2)}</td><td class="num">${c.pip.score.toFixed(2)}</td></tr>`).join("")}</tbody></table></div><p class="src">These are not evidence of calling a game in advance. Give a forecast its game's start time below to move it.</p>` : "";
+  const trail = every.length > games.length ? `<details data-win-trail><summary>${every.length} forecasts on ${games.length} games</summary><ul class="plan">${games.filter(r => r.also.length).map(r => `<li>Counted: ${esc(r.f.id)}. Also made for this game: ${r.also.map(x => `${esc(x.f.id)} (Pip ${L.score(x.pip, x.outcome).toFixed(2)}, data ${L.score(x.data, x.outcome).toFixed(2)})`).join(", ")}.</li>`).join("")}</ul><p class="src">The last forecast locked before play stands for a game, or the first one if none was.</p></details>` : "";
+  const broken = invalid.length ? `<p class="miss">${invalid.length} forecast${invalid.length === 1 ? " has" : "s have"} chances that don't work and ${invalid.length === 1 ? "is" : "are"} not scored. Put ${invalid.length === 1 ? "it" : "them"} right in the list below.</p>` : "";
+  el.innerHTML = picker + (both.length ? `<table data-win-main><thead><tr><th>Made before play</th><th class="num">Games</th><th class="num">Right picks</th><th class="num">No pick</th><th class="num">Brier</th></tr></thead><tbody>
     ${row("Tournament data only", "data")}${row("Pip, adjusted for the lists", "pip")}</tbody></table>
-    <p class="src">The pick is the likeliest of win, draw and loss. This Brier score covers all three: 0 is perfect, 0.67 is a third each, 2 is certain and wrong. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
-    : `<p class="empty">No game with both forecasts has its result recorded yet. Set "Result of the game" on a locked forecast and it shows up here.</p>`) + left;
+    <p class="src">The pick is the likeliest of win, draw and loss; an even split at the top picks nobody and is left out of that count. This Brier score covers all three: 0 is perfect, 0.67 is a third each, 2 is certain and wrong. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>
+    <div class="scroll"><table data-win-periods><thead><tr><th>Rules date</th><th class="num">Games</th><th>Pip against the data, per game</th></tr></thead><tbody>${split.map(p => `<tr><td>${sys(p.game)}, ${esc(when(p))}</td><td class="num">${p.n}</td><td>${gap(p)}${p.sparse ? ' <span class="src">few games</span>' : ""}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="empty">${games.length ? "No game here is known to have been forecast before it was played." : 'No game with both forecasts has its result recorded yet. Set "Result of the game" on a locked forecast and it shows up here.'}</p>`) + apart + trail + broken + left;
+  const sel = el.querySelector("[data-win-pick]"); if (sel) sel.onchange = () => { renderWinnerCompare(); $("#lwin [data-win-pick]")?.focus(); };
 }
 // extra: {outcome, record} fields kept beside the graded items
 async function saveGrade(fid, items, extra = {}) {
-  const db = await DBP; if (!db) return;
-  const cur = GRADES[fid] || {forecast: fid, items: {}};
-  const next = {...cur, ...extra, forecast: fid, items: {...cur.items}, updated: new Date().toISOString()};
-  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
-  for (const [k, v] of Object.entries(items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at: new Date().toISOString()}; }
-  GRADES[fid] = next; renderLedger();
-  try { await db.doc("grades/" + fid).set(next); } catch (e) { const el = document.querySelector(`[data-gs="${fid}"]`); if (el) el.textContent = "Couldn't save grade (" + (e.code || e.message) + ")."; }
+  const p = PENDING_GRADES[fid] || {items: {}, extra: {}, n: 0};
+  PENDING_GRADES[fid] = {items: {...p.items, ...items}, extra: {...p.extra, ...extra, forecast: fid}, n: p.n + 1, busy: p.busy, error: ""};
+  return flushGrade(fid);
+}
+// Write what is waiting for one forecast. The stored grade changes only when the write is confirmed; a failure keeps the edit for another try.
+async function flushGrade(fid) {
+  const p = PENDING_GRADES[fid]; if (!p) return true;
+  if (p.busy) { renderLedger(); return p.busy.then(() => PENDING_GRADES[fid] && !PENDING_GRADES[fid].error ? flushGrade(fid) : !PENDING_GRADES[fid]); }
+  p.error = "";
+  const write = (async () => {
+    const db = await DBP; if (!db) throw {message: "sign in to claude.ai to save grades"};
+    const next = withGrade(GRADES[fid], p); await db.doc("grades/" + fid).set(next); return next;
+  })();
+  const settled = write.then(next => {
+    GRADES[fid] = next; const now = PENDING_GRADES[fid];
+    if (now && now.n === p.n) delete PENDING_GRADES[fid]; else if (now) now.busy = null;
+    return true;
+  }, e => { const now = PENDING_GRADES[fid]; if (now) { now.busy = null; now.error = String(e?.code || e?.message || "unknown error"); } return false; });
+  p.busy = settled; renderLedger();
+  const ok = await settled; renderLedger();
+  return ok;
 }
 async function gradeWithClaude(fid) {
   const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value;
@@ -1058,9 +1199,10 @@ Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untes
     if (gradeWithClaude.run[fid] !== mark) return; // a newer run replaced this one
     if (document.querySelector(`[data-g="${fid}"]`)?.value !== gid) throw {message: "another record was chosen meanwhile; grade again"};
     const result = WHForecastLedger.resultFrom(g, reversed), keep = GRADES[fid]?.outcome?.by === "you";
-    await saveGrade(fid, items, {record: {...ref, id: g.id || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
+    const stored = await saveGrade(fid, items, {record: {...ref, id: g.id || null, date: g.date || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
       ...(result && !keep ? {outcome: {result, by: "the record's verified result", revisionId: ref.revisionId, at: new Date().toISOString()}} : {})});
-    msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
+    const now = document.querySelector(`[data-gs="${fid}"]`) || msg; // the list was drawn again while saving
+    now.textContent = !stored ? "Graded, but not saved. Save again above." : `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
 }
 // Restore the locked snapshot. The live roster and the optional dice working
@@ -1152,7 +1294,7 @@ function syncReplayPractice() {
   }
   if (replayPanel && replayGames !== GAMES) {
     replayGames = GAMES;
-    replayPanel.update(GAMES);
+    replayPanel.update(GAMES.filter(g => !heldOut(g)));
   }
 }
 
@@ -1182,7 +1324,7 @@ function initApp2() {
     if (!activeReplay) replayMenu();
   });
   $("#gx-go").addEventListener("click", () => runExtract());
-  $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
+  $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt|srt|vtt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();
   // Someone with saved replays will probably open one: fetch the viewer once the page is quiet, but never the video tools.
   setTimeout(() => { if (typeof WHReplayTools !== "undefined" && mapReviews && replayRecords().length) WHReplayTools.ahead(); }, 6000);

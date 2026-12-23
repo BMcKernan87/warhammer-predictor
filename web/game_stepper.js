@@ -14,6 +14,9 @@
   const side = x => (x === "A" || x === "B" ? x : null);
   const num = x => (x === null || x === undefined || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
 
+  // A victory point value as recorded: a whole number from 0 up. Blanks, booleans, minus and fractions are not scores.
+  const vpValue = x => typeof x === "number" ? (Number.isInteger(x) && x >= 0 ? x : null) : typeof x === "string" && /^\d{1,4}$/.test(x.trim()) ? Number(x) : null;
+  const vpStated = x => x !== null && x !== undefined;
   // Ordered steps: one deployment step, then every event in the order extracted.
   // Deployment-phase or round-0 events come first; otherwise the extractor's order stands.
   function steps(g) {
@@ -51,34 +54,73 @@
     for (const r of Array.isArray(g?.round_vp) ? g.round_vp : []) {
       const round = num(r?.round);
       if (!Number.isInteger(round)) continue;
-      const row = rounds.get(round) || rounds.set(round,{a:new Set(),b:new Set()}).get(round);
-      for (const k of ["a","b"]) if (num(r[k]) !== null) row[k].add(num(r[k]));
+      const row = rounds.get(round) || rounds.set(round,{a:new Set(),b:new Set(),bad:new Set()}).get(round);
+      for (const k of ["a","b"]) if (vpValue(r[k]) !== null) row[k].add(vpValue(r[k])); else if (vpStated(r[k])) row.bad.add(k);
     }
     const one = s => s.size === 1 ? [...s][0] : null;
     return [...rounds].sort((x,y) => x[0]-y[0]).map(([round,r]) => ({round,a:one(r.a),b:one(r.b),
-      ...(r.a.size > 1 || r.b.size > 1 ? {conflict:{a:[...r.a],b:[...r.b]}} : {})}));
+      ...(r.a.size > 1 || r.b.size > 1 ? {conflict:{a:[...r.a],b:[...r.b]}} : {}),
+      ...([...r.bad].some(k => !r[k].size) ? {invalid:[...r.bad].filter(k => !r[k].size)} : {})}));
+  }
+  /* Whether round_vp holds points earned in each round ("round") or the scoreboard after it ("running"). The record can say
+   * so (vp_basis), or the player was asked and the answer is kept on this device, or a number that goes down shows it can't
+   * be a running score. Otherwise null: two rounds or more are then not added up. */
+  const BASIS_KEY = "wh-replay-vp-basis-v1", gameIds = new WeakMap(), asked = {};
+  function gameKey(g) {
+    if (!records || !g) return null;
+    if (!gameIds.has(g)) gameIds.set(g, records.identity(g).gameId);
+    return gameIds.get(g);
+  }
+  const BASES = ["round","running"];
+  function answered(g) {
+    const k = gameKey(g); if (!k) return null;
+    if (BASES.includes(asked[k])) return asked[k];
+    try { const v = JSON.parse(root.localStorage.getItem(BASIS_KEY) || "{}")?.[k]; return BASES.includes(v) ? v : null; } catch (_) { return null; }
+  }
+  function answerBasis(g, basis) {
+    const k = gameKey(g); if (!k || !BASES.includes(basis)) return false;
+    asked[k] = basis;
+    try { root.localStorage.setItem(BASIS_KEY, JSON.stringify({...JSON.parse(root.localStorage.getItem(BASIS_KEY) || "{}"), [k]: basis})); return true; } catch (_) { return false; }
+  }
+  function scoreBasis(g, rows = roundScores(g)) {
+    if (BASES.includes(g?.vp_basis)) return g.vp_basis;
+    if (rows.length < 2) return null;
+    const falls = k => { const v = rows.map(r => r[k]).filter(x => x !== null); return v.some((x,i) => i && x < v[i-1]); };
+    return falls("a") || falls("b") ? "round" : answered(g);
   }
   // What is known when step i is on screen: scores of completed rounds and units
   // destroyed in completed rounds. The final result only at the last step.
-  function known(g, list, i) {
-    const s = list[i], last = i === list.length - 1, round = s.round;
+  // A record with no moves is a summary: its scores, losses and result wait for an explicit reveal.
+  const summaryOnly = list => list.length === 1;
+  function known(g, list, i, {revealed = false} = {}) {
+    const s = list[i], last = i === list.length - 1 && (revealed || !summaryOnly(list)), round = s.round;
     const done = r => last || (Number.isInteger(r) && r >= 0 && r < round);
     // Each side adds up on its own: one side's missing score never hides the other's.
-    const vp = {a: 0, b: 0, rounds: 0, partial: false, missing: {a: [], b: []}, conflicts: [], seen: {a: false, b: false}}, scored = new Set();
-    for (const r of roundScores(g).filter(r => done(r.round))) {
+    const vp = {a: 0, b: 0, rounds: 0, partial: false, missing: {a: [], b: []}, conflicts: [], invalid: {a: [], b: []}, seen: {a: false, b: false}}, scored = new Set();
+    const all = roundScores(g), rows = all.filter(r => done(r.round)), running = scoreBasis(g, all) === "running";
+    for (const r of rows) {
       scored.add(r.round);
       if (r.a !== null || r.b !== null) vp.rounds++;
       if (r.conflict) vp.conflicts.push(r.round);
-      for (const k of ["a", "b"]) if (r[k] === null) vp.missing[k].push(r.round); else { vp[k] += r[k]; vp.seen[k] = true; }
+      for (const k of r.invalid || []) vp.invalid[k].push(r.round);
+      for (const k of ["a", "b"]) if (r[k] === null) vp.missing[k].push(r.round); else {
+        if (running && r[k] < vp[k]) vp.invalid[k].push(r.round); // a scoreboard doesn't go down
+        vp[k] = running ? Math.max(vp[k], r[k]) : vp[k] + r[k]; vp.seen[k] = true;
+      }
     }
     for (let n = 1; n < round + (last ? 1 : 0); n++) if (!scored.has(n)) { vp.missing.a.push(n); vp.missing.b.push(n); }
-    vp.partial = !!(vp.missing.a.length || vp.missing.b.length);
+    // A scoreboard already holds the earlier rounds, so only rounds after its last reading are unknown.
+    if (running) for (const k of ["a", "b"]) { const at = Math.max(0, ...rows.filter(r => r[k] !== null).map(r => r.round)); vp.missing[k] = vp.missing[k].filter(r => r > at); }
+    // Two rounds or more of unknown kind have no total. The rounds are listed as recorded instead.
+    if (rows.filter(r => r.a !== null || r.b !== null).length > 1 && scoreBasis(g, all) === null)
+      Object.assign(vp, {withheld: true, a: null, b: null, recorded: rows.map(({round,a,b}) => ({round,a,b}))});
+    vp.partial = !!(vp.withheld || vp.missing.a.length || vp.missing.b.length);
     const destroyed = (Array.isArray(g?.destroyed) ? g.destroyed : []).filter(d => d && side(d.side) && str(d.unit) && done(int(d.round)))
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
-    if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false,missing:{a:[],b:[]},conflicts:[]});
+    if (s.score) Object.assign(vp,{...s.score,withheld:false,invalid:{a:[],b:[]},snapshot:true,partial:false,missing:{a:[],b:[]},conflicts:[]});
     const fin = g?.final || {};
     return {round, vp, destroyed, ...(s.commandPoints ? {commandPoints:{...s.commandPoints}} : {}),
-      final: last ? {a: num(fin.a), b: num(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
+      final: last ? {a: vpValue(fin.a), b: vpValue(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
   }
   // A unit's name without its model count.
   const bare = u => str(u, 120).replace(/^\d+\s*x?\s+/i, "").replace(/\s*\(.*\)$/, "").replace(/\s*[x×]\s*\d+$/i, "").trim();
@@ -92,7 +134,7 @@
     for (const e of list.slice(1,Math.max(0,cutoff) + 1)) if (e.side === k) add(e.unit);
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   }
-  function view(g, cutoff = 0, list = steps(g)) {
+  function view(g, cutoff = 0, list = steps(g), opts = {}) {
     const i = Math.min(list.length - 1, Math.max(0,Number.isInteger(cutoff) ? cutoff : 0));
     const frame = maps?.frame(g,list,i);
     const history = list.slice(0,i+1).map(({spatial,reserves,...e}) => reserves
@@ -102,7 +144,7 @@
       roster[k] = Array.isArray(g.armies?.[k]?.list) ? g.armies[k].list.filter(x => typeof x === "string") : [];
       choices[k] = units(g,k,i,list,frame);
     }
-    return {game:g.game, frame, history, known:known(g,list,i), choices, roster};
+    return {game:g.game, frame, history, known:known(g,list,i,opts), choices, roster};
   }
   function reference(g, rawEvent, mapRevision = "original") {
     const events = (g.events || []).filter(e => e && (str(e.event) || str(e.unit)));
@@ -154,9 +196,9 @@
     try {
       const url = new URL(g.source_url), time = s.ts.replace(/^\[|\]$/g,"");
       if (url.protocol === "https:" && /^(www\.)?(youtube\.com|youtu\.be)$/.test(url.hostname) &&
-          /^\d{1,3}:[0-5]\d(?::[0-5]\d)?$/.test(time)) {
-        url.searchParams.set("t",time.split(":").reduce((a,n) => 60*a + Number(n),0) + "s");
-        return '<a href="' + esc(url.href) + '" rel="noreferrer" target="_blank">' + label + '</a>';
+          /^\d{1,3}:[0-5]\d(?::[0-5]\d)?(?:[.,]\d{1,3})?$/.test(time)) {
+        url.searchParams.set("t",time.replace(/[.,]\d+$/,"").split(":").reduce((a,n) => 60*a + Number(n),0) + "s");
+        return '<a href="' + esc(url.href) + '" rel="noreferrer" target="_blank" data-video-jump>' + label + ' · watch it</a>';
       }
     } catch { /* transcript without a source URL */ }
     return label;
@@ -185,10 +227,12 @@
     let allowed, decision, timer = null, destroyed = false, pausedAt = null;
     const ref = n => ({...identity, mapRevision:review?.current.id || "original",
       eventId:list[n].eventId, cutoffId:list[n-1]?.eventId || "start"});
-    let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
+    let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null, traceOn = false, focusObjective = null;
+    const unlinked = new Set(); // corrections the player chose to leave on the earlier map, this visit
     // While guessing: the furthest move shown, where a longer jump was heading, and guesses set aside.
     let reached = 0, leap = null;
-    const drafts = new Map();
+    const drafts = new Map(), summary = summaryOnly(list);
+    let revealed = false;
     const tally = {tried: 0, unit: 0};
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
       ${practice ? '<p class="src" data-practice-heading>Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' :
@@ -225,7 +269,7 @@
       <div data-camera-host></div>
       <div data-step-map></div>
       <div data-editor></div><div class="src" role="status" data-save-status></div>
-      <div data-conflict></div>
+      <div data-conflict></div><div data-orphans></div>
     </div>`;
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
     const camera = root.WHGameCamera?.create(box.querySelector("[data-camera-host]"));
@@ -287,19 +331,22 @@
     const leapNote = () => leap === null ? "" : `You asked for ${list[leap].round ? "round " + list[leap].round : "deployment"}${leap === list.length - 1 ? ", the end" : ""}. The moves in between haven't been shown yet, so this one comes first.`;
     // One side's running score, with what the record leaves open said next to it.
     function sideScore(vp, k) {
-      const gaps = vp.missing[k].filter(r => !vp.conflicts.includes(r)), clash = vp.conflicts.filter(r => vp.missing[k].includes(r));
+      const bad = vp.invalid[k], gaps = vp.missing[k].filter(r => !vp.conflicts.includes(r) && !bad.includes(r)), clash = vp.conflicts.filter(r => vp.missing[k].includes(r));
       const known = vp.seen[k];
       const say = rs => "round" + (rs.length > 1 ? "s " : " ") + rs.join(", ");
-      const notes = [gaps.length && say(gaps) + " unknown", clash.length && say(clash) + " recorded two ways"].filter(Boolean).join("; ");
-      return esc(names[k.toUpperCase()]) + " " + (known ? vp[k] : "unknown") + (notes && (known || clash.length) ? " (" + notes + ")" : "");
+      const notes = [gaps.length && say(gaps) + " unknown", clash.length && say(clash) + " recorded two ways", bad.length && say(bad) + " not a usable score"].filter(Boolean).join("; ");
+      return esc(names[k.toUpperCase()]) + " " + (known ? vp[k] : "unknown") + (notes && (known || clash.length || bad.length) ? " (" + notes + ")" : "");
     }
     function knownHTML(k) {
       const s = list[i], done = Math.max(1, i === list.length - 1 ? s.round : s.round - 1);
-      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds || k.vp.conflicts.length ? `${sideScore(k.vp, "a")} · ${sideScore(k.vp, "b")} after ${done} round${done === 1 ? "" : "s"}` : "No completed round scores yet";
+      if (summary && !revealed) return `<p data-summary-only><b>Summary only</b> · No moves were recorded for this game, so there is nothing to step through.</p><button type="button" class="go sm" data-reveal-result>Reveal result</button>`;
+      const rows = rs => rs.map(r => `round ${r.round} ${esc(names.A)} ${r.a ?? "unknown"}, ${esc(names.B)} ${r.b ?? "unknown"}`).join(" · ");
+      const vp = k.vp.withheld ? `No total yet. Recorded: ${rows(k.vp.recorded)}.</p><div data-basis-ask role="group" aria-label="What these scores are"><p>Are these the points from each round, or the scoreboard after each round?</p><button type="button" class="lnk" data-basis="round">Points from each round</button> <button type="button" class="lnk" data-basis="running">The running score</button></div><p hidden>` :
+        k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds || k.vp.conflicts.length || k.vp.invalid.a.length || k.vp.invalid.b.length ? `${sideScore(k.vp, "a")} · ${sideScore(k.vp, "b")} after ${done} round${done === 1 ? "" : "s"}` : "No completed round scores yet";
       const lost = k.destroyed.length ? k.destroyed.map(d => `${esc(d.unit)} (${who(d.side)}, round ${d.round ?? "?"})`).join(" · ") : "None yet";
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
-      return `<p class="src">Move ${i + 1}${guide && practice ? "" : " of "+list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
+      return `<p class="src">${summary ? "Summary only" : `Move ${i + 1}${guide && practice ? "" : " of "+list.length}${s.round ? " · round " + s.round : ""}`}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
     }
     function openInspector() {
       stop();
@@ -389,7 +436,8 @@
       const active = restoreFocus ? [...host.querySelectorAll(selector)].indexOf(restoreFocus) : -1;
       if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
       const selected = focusUnit || frame.action?.actorId;
-      host.innerHTML = root.WHGameMapView.render(frame, {focus:selected});
+      host.innerHTML = root.WHGameMapView.render(frame, {focus:selected, trace:traceOn, objective:focusObjective, jump:!practice,
+        link:at => !practice && list[at]?.ts ? timestamp(list[at],g) : ""});
       if (source.simulation && root.WHGameInterchange) {
         const snapshot = drawModels(host,selected);
         host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(source,i,selected,snapshot));
@@ -420,11 +468,12 @@
             conflict.append(b);
           }
         }
+        drawOrphans(pending !== null || changed || versions.length > 1);
         if (pending !== null || changed || versions.length > 1) {
           frameReview?.clear();
           editor.replaceChildren();
         }
-        else editorUI = root.WHGameMapEditor.mount(editor,{mapHost:host,frame,focus:focusUnit,step:list[i],
+        else editorUI = root.WHGameMapEditor.mount(editor,{mapHost:host,frame,focus:focusUnit,step:list[i],history:allowed.history,
           frameReview,stop,
           edits:review.current.edits,canUndo:review.canUndo,canRedo:review.canRedo,
           save:edits => amend(() => review.save(edits,list[i])),undo:() => amend(review.undo),redo:() => amend(review.redo)});
@@ -433,6 +482,33 @@
         scrolls().forEach((p,n) => { p.scrollTop = offsets[n] || 0; });
         host.querySelectorAll(selector)[active]?.focus({preventScroll:true});
       }
+    }
+    // Corrections made on the earlier extraction whose move changed (#122). One at a time, and only moves already shown.
+    function drawOrphans(off) {
+      const host = box.querySelector("[data-orphans]"); if (!host) return;
+      const found = off || !opts.earlier ? null : review.orphans(opts.earlier,i);
+      const was = host.querySelector("details")?.open;
+      if (!found || !(found.rows.length || found.later || found.board)) { host.replaceChildren(); return; }
+      const open = found.rows.filter(r => !unlinked.has(r.observation.id)), kinds = {position:"Location",status:"Status",control:"Control","objective-position":"Marker location",health:"Health"};
+      const value = v => Array.isArray(v) ? v.join(", ") + " inches" : v && typeof v === "object" ? Object.entries(v).map(p => p.join(" ")).join(", ") : v ?? "unknown";
+      host.innerHTML = `<details class="pip-card" data-orphan-list ${was ? "open" : ""}><summary>Corrections from the earlier extraction to place · ${open.length}</summary>
+        <p class="src">Their move changed when the transcript was read again. Pick where each belongs, or leave it. The earlier map and your bookmarks stay as they are, and Undo map edit takes a link back.</p>
+        ${found.rows.map((r,n) => `<div class="pip-note" data-orphan="${n}"><b>${esc(kinds[r.observation.kind])} · ${esc(value(r.observation.value))}</b> · ${esc(r.subject.name)}${r.subject.side ? " · " + who(r.subject.side) : ""}
+          <p class="src">Was at ${esc([r.from.round ? "round " + r.from.round : "deployment",r.from.phase,r.from.ts].filter(Boolean).join(" · "))} · ${esc(r.observation.evidence)}</p>
+          ${unlinked.has(r.observation.id) ? '<p class="src">Left on the earlier map.</p><button type="button" class="lnk" data-orphan-again>Choose a move after all</button>' :
+          r.options.length ? `<label>Belongs to<select data-orphan-event><option value="">Choose a move</option>${r.options.flatMap(o => o.subjects.map(s =>
+            `<option value="${esc(o.event.eventId + "|" + s.id)}">${esc(["Step " + (o.step+1),o.event.round ? "R" + o.event.round : "",o.event.phase,o.event.ts,(s.number + " · " + s.name),o.event.event].filter(Boolean).join(" · ").slice(0,140))}</option>`)).join("")}</select></label>
+            <div class="coach-bar"><button type="button" class="go sm" data-orphan-link disabled>Link to this move</button>
+            <button type="button" class="lnk" data-orphan-leave>Leave unlinked</button></div>` : '<p class="src">No move in this extraction names it. It stays on the earlier map.</p>'}</div>`).join("")}
+        ${found.later ? `<p class="src">${found.later} more ${found.later === 1 ? "is" : "are"} about a later point. Step on to place ${found.later === 1 ? "it" : "them"}.</p>` : ""}
+        ${found.board ? '<p class="src">The board size you supplied was not carried over. Supply it again at Start.</p>' : ""}</details>`;
+      host.querySelectorAll("[data-orphan]").forEach(el => {
+        const r = found.rows[+el.dataset.orphan], pick = el.querySelector("[data-orphan-event]"), link = el.querySelector("[data-orphan-link]");
+        if (pick) pick.onchange = () => { link.disabled = !pick.value; };
+        if (link) link.onclick = () => { if (!pick.value) return; const [event,subject] = pick.value.split("|"); amend(() => review.link(r.observation,event,subject,i)); };
+        const flip = el.querySelector("[data-orphan-leave],[data-orphan-again]");
+        if (flip) flip.onclick = () => { const id = r.observation.id; if (!unlinked.delete(id)) unlinked.add(id); drawOrphans(false); host.querySelector("summary")?.focus({preventScroll:true}); };
+      });
     }
     function amend(fn) {
       stop();
@@ -509,7 +585,8 @@
       el.closest("#replay-open")?.scrollIntoView?.({block:"start"});
     }
     function draw(focus) {
-      allowed = view(g,i,list);
+      allowed = view(g,i,list,{revealed});
+      opts.shown?.(i);
       const s = allowed.history[i];
       body.hidden = false;
       if (pending !== null) {
@@ -558,7 +635,12 @@
       i = pending; pending = leap = null; draw(false);
       const verdict = skip ? "Skipped, so not graded." : !grade ? "No unit picked." : grade.right === null ? `Not graded: ${esc(grade.why)}. You picked ${esc(pick.label)}.` :
         grade.right ? "You named the unit." : "Not the unit you picked (" + esc(pick.label) + ").";
-      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
+      // A miss is about reading the opponent, not about choosing well. Offer the same position as a decision (#129);
+      // a guess that could not be graded says nothing either way, so it offers nothing.
+      const miss = grade && grade.right === false && opts.practise;
+      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>${miss ?
+        '<p class="src" data-miss>A different guess is not a mistake in play. <button type="button" class="lnk" data-miss-practise>Plan this position yourself</button></p>' : ""}`);
+      if (miss) { const at = i; body.querySelector("[data-miss-practise]").onclick = () => { stop(); opts.practise(at,review?.current.id,{missed:true}); }; }
       box.focus({preventScroll: true});
     }
     // Leave a pending guess, keeping what was typed for when the player comes back to it.
@@ -600,10 +682,29 @@
     box.addEventListener("click", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && box.contains(unit)) { focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
+      const marker = e.target.closest("[data-game-map-objective]");
+      if (marker) { openObjective(marker.dataset.gameMapObjective); return; }
       const b = e.target.closest("button");
       if (!b || !box.contains(b)) return;
-      if (b.dataset.stepGo) go(b.dataset.stepGo);
+      if (b.dataset.revealResult !== undefined) {
+        revealed = true; draw(false);
+        if (identity) root.WHGameDecision?.seen(g.game,{...identity,mapRevision:review?.current.id || "original",eventId:"all",cutoffId:"start"});
+        info.setAttribute("tabindex","-1"); info.focus({preventScroll:true});
+      }
+      else if (b.dataset.basis) { answerBasis(source,b.dataset.basis); draw(false); info.setAttribute("tabindex","-1"); info.focus({preventScroll:true}); }
+      else if (b.dataset.stepGo) go(b.dataset.stepGo);
       else if (b.dataset.stepRound !== undefined) go(list.findIndex(s => s.round === +b.dataset.stepRound));
+    });
+    function openObjective(id) {
+      stop(); focusObjective = id; drawMap();
+      const row = [...box.querySelectorAll("[data-game-map-history]")].find(d => d.dataset.gameMapHistory === id);
+      if (!row) return;
+      row.querySelector("summary").focus({preventScroll:true}); row.scrollIntoView?.({block:"nearest"});
+    }
+    box.addEventListener("change", e => {
+      if (!e.target.matches("[data-game-map-trace]")) return;
+      traceOn = e.target.checked; stop(); drawMap();
+      box.querySelector("[data-game-map-trace]")?.focus({preventScroll:true});
     });
     const groups = [];
     if (!practice) for (const [n,s] of list.entries()) {
@@ -659,6 +760,8 @@
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
+      const marker = e.target.closest("[data-game-map-objective]");
+      if (marker && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openObjective(marker.dataset.gameMapObjective); return; }
       if (practice || e.defaultPrevented || e.target.closest("input,select,textarea,[data-camera-host],[data-editor],[data-model-inspector]")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); go("next"); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go("prev"); }
@@ -704,7 +807,7 @@
     return {steps:list, stop, retryMove, retrySequence, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
-  const api = {steps, roundScores, gradeGuess, guessOptions, known, units, matches, view, reference, decisions, render};
+  const api = {steps, vpValue, scoreBasis, answerBasis, BASIS_KEY, roundScores, gradeGuess, guessOptions, known, units, matches, view, reference, decisions, render};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameStepper = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

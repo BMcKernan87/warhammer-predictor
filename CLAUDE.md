@@ -20,12 +20,12 @@ Confirmed 2026-12-07 with Python 3.13 and Node 22.
 pip install -e ".[dev]"
 python -m pytest                                    # 61 tests
 npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0   # once; same pin as CI
-for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 207 scripts
+for f in tests/js/*.test.js; do NODE_PATH=/tmp/wh-ui/node_modules node "$f" || exit 1; done   # 214 scripts
 ```
 
-- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (78 of them; `grep -l jsdom tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
+- jsdom is pinned in `.github/workflows/ci.yml`, not in a `package.json`; the UI tests that need it (87 of them; `grep -lE "jsdom|fixtures/page" tests/js/*.test.js` lists them) fail without it. Keep the local pin in step with CI.
 - No committed test needs the compiled rules bundle or `data/private/`; they use synthetic fixtures and `data/decision_points/`.
-- CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run and the decision-point replay.
+- CI (`.github/workflows/ci.yml`) also runs a synthetic-data smoke run, the decision-point replay and, in a real browser, `tools/journeys.js` (local run: put both jsdom and Playwright on `NODE_PATH`).
 
 ## Rules bundle and local preview
 

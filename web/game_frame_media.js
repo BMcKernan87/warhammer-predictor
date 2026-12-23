@@ -74,7 +74,7 @@
       check(!file.name?.includes(id), "This game is kept private for the blind evaluation.");
     check(!signal?.aborted,closedError);
     check(root.crypto?.subtle, "Use a secure browser context to identify a frame.");
-    let media, url, video, duration, closed = false, cancel;
+    let media, url, video, duration, clipId, closed = false, cancel;
     function clearListeners() {
       if (media) media.onerror = media.onseeked = media.onload = media.onloadedmetadata = null;
     }
@@ -138,6 +138,14 @@
         if (video) {
           check(Number.isFinite(duration) && duration > 0, "Use a clip with a known duration or choose a screenshot.");
           dimensions(media.videoWidth,media.videoHeight);
+          // Recognise the same clip after a reload without keeping its name or any of it (#128).
+          // Without it the review can't be resumed later, which is no reason to refuse the clip.
+          try {
+          const ends = new Uint8Array([...new Uint8Array(bytes.slice(0,65536)),
+            ...new Uint8Array(await file.slice(Math.max(0,file.size-65536)).arrayBuffer()),
+            ...new root.TextEncoder().encode(file.size + "|" + duration)]);
+          clipId = Array.from(new Uint8Array(await root.crypto.subtle.digest("SHA-256",ends)), x => x.toString(16).padStart(2,"0")).join("");
+          } catch { clipId = undefined; }
         }
       });
     } catch (err) { destroy(); throw err; }
@@ -170,7 +178,7 @@
         throw new FrameError(decodeError);
       });
     }
-    return {kind:video ? "video" : "image",duration,read,destroy};
+    return {kind:video ? "video" : "image",duration,read,destroy,...(clipId ? {clipId} : {})};
   }
   const api = {open};
   if (typeof module !== "undefined" && module.exports) module.exports = api;

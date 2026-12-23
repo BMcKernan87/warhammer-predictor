@@ -29,11 +29,11 @@
   const search = (list, query) => { const words = fold(query).split(/\s+/).filter(Boolean); return list.filter(r => words.every(w => r.text.includes(w))); };
   const label = r => `${r.date}${r.opponent ? " · into " + r.opponent : " · opponent not recorded"} · ${r.past ? r.g.result ? word(r.g.result) : "no result yet" : "still to play"}`;
 
-  function listHTML(list, open, all) {
+  function listHTML(list, open, all, more = "data-review-all") {
     const shown = all ? list : list.slice(0, PAGE);
     if (!list.length) return '<p class="note">No game matches. Try a date such as 2026-12, an army or a unit from your list.</p>';
     return `<ul class="plan">${shown.map(r => `<li><button type="button" class="lnk" data-review-open="${esc(r.id)}"${r.id === open ? ' aria-current="true"' : ""}>${esc(label(r))}</button>${r.army ? ` <span class="src">${esc(r.army)}</span>` : ""}${r.todo.length ? ` <span class="src">· to do: ${esc(r.todo.join(", "))}</span>` : ""}</li>`).join("")}</ul>
-      ${list.length > shown.length ? `<button type="button" class="lnk" data-review-all>Show all ${list.length}</button>` : ""}`;
+      ${list.length > shown.length ? `<button type="button" class="lnk" ${more}>Show all ${list.length}</button>` : ""}`;
   }
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
   const key = a => a ? a.id + "|" + a.v : "";
@@ -63,7 +63,7 @@
         <details><summary>Correct the details</summary><form data-review-fix="${esc(pick.id)}" class="pip-fields">${fields(S, game, pick.g)}<div class="tools"><button type="submit" class="go sm">Save the correction</button></div></form></details>
         ${parts.review(pick.g)}
         <button type="button" class="lnk" data-review-close>Close this game</button></div>` : ""}
-      ${todo.length ? `<div class="pip-card" data-review-todo><h3>Unfinished reviews · ${todo.length}</h3>${listHTML(todo, ui.open, false).replace(/<button type="button" class="lnk" data-review-all>.*?<\/button>/, "")}</div>` : ""}
+      ${todo.length ? `<div class="pip-card" data-review-todo><h3>Unfinished reviews · ${todo.length}</h3>${listHTML(todo, ui.open, ui.allTodo, "data-review-alltodo")}</div>` : ""}
       <div class="pip-card"><h3>My games · ${all.length}</h3>
         ${all.length ? `<label>Search by date, opponent or army<input type="search" data-review-search value="${esc(ui.query)}" autocomplete="off"></label>
         <div data-review-list>${listHTML(search(all, ui.query), ui.open, ui.all)}</div>` : '<p class="note">No games saved yet. Log one above.</p>'}</div>

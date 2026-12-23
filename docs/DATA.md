@@ -2041,3 +2041,37 @@ both builds had a full screen for each item, so ours stays and only what the oth
 - **Smaller.** An unfinished question reopens on its side. Review offers "Study this replay". The game's plan shows without a bookmark. The page behind the paste dialog is out of reach of screen readers while it is open.
 
 Left out: its separate trade panel, next-step panel, review page, table board, replay loader and grading menu, which do the same jobs as ours. Prompt version `pip-tactical-24`.
+
+## Website burndown, items 101 to 150 (2026-12-23)
+
+The second list of fixes (`Pip_Website_Burndown_051-150.md`), items 101 to 150. Each acceptance check is a committed test. The tactical prompt keeps its
+wording, so the version stays `pip-tactical-24`; what is left out of it is the player's choice (item 139).
+
+- **Table and review, 101 to 110** (`score_sheet.js`, `score_view.js`, `tabletop.js`, `postgame.js`, `review_space.js`, `today.js`; `table_review.test.js`). A command
+  point change counts once per window. A bookmark is finished in place, and a score nobody recorded shows as unknown, not 0. Reported rolls are held against the
+  dice used. Future games stay out of results, trends use the games in view, and only like amounts of play are compared.
+- **Battle reports, 111 to 120** (`captions.js`, `quote_check.js`, `game_join.js`, `game_import.js`, `game_stepper.js`, `full_backup.js`; `battle_reports.test.js`). Impossible
+  victory points are refused. Running totals and points earned are told apart. Results stay hidden on every import route. A long report is rejoined into one game. SRT and WebVTT are
+  read, and a map quote has to be in the transcript.
+- **Map and video, 121 to 130** (`game_map*.js`, `game_frame_*.js`, `game_reviews.js`, `live_board.js`; `map_video.test.js`). Positions carry the event they belong to,
+  with a trail for each squad and a history for each objective. The rules data has no base sizes, so a landing is checked for every base only when the player types the size; otherwise the page
+  says "Footprint unknown". Where a scan of a video stopped is kept in this browser (`wh-frame-queue-v1`).
+- **Forecasts, 131 to 137** (`forecast_ledger.js`, `app2.js`; `forecast_groups.test.js`).
+  - A recorded result, a draw included, protects a forecast from removal.
+  - The three chances have to add up to 100%, give or take 2 points for rounding, which is said. A correction is kept beside the locked numbers, and counts as made after the game once the result is in.
+  - An even split at the top picks nobody. Two forecasts of one battle count once: the last one locked before play, or the first one if none was.
+  - The main table holds only forecasts known to be made before play: locked before the start the player gives, or on an earlier day than the record's date. Later and unknown ones are shown apart.
+    **Forecasts already in the ledger have no start time, so they move to "Kept apart" until one is given or a dated record settles it.**
+  - A grade changes the totals only once it is stored. The comparison can be read by game system and rules date.
+- **AI settings, 138 to 140** (`llm.js`, `outgoing.js`; `ai_settings.test.js`). At Claude's limit the page asks before it sends the request to ChatGPT. The other choices are always send and never
+  send (`llm-switch`). The assistant that answered is stored with a locked forecast. "See what is sent to the assistant" lists the parts and the exact text, and the player's own notes and unread list lines can be left
+  out of every request. Saving, changing and forgetting a key are read back and reported as they are; "for this visit only" stores nothing. A key is taken out of any error message.
+- **Navigation and access, 141 to 149** (`next_step.js`, `roster_review.js`, `nav_groups.js`, `live_board.js`, `prep.js`, `index.html`; `access.test.js`, `access_board.test.js`). "Add opponent" opens the empty side.
+  Each squad without a price has its own link. A total is marked as updating from the first keystroke, and whoever asked for an older reading waits for the newest one. A group is placed by typing inches, and board edits
+  can be undone (kept until the page closes). The phone's More sheet holds the keyboard. A failed faction file is named and fetched again alone. The battle card prints on one Letter or A4 sheet, or says it is too long.
+- **Real browser, 150** (`tools/journeys.js`, job `browser` in CI). The four list cases, the keyboard, a saved game and the printed card, in Chromium at 390px and 1280px with made-up data. A second run with a wrong subtotal has to fail.
+- **Earlier items built because 150 runs them, 51 to 54** (`listparse.js`). A bullet with a price that names a datasheet is a squad. Two datasheets joined by "and" are split once the player confirms. A count of 0 is flagged and left out.
+  "Warboss leading Boyz" with squads of different sizes asks which; the answer is written as "leading the 20 Boyz", which survives reordering, and until then the first squad stands in. A size the list doesn't give is labelled as assumed.
+  On the 162 real lists at hand (87 for 40K, 75 for Age of Sigmar) nothing is read differently.
+
+Not tried: a real long report, a real video, a real move from Claude to ChatGPT, and a paper print.
