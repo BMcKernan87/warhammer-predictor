@@ -141,6 +141,18 @@
         <p class="src">Reference profiles from the delivery tool (twin killsaws, Riled up, fights after charging). Contact chance is separate: check the charge you need in the delivery tool. Points come from the loaded rules export only.</p></div>`;
     } catch (_) { return ""; }
   }
+  function fieldTests(x, groups) {
+    const select = (r,key,label,options = ["yes","no"]) => `<label>${label}<select data-field="${key}"><option value="">Unknown</option>${options.map(v=>
+      `<option value="${v}"${r[key] === v ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+    const count = (label,v) => `${label} ${v.yes} yes, ${v.no} no, ${v.unknown} unknown`;
+    return groups.map(g=>`<h4>${g.side === "before" ? "Before" : "After"} · ${esc(g.name)} v${g.v}</h4>
+      <p class="src">${g.rows.length} finished at the table · ${g.simulated} simulations excluded. Turn order · ${g.order.first} first, ${g.order.second} second, ${g.order.unknown} unknown.
+      ${count("Reached combat",g.combat)} · ${count("Job done",g.job)} · ${count("Lost a scoring option",g.lost)}.</p>
+      ${g.rows.map(r=>`<details data-field-game="${esc(r.id)}"><summary>${esc(r.date)} · ${esc(r.opponent || "Game")} · ${esc(r.order || "order unknown")}</summary>
+        <div class="pip-fields">${select(r,"order","Turn order",["first","second"])}${select(r,"combat","Reached combat?")}${select(r,"job","Completed its job?")}${select(r,"lost","Lost a scoring option?")}
+        <label>Which scorer or objective did you give up?<input data-field="note" maxlength="200" value="${esc(r.note)}"></label></div>
+        <button class="lnk" type="button" data-field-save="${esc(x.id)}">Save table observations</button><p role="status"></p></details>`).join("")}`).join("");
+  }
   function tracking(c, x) {
     const answers = R().attempts?.(c.game).filter(a => a.at >= x.created).length || 0;
     const T = R().experimentRecord?.(x.id);
@@ -152,6 +164,7 @@
     const t = r => `${r.n} finished game${r.n === 1 ? "" : "s"}${r.n ? " · " + r.win + "-" + r.loss + "-" + r.draw + " (win-loss-draw)" : ""}${r.played > r.n ? ` · ${r.played - r.n} played without a result` : ""}${r.scheduled ? ` · ${r.scheduled} still to play` : ""}`;
     return `${T.version != null ? `<p data-exp-games><b>With the new list (v${T.version})</b> · ${t(T.withList)}${T.withList.graded ? ` · goal rated in ${T.withList.graded}` : ""}.</p>` : `<p class="src">The new list is not a saved army version yet. Save it as your army to see the games played with it.</p>`}
       <p class="src">Wider context, not evidence for this change${T.army ? " · any " + esc(T.army.faction) + " list" : ""} since it started · ${t(T.since)} · ${answers} practice answer${answers === 1 ? "" : "s"}.</p>
+      ${fieldTests(x,T.comparisons || [])}
       ${T.lessons.length ? `<p class="src">Lessons since: ${T.lessons.map(l => esc(l.date + ": " + l.lesson)).join(" · ")}</p>` : ""}
       <p class="src">${T.enough ? "Results are what happened in these games; turn order, opponents and dice differ from game to game." : "Too few finished games with the new list to tell whether the change helps (" + (T.withList?.n || 0) + " of at least " + T.need + "). Add an observation after each game."}</p>`;
   }
@@ -231,6 +244,13 @@
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b || !el.contains(b)) return;
       const d = b.dataset;
+      if (d.fieldSave) {
+        const box = b.closest("[data-field-game]");
+        const facts = Object.fromEntries([...box.querySelectorAll("[data-field]")].map(f=>[f.dataset.field,f.value]));
+        if (R().saveFieldTest(d.fieldSave,box.dataset.fieldGame,facts)) { ui.expOpen=d.fieldSave; draw(); }
+        else box.querySelector("[role=status]").textContent = "Check the game result and linked version before saving.";
+        return;
+      }
       if (d.prepSession !== undefined) { ui.open = {kind: "session"}; ui.session = null; draw(); return; }
       if (d.prepPlay) { const p = PF().byId(d.prepPlay); ui.open = {kind: "form", b: {opponentId: p.id}, opp: p.plan + " · " + p.faction}; draw(); }
       else if (d.prepCustomgo !== undefined) { const v = el.querySelector("[data-prep-custom]").value.trim(); if (v) { ui.open = {kind: "form", b: null, opp: v}; draw(); } }

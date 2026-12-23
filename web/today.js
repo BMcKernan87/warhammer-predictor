@@ -313,8 +313,8 @@
     const date = String(idx[c.game].last_update || "");
     const ids = c.game === "aos" && act.faction === "Orruk Warclans" ? ["IJ", "KB"] : null;
     const sha = (idx[c.game].factions || []).filter(f => ids ? ids.includes(f.id) : f.faction === act.faction).map(f => f.sha256).join("+") || date;
-    const texts = R().armies(c.game).filter(a => a.faction === act.faction).map(a => a.versions.at(-1)?.text || "");
-    const names = RW.namesIn(texts, data), old = R().rulesSeen(c.game, act.faction);
+    const texts = R().armies(c.game).filter(a => a.faction === act.faction).flatMap(a => a.versions.map(v => v.text || ""));
+    const names = RW.namesIn(texts, {...data, game:c.game}), old = R().rulesSeen(c.game, act.faction);
     const snap = RW.snapshot(data, names, sha, date);
     const olderCount = RW.older([...R().playbooks(c.game), ...R().attempts(c.game)], date);
     const tail = olderCount ? `<p class="src">${olderCount} saved answer${olderCount === 1 ? "" : "s"} or playbook${olderCount === 1 ? "" : "s"} used an older rules export and keep that date.</p>` : "";
@@ -324,7 +324,7 @@
       return;
     }
     if (old.sha === sha) {
-      if (names.some(n => !(n in old.units))) R().setRulesSeen(c.game, act.faction, {...snap, units: {...old.units, ...snap.units}});
+      if (!old.stats || names.some(n => !(n in old.units))) R().setRulesSeen(c.game, act.faction, {...snap, units: {...old.units, ...snap.units},stats:{...old.stats,...snap.stats}});
       host.innerHTML = tail ? `<div class="pip-card" data-rules-watch="same"><h3>Rules changes · ${esc(act.faction)}</h3><p class="src">No change since rules data ${esc(old.date || date)}.</p>${tail}</div>` : "";
       return;
     }
@@ -335,7 +335,8 @@
     host.innerHTML = `<div class="pip-card" data-rules-watch="changed"><h3>Rules changes · ${esc(act.faction)}</h3>
       <p>New rules data ${esc(date)} (last acknowledged ${esc(old.date || "unknown")}). ${units.length ? `${d.changed.length} of your units changed${d.removed.length ? `, ${d.removed.length} no longer in the export` : ""}.` : "None of your units changed."}</p>
       ${units.length ? `<p>${d.changed.map(esc).join(", ")}${d.removed.length ? ` · removed: ${d.removed.map(esc).join(", ")}` : ""}</p>` : ""}
-      ${hits.length ? `<p><b>Check these</b></p><ul>${hits.map(h => `<li>${esc(h.kind)} · ${esc(h.label)} <span class="src">${h.units.map(esc).join(", ")}</span></li>`).join("")}</ul>` : ""}
+      ${(d.details || []).map(x => `<p>${esc(x.name)} · ${esc(x.field)} · ${esc(x.from ?? "—")} → ${esc(x.to ?? "—")}</p>`).join("")}
+      ${hits.length ? `<p><b>Check these</b></p><ul>${hits.map(h => `<li>${esc(h.kind)} · ${h.id ? `<button type="button" class="lnk" data-today-loadv="${esc(h.v)}" data-watch-army="${esc(h.id)}">${esc(h.label)}</button>` : esc(h.label)} <span class="src">${h.units.map(esc).join(", ")}</span></li>`).join("")}</ul>` : ""}
       <p class="src">A change means the datasheet text, points or profile differs; open the unit to see what. Nothing here was rewritten.</p>${tail}
       <div class="tools"><button type="button" class="lnk" data-rules-ack>Mark as checked</button></div></div>`;
     host.querySelector("[data-rules-ack]").onclick = () => { R().setRulesSeen(c.game, act.faction, snap); host.innerHTML = `<p class="src">Marked as checked for rules data ${esc(date)}.</p>`; };
@@ -523,7 +524,7 @@
         if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
-      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); redraw(); }
+      else if (d.todayLoadv) { const a = d.watchArmy ? R().armies(c.game).find(x=>x.id === d.watchArmy) : R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); redraw(); }
       else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? (r.attempts || r.armies || r.games ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." : "Copy merged back in · nothing in it was missing here.") + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
       else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
       else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }

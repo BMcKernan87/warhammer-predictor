@@ -56,3 +56,20 @@ test("pages say how many games and when they are too few", () => {
   assert.match(src("prep.js"), /With the new list \(v\$\{T\.version\}\)/);
   assert.match(src("today.js"), /new positions: " \+ r\.newRight \+ " of " \+ r\.newAnswers/);
 });
+
+test("86: three versus five Meganobz field observations by version, separate from simulations",()=>{
+  const s=store(), before="Nazdreg leading 3 Meganobz",after="Nazdreg leading 5 Meganobz";
+  const x=s.saveExperiment({game:"40k",faction:"Orks",hypothesis:"Extra models reach combat",before,after});
+  const save=text=>s.saveArmy({game:"40k",faction:"Orks",name:"Bully Boyz",text});
+  save(before);
+  const a=s.saveGame({game:"40k",result:"win"});
+  save(after);
+  const b=s.saveGame({game:"40k",result:"loss"}),sim=s.saveGame({game:"40k",result:"win",simulated:true});
+  assert.ok(s.saveFieldTest(x.id,a.id,{order:"second",combat:"yes",job:"no",lost:"no"}));
+  assert.ok(s.saveFieldTest(x.id,b.id,{order:"first",job:"yes",lost:"yes",note:"Home scorer"}));
+  assert.equal(s.saveFieldTest(x.id,sim.id,{}),false);
+  const t=store();assert.ok(t.importText(s.exportText()).ok);
+  const [one,two]=t.experimentRecord(x.id).comparisons;
+  assert.deepEqual([one.combat.yes,one.order.second,one.job.no,one.lost.no],[1,1,1,1]);
+  assert.deepEqual([two.combat.unknown,two.simulated,two.rows[0].note,two.order.first,two.lost.yes],[1,1,"Home scorer",1,1]);
+});

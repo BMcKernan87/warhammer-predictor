@@ -40,3 +40,18 @@ test("the record keeps acknowledged snapshots per system and faction", () => {
   assert.equal(s.rulesSeen("aos", "Necrons"), null);
   assert.equal(s.setRulesSeen("chess", "Necrons", {units: {}}), false);
 });
+
+test("89–90: stable stats with prior values, parsed attachments and exact versions",()=>{
+  const army={id:"x",name:"Orks",game:"40k",versions:[{v:1,text:"Warboss leading 10 Boyz"},{v:2,text:"5 Meganobz"}]};
+  const names=["Warboss","Boyz","Meganobz","Nobz"];
+  assert.deepEqual(RW.affected(names,{armies:[army]}).map(h=>[h.id,h.v,h.units]),[["x",1,["Boyz","Warboss"]],["x",2,["Meganobz"]]]);
+  const stats={cost:190,move:12,control:2}, n="Blood Knights";
+  const data=stats=>({game:"aos",units:[{name:n,stats}]});
+  const snap=RW.snapshot(data(stats),[n]);
+  assert.deepEqual(RW.diff(snap,data({move:12,control:2,cost:190}),[n]).changed,[]);
+  for(const [field,to] of Object.entries({cost:210,move:10,control:3})) {
+    const d=RW.diff(snap,data({...stats,[field]:to}),[n]);
+    assert.deepEqual(d.details,[{name:n,field,from:stats[field],to}]);
+  }
+  assert.equal(snap.stats[n].cost,190);
+});

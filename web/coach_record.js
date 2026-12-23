@@ -1068,8 +1068,10 @@
         if (!GAMES.includes(game) || !str(faction, 80) || !isObj(snap) || !isObj(snap.units) || Object.keys(snap.units).length > 200) return false;
         const units = {};
         for (const [k, v] of Object.entries(snap.units)) if (str(k, 120) && /^[0-9a-f]{1,16}$/.test(String(v))) units[str(k, 120)] = String(v);
+        const stats = Object.fromEntries(Object.entries(snap.stats || {}).filter(([k,v]) =>
+          Object.hasOwn(units,k) && isObj(v) && JSON.stringify(v).length < 4096).map(([k,v]) => [k,clone(v)]));
         const all = {...(rec.profile.rulesSeen || {})};
-        all[game] = {...(all[game] || {}), [norm(faction)]: {sha: str(snap.sha, 64), date: str(snap.date, 30), units, at: now()}};
+        all[game] = {...(all[game] || {}), [norm(faction)]: {sha: str(snap.sha, 160), date: str(snap.date, 30), units, stats, at: now()}};
         rec.profile.rulesSeen = all; rec.profile.updated = now(); dirty.add("profile"); save();
         return true;
       },
@@ -1139,7 +1141,8 @@
         if (x.id && prior?.game !== x.game) return null;
         const id = prior ? x.id : newId("game"), old = prior || {bookmarks: [], created: t, bundle: bundle(x.game)};
         const active = rec.profile.active?.[x.game];
-        const g = {...old, id, game: x.game, date: str(x.date ?? old.date, 10) || day(t),
+        const simulation = !prior && (x.simulated === true || x.source === "simulation");
+        const g = {...old, ...(simulation ? {simulated:true} : {}), id, game: x.game, date: str(x.date ?? old.date, 10) || day(t),
           opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
           goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
@@ -1258,7 +1261,22 @@
         const tested = a => a.versions.filter(v => flat(v.text) === flat(x.after) && (!x.detachments || !v.detachments || detKey(v.detachments) === detKey(x.detachments)));
         const army = armies.find(a => tested(a).length) || armies[0], same = army ? tested(army) : [], version = same.at(-1) || null;
         const start = day(x.created), today = day(now());
-        const games = Object.values(rec.games).filter(g => g.game === x.game && (g.date || day(g.created || 0)) >= start &&
+        const real = g => !g.simulated && g.source !== "simulation";
+        const comparisons = [];
+        const eligible = Object.values(rec.games).filter(g => g.game === x.game && g.date >= start && g.date <= today && ["win","loss","draw"].includes(g.result));
+        for (const a of armies) for (const v of a.versions) {
+          const side = flat(v.text) === flat(x.before) ? "before" : tested(a).includes(v) ? "after" : null;
+          if (!side) continue;
+          const matched = eligible.filter(g => g.army?.id === a.id && g.army.v === v.v);
+          const rows = matched.filter(real).map(g => {
+            const entry = g.fieldTests?.[id], facts = entry?.army === a.id && entry.v === v.v ? entry : {};
+            return {id:g.id,date:g.date,opponent:g.opponent,order:facts.order || "",combat:facts.combat || "",job:facts.job || "",lost:facts.lost || "",note:facts.note || ""};
+          });
+          const counts = (field,values) => Object.fromEntries([...values,""].map(value=>[value || "unknown",rows.filter(r=>r[field]===value).length]));
+          comparisons.push({side,army:a.id,name:a.name,v:v.v,rows,simulated:matched.length-rows.length,order:counts("order",["first","second"]),
+            combat:counts("combat",["yes","no"]),job:counts("job",["yes","no"]),lost:counts("lost",["yes","no"])});
+        }
+        const games = Object.values(rec.games).filter(g => real(g) && g.game === x.game && (g.date || day(g.created || 0)) >= start &&
           (!army || g.army?.id === army.id || !g.army)).sort((a, b) => a.date.localeCompare(b.date));
         const withList = version ? games.filter(g => g.army?.id === army.id && same.some(v => v.v === g.army.v)) : [];
         // n: finished games with a result. played: also those whose date has come or that have notes. graded: goal rated.
@@ -1269,8 +1287,19 @@
             graded: gs.filter(g => g.goalMet && g.goalMet !== "unsure").length};
         };
         const mine = version ? tally(withList) : null;
-        return {army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: mine,
+        return {comparisons, army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: mine,
           lessons: (version ? withList : games).filter(g => g.review?.lesson).map(g => ({date: g.date, lesson: g.review.lesson})).slice(-3), need: 5, enough: !!mine && mine.n >= 5};
+      },
+      saveFieldTest(id, gameId, facts) {
+        if (!refreshLocal() || !isObj(facts)) return false;
+        const match = this.experimentRecord(id)?.comparisons.find(c=>c.rows.some(r=>r.id===gameId));
+        const g = rec.games[gameId];
+        if (!g || !match) return false;
+        const pick = (v,options = ["yes","no"]) => options.includes(v) ? v : "";
+        g.fieldTests = {...g.fieldTests,[id]:{army:match.army,v:match.v,order:pick(facts.order,["first","second"]),
+          combat:pick(facts.combat),job:pick(facts.job),lost:pick(facts.lost),note:str(facts.note,200)}};
+        g.updated = Math.max(now(),g.updated+1);
+        dirty.add("profile"); save(); return true;
       },
       experiments(game) { return Object.values(rec.experiments || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
       saveExperiment(x) {
