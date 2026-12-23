@@ -661,6 +661,20 @@
       send.hidden=!r.saved;undo.hidden=!!r.saved;
     };
   }
+  function positionMenu(items, selected) {
+    const groups = new Map(), names = new Set();
+    items.forEach((q, j) => {
+      const group = q.focus ? "Separate tests" : q.skill;
+      const variant = q.focus ? "Separate test" : q.variant ? "Changed fact" : "First position";
+      const base = [q.skill,q.title,variant].join(" · ");
+      let name = base, n = 1;
+      while (names.has(name)) name = base + " · " + (++n);
+      names.add(name);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push('<option value="' + j + '"' + (j===selected ? " selected" : "") + '>' + esc(name) + '</option>');
+    });
+    return [...groups].map(([g, entries]) => '<optgroup label="' + esc(g) + '">' + entries.join("") + '</optgroup>').join("");
+  }
   let clock=0,ticking=null;
   function render(el,c,target="") {
     if(!el)return;
@@ -679,7 +693,7 @@
       const q=items[i], checks=(!q.focus&&R&&root.WHReasoningCases?.forDrill(q,c))||[];
       const tested=q.focus&&history(game).some(r=>r.id===q.id);
       const exercise=q.focus?'<p class="src">'+(tested?"Repeat test":"New position in this history")+' · '+R.axes[q.focus][0]+'</p>':"";
-      const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+(x.focus?"Separate test · "+R.axes[x.focus][0]:esc(x.skill)+" · "+(x.variant?"Changed fact":"First position"))+"</option>").join("");
+      const menu=positionMenu(items,i);
       const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
       el.innerHTML=style+'<p class="src"><a href="#predict" data-open-live="practise">Practise a move and the opponent\'s reply with your two lists</a></p><form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+

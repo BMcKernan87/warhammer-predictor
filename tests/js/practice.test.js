@@ -87,7 +87,16 @@ const pos=(n)=>{const x=q("select[name=position]");x.value=String(n);x.dispatchE
 const check=(n)=>{q('[name="pip-choice"][value="'+n+'"]').click();q('[type="submit"]').click();};
 let updates=0;
 w.addEventListener("pip-practice",()=>updates++);
+const verifyMenu=()=>{
+  const names=[...el.querySelectorAll('select[name=position] optgroup option')].map(x=>x.label);
+  assert.ok(names.length>2);
+  assert.equal(new Set(names).size,names.length);
+  assert.ok(names.every(v=>v.includes("First position")||v.includes("Changed fact")));
+  assert.equal(q(".pip-feedback"),null);
+  return names;
+};
 api.render(el,base);
+assert.ok(verifyMenu().some(v=>/Scoring · Should you leave home/.test(v)));
 assert.doesNotMatch(el.textContent,/Stay for|8 VP|13 VP|You met|My practice/);
 q('[type="submit"]').click();
 assert.equal(api.history("40k").length,0);
@@ -148,6 +157,7 @@ assert.doesNotMatch(el.textContent,/Immortals/);
 w.benchmarkMode=()=>false;
 assert.equal(api.history("40k").length,5);
 api.render(el,aos);
+verifyMenu();
 assert.doesNotMatch(el.textContent,/counterattack|8 VP/);
 check(3);
 assert.match(el.textContent,/10 and 6/);
