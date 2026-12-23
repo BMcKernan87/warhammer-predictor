@@ -152,7 +152,7 @@
     return {game:GAME,setup:s,side,k,opp,deck:deck(),benchmark:s.benchmark,own,enemy,profile,opProfile,
       ownName:s["f"+k],enemyName:s["f"+opp],match:{A:MATCH.a,B:MATCH.b},ownMatch:MATCH[k],
       battleplan:extra.battleplan||null,formation:extra.formation,magic:extra.magic,
-      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k])||null,
+      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k],s["d"+k])||null,
       deps:GAME==="40k"?{loadout:urLoadout}:{}};
   }
 
@@ -449,7 +449,7 @@
   function refresh(){
     if(!ready||!IDX||!D||!RS.a&&!RS.b)return;
     const s=state(),side=q("pip-side"),k=side.value.toLowerCase();
-    const key=JSON.stringify([GAME,s,ATTACH,side.value,!!deck(),MATCH.a.found.length,MATCH.b.found.length]);
+    const key=JSON.stringify([GAME,s,ATTACH,root.WHRecord?.active?.(GAME)?.current,side.value,!!deck(),MATCH.a.found.length,MATCH.b.found.length]);
     if(lastSetup&&lastSetup!==GAME){mode="";rendered="";}
     lastSetup=GAME;
     side.options[0].textContent="A · "+s.fa;side.options[1].textContent="B · "+s.fb;

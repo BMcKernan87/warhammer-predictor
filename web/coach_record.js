@@ -259,6 +259,10 @@
     const nb = clone(b), fix = ref => { const to = ref && moved[ref.id]?.[ref.v]; if (to !== undefined) ref.v = to; };
     for (const kind of ["attempts", "games", "playbooks"]) for (const row of Object.values(nb[kind] || {})) fix(row?.army);
     for (const g of Object.values(nb.games || {})) fix(g?.openingPlan?.playbook?.army);
+    for (const [game,id] of Object.entries(nb.profile?.active || {})) {
+      const to = moved[id]?.[nb.profile.activeVersion?.[game]];
+      if (to!==undefined) nb.profile.activeVersion[game]=to;
+    }
     for (const [id, map] of Object.entries(moved)) {
       const x = nb.armies[id], y = out.armies[id], taken = new Set();
       x.versions = x.versions.map(v => {
@@ -512,6 +516,10 @@
     // A second tab can add a cue to a plan while its form is still open.
     // Check for that change before linking and before overwriting storage.
     let lastLocal = null;
+    function activeVersion(game) {
+      const army=rec.armies[rec.profile.active?.[game]], selected=rec.profile.activeVersion?.[game];
+      return army?.versions.find(v=>v.v===selected)?.v ?? army?.versions.at(-1)?.v;
+    }
     function refreshLocal() {
       let value;
       try { value = storage?.getItem(LOCAL_KEY); } catch (_) { return true; }
@@ -1000,7 +1008,7 @@
       disputes(game) { return Object.values(rec.attempts).filter(a => a.game === game && disputed(a)).map(clone); },
       // Armies
       armies(game) { return Object.values(rec.armies).filter(a => !game || a.game === game).map(clone); },
-      active(game) { const id = rec.profile.active?.[game]; return id && rec.armies[id] ? clone(rec.armies[id]) : null; },
+      active(game) { const id = rec.profile.active?.[game]; return id && rec.armies[id] ? {...clone(rec.armies[id]),current:activeVersion(game)} : null; },
       saveArmy({game, faction, detachments = "", name = "", text}) {
         if (!GAMES.includes(game) || !str(faction, 80) || !str(text, 20000)) return null;
         const entries = parseLines(text);
@@ -1017,6 +1025,7 @@
         army.name = str(name, 80) || army.name || str(faction, 80);
         army.updated = t;
         rec.profile.active = {...rec.profile.active, [game]: army.id};
+        rec.profile.activeVersion = {...rec.profile.activeVersion,[game]:army.versions.at(-1).v};
         rec.profile.updated = t;
         dirty.add("profile"); save();
         return clone(army);
@@ -1042,15 +1051,29 @@
         rec.profile.rulesSeen = all; rec.profile.updated = now(); dirty.add("profile"); save();
         return true;
       },
-      setActive(game, id) { if (!rec.armies[id] || rec.armies[id].game !== game) return false; rec.profile.active = {...rec.profile.active, [game]: id}; rec.profile.updated = now(); dirty.add("profile"); save(); return true; },
-      // Find the saved army version whose list matches the text on screen.
-      armyFor(game, faction, text) {
-        const t = String(text || "").trim();
-        for (const a of Object.values(rec.armies)) if (a.game === game && norm(a.faction) === norm(faction)) {
-          const v = a.versions.find(x => x.text === t);
-          if (v) return {id: a.id, v: v.v};
+      setActive(game,id,version) {
+        const army=rec.armies[id];
+        if (!army || army.game!==game) return false;
+        const selected=version ?? army.versions.at(-1)?.v;
+        if (!army.versions.some(v=>v.v===selected)) return false;
+        rec.profile.active={...rec.profile.active,[game]:id};
+        rec.profile.activeVersion={...rec.profile.activeVersion,[game]:selected};
+        rec.profile.updated=now(); dirty.add("profile"); save(); return true;
+      },
+      // Legacy text alone is evidence only when it identifies one version.
+      armyFor(game,faction,text,detachments) {
+        const t=String(text || "").trim(), matches=[], rows=[];
+        const config = x => norm(x).split(/\s*\+\s*/).sort().join("+");
+        for (const a of Object.values(rec.armies)) if (a.game===game && norm(a.faction)===norm(faction)) {
+          for (const v of a.versions) if (v.text===t) {
+            rows.push({id:a.id,v:v.v});
+            if (detachments==null || config(v.detachments)===config(detachments)) matches.push({id:a.id,v:v.v});
+          }
         }
-        return null;
+        if (!detachments && rows.length===1) return rows[0];
+        if (matches.length===1) return matches[0];
+        return detachments!=null && matches.find(x=>x.id===rec.profile.active?.[game] &&
+          x.v===rec.profile.activeVersion?.[game]) || null;
       },
       // Games and follow-ups
       today: () => day(now()),
@@ -1092,7 +1115,7 @@
           opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
           goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
-          army: prior ? old.army : x.army === null ? null : x.army ? clone(x.army) : active ? {id: active, v: rec.armies[active]?.versions.at(-1)?.v} : null,
+          army: prior ? old.army : x.army === null ? null : x.army ? clone(x.army) : active ? {id: active, v: activeVersion(x.game)} : null,
           updated: Math.max(t, (old.updated ?? -1) + 1)};
         if (old.tableLesson && (g.date !== old.date ||
             (x.tableLesson && x.tableLesson.attemptId !== old.tableLesson.attemptId))) return null;

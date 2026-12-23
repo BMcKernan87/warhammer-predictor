@@ -24,7 +24,8 @@
   // exercises and replays, the exercise's faction.
   function belongs(a, army, identify) {
     if (!army) return true;
-    if (a.army?.id) return a.army.id === army.id;
+    if (a.army?.id) return a.army.id === army.id && (army.current==null || a.army.v===army.current);
+    if (army.current!=null && army.versions?.length>1) return false;
     const f = a.course?.faction || a.replay?.faction;
     if (f && identify) return identify(army.game, f) !== null && identify(army.game, f) === identify(army.game, army.faction);
     return false;

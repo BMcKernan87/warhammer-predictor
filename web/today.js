@@ -25,11 +25,15 @@
   const pct = (a, b) => b ? a + " / " + b : "–";
   const sys = g => g === "aos" ? "AoS" : "40K";
 
+  function loadedVersion(store,c,side,active) {
+    const s=c.setup||{}, ref=store.armyFor(c.game,s["f"+side],s["l"+side],s["d"+side]);
+    return ref?.id===active.id && (active.current==null || ref.v===active.current);
+  }
   function armyCard(c, h) {
     const S = R(), game = c.game, act = S.active(game), others = S.armies(game).filter(a => !act || a.id !== act.id);
-    const v = act?.versions[act.versions.length - 1];
+    const v = act?.versions.find(x=>x.v===act.current) || act?.versions.at(-1);
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
-    const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k])?.id === act.id);
+    const onScreen = act && ["a", "b"].find(k => loadedVersion(S,c,k,act));
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
       ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
@@ -114,7 +118,7 @@
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when
     // that is not the army you are training.
-    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k])?.id === ev.act.id;
+    const k = c.k || "a", loaded = ev.act && loadedVersion(S,c,k,ev.act);
     const mismatch = ev.act && !loaded ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
     return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
@@ -447,7 +451,7 @@
       else if (d.todayStart) h.start?.(d.todayStart);
       else if (d.todayReplay !== undefined) { if (!replayOpen?.()) el.querySelector("[data-today-msg]").textContent = "Replay unavailable. Check the original replay and map in Games."; }
       else if (d.todayOpen) h.open?.(d.todayOpen);
-      else if (d.todayLoad) { const a = R().active(c.game); if (a) await h.loadArmy?.(d.todayLoad, a); }
+      else if (d.todayLoad) { const a = R().active(c.game); if (a) await h.loadArmy?.(d.todayLoad, a, a.current); }
       else if (d.todaySave) {
         const k = d.todaySave, text = c.setup["l" + k] || "";
         const a = R().saveArmy({game: c.game, faction: c.setup["f" + k], detachments: c.setup["d" + k], name: "My " + (c.setup["f" + k] || "army"), text});
@@ -460,7 +464,7 @@
         if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
-      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); }
+      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, current:v.v, versions: [v]}, v.v); }
       else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? (r.attempts || r.armies || r.games ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." : "Copy merged back in · nothing in it was missing here.") + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
       else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
       else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }

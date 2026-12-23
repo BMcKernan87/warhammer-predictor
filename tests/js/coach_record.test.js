@@ -634,3 +634,23 @@ test("a follow-up closes only on a correct answer to a position not seen before"
   assert.equal(row.done.ok, true, "a correct first answer on a new position closes it");
   assert.equal(s.progress("40k").followUpsDone, 1);
 });
+
+test("matching text uses the selected configuration and version, never the first similar roster",()=>{
+  const local=memory(), s=W.create({storage:local});
+  s.init();
+  const list={game:"40k",faction:"Orks",text:"20 Boyz\nWarboss"};
+  const a=s.saveArmy({...list,detachments:"Green Tide"});
+  s.saveArmy({...list,detachments:"Bully Boyz + Brute Bosses"});
+  assert.equal(s.armyFor("40k","Orks",list.text),null);
+  const pin=s.armyFor("40k","Orks",list.text,"Brute Bosses + Bully Boyz");
+  assert.deepEqual(pin,{id:a.id,v:2});
+  assert.equal(s.setActive("40k",a.id,2),true);
+  s.addAttempt({game:"40k",source:"drill",id:"pick",skill:"Roles",ok:true},{army:pin});
+  const copy=W.create({storage:local});copy.init();
+  assert.equal(copy.active("40k").current,2);
+  assert.deepEqual(copy.history(a.id).map(x=>x.answers),[0,1]);
+  assert.equal(copy.setActive("40k",a.id,77),false);
+  assert.equal(copy.setActive("40k",a.id,1),true);
+  assert.equal(copy.saveGame({game:"40k",opponent:"Necrons"}).army.v,1);
+  assert.deepEqual(copy.history(a.id).map(x=>x.games.length),[1,0]);
+});
