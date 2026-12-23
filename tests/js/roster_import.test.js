@@ -15,3 +15,17 @@ test("Keep expensive typos for review, skip headings and suggest only a unique c
   const ambiguous=parser.parse({...rules,units:[...rules.units,unit("Stompab",1,700)]},text);
   assert.equal(ambiguous.suggestions,undefined);
 });
+
+test("A Warlord bullet cannot consume the next top-level squad",()=>{
+  for(const label of ["10x Boyz","10 Boyz","10x Boyz (85 Points)"]) {
+    const m=parser.parse(rules,"Warboss (100 Points)\n  • Warlord\n"+label);
+    assert.deepEqual(m.found.map(e=>[e.unit.name,e.models]),[["Warboss",1],["Boyz",10]]);
+    assert.equal(m.found.reduce((n,e)=>n+(e.pts??e.unit.points[0].cost),0),185);
+    assert.deepEqual(m.found[0].wargear,[]);
+    assert.ok(m.found[0].warlord);
+  }
+  const m=parser.parse(rules,"Warboss\n  • Warlord\n1x Big choppa\nBoyz\n  • 1x Boyz\n    9x Boyz");
+  assert.deepEqual(m.found[0].wargear,["1x Big choppa"]);
+  assert.equal(m.found.length,2);
+  assert.equal(m.found[1].models,10);
+});

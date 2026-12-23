@@ -179,7 +179,10 @@
       const line = raw.trim();
       if (!line) continue;
       // continuation of a wargear bullet ("• 1x Plasma gun" newline "1x Power fist")
-      const cont = !BULLET.test(raw) && prevBullet && cur && /^\d+\s*x\s+/i.test(line);
+      const quantity = /^\d+\s*x\s+/i.test(line);
+      const topUnit = quantity && !/^\s/.test(raw) && (exactUnit(idx,line.replace(PTS,"")) ||
+        allyIdx.some(a=>exactUnit(a.idx,line.replace(PTS,""))));
+      const cont = !BULLET.test(raw) && prevBullet && cur && quantity && !topUnit;
       const isBullet = BULLET.test(raw) || cont;
       prevBullet = isBullet;
       // curly apostrophes ("General’s Regiment") read as straight ones; the original line is kept for display
