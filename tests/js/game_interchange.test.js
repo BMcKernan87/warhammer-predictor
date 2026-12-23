@@ -178,6 +178,16 @@ function viewer(t) {
     render:(g,options) => w.WHGameStepper.render($("main"),g,options)};
 }
 
+// Set up a lesson at its requested cutoff via the same explicit ungraded
+// skip required by a Study jump. Do not reveal or score the next action.
+function studyAt(stepper,$,at) {
+  const before = stepper.tally();
+  stepper.go(at);
+  if (stepper.pending()!==null) $("[data-step-skip]").click();
+  assert.equal(stepper.at(), at==="last" ? stepper.steps.length-1 : at);
+  assert.deepEqual(stepper.tally(),before);
+}
+
 for (const game of ["40k","aos"]) {
   test(game+" · a model lesson follows the revealed cursor, including guesses and losses", t => {
     const {w,$,select,render} = viewer(t);
@@ -192,7 +202,7 @@ for (const game of ["40k","aos"]) {
       assert.equal(panel(),null);
       assert.doesNotMatch($("[data-vtt-details]").innerHTML,/mB|24″/);
     }
-    stepper.go(move-1); select("uA");
+    studyAt(stepper,$,move-1); select("uA");
     assert.equal(panel().open,false);
     $("[data-play]").click();
     $("[data-inspect-models]").click();
@@ -210,16 +220,16 @@ for (const game of ["40k","aos"]) {
     assert.ok(panel().open);
     assert.equal($("[data-model-reset]"),null);
     assert.match($("[data-model-stats]").textContent,/14″, 9″.*Recorded route/);
-    stepper.go(move+1);
+    studyAt(stepper,$,move+1);
     assert.doesNotMatch($("[data-model-stats]").textContent,/Recorded route/);
-    select("uB"); stepper.go(shot-1); stepper.go("next");
+    select("uB"); studyAt(stepper,$,shot-1); stepper.go("next");
     assert.doesNotMatch(panel().textContent,/2\/3 wounds|1 damage allocated/);
     $("[data-step-reveal]").click();
     assert.match(panel().textContent,game==="aos" ? /1 damage allocated.*3\/3 health/ : /2\/3 wounds/);
-    stepper.go("last");
+    studyAt(stepper,$,"last");
     assert.equal($("[data-model-pin]"),null);
     assert.equal($("[data-model-reveal]"),null);
-    stepper.go(shot-1);
+    studyAt(stepper,$,shot-1);
     assert.ok($('[data-model-pin="mB"]'));
     assert.match(panel().textContent,/3\/3/);
     assert.doesNotMatch(panel().textContent,/1 damage allocated/);
@@ -324,7 +334,7 @@ for (const game of ["40k","aos"]) {
     assert.ok(move > 0);
     const stepper = render(source,{guess:true});
     const jump = $("[data-study-routes]");
-    stepper.go(move-1);
+    studyAt(stepper,$,move-1);
     select("uA");
     stepper.go("next");
     assert.equal(stepper.pending(),move);
@@ -366,7 +376,7 @@ for (const game of ["40k","aos"]) {
     assert.equal($("[data-route-status]").textContent,"");
     assert.equal($('[data-model-view="compare"]'),null);
     assert.equal($("[data-route-winner]"),null);
-    stepper.go("last");
+    studyAt(stepper,$,"last");
     assert.equal(jump.disabled,true);
     assert.equal(JSON.stringify(source),before);
     stepper.destroy();
@@ -401,7 +411,7 @@ for (const game of ["40k","aos"]) test(game+" · trial loss stays at the reveale
   const source = pairFixture(game), original = R.exportText(source);
   const move = source.events.findIndex(e => e.event === "Move")+1;
   const stepper = render(source,{guess:true});
-  stepper.go(move-1);
+  studyAt(stepper,$,move-1);
   select("uA");
   $("[data-inspect-models]").click();
   $('[data-model-view="coherency"]').click();
@@ -442,7 +452,7 @@ for (const game of ["40k","aos"]) {
       assert.equal($("[data-screen-foe]"),null);
       assert.doesNotMatch($("[data-screen-drill]").textContent,/Blood Knights/);
     }
-    stepper.go(move-1);
+    studyAt(stepper,$,move-1);
     select("uA");
     $("[data-inspect-models]").click();
     open();
@@ -473,7 +483,7 @@ for (const game of ["40k","aos"]) {
     assert.equal($("[data-screen-board]"),null);
     open();
     assert.match($("[data-screen-map]").textContent,/14.00, 9.00/);
-    stepper.go("last");
+    studyAt(stepper,$,"last");
     select("uA"); open();
     assert.equal($("[data-screen-foe]"),null);
     assert.ok($("[data-screen-drill]").textContent.includes("No opposing"));
@@ -529,7 +539,7 @@ for (const game of ["40k","aos"]) test(game+" · tactics drills share only the r
       assert.doesNotMatch($("[data-trial-drill]").textContent,/Blood Knights/);
     }
   }
-  stepper.go(move-1);
+  studyAt(stepper,$,move-1);
   select("uA");
   $("[data-inspect-models]").click();
   show("detour");
@@ -593,7 +603,7 @@ for (const game of ["40k","aos"]) test(game+" · save the revealed formation dur
     assert.equal(q("foe"),null);
     assert.equal(q("friendly"),null);
   }
-  stepper.go(at);
+  studyAt(stepper,$,at);
   select("uA");
   stepper.go("next");
   assert.equal(stepper.pending(),at+1);
@@ -651,7 +661,7 @@ for (const game of ["40k","aos"]) test(game+" · a committed comparison stays at
   const open = () => $('[data-model-view="move"]').click();
   const choose = () => { q("choice][value=a").click(); q("commit").click(); };
   const st = render(record,{guess:true});
-  st.go(at); select("uA"); open();
+  studyAt(st,$,at); select("uA"); open();
   assert.equal(q("result").textContent,"");
   assert.equal(q("recorded"),null);
   q("second").click(); q("counter").click();

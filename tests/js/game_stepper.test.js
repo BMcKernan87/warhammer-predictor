@@ -76,9 +76,14 @@ test("the stepper hides later moves, supports guessing and the keyboard", () => 
   assert.equal(ui.at(), 3);
   assert.equal(ui.pending(), null);
   click('[data-step-round="2"]');
+  assert.equal(ui.pending(),4);
+  click("[data-step-skip]");
   assert.match(text(), /arrive and charge the Wraiths/);
   assert.match(text(), /Necrons 8 · Orks 5 after 1 round/);
   click('[data-step-go="last"]');
+  assert.equal(ui.pending(),5);
+  click("[data-step-skip]");
+  assert.equal(ui.tally().tried,1);
   assert.match(text(), /Necrons 70 · Orks 61 · winner Necrons/);
   assert.ok(el.querySelector('[data-step-go="next"]').disabled);
   // Markup in a record is shown as text.
@@ -168,4 +173,31 @@ test("a guess uses a visible squad badge and ambiguous transcript actors are ung
   choose();assert.equal(ui.tally().tried,0);assert.match(el.textContent,/Ungraded/);
   choose();assert.equal(ui.tally().unit,1);
   choose();assert.equal(ui.tally().tried,2);assert.equal(ui.tally().unit,1);
+});
+
+test("forward jumps protect the next answer, preserve drafts on cancel and skip ungraded",t=>{
+  const {window:w}=new JSDOM("<main></main>",{runScripts:"outside-only"});
+  t.after(()=>w.close());
+  w.eval(fs.readFileSync(path.join(__dirname,"../../web/game_stepper.js"),"utf8"));
+  const q=sel=>w.document.querySelector(sel);
+  const ui=w.WHGameStepper.render(q("main"),g,{guess:true});
+  ui.go("next");
+  q("[data-step-plan]").value="Protect the screen";
+  const jump=(sel,event)=>{
+    q(sel).value="5";
+    q(sel).dispatchEvent(new w.Event(event,{bubbles:true}));
+  };
+  for (const action of [()=>q('[data-step-go="last"]').click(),()=>jump("[data-phase]","change"),
+    ()=>q('[data-step-round="2"]').click(),()=>jump("[data-step-seek]","input"),
+    ()=>q(".pip-stepper").dispatchEvent(new w.KeyboardEvent("keydown",{key:"End",bubbles:true}))]) {
+    action();
+    assert.equal(ui.pending(),1);
+    assert.equal(ui.at(),0);
+    assert.doesNotMatch(q("main").textContent,/fight back|infiltrate forward|stated after the game/);
+    q("[data-step-cancel]").click();
+    assert.equal(q("[data-step-plan]").value,"Protect the screen");
+  }
+  ui.go("last");q("[data-step-skip]").click();
+  assert.equal(ui.at(),5);assert.equal(ui.tally().tried,0);
+  assert.match(q("main").textContent,/fight back/);
 });

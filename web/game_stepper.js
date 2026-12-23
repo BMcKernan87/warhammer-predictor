@@ -158,6 +158,12 @@
       eventId:list[n].eventId, cutoffId:list[n-1]?.eventId || "start"});
     let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
     const tally = {tried: 0, unit: 0};
+    const revealed = new Set([0]), drafts = new Map();
+    let skipTo = null;
+    function rememberGuess() {
+      if (pending!==null) drafts.set(pending,{unit:body.querySelector("[data-step-unit]").value,
+        plan:body.querySelector("[data-step-plan]").value});
+    }
     el.innerHTML = `<div class="pip-stepper" tabindex="0" aria-label="Step through the moves">
       ${practice ? '<p class="src" data-practice-heading>Decision practice · The map stops before the action. Commit a plan to reveal it.</p><div data-decision></div>' :
         guide ? '<p role="status">No supported pause here. Study the recording and check any missing placements.</p>' : ""}
@@ -246,7 +252,9 @@
         <p>Which unit acts next, and what does it do?</p>
         <label>Unit<select data-step-unit><option value="">Pick a unit</option>${options.map(u => `<option value="${esc(u.id)}">${esc(u.label)}</option>`).join("")}<option value="?">Something else</option></select></label>
         <label>What it does<input data-step-plan maxlength="200" placeholder="Moves onto, shoots, charges…"></label>
-        <div class="coach-bar"><button type="button" class="go sm" data-step-reveal>Show the move</button></div>`;
+        <div class="coach-bar"><button type="button" class="go sm" data-step-reveal>Show the move</button>
+          <button type="button" class="lnk" data-step-skip>Skip ungraded</button>
+          <button type="button" class="lnk" data-step-cancel>Cancel</button></div>`;
     }
     function knownHTML(k) {
       const s = list[i];
@@ -470,6 +478,25 @@
       if (pending !== null) {
         body.innerHTML = guessCard(list[pending]);
         body.querySelector("[data-step-reveal]").onclick = reveal;
+        const draft = drafts.get(pending);
+        if (draft) {
+          body.querySelector("[data-step-unit]").value = draft.unit;
+          body.querySelector("[data-step-plan]").value = draft.plan;
+        }
+        const skip = body.querySelector("[data-step-skip]");
+        if (skipTo>pending) skip.textContent = "Skip ungraded through step "+(skipTo+1);
+        skip.onclick = () => {
+          stop();
+          for (let n=pending; n<=skipTo; n++) drafts.delete(n);
+          i = skipTo; pending = skipTo = pausedAt = null;
+          draw(true);
+        };
+        body.querySelector("[data-step-cancel]").onclick = () => {
+          rememberGuess();
+          if (skipTo > pending) skipTo = pending;
+          else pending = skipTo = null;
+          draw(true);
+        };
       } else body.innerHTML = card(s);
       info.innerHTML = knownHTML(allowed.known);
       drawMap();
@@ -478,6 +505,7 @@
       controls.querySelector("[data-bookmark]").disabled = !root.WHRecord?.bookmarkReplay || i >= list.length-1;
       if (pending === null) {
         mark(i);
+        revealed.add(i);
         if (identity && i > 0) opts.progress?.(identity,ref(i));
       }
       phases.value = String(groups.filter(n => n <= i).at(-1));
@@ -502,25 +530,35 @@
       const verdict = !chosen ? "No unit picked." : correct === null ? "Ungraded · The record does not identify a unique visible squad." :
         correct ? "You named the unit." : "Not the unit you picked (" + esc(chosen.label) + ").";
       const plan = body.querySelector("[data-step-plan]").value.trim();
-      i = pending; pending = null; draw(false);
+      drafts.delete(pending);
+      i = pending; pending = skipTo = pausedAt = null; draw(false);
       body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
       box.focus({preventScroll: true});
     }
-    function go(to, auto = false) {
+    function go(to, auto = false, pause = null) {
       if (destroyed || practice) return;
       if (!auto) stop();
+      rememberGuess();
       pausedAt = null;
-      if (pending !== null && to === "prev") { pending = null; draw(false); return; }
-      if (pending !== null && to !== "next") pending = null;
-      if (to === "first") i = 0;
-      else if (to === "last") i = list.length - 1;
-      else if (to === "prev") i = Math.max(0, i - 1);
-      else if (to === "next") {
-        if (i >= list.length - 1) return;
-        if (guessing && list[i + 1].kind === "event") { pending = i + 1; draw(true); return; }
-        i++;
-      } else if (typeof to === "number") i = Math.max(0, Math.min(list.length - 1, to));
-      draw(false);
+      const target = to==="first" ? 0 : to==="last" ? list.length-1 :
+        to==="prev" ? (pending===null ? i-1 : i) : to==="next" ? i+1 : to;
+      if (!Number.isInteger(target)) return;
+      const dest = Math.max(0, Math.min(list.length-1,target));
+      // Each control must pass the same reveal boundary. Rewinding past
+      // an answer permits seeking back to that answer, never past it.
+      if (guessing && dest>i) {
+        let next = i+1;
+        if (to!=="next" && pending===null) while (next<=dest && revealed.has(next)) next++;
+        if (next<=dest) {
+          i = next-1;
+          pending = next;
+          skipTo = dest;
+          draw(true);
+          return;
+        }
+      }
+      pending = skipTo = null;
+      pausedAt = pause; i = dest; draw(false);
     }
     box.addEventListener("click", e => {
       const unit = e.target.closest("[data-game-map-unit]");
@@ -545,9 +583,7 @@
       play.textContent = "Play";
     }
     function pauseBefore(n) {
-      stop(); pending = null;
-      if (!list[n]) return;
-      pausedAt = n; i = n-1; draw(false);
+      if (list[n]) go(n-1,false,n);
     }
     function tick() {
       if (!box.isConnected || box.closest("[hidden]") || destroyed || i >= list.length-1 || pending !== null) return stop();
@@ -577,7 +613,7 @@
     controls.querySelector("[data-step-guess]").onchange = e => {
       guessing = e.target.checked;
       updateRouteJump();
-      if (!guessing && pending !== null) { pending = null; draw(false); }
+      if (!guessing && pending !== null) { rememberGuess(); pending = skipTo = null; draw(false); }
     };
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
