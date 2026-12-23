@@ -357,14 +357,14 @@
     const S = R(), game = c.game, attempts = S.attempts(game), current = S.lib?.bundle?.(game) || null;
     const mods = K.course(game, attempts, S.assignments(game), current);
     const quick = K.quickCheck(game, items, attempts);
-    const done = quick.filter(x => x.result === "right" || x.result === "missed").length;
+    const {answered: done, available, unavailable} = K.quickProgress(quick);
     const chip = r => ({right: "Right", missed: "Missed · start here", open: "Not tried", unavailable: "Not available for this list"})[r];
     const title = id => mods.find(m => m.id === id)?.title || "";
     const tool = m => m.tool[1].startsWith("#") ? `<a href="${esc(m.tool[1])}">${esc(m.tool[0])}</a>` : `<button type="button" class="lnk" data-today-open="${esc(m.tool[1])}">${esc(m.tool[0])}</button>`;
     return `<div class="pip-card"><h3>My course · ${sys(game)}</h3>
-      <details${done ? "" : " open"}><summary>Quick check · ${done} of ${quick.length} answered</summary>
+      <details${done ? "" : " open"}><summary>Quick check · ${done} of ${available} answered · ${unavailable} unavailable</summary>
         <p class="src">One short decision per module. Skip any of them. A miss points to where to start. One answer is not a skill level.</p>
-        <ol class="plan">${quick.map(x => `<li>${esc(x.module.title)} · <span class="${x.result === "missed" ? "miss" : "src"}">${esc(chip(x.result))}</span>
+        <ol class="plan">${quick.map(x => `<li>${esc(x.module.title)} · <span class="${x.result === "missed" ? "miss" : "src"}">${esc(chip(x.result))}</span>${x.unlock ? " · " + esc(x.unlock) : ""}
           ${x.result === "open" ? ` <button type="button" class="lnk" data-today-start="${esc(items[x.index].id)}">Start</button>` : ""}</li>`).join("")}</ol></details>
       <ol class="plan pip-course">${mods.map(m => {
         const e = m.evidence, i = K.pickFor(m, items, q => S.seen(q));

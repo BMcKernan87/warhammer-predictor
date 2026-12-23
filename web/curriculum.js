@@ -88,9 +88,17 @@
       const skills = new Set(m.skills.map(lc));
       const i = items.findIndex(q => !q.focus && !q.variant && skills.has(lc(q.skill)));
       const q = items[i];
-      const first = q && attempts.filter(a => a.id === q.id && a.source === "drill" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at)[0];
-      return {module: m, index: i, result: !q ? "unavailable" : !first ? "open" : first.ok ? "right" : "missed"};
+      const first = q && attempts.filter(a => a.id === q.id && a.source === "drill" && typeof a.ok === "boolean" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at)[0];
+      const unlock = m.id === "m40-resources" ? "Select Necrons as your practice side for the Reanimator beam exercise."
+        : m.c === "mission" ? "Select a supported mission or battleplan with both lists loaded."
+        : "Load a practice matchup with " + m.skills.join(" or ") + " exercises.";
+      return {module: m, index: i, unlock: q ? "" : unlock, result: !q ? "unavailable" : !first ? "open" : first.ok ? "right" : "missed"};
     });
+  }
+  function quickProgress(quick) {
+    const available = quick.filter(x => x.result !== "unavailable").length;
+    return {available, unavailable: quick.length - available,
+      answered: quick.filter(x => x.result === "right" || x.result === "missed").length};
   }
   const GLOSSARY = [
     ["Scoring check", "The moment a mission awards points. Positions only count if they hold at that moment."],
@@ -106,7 +114,7 @@
     ["Changed fact", "The same position with one fact altered, to check that you know why the answer was right."],
     ["Fallback", "What you will do if the plan fails, decided before you start."]
   ];
-  const api = {COMPETENCIES, COURSES, STATES, evidence, course, pickFor, quickCheck, GLOSSARY};
+  const api = {COMPETENCIES, COURSES, STATES, evidence, course, pickFor, quickCheck, quickProgress, GLOSSARY};
   if (node) module.exports = api;
   else root.WHCurriculum = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

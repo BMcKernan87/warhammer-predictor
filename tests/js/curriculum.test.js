@@ -103,3 +103,13 @@ test("new family numbers", () => {
   assert.match(get(a, "Damage", 1).why, /option one 0\.370 damage, option two 0\.333/);
   assert.equal(get(a, "Damage", 1).answer, 0);
 });
+
+test("Orks can finish six available checks and change armies without losing the answers", () => {
+  const items = P.cases(ctx(armies.Orks)), initial=K.quickCheck("40k",items,[]);
+  assert.deepEqual(K.quickProgress(initial), {answered:0,available:6,unavailable:1});
+  assert.match(initial.find(x=>x.result==="unavailable").unlock,/Necrons.*beam/);
+  const rows = initial.filter(x=>x.index>=0).map(x=>({id:items[x.index].id,source:"drill",ok:false}));
+  assert.deepEqual(K.quickProgress(K.quickCheck("40k",items,rows)), {answered:6,available:6,unavailable:1});
+  assert.equal(K.quickProgress(K.quickCheck("40k",P.cases(ctx(armies.Necrons)),rows)).available,7);
+  assert.equal(K.quickProgress(K.quickCheck("40k",items,rows)).answered,6);
+});
