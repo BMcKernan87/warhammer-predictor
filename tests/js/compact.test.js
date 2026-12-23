@@ -37,3 +37,20 @@ test("Pip's answer is above the two lists in the page", () => {
   const h = web("index.html");
   assert.ok(h.indexOf('id="coach"') < h.indexOf('class="duel"') && h.indexOf('id="stepper"') < h.indexOf('class="duel"'));
 });
+
+test("Show the list discrepancy before folded historical odds in compact mode",t=>{
+  const {issue,label}=W.forecastContext([{tot:100},{tot:1980}],true,false,"40k");
+  assert.match(issue,/Unequal rosters · 100 vs 1,980 pts/);
+  assert.match(label,/Historical faction estimate · worldwide faction results/);
+  assert.match(W.forecastContext([{tot:100,partial:true},{tot:100}],false,false,"aos").issue,/Incomplete/);
+  assert.equal(W.forecastContext([{tot:100},{tot:100}],false,false,"40k").issue,"");
+  const dom=new JSDOM('<div id="glance"></div><p id="call"><strong data-roster-gap>'+issue+' </strong>'+label+' 54%</p>',{runScripts:"outside-only"});
+  t.after(()=>dom.window.close());
+  const w=dom.window;
+  w.eval(web("compact.js"));
+  w.WHCompact.init();
+  const out=w.document.querySelector("#glance");
+  assert.ok(out.textContent.startsWith(issue));
+  assert.match(out.querySelector("details:not([open])").textContent,/Historical.*54%/);
+  assert.ok(out.querySelector('a[href="#tactics"]'));
+});

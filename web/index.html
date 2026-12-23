@@ -449,7 +449,7 @@ fieldset.ot-pick{display:block}
     <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="src" id="go-note">Local tools run here. Analyse matchup uses your chosen assistant.</span>
   </div>
-  <p id="glance" class="glance" hidden></p>
+  <div id="glance" class="glance" hidden></div>
   <div id="answer">
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div id="fcline" hidden></div>
@@ -2151,6 +2151,13 @@ function render() {
     if (!useW) $("#vnote").textContent = "German army history covers factions and " + (GAME === "aos" ? "battle formations" : "detachments") + " at equal skill. " +
       (D.walk ? "In walk-forward testing the model picked " + pct(D.walk.models.army_only.accuracy) + " of winners. The common-result baseline picked " + pct(D.walk.models.base_rate.accuracy) + "." : "No walk-forward results are available.");
     $("#whybox").innerHTML = explainForecast(s, r, useW ? wfc : null, D.meta, GAME);
+    const context = WHCompact.forecastContext(["a","b"].map(side=>{
+      const m=MATCH[side], check=listCheck(m,side,s);
+      return check && {tot:check.tot,partial:!!(m.missed.length || m.loose?.length || check.missing?.length)};
+    }),useW,!!wfc?.sk,GAME);
+    const gap = context.issue ? '<strong data-roster-gap>'+esc(context.issue)+' </strong>' : "";
+    $("#call").insertAdjacentHTML("afterbegin",gap+'<span class="src">'+esc(context.label)+'</span> ');
+    $("#bar").setAttribute("aria-label",context.label);
     const fx = (f, v) => `<b>${esc(f)}</b>: ${pct(v.wr)} over ${v.n} games (95% range ${pct(v.lo)}–${pct(v.hi)})${v.adj != null ? `; ${pct(v.adj)} against an average army after adjusting for player skill` : ""}.`;
     const h = D.h2h[`${s.fa} vs ${s.fb}`];
     $("#evidence").innerHTML = `<p class="src">German tournament data through ${esc(D.meta.through || "unknown date")}</p><p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;

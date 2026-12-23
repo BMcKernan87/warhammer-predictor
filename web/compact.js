@@ -46,17 +46,37 @@
     head.setAttribute("aria-expanded", String(!min));
     head.querySelector("i").textContent = min ? "Edit" : "Close";
   }
+  function forecastContext(armies, world, skill, game) {
+    const inputs = world ? "worldwide faction results" + (skill ? " and selected skill" : "")
+      : "German faction results and " + (game==="aos" ? "battle formations" : "detachments");
+    const [a,b]=armies;
+    const partial=armies.some(x=>!x || x.partial || !Number.isFinite(x.tot));
+    const issue=partial ? "Incomplete roster or prices. Review both lists."
+      : a.tot!==b.tot ? "Unequal rosters · "+a.tot.toLocaleString()+" vs "+b.tot.toLocaleString()+" pts." : "";
+    return {issue, label:"Historical faction estimate · "+inputs+". List points, units and equipment are excluded."};
+  }
   function init() {
     const doc = root.document, wrap = doc?.getElementById("listcomp-wrap");
     if (wrap) wrap.open = !(root.matchMedia && root.matchMedia(NARROW).matches);
     const call = doc?.getElementById("call"), out = doc?.getElementById("glance");
     if (call && out && root.MutationObserver) {
-      const copy = () => { out.hidden = !call.textContent.trim(); out.replaceChildren(...[...call.childNodes].map(n => n.cloneNode(true))); };
+      const copy = () => {
+        out.hidden = !call.textContent.trim();
+        const details = doc.createElement("details");
+        details.open = !!out.querySelector("details[open]");
+        const summary = doc.createElement("summary");
+        summary.textContent = "Historical faction estimate";
+        const link = doc.createElement("a");
+        link.href = "#tactics";
+        link.textContent = "Check the selected units and gear in Tactics";
+        details.append(summary,...[...call.childNodes].filter(n=>!n.matches?.("[data-roster-gap]")).map(n=>n.cloneNode(true)));
+        out.replaceChildren(call.querySelector("[data-roster-gap]")?.textContent || "", link, details);
+      };
       new root.MutationObserver(copy).observe(call, {childList: true, characterData: true, subtree: true});
       copy();
     }
   }
-  const api = {heading, closed, set, init};
+  const api = {forecastContext, heading, closed, set, init};
   if (node) module.exports = api;
   else {
     root.WHCompact = api;
