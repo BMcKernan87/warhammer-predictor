@@ -861,30 +861,50 @@
   /* Your collection: models you own per unit, per army, kept in this browser only (localStorage COLL_KEY):
    * {v: 1, armies: {"<game>|<army>": {"<unit name>": models}}, at}. One entry per army, replaced when saved. */
   const COLL_KEY = "wh-collection-v1";
-  /* Reads typed or pasted lines into {owned: {unit: models}, lines: [{text, unit, models}], missed: [text]}.
-   * Accepted: "20 Boyz", "20x Boyz", "Boyz x20", "Boyz (20 models)", "Boyz 20", or a name alone (one unit at its
-   * smallest size). A number in brackets alone is read as points and ignored, so a pasted army list counts one
-   * unit per line. A number smaller than the unit's size counts as that many units ("2 Gore-gruntas" = 2 units). */
-  function parseCollection(rules, text, game) {
+  /* Reads typed or pasted lines into {owned: {unit: models}, lines: [{text, unit, models, ask}], missed: [text]}.
+   * Accepted: "20 Boyz", "20x Boyz", "Boyz x20", "Boyz 20", "Boyz (20 models)" (exactly 20), "2 units of Boyz", "2x Boyz
+   * (10 models)" (two units of 10), or a name alone (one unit at its smallest size). A bare number in brackets is
+   * points. Rows with a bullet or an indent under a unit are that unit's models or gear: "3x Hunter" below "Hunter Pack"
+   * sets its count and adds nothing. A bare number smaller than the unit's size ("2 Gore-gruntas") could mean models or units: it is read
+   * as units and the line carries `ask` {models, units}, which the page puts to the player. choices: {line number: models}. */
+  function parseCollection(rules, text, game, choices = {}) {
     const units = fieldable(rules, game), byNorm = new Map(units.map(u => [norm(u.name), u]));
     const find = name => { const n = norm(name); if (!n) return null; if (byNorm.has(n)) return byNorm.get(n);
       const sing = n.replace(/s$/, ""); for (const [k, u] of byNorm) if (k === sing || k.replace(/s$/, "") === n) return u;
       const hits = units.filter(u => norm(u.name).includes(n) || (n.length >= 6 && n.includes(norm(u.name)))); return hits.length === 1 ? hits[0] : null; };
-    const owned = {}, lines = [], missed = [];
-    for (let raw of String(text || "").split(/\r?\n/)) {
-      let t = raw.replace(/^[\s•◦*\-–]+/, "").replace(/\s+/g, " ").trim(); if (!t) continue;
-      let n = null, m;
-      if ((m = t.match(/^(.*?)\s*\((\d+) models?\)/i))) { t = m[1] + t.slice(m[0].length); n = +m[2]; }
+    const one = s => norm(s).replace(/s$/, ""), names = u => [u.name, ...(u.models || []).map(m => m.name), ...(u.composition || []).map(c => String(c).replace(/^[\s\d–-]+/, ""))].map(one).filter(Boolean);
+    const lines = [], missed = []; let head = null;
+    String(text || "").split(/\r?\n/).forEach((raw, at) => {
+      const child = /^(\s+|\s*[•◦*–-]\s*)\S/.test(raw);
+      let t = raw.replace(/^[\s•◦*\-–]+/, "").replace(/\s+/g, " ").trim(); if (!t) return;
+      let n = null, each = null, m, set = false;
+      if ((m = t.match(/^(.*?)\s*\((\d+) models?\)/i))) { t = m[1] + t.slice(m[0].length); each = +m[2]; }
       t = t.replace(/\(\s*\+?\d+\s*(?:pts|points)?\s*\)|\[\s*\d+\s*(?:pts|points)?\s*\]|\b\d+\s*(?:pts|points)\b/gi, " ").replace(/\s+/g, " ").trim();
-      if (n == null && (m = t.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; t = m[2]; }
-      else if (n == null && (m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { n = +m[2]; t = m[1]; }
-      else if (n == null && (m = t.match(/^(.+?)\s+(\d+)$/))) { n = +m[2]; t = m[1]; }
-      const u = find(t.replace(/\s*\((?:general|warlord)\)/i, ""));
-      if (!u) { missed.push(raw.trim()); continue; }
-      const size = models(u, game), mod = n == null ? size : n < size ? n * size : n;
-      owned[u.name] = (owned[u.name] || 0) + mod; lines.push({text: raw.trim(), unit: u.name, models: mod});
-    }
+      if ((m = t.match(/^(\d+)\s+units?\s+(?:of\s+)?(.+)$/i))) { n = +m[1]; t = m[2]; set = true; }
+      else if ((m = t.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; t = m[2]; }
+      else if ((m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { n = +m[2]; t = m[1]; }
+      else if ((m = t.match(/^(.+?)\s+(\d+)$/))) { n = +m[2]; t = m[1]; }
+      const name = t.replace(/\s*\((?:general|warlord)\)/i, "").replace(/:.*$/, "");
+      // a row under a unit: its own models set the count (several model rows add up); anything that is no unit is gear
+      if (child && head && !head.child && n != null && each == null && names(head.u).includes(one(name)) && !(byNorm.has(norm(name)) && find(name) !== head.u)) { head.kids = (head.kids || 0) + n; head.models = head.kids; delete head.ask; return; }
+      const u = find(name);
+      if (!u) { if (!(child && head && !head.child)) missed.push(raw.trim()); return; }
+      const size = models(u, game), row = {text: raw.trim(), unit: u.name, u, child, at};
+      if (each != null) row.models = each * (n || 1);
+      else if (n == null) row.models = size;
+      else if (set) row.models = n * size;
+      else if (n < size) { row.models = n * size; row.ask = {models: n, units: n * size}; }
+      else row.models = n;
+      if (row.ask && choices[at] != null) row.models = choices[at];
+      lines.push(row); head = row;
+    });
+    const owned = {}; for (const r of lines) { delete r.u; owned[r.unit] = (owned[r.unit] || 0) + r.models; }
     return {owned, lines, missed};
+  }
+  // what saving `next` over `was` would change: [{unit, was, now}], and whether anything is lost
+  function collectionDiff(was, next) {
+    const rows = [...new Set([...Object.keys(was || {}), ...Object.keys(next || {})])].sort().map(unit => ({unit, was: (was || {})[unit] || 0, now: (next || {})[unit] || 0})).filter(r => r.was !== r.now);
+    return {rows, added: rows.filter(r => r.now > r.was), lost: rows.filter(r => r.now < r.was)};
   }
   const collectionText = (owned, rules, game) => Object.entries(owned || {}).sort((a, b) => a[0].localeCompare(b[0])).map(([n, k]) => `${k} ${n}`).join("\n");
   const KIND_NAME = {names: "rules that name another unit", gate: "rules for a rare keyword", grant: "keyword hand-offs", leader: "Leader gifts", crit: "critical-hit engines", any: "any"};
@@ -925,10 +945,11 @@
           <label class="chk"><input type="checkbox" id="lc-own-only"> Only models I own</label>
         </div>
         <details class="lc-coll" id="lc-coll"><summary><b>My models</b> <span class="note" id="lc-coll-n"></span></summary>
-          <p class="note">Type or paste the models you own for this army, one unit per line: "20 Boyz", "Boyz x20", "3 Trukk" or a pasted army list (one unit per line). A number smaller than the unit's size counts as that many units. Kept in this browser only.</p>
+          <p class="note">Type or paste the models you own for this army, one unit per line: "20 Boyz", "Boyz x20", "2 units of Nobz", "Nobz (5 models)" or a pasted army list. If a number could mean models or units, the page asks. Saving replaces what you had, and shows you any loss first. Kept in this browser only.</p>
           <label for="lc-coll-text" class="note">Models you own</label>
           <textarea id="lc-coll-text" spellcheck="false" rows="6"></textarea>
           <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-save">Save my models</button><button type="button" class="lnk" id="lc-coll-clear">Clear this army</button></div>
+          <div id="lc-coll-prev"></div>
           <p class="note" id="lc-coll-st" role="status" aria-live="polite"></p>
         </details>
         <div class="rm-bar">
@@ -1039,14 +1060,32 @@
       q("lc-coll-n").textContent = n ? `(${n} unit${n === 1 ? "" : "s"} saved)` : "(none saved)";
       q("lc-own-only").disabled = !n; if (!n) q("lc-own-only").checked = false;
     }
-    function saveColl() {
+    // Saving replaces the stock, so anything lost, unread or unclear is shown first; the saved stock and the text both stay until then
+    function saveColl(sure) {
       if (!st.rules) return;
-      const g = ctx.game(), army = q("lc-f").value, P = parseCollection(st.rules, q("lc-coll-text").value, g);
-      const ok = collPut(g, army, P.owned);
-      renderColl();
-      const n = Object.keys(P.owned).length;
-      if (n && ok) q("lc-own-only").checked = true;
-      q("lc-coll-st").textContent = !ok ? "This browser won't keep your models (storage is off)." : (n ? `Saved ${n} unit${n === 1 ? "" : "s"} for ${army}.` : `Nothing saved for ${army}.`) + (P.missed.length ? ` Not matched to a unit with points: ${P.missed.slice(0, 8).join("; ")}${P.missed.length > 8 ? ` and ${P.missed.length - 8} more` : ""}.` : "");
+      const g = ctx.game(), army = q("lc-f").value, text = q("lc-coll-text").value, box = q("lc-coll-prev");
+      if (!sure || st.collText !== text) st.collPick = {};
+      st.collText = text;
+      const P = parseCollection(st.rules, text, g, st.collPick), was = collFor(g, army) || {}, D = collectionDiff(was, P.owned), asks = P.lines.filter(l => l.ask), n = Object.keys(P.owned).length;
+      if (!n && text.trim()) { box.innerHTML = ""; q("lc-coll-st").textContent = `Nothing was read, so your saved models are unchanged. Not matched to a unit with points: ${P.missed.slice(0, 8).join("; ")}.`; return; }
+      if (!sure && (D.lost.length || P.missed.length && Object.keys(was).length || asks.length)) {
+        const li = xs => xs.map(r => `<li>${esc(r.unit)}: ${r.was} to ${r.now}</li>`).join("");
+        box.innerHTML = `<div class="card"><b>Before your saved models change</b>
+          ${asks.length ? `<p class="note">Models or units? Choose for each.</p><ul>${asks.map(l => `<li><label>${esc(l.text)} <select data-lc-ask="${l.at}"><option value="${l.ask.units}">${esc(l.ask.models + " unit" + (l.ask.models === 1 ? "" : "s") + ", " + l.ask.units + " models")}</option><option value="${l.ask.models}">${l.ask.models} model${l.ask.models === 1 ? "" : "s"}</option></select></label></li>`).join("")}</ul>` : ""}
+          ${D.added.length ? `<p class="note">More</p><ul>${li(D.added)}</ul>` : ""}${D.lost.length ? `<p class="warn">Fewer or gone</p><ul>${li(D.lost)}</ul>` : ""}
+          ${P.missed.length ? `<p class="warn">Not read</p><ul>${P.missed.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-yes">Replace my saved models</button><button type="button" class="lnk" id="lc-coll-no">Keep what I had</button></div></div>`;
+        q("lc-coll-st").textContent = "Nothing is saved yet. Check the changes first."; return;
+      }
+      if (!collPut(g, army, P.owned)) { q("lc-coll-st").textContent = "This browser won't keep your models (storage is off). Your text is still here."; return; }
+      box.innerHTML = ""; renderColl();
+      if (n) q("lc-own-only").checked = true;
+      q("lc-coll-st").textContent = (n ? `Saved ${n} unit${n === 1 ? "" : "s"} for ${army}.` : `Nothing saved for ${army}.`) + (P.missed.length ? ` Not matched to a unit with points: ${P.missed.slice(0, 8).join("; ")}${P.missed.length > 8 ? ` and ${P.missed.length - 8} more` : ""}.` : "");
+    }
+    function clearColl() {
+      const ok = collPut(ctx.game(), q("lc-f").value, null); q("lc-coll-prev").innerHTML = "";
+      if (ok) renderColl();
+      q("lc-coll-st").textContent = ok ? `Your models for ${q("lc-f").value} are cleared.` : "This browser won't change your models (storage is off).";
     }
     function saveCurrent() {
       const r = st.res; if (!r || !r.text) return;
@@ -1109,14 +1148,29 @@
     }
     // deep dive: a list for every detachment / formation / Army of Renown, best first
     const card = (r, i) => `<li class="card lc-card"><b>${esc(r.army)} · ${r.theme ? esc(r.theme.title) + " · " : ""}${r.ror ? esc(r.ror.name) + " · " : ""}${esc(r.scope)}</b> <span class="tag">fun ${r.fun}</span>
-      ${r.theme ? `<span class="tag">${Math.round(100 * r.themeShare)}% theme</span>` : ""}<br><span class="note">${r.theme ? esc(r.theme.why) + " " : ""}${r.seed.kind === "theme" ? "" : `Built around ${esc(r.seed.title)}.`}${r.theme || r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.filter(it => it.kind !== "theme").length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.</span>
+      ${r.theme ? `<span class="tag">${Math.round(100 * r.themeShare)}% theme</span>` : ""}<br><span class="note">${r.theme ? esc(r.theme.why) + " " : ""}${r.seed.kind === "theme" ? "" : `Built around ${esc(r.seed.title)}.`}${r.theme || r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.filter(it => it.kind !== "theme").length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.${r.unowned ? (r.unowned.length ? ` Models you don't have: ${esc(r.unowned.slice(0, 8).join(", "))}${r.unowned.length > 8 ? " and more" : ""}.` : " You own every model.") : ""}</span>
       <br><button type="button" class="lnk" data-lc-open="${i}">Open this list</button></li>`;
     const avgNiche = r => r.used.length ? r.used.reduce((a, it) => a + it.niche, 0) / r.used.length : 0;
+    // models a list needs beyond what you own: ["5 Nobz", ...]
+    const needs = (r, own) => { const c = {}; for (const p of r.picks) if (!p.ror) c[p.unit.name] = (c[p.unit.name] || 0) + p.models; return Object.entries(c).filter(([n, k]) => k > (own[n] || 0)).map(([n, k]) => `${k - (own[n] || 0)} ${n}`); };
     function gallery(title, lists, note) {
       st.gallery = lists;
       q("lc-gallery").innerHTML = `<h3>${esc(title)}</h3><p class="note">${esc(note)}</p>${lists.length ? `<ol class="lc-gal">${lists.map(card).join("")}</ol>` : ""}`;
     }
-    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
+    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown,
+      owned: q("lc-own-only").checked ? collFor(ctx.game(), q("lc-f").value) : null});
+    // what a gallery built from your models says, and what it offers when they allow nothing
+    const ownNote = lists => {
+      if (!q("lc-own-only").checked) return "";
+      return lists.length ? (lists.some(r => r.ror) ? " Built only from models you own; a Regiment of Renown's own models are not checked." : " Built only from models you own.") : "";
+    };
+    function shortage(again) {
+      if (!q("lc-own-only").checked) return;
+      const own = collFor(ctx.game(), q("lc-f").value) || {}, u = fieldable(st.rules, ctx.game()), can = u.filter(x => (own[x.name] || 0) >= models(x, ctx.game()));
+      const near = u.filter(x => own[x.name] && own[x.name] < models(x, ctx.game())).map(x => `${x.name} (${own[x.name]} of ${models(x, ctx.game())})`);
+      st.widen = again;
+      q("lc-gallery").insertAdjacentHTML("beforeend", `<div class="card"><p>No list fits the models you saved: they field ${can.length} unit${can.length === 1 ? "" : "s"}, and none of the ideas here can be built from ${can.length === 1 ? "it" : "them"}.${near.length ? " Short of a full unit: " + esc(near.slice(0, 6).join(", ")) + "." : ""}</p><button type="button" class="go sm" id="lc-widen">Search all models instead</button></div>`);
+    }
     async function dive() {
       if (!st.rules) return;
       const g = ctx.game(), army = q("lc-f").value;
@@ -1125,7 +1179,8 @@
       const lists = deepDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
       const all = scopesOf(st.rules, g).length;
-      gallery(`Deep dive: ${army}`, lists, `${lists.length} lists from ${all} ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}: each is built around the best interactions its own rules allow, and lists with the same units are shown once. Best fun score first.`);
+      gallery(`Deep dive: ${army}`, lists, `${lists.length} lists from ${all} ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}: each is built around the best interactions its own rules allow, and lists with the same units are shown once. Best fun score first.` + ownNote(lists));
+      if (!lists.length) shortage(dive);
       q("lc-st").textContent = `Deep dive done: ${lists.length} lists.`;
       if (lists[0]) show(lists[0]);
     }
@@ -1136,7 +1191,8 @@
       await new Promise(r => setTimeout(r, 0));
       const lists = themeDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its, themes: st.themes});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
-      gallery(`Thematic lists: ${army}`, lists, `${lists.length} lists from ${st.themes.length} themes in the rules data: Armies of Renown, sub-faction and order keywords, and named characters. A list is shown when theme units make up at least half its points; lists with the same units are shown once. Most on-theme first.`);
+      gallery(`Thematic lists: ${army}`, lists, `${lists.length} lists from ${st.themes.length} themes in the rules data: Armies of Renown, sub-faction and order keywords, and named characters. A list is shown when theme units make up at least half its points; lists with the same units are shown once. Most on-theme first.` + ownNote(lists));
+      if (!lists.length) shortage(themeAll);
       q("lc-st").textContent = `Thematic lists done: ${lists.length} lists.`;
       if (lists[0]) show(lists[0]);
     }
@@ -1147,7 +1203,8 @@
       await new Promise(r => setTimeout(r, 0));
       const lists = rorDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
-      gallery(`Regiments of Renown: ${army}`, lists, `${lists.length} lists, one for each Regiment of Renown the rules data lets ${army} take that fits in half the points. Best fun score first; the regiment's own rules don't add to the score.`);
+      gallery(`Regiments of Renown: ${army}`, lists, `${lists.length} lists, one for each Regiment of Renown the rules data lets ${army} take that fits in half the points. Best fun score first; the regiment's own rules don't add to the score.` + ownNote(lists));
+      if (!lists.length) shortage(rorAll);
       q("lc-st").textContent = `Regiments of Renown done: ${lists.length} lists.`;
       if (lists[0]) show(lists[0]);
     }
@@ -1161,11 +1218,12 @@
         const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(armies[i])).catch(() => null), freq(g)]);
         if (!rules) continue;
         const its = interactions(rules, g, {freq: f});
-        const best = deepDive(rules, g, {...diveOpts(), freq: f, interactions: its, tries: 2})[0];
+        const best = deepDive(rules, g, {...diveOpts(), owned: null, freq: f, interactions: its, tries: 2})[0];
         if (best) { best.army = armies[i]; best.rules = rules; lists.push(best); }
       }
       lists.sort((a, b) => b.fun - a.fun);
-      gallery("Deep dive: every army", lists, `The best list found for each of ${lists.length} armies, each from a deep dive through all its ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}. Best fun score first.`);
+      gallery("Deep dive: every army", lists, `The best list found for each of ${lists.length} armies, each from a deep dive through all its ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}. Best fun score first.${q("lc-own-only").checked ? " This looks across armies, so it does not check the models you own; each list says what it would need." : ""}`);
+      if (q("lc-own-only").checked) lists.forEach(r => { r.unowned = needs(r, collFor(g, r.army) || {}); });
       q("lc-st").textContent = `Deep dive done: ${lists.length} ${lists.length === 1 ? "army" : "armies"}.`;
     }
     host.addEventListener("click", e => {
@@ -1177,7 +1235,10 @@
       else if (t.id === "lc-rors") { st.seedNo += 1; rorAll(); }
       else if (t.id === "lc-save") { saveCurrent(); }
       else if (t.id === "lc-coll-save") { saveColl(); }
-      else if (t.id === "lc-coll-clear") { q("lc-coll-text").value = ""; saveColl(); }
+      else if (t.id === "lc-coll-yes") { host.querySelectorAll("[data-lc-ask]").forEach(x => { st.collPick[x.dataset.lcAsk] = +x.value; }); saveColl(true); q("lc-coll-save").focus(); }
+      else if (t.id === "lc-coll-no") { q("lc-coll-prev").innerHTML = ""; renderColl(); q("lc-coll-st").textContent = "Your saved models are unchanged."; q("lc-coll-save").focus(); }
+      else if (t.id === "lc-coll-clear") { clearColl(); }
+      else if (t.id === "lc-widen") { q("lc-own-only").checked = false; const again = st.widen; if (again) again(); }
       else if (t.id === "lc-vs" || t.id === "lc-vs-again") { st.seedNo += 1; opponent(); }
       else if (t.id === "lc-play" && st.res && st.opp && ctx.use) { (async () => { await ctx.use("a", st.res); await ctx.use("b", st.opp); })(); }
       else if (t.dataset.lcSavedOpen) { openSaved(+t.dataset.lcSavedOpen); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
@@ -1195,6 +1256,6 @@
     return {refresh: fill, state: st};
   }
 
-  const api = {VERSION, AOR, sources, interactions, build, deepDive, choose, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, regimentsOfRenown, rorDive, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, parseCollection, collectionText, COLL_KEY, rng};
+  const api = {VERSION, AOR, sources, interactions, build, deepDive, choose, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, regimentsOfRenown, rorDive, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, parseCollection, collectionDiff, collectionText, COLL_KEY, rng};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHListCreator = api;
 })(typeof window !== "undefined" ? window : globalThis);

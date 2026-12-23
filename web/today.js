@@ -29,8 +29,11 @@
     const S = R(), game = c.game, act = S.active(game), others = S.armies(game).filter(a => !act || a.id !== act.id);
     const v = act?.versions[act.versions.length - 1];
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
-    const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k])?.id === act.id);
+    const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k], c.armyUse?.(k))?.id === act.id);
+    // the same list saved more than once with nothing on screen to tell the versions apart: ask, and credit nothing until then
+    const unsure = c.army ? [] : S.armiesFor?.(game, c.setup["f" + (c.k || "a")], c.setup["l" + (c.k || "a")], c.armyUse?.(c.k || "a")) || [];
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
+      ${unsure.length > 1 ? `<label class="miss">Which saved version is on screen? Answers stay unassigned until you choose.<select data-today-which>${opt("", "Choose a version…", "")}${unsure.map(x => opt(x.id + "|" + x.v, `${x.name || "Army"} v${x.v}${x.detachments ? " · " + x.detachments : ""}`, "")).join("")}</select></label>` : ""}
       ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
         <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>
@@ -114,7 +117,7 @@
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when
     // that is not the army you are training.
-    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k])?.id === ev.act.id;
+    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k], c.armyUse?.(k))?.id === ev.act.id;
     const mismatch = ev.act && !loaded ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
     return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
@@ -470,6 +473,7 @@
     el.onchange = e => {
       const t = e.target;
       if (t.dataset.todaySwitch !== undefined && t.value) { R().setActive(c.game, t.value); redraw(); }
+      if (t.dataset.todayWhich !== undefined && t.value) { const [id, v] = t.value.split("|"); h.useArmy?.(c.k || "a", id, +v); return; }
 
       if (t.dataset.todayImport !== undefined && t.files?.[0]) {
         const f = t.files[0];
