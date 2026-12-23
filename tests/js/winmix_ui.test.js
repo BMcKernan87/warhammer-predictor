@@ -24,7 +24,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true});
   const w=dom.window;Object.defineProperty(w,"innerWidth",{value:width});
-  for(const f of ["calc.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js","winmix.js"])w.eval(read(f));
+  for(const f of ["calc.js","army_limits.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js","winmix.js"])w.eval(read(f));
   const asked=[];
   w.fetch=async u=>{asked.push(String(u));const S={"meta_winmix_40k.json":SUM,"meta_winmix_aos.json":SUM_AOS}[String(u)];return S?{ok:true,json:async()=>JSON.parse(JSON.stringify(S))}:{ok:false,json:async()=>null};};
   w.eval(inline.slice(0,bootAt)+"\n;window.__run=code=>eval(code);");
@@ -82,7 +82,7 @@ for(const width of [400,1280]){
 // no summary file: the panel says so
 {
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true});const w=dom.window;
-  for(const f of ["calc.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js","winmix.js"])w.eval(read(f));
+  for(const f of ["calc.js","army_limits.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js","winmix.js"])w.eval(read(f));
   w.fetch=async()=>({ok:false,json:async()=>null});
   w.eval(inline.slice(0,bootAt)+"\n;window.__run=code=>eval(code);");w.FIX=X;
   w.__run(`MATCH={a:{found:FIX.A.found},b:{found:[]}};GAME="40k";state=()=>({fa:"Space Marines",fb:"Orks",benchmark:false});`);

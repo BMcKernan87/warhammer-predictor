@@ -6,6 +6,7 @@ const html=read('index.html'),inline=[...html.matchAll(/<script>([\s\S]*?)<\/scr
 const X=require('./fixtures/ab_roster');
 async function fixture(units=[X.gunline]){
   const {window:w}=new JSDOM(html,{runScripts:'outside-only'});
+  w.eval(read('army_limits.js'));
   w.eval(read('listparse.js'));
   w.rules={faction:'Blue',units,detachments:[{name:'First',dp:1},{name:'Second',dp:2}]};
   w.eval(inline.slice(0,inline.lastIndexOf('window.addEventListener("hashchange", route);'))+'\nwindow.run=code=>eval(code)');
@@ -58,8 +59,8 @@ test('Choosing the second identical short name edits only its line and preserves
     q('la').value=raw+'\n'+raw;
     await run('refreshMatches()');
     assert.equal(run('MATCH.a.found.length'),0);
-    assert.equal(q('variant-a').querySelectorAll('button').length,4);
-    await q('variant-a').querySelector('[data-variant="1"][data-choice="1"]').onclick();
+    assert.equal(q('weapon-variants-a').querySelectorAll('button').length,4);
+    await q('weapon-variants-a').querySelector('[data-variant="1"][data-choice="1"]').onclick();
     assert.equal(q('la').value,raw+'\n3 '+variants[1].name+' (200 pts)\n• 3x Shared gun');
     assert.equal(run('MATCH.a.found[0].unit.name'),variants[1].name);
     assert.equal(run('MATCH.a.found[0].pts'),200);

@@ -1274,7 +1274,7 @@
       savePlaybook(x) {
         if (!isObj(x) || !GAMES.includes(x.game) || !str(x.opponent, 120) || !str(x.plan, 600)) return null;
         rec.playbooks = rec.playbooks || {};
-        const old = x.id && rec.playbooks[x.id], t = now();
+        const old = x.id && rec.playbooks[x.id], t = Math.max(now(),(old?.updated ?? -1)+1);
         if (!old && Object.keys(rec.playbooks).length >= 40) return null;
         const f = k => str(x[k], 600);
         const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,

@@ -12,7 +12,7 @@ const bootAt=inline.lastIndexOf('window.addEventListener("hashchange", route);')
 for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true});
   const w=dom.window;Object.defineProperty(w,"innerWidth",{value:width});
-  for(const f of ["calc.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js"])w.eval(read(f));
+  for(const f of ["calc.js","army_limits.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js","coaching.js","balance_notes.js"])w.eval(read(f));
   w.DECK=JSON.parse(read("missions_40k.json"));w.deck=()=>w.DECK;
   w.eval(inline.slice(0,bootAt)+"\n;window.__run=code=>eval(code);");
   w.FIX=X;

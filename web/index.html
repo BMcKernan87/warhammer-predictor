@@ -494,7 +494,7 @@ fieldset.ot-pick{display:block}
       <div id="import-a" aria-live="polite" hidden></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
-      <div id="variant-a" aria-live="polite" hidden></div>
+      <div id="weapon-variants-a" aria-live="polite" hidden></div>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-a" class="pip-roster"></div>
       <details id="pip-sheet-a" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ua"></div></details>
@@ -511,7 +511,7 @@ fieldset.ot-pick{display:block}
       <div id="import-b" aria-live="polite" hidden></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
-      <div id="variant-b" aria-live="polite" hidden></div>
+      <div id="weapon-variants-b" aria-live="polite" hidden></div>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-b" class="pip-roster"></div>
       <details id="pip-sheet-b" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ub"></div></details>
@@ -2014,7 +2014,7 @@ function selectImported(side,item) {
   if(item.mission)setMission($("#m"+side),item.mission);
 }
 function showVariants(side,s,m) {
-  const el=$("#variant-"+side), entries=m.ambiguous||[];
+  const el=$("#weapon-variants-"+side), entries=m.ambiguous||[];
   el.hidden=!entries.length;
   el.innerHTML=entries.map((entry,i)=>`<fieldset class="whatif">
     <legend>Choose a weapon variant · line ${entry.lineIndex+1}</legend>

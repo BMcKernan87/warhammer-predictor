@@ -399,12 +399,10 @@
     });
     if(example)return action("Try the sample","Explore the first turn on both sides of the matchup. Runs locally.",()=>open("prepare"));
     if(!ours.n)return action("Start my list","Paste a roster into Army "+k.toUpperCase()+" to see its jobs and costs.",pasteRoster);
-    const count=ours.review.length+ours.warnings.length;
-    if(count)return action("Check my list",count+" price or roster checks for Army "+k.toUpperCase()+".",()=>{
-      document.querySelector(".side."+k+".is-min .side-head")?.click();
-      const target=q("pip-roster-"+k);
-      const details=target.querySelector("details");if(details)details.open=true;
-      target.tabIndex=-1;target.focus();target.scrollIntoView?.({block:"center"});
+    const panel=q("pip-roster-checks"), count=Number(panel?.dataset.count);
+    if(count)return action("Check both lists",count+" item"+(count===1?"":"s")+" to review before preparing the matchup.",()=>{
+      const first=panel.querySelector("[data-check]");
+      if(first){first.closest("details").open=true;first.focus();first.scrollIntoView?.({block:"center"});}
     });
     if(!a.n||!b.n)return action("Learn my army","Try assigning jobs before you choose an opponent.",()=>open("learn"));
     action("Prepare this matchup","Compare opening choices and the opposing reply.",()=>open("prepare"));
@@ -455,7 +453,12 @@
       const m=MATCH[side], field="l"+side;
       const row=e=>"matched-"+side+"-"+m.found.indexOf(e);
       if(!m.found.length && !m.missed.length)add("Import",side,"Add a list",field);
-      for(const line of m.missed)add("Import",side,"Unmatched · "+line,field,line);
+      for(const line of m.missed){
+        const variant=m.ambiguous?.findIndex(x=>x.line===line)??-1;
+        const suggestion=m.suggestions?.find(x=>x.line===line)?.suggestion;
+        add("Import",side,(variant>=0?"Choose the profile for ":"Unmatched · ")+line+
+          (suggestion?" · Did you mean "+suggestion+"?":""),variant>=0?"weapon-variants-"+side:field,line);
+      }
       for(const x of m.loose||[])add("Import",side,"Confirm "+x.line+" as "+x.unit,field,x.line);
       for(const r of info.rows){
         const name=r.e.key||r.e.unit.name;
@@ -483,7 +486,7 @@
       const action=actions[event.target.closest("[data-check]")?.dataset.check];
       if(!action)return;
       const {side,id,line}=action;
-      const field=q(id)||q("l"+side);
+      const field=q(id)?.querySelector("[data-variant]") || q(id) || q("l"+side);
       field.closest(".side.is-min")?.querySelector(".side-head")?.click();
       for(let p=field.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
       field.focus({preventScroll:true});
