@@ -67,13 +67,14 @@
   // profile(attempts, {army, games, skills, identify, bundle, now}) → [{skill, ...counts, patterns}]
   function profile(attempts, opts = {}) {
     const {army = null, games = [], skills = [], identify = null, bundle = null} = opts;
-    const rows = (attempts || []).filter(a => !disputed(a) && !a.focus && !a.legacy && belongs(a, army, identify) &&
+    const version = a => !opts.version || (a.army?.id === army?.id && a.army?.v === opts.version);
+    const rows = (attempts || []).filter(a => version(a) && !disputed(a) && !a.focus && !a.legacy && belongs(a, army, identify) &&
       (a.source === "drill" || a.course));
     const cueBySkill = new Map();
     const byId = new Map((attempts || []).map(a => [a.attemptId, a]));
     for (const g of games) {
       const cue = g.tableLesson, a = cue && byId.get(cue.attemptId);
-      if (!a || !["used", "missed"].includes(cue.outcome) || !belongs(a, army, identify)) continue;
+      if (!a || !version(a) || disputed(a) || !["used", "missed"].includes(cue.outcome) || !belongs(a, army, identify)) continue;
       (cueBySkill.get(lc(a.skill)) || cueBySkill.set(lc(a.skill), []).get(lc(a.skill))).push(cue.outcome);
     }
     const names = new Map();

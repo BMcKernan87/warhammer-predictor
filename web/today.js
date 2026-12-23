@@ -82,14 +82,18 @@
     if (!P2) return {rows: [], focus: [], act};
     const em = A && act ? A.emphasis(act, S.record().profile).skills : [];
     const skills = [...new Set([...items.filter(q => !q.focus).map(q => q.skill), ...em])];
-    const rows = P2.profile(S.attempts(c.game), {army: act, games: S.games(c.game), skills, identify: root.WHGameCourse?.identify,
-      bundle: S.lib?.bundle?.(c.game) || null});
-    return {rows, focus: P2.focus(rows, em), act, em};
+    const options = {army:act,games:S.games(c.game),skills,identify:root.WHGameCourse?.identify,bundle:S.lib?.bundle?.(c.game) || null};
+    const history = P2.profile(S.attempts(c.game),options);
+    const rows = act ? P2.profile(S.attempts(c.game),{...options,version:act.current}) : history;
+    return {rows,history,focus:P2.focus(rows,em),act,em};
   }
   function evidenceHTML(ev) {
     const shown = ev.rows.filter(r => r.answers && r.patterns.some(p => p.id !== "unfamiliar")).slice(0, 6);
     if (!ev.act) return "";
     return `<details class="pip-evidence" data-today-evidence><summary>Your evidence · ${esc(ev.act.name)}</summary>
+      <table class="pip-table"><thead><tr><th>Answers</th><th>Current v${esc(ev.act.current)}</th><th>All versions</th></tr></thead>
+        <tbody>${ev.history.filter(r=>r.answers).map(r=>`<tr><th scope="row">${esc(r.skill)}</th><td>${ev.rows.find(x=>x.skill===r.skill)?.answers || 0}</td><td>${r.answers}</td></tr>`).join("")}
+        <tr><th scope="row">Total</th><td>${ev.rows.reduce((n,r)=>n+r.answers,0)}</td><td>${ev.history.reduce((n,r)=>n+r.answers,0)}</td></tr></tbody></table>
       ${shown.length ? `<ul>${shown.map(r => `<li><b>${esc(r.skill)}</b> · ${r.patterns.filter(p => p.id !== "unfamiliar").map(p => `<span title="${esc(p.rule)}">${esc(p.label)}</span>`).join(", ")}
         <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar}${r.unknown ? ` · no record of whether it was new ${r.unknown}` : ""} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
         <div class="src">${r.patterns.filter(p => p.id !== "unfamiliar").map(p => esc(p.label) + ": " + esc(p.rule)).join(" ")}</div></li>`).join("")}</ul>`
@@ -103,7 +107,9 @@
     if (!RT) return "";
     const ids = new Set(items.map(q => q.id));
     // filter to positions in today's exercises before limiting, so revisits for other lists cannot crowd them out
-    const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id)).slice(0, 2);
+    const a = R().active(c.game);
+    const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id))
+      .filter(d=> !a || R().attempts(c.game).some(r => r.id === d.id && r.army?.id === a.id && r.army?.v === a.current && r.at === d.last)).slice(0, 2);
     return rows.length ? `<p data-today-revisit><b>Revisit</b> · ${rows.map(d => {
       const q = items.find(x => x.id === d.id);
       return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.wasOk ? d.days + "-day revisit" : "retry after a miss"}</span>`;
@@ -112,7 +118,7 @@
   function recsCard(c, items) {
     const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
     const ev = evidence(c, items);
-    const recs = S.recommend(c.game, items, count, {focus: ev.focus});
+    const recs = S.recommend(c.game, items, count, {focus:ev.focus,army:ev.act});
     const top = ev.focus[0], replay = top && ev.act && typeof root.courseReplay === "function" ? root.courseReplay(c.game, ev.act.faction, top.skill) : null;
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when

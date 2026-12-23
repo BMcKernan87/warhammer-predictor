@@ -414,16 +414,26 @@
   const credit = (rec,a) => a.done && !disputed(rec.attempts[a.done.attemptId]) ? a.done : null;
   const confirmedNew = a => a.seen === "new" && !a.retry && !a.legacy;
   function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
-    const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
+    const army = opts.army, version = army?.versions?.find(v => v.v === army.current);
+    const current = a => !version || a?.army?.id === army.id && a.army.v === version.v;
+    const here = new Set((version?.units || []).map(u => u.name));
+    const removed = version ? new Set(army.versions.flatMap(v => v.units || []).map(u => u.name).filter(n => n && !here.has(n))) : new Set();
+    const words = s => " " + norm(s).replace(/[^\p{L}\p{N}]+/gu," ") + " ";
+    const available = q => {
+      if (!removed.size) return true;
+      const text = words([q.title,q.scene,q.question,q.unit,q.requiresUnit].join(" "));
+      return ![...removed].some(n => text.includes(words(n)));
+    };
+    const rows = Object.values(rec.attempts).filter(a => current(a) && a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
     const fam = items.map(q => family(q));
     const out = [], taken = new Set();
-    const push = (i, kind, reason) => { if (i >= 0 && !taken.has(i) && out.length < limit) { taken.add(i); out.push({index: i, kind, reason}); } };
+    const push = (i, kind, reason) => { if (i >= 0 && available(items[i]) && !taken.has(i) && out.length < limit) { taken.add(i); out.push({index: i, kind, reason}); } };
     const bySkill = (skill, avoidId) => {
       const s = lc(skill), alt = NEAR[s];
-      const pick = test => items.findIndex((q, i) => !taken.has(i) && !q.focus && test(lc(q.skill)) && q.id !== avoidId && !seenId.has(q.id));
+      const pick = test => items.findIndex((q, i) => !taken.has(i) && available(q) && !q.focus && test(lc(q.skill)) && q.id !== avoidId && !seenId.has(q.id));
       let i = pick(x => x === s);
-      if (i < 0) i = items.findIndex((q, j) => !taken.has(j) && !q.focus && lc(q.skill) === s && q.id !== avoidId);
+      if (i < 0) i = items.findIndex((q, j) => !taken.has(j) && available(q) && !q.focus && lc(q.skill) === s && q.id !== avoidId);
       if (i < 0 && alt && !items.some(q => lc(q.skill) === s)) i = pick(x => x === alt);
       return i;
     };
@@ -431,6 +441,7 @@
     // 1. Follow-ups from a recorded game come first.
     for (const a of Object.values(rec.assignments).filter(a => a.game === game && !credit(rec,a)).sort((a, b) => a.created - b.created)) {
       const g = rec.games[a.gameId];
+      if (g?.army && !current(g)) continue;
       push(bySkill(a.skill), "game", "Follow-up from your game" + (g?.date ? " on " + g.date : "") + ": " + (str(a.note, 120) || a.skill) + ".");
     }
     // A self-reported gap can suggest an exercise, without creating a game
@@ -441,7 +452,7 @@
     const reports = new Map();
     for (const g of Object.values(rec.games)) {
       const cue = g.tableLesson;
-      if (g.game !== game || !["used","missed"].includes(cue?.outcome) || g.date > day(now)) continue;
+      if (g.game !== game || !current(g) || !["used","missed"].includes(cue?.outcome) || g.date > day(now)) continue;
       const previous = reports.get(cue.attemptId);
       if (!previous || g.date > previous.date || (g.date === previous.date && g.created > previous.created))
         reports.set(cue.attemptId, g);
@@ -453,7 +464,7 @@
       .find(g => needsPractice(rec.attempts[g.tableLesson.attemptId], g.tableLesson.updated));
     const follow = missed && rec.attempts[missed.tableLesson.attemptId];
     if (follow) push(bySkill(skills[follow.gap]), "table", "You marked this cue missed on " + missed.date + " · " + str(follow.lesson, 160));
-    const replay = Object.values(rec.attempts).filter(a => a.game === game && a.replay && Object.hasOwn(skills, a.gap))
+    const replay = Object.values(rec.attempts).filter(a => current(a) && a.game === game && a.replay && Object.hasOwn(skills, a.gap))
       .sort((a,b) => b.at - a.at).find(a => a.gap !== follow?.gap && needsPractice(a,a.at));
     if (replay) push(bySkill(skills[replay.gap]), "replay", "Your replay lesson · " + str(replay.lesson, 160));
     // 1b. Skills your evidence points to (web/skill_profile.js), each with its rule.
