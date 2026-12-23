@@ -54,3 +54,24 @@ test("pages say how many games and when they are too few", () => {
   assert.match(src("prep.js"), /The new list is saved as v\$\{T\.version\}/);
   assert.match(src("today.js"), /new positions: " \+ r\.newRight \+ " of " \+ r\.newAnswers/);
 });
+
+test("future fixtures, other builds and unfinished games never satisfy the experiment threshold", () => {
+  const s=store(), game="40k", faction="Orks", text="10 Boyz";
+  const army=s.saveArmy({game,faction,text,detachments:"Green Tide"});
+  s.saveArmy({game,faction,text,detachments:"Bully Boyz"});
+  const x=s.saveExperiment({game,faction,hypothesis:"Fight sooner",before:"20 Boyz",after:text,detachments:"Bully Boyz"});
+  const read=()=>s.experimentRecord(x.id);
+  for(let i=0;i<5;i++) s.saveGame({game,date:"2026-12-30"});
+  assert.equal(read().scheduled,5);
+  assert.equal(read().enough,false);
+  assert.equal(read().withList.n,0);
+  s.saveGame({game,result:"win"});
+  s.saveGame({game,result:"loss",army:{id:army.id,v:1}});
+  s.saveSheet(s.saveGame({game}).id,{rounds:[{me:{p:3}}]});
+  assert.deepEqual(read().withList,{n:1,win:1,loss:0,draw:0});
+  assert.equal(read().played,2);
+  assert.equal(read().since.n,2);
+  assert.equal(read().enough,false);
+  for(let i=0;i<4;i++) s.saveGame({game,result:"loss"});
+  assert.equal(read().enough,true);
+});

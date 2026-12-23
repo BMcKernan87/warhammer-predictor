@@ -142,18 +142,14 @@
     } catch (_) { return ""; }
   }
   function tracking(c, x) {
-    const answers = R().attempts?.(c.game).filter(a => a.at >= x.created).length || 0;
     const T = R().experimentRecord?.(x.id);
-    if (!T) {
-      const games = R().games?.(c.game).filter(g => (g.created || 0) >= x.created).length || 0;
-      return `<p class="src">Since this experiment started · ${games} game${games === 1 ? "" : "s"} logged · ${answers} practice answer${answers === 1 ? "" : "s"}. Add an observation after each game.</p>`;
-    }
-    // M10: games with this army since the experiment started, and with the new list itself when it is a saved version
-    const t = r => `${r.n} game${r.n === 1 ? "" : "s"}${r.n ? " · " + r.win + "-" + r.loss + "-" + r.draw + " (win-loss-draw)" : ""}`;
-    return `<p class="src">Since this experiment started${T.army ? " (" + esc(T.army.faction) + ")" : ""} · ${t(T.since)} · ${answers} practice answer${answers === 1 ? "" : "s"}.</p>
-      ${T.version != null ? `<p class="src">The new list is saved as v${T.version} · played in ${t(T.withList)}.</p>` : `<p class="src">The new list is not a saved army version yet. Save it as your army to see the games played with it.</p>`}
-      ${T.lessons.length ? `<p class="src">Lessons since: ${T.lessons.map(l => esc(l.date + ": " + l.lesson)).join(" · ")}</p>` : ""}
-      <p class="src">${T.enough ? "Results are what happened in these games; turn order, opponents and dice differ from game to game." : "Too few games to tell whether the change helps. Add an observation after each game."}</p>`;
+    if (!T) return '<p class="src">No saved experiment results are available.</p>';
+    const t = r => `${r.n} graded${r.n ? " · " + r.win + " wins · " + r.loss + " losses · " + r.draw + " draws" : ""}`;
+    return `${T.version != null ? `<p class="src">The new list is saved as v${T.version} · ${T.scheduled} scheduled · ${T.played} played · ${t(T.withList)} · ${T.practice} practice answers.</p>`
+        : `<p class="src">${T.ambiguous ? "Several versions match this experiment. The tested version is unclear." : "Save the tested list and detachment as an army version to track results."}</p>`}
+      ${T.army ? `<p class="src">Faction context · all ${esc(T.army.faction)} versions logged since this experiment began · ${t(T.since)}.</p>` : ""}
+      ${T.lessons.length ? `<p class="src">Lessons with this version · ${T.lessons.map(l => esc(l.date + " · " + l.lesson)).join(" · ")}</p>` : ""}
+      <p class="src">${T.enough ? "Opponents, turn order and dice also affect these results." : "Too few games to tell whether the change helps. Only completed results for the tested version count toward five."}</p>`;
   }
   function experimentsHTML(c) {
     const list = R().experiments(c.game), active = R().active(c.game);
@@ -270,7 +266,7 @@
       }
       else if (d.expSave !== undefined) {
         const v = k => el.querySelector('[data-exp="' + k + '"]').value;
-        const x = R().saveExperiment({game: c.game, faction: c.ownName, title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
+        const x = R().saveExperiment({game: c.game, faction: c.ownName, detachments: c.setup?.["d" + c.k] || "", title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
         if (x) draw(); else el.querySelector("[data-exp-msg]").textContent = "Add a hypothesis and both lists.";
       } else if (d.expObserve) {
         const t = el.querySelector('[data-exp-note="' + d.expObserve + '"]').value, r = el.querySelector('[data-exp-result="' + d.expObserve + '"]').value;

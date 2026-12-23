@@ -1199,14 +1199,27 @@
         const x = rec.experiments?.[id];
         if (!x) return null;
         const flat = t => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
-        const army = Object.values(rec.armies).find(a => a.game === x.game && (!x.faction || norm(a.faction) === norm(x.faction)));
-        const version = army?.versions.find(v => flat(v.text) === flat(x.after)) || null;
+        const army = x.faction && Object.values(rec.armies).find(a => a.game === x.game && norm(a.faction) === norm(x.faction));
+        const candidates = (army?.versions || []).filter(v => flat(v.text) === flat(x.after) &&
+          (x.detachments == null || flat(v.detachments) === flat(x.detachments)));
+        // Never pick the first of two different builds with the same unit text.
+        const version = candidates.length === 1 ? candidates[0] : null;
+        const today = day(now());
         const games = Object.values(rec.games).filter(g => g.game === x.game && (g.created || 0) >= x.created &&
-          (!army || g.army?.id === army.id || !g.army)).sort((a, b) => a.date.localeCompare(b.date));
-        const withList = version ? games.filter(g => g.army?.id === army.id && g.army.v === version.v) : [];
-        const tally = gs => ({n: gs.length, win: gs.filter(g => g.result === "win").length, loss: gs.filter(g => g.result === "loss").length, draw: gs.filter(g => g.result === "draw").length});
-        return {army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: version ? tally(withList) : null,
-          lessons: games.filter(g => g.review?.lesson).map(g => ({date: g.date, lesson: g.review.lesson})).slice(-3), enough: (version ? withList.length : games.length) >= 5};
+          army && g.army?.id === army.id).sort((a, b) => a.date.localeCompare(b.date));
+        const withList = version ? games.filter(g => g.army.v === version.v) : [];
+        const graded = g => g.date <= today && ["win", "loss", "draw"].includes(g.result);
+        const tally = gs => {
+          const rows = gs.filter(graded);
+          return {n: rows.length, win: rows.filter(g => g.result === "win").length, loss: rows.filter(g => g.result === "loss").length, draw: rows.filter(g => g.result === "draw").length};
+        };
+        const scheduled = withList.filter(g => g.date > today || !started(g)).length;
+        const relevant = tally(withList);
+        const practice = Object.values(rec.attempts).filter(a => version && a.game === x.game && a.at >= x.created &&
+          a.army?.id === army.id && a.army.v === version.v && !disputed(a) && typeof a.ok === "boolean").length;
+        return {army: army ? {id: army.id, faction: army.faction} : null, version: version?.v ?? null, ambiguous: candidates.length > 1,
+          since: tally(games), withList: version ? relevant : null, scheduled, played: withList.length - scheduled, practice,
+          lessons: withList.filter(g => graded(g) && g.review?.lesson).map(g => ({date: g.date, lesson: g.review.lesson})).slice(-3), enough: relevant.n >= 5};
       },
       experiments(game) { return Object.values(rec.experiments || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
       saveExperiment(x) {
@@ -1216,6 +1229,7 @@
         if (!old && Object.keys(rec.experiments).length >= 40) return null;
         const e = {id: old ? old.id : newId("x"), game: x.game, faction: str(x.faction, 80), title: str(x.title, 120) || str(x.hypothesis, 60),
           hypothesis: str(x.hypothesis, 400), target: str(x.target, 400), before: str(x.before, 20000), after: str(x.after, 20000),
+          detachments: x.detachments == null ? null : str(x.detachments, 200),
           context: str(x.context, 300), reversal: str(x.reversal, 300), status: ["open", "kept", "reverted"].includes(x.status) ? x.status : old?.status || "open",
           observations: old ? old.observations : [], created: old ? old.created : t, updated: t};
         rec.experiments[e.id] = e; dirty.add("profile"); save();
