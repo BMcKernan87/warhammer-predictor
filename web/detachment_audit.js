@@ -4,6 +4,7 @@
 (function(root){
   "use strict";
   const node=typeof module!=="undefined"&&module.exports;
+  const limits=root.WHArmyLimits||(node&&require("./army_limits.js"));
   const key=s=>String(s??"").toLowerCase().replace(/[’‘]/g,"'").replace(/[–‑]/g,"-").replace(/\s+/g," ").trim();
   const tidy=s=>String(s||"").replace(/\s+/g," ").trim();
   const array=x=>Array.isArray(x)?x:[];
@@ -293,8 +294,10 @@
     const aos=game==="aos",c=context||{};
     rules=rules||{};match=match||{};faction=faction||rules.faction||match.faction;
     const selections=split(names??match.dets),chosen=Array.from(new Map(selections.map(x=>[key(x),x])).values()),all=groupsOf(match,faction,aos,!aos&&survivingLeaders);
-    const out={names:chosen,dp:aos||!chosen.length?null:0,dpLimit:aos?null:cost(dpLimit,"dp")??3,
-      enhCost:aos?null:0,enhLimit:aos?null:cost(enhLimit)??4,
+    // A missing option uses the default format. An explicit null signals
+    // that the selected target or rules bundle has no supported allowance.
+    const out={names:chosen,dp:aos||!chosen.length?null:0,dpLimit:aos?null:dpLimit===undefined?3:cost(dpLimit,"dp"),
+      enhCost:aos?null:0,enhLimit:aos?null:enhLimit===undefined?4:cost(enhLimit),
       issues:[],unknown:[],groups:all.map(g=>({id:g.id,name:g.name,members:g.members.map(m=>m.e.unit.name),mods:{},ledMods:{},unledMods:{},soloMods:{},applied:[]})),rows:[]};
     const push=(det,rule,spec)=>{
       const row=makeRow({...rule,det},spec,all);
@@ -358,9 +361,10 @@
         if(key(owner)===key(det))add(a,stratagem({...a,detachment:owner},c));
       }
     }
-    if(out.dp!=null&&out.dp>out.dpLimit)out.issues.push(out.dp+" DP exceeds the "+out.dpLimit+" DP limit");
+    if(out.dpLimit==null||out.enhLimit==null)out.unknown.push("Format unavailable. Check DP and enhancement limits with your event pack.");
+    if(out.dp!=null&&out.dpLimit!=null&&out.dp>out.dpLimit)out.issues.push(out.dp+" DP exceeds the "+out.dpLimit+" DP limit");
     const enh=array(match.found).filter(e=>e.enh);
-    if(enh.length>out.enhLimit)out.issues.push("More than "+out.enhLimit+" enhancements");
+    let used=0;
     for(const entry of enh){
       const candidates=array(rules.enhancements).filter(x=>key(x.name)===key(entry.enh));
       const a=candidates.length===1?candidates[0]:null;
@@ -370,14 +374,17 @@
         push("Unknown",{name:entry.enh},{kind:"enhancement",...skip("No unique catalog enhancement")});
         continue;
       }
+      const upgrade=limits?limits.enhancement(entry,rules).upgrade:/^[^.]*unit only\b/i.test(a.text);
+      if(!upgrade)used++;
       let error;
       if(a.detachment&&!has(chosen,a.detachment))error="Requires "+a.detachment;
-      else if(enh.filter(e=>key(e.enh)===key(entry.enh)).length>1&&!/^[^.]*unit only\b/i.test(a.text))error="Repeated character enhancement";
+      else if(enh.filter(e=>key(e.enh)===key(entry.enh)).length>1&&!upgrade)error="Repeated character enhancement";
       const spec=enhancement({...a,faction,unverified:supplemental.has(key(a.detachment))},entry,error,c);
       if(spec.invalid)out.issues.push(entry.unit.name+" · "+entry.enh+" · "+spec.invalid);
       if(!spec.recipient||!a.text)out.unknown.push(entry.enh+" · check bearer");
       push(a.detachment||"Army",a,spec);
     }
+    if(out.enhLimit!=null&&used>out.enhLimit)out.issues.push("More than "+out.enhLimit+" enhancements");
     assessBudget(out,c);
     // Under 19.04 an original leader keeps leading after the last
     // bodyguard dies, but the bodyguard's keywords are lost. On a multi-character

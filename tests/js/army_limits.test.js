@@ -59,3 +59,23 @@ test("Export, saved handoff, parser and Matchup preserve 975 spent at each targe
   assert.equal(limits.target("Strike Force (1000 Points)","40k"),2000);
   assert.equal(limits.target(limits.withTarget("Strike Force (975 Points)",1000),"40k"),1000);
 });
+
+test("the detachment comparison carries custom limits without applying defaults", () => {
+  const {audit}=require("../../web/detachment_audit.js");
+  const rules={game:"40k",faction:"Testers",detachments:[{name:"Test",dp:5}],
+    enhancements:[{name:"Tools",text:"Squad unit only.",cost:5},{name:"Shield",text:"Character model only.",cost:10}]};
+  const found=["Shield","Tools","Tools"].map((enh,i)=>({unit:{name:i?"Squad":"Captain",keywords:i?[]:["Character"]},enh}));
+  const env={WHArmyLimits:limits,GAME:"40k",RS:{a:rules,b:rules},MATCH:{a:{found},b:{found:[]}},
+    state:()=>({fa:"Testers",da:"Test",la:"Points limit: 1500",lb:"Points limit: 1000"}),deck:()=>null,primaryFor:()=>null};
+  vm.runInNewContext(fs.readFileSync(__dirname+"/../../web/field_context.js","utf8"),env);
+  const {before,after,enemy}=env.WHFieldContext.options("a",env.MATCH.a,"Points limit: 2000");
+  const custom=audit(before), standard=audit(after);
+  assert.equal(custom.dpLimit,null); assert.equal(custom.enhLimit,null);
+  assert.equal(custom.dp,5); assert.equal(custom.enhCost,20);
+  assert.ok(custom.unknown.some(x=>x.includes("Format unavailable")));
+  assert.ok(!custom.issues.some(x=>x.includes("DP exceeds")));
+  assert.equal(standard.dpLimit,3); assert.equal(standard.enhLimit,4);
+  assert.ok(standard.issues.some(x=>x.includes("DP exceeds")));
+  assert.equal(enemy.dpLimit,2); assert.equal(enemy.enhLimit,2);
+  assert.ok(!audit({...before,enhLimit:1}).issues.some(x=>x.includes("More than")));
+});

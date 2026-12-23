@@ -19,7 +19,7 @@
       const cap = root.WHArmyLimits?.format(root.WHArmyLimits.target(edited ? text : s["l"+key],game),RS[key]);
       const dets=(m?.dets||[]).map(n=>typeof detAlias==="function"?detAlias(n):n).join(" + ");
       return {game,faction:s["f"+key],rules:RS[key],match:m,list:edited?text:s["l"+key],
-        names:edited&&dets?dets:s["d"+key]||dets,dpLimit:cap?.dp,enhLimit:cap?.enh};
+        names:edited&&dets?dets:s["d"+key]||dets,dpLimit:cap?.dp ?? null,enhLimit:cap?.enh ?? null};
     };
     const a=s["m"+k],b=s["m"+other],bp=game==="aos"?aosPlan(s.lay):null;
     return {game,side,benchmark:s.benchmark,setup:{lay:s.lay,benchmark:s.benchmark},
