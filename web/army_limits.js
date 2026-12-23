@@ -71,7 +71,22 @@
     if (B.enh && used > B.enh) report(null,used + " enhancements exceed the " + B.size + " allowance of " + B.enh);
     return {issues, notes, used};
   }
-  const api = {version, sizes, format, copies, isSupport, attachment, check, enhancement};
+  function target(text, game) {
+    const explicit = String(text).match(/^points limit\s*:\s*(\d[\d,]*)\s*$/im);
+    const n = Number(explicit?.[1].replace(/,/g,""));
+    if (Number.isSafeInteger(n) && n > 0) return n;
+    if (game === "40k") {
+      if (/^\s*incursion\b/im.test(text)) return sizes.Incursion.pts;
+      if (/^\s*strike force\b/im.test(text)) return sizes["Strike Force"].pts;
+      if (/^\s*1,?000 points\s*$/im.test(text)) return 1000;
+    }
+    return 2000;
+  }
+  function withTarget(text, points) {
+    if (!Number.isSafeInteger(points) || points <= 0 || /^points limit\s*:/im.test(text)) return text;
+    return text.trimEnd() + "\nPoints limit: " + points;
+  }
+  const api = {target, withTarget, version, sizes, format, copies, isSupport, attachment, check, enhancement};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHArmyLimits = api;
 })(typeof window !== "undefined" ? window : globalThis);

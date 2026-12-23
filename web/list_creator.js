@@ -702,8 +702,8 @@
       owned: own ? {fieldable: units.length, used: new Set(picks.filter(p => !p.ror).map(p => p.unit.name)).size, note: ror ? "Regiment of Renown models are not checked against your collection." : null} : null,
       ror: ror ? {name: ror.unit.name, pts: ror.pts, home: ror.unit.home || null, abilities: (ror.unit.abilities || []).map(a => a.name)} : null, rorNote};
     if (theme) { const cp = picks.filter(p => core.has(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0); res.theme = {id: theme.id, kind: theme.kind, title: theme.title, why: theme.why}; res.themeShare = res.total ? +(cp / res.total).toFixed(2) : 0; }
-    res.text = listText(res);
-    res.checkNotes = [];
+    res.text = listText({...res, rules});
+    res.checkNotes = game === "aos" && points !== 2000 ? ["Custom points limit. Check format-specific regiment limits with your event pack."] : [];
     res.issues = game === "40k" ? check40k(res,rules,res.checkNotes) : [];
     if (roster) res.issues.push(...RN.check(roster, picks.map(p => ({unit: p.unit, warlord: !!p.warlord, regiment: p.ror ? "ror" : p.reg ? regs.indexOf(p.reg) + 1 : null}))).issues);
     return res;
@@ -790,7 +790,8 @@
   function listText(res) {
     const L = [];
     if (res.game === "40k") {
-      L.push(res.faction, res.scope || "", `Strike Force (${res.total} Points)`, "");
+      const label = limits.format(res.points,res.rules).size;
+      L.push(res.faction, res.scope || "", `${label === "Custom" ? "Total" : label} (${res.total} Points)`, "");
       const line = p => {
         const out = [`${p.unit.name} (${p.pts + (p.enhCost || 0)} Points)`];
         if (p.leading) out.push(`  • Attached as: ${isSupport(p.unit) ? "Support" : "Leader"}`); else if (p.ledBy) out.push("  • Attached as: Bodyguard");
@@ -823,7 +824,7 @@
       if (res.ror) L.push("Regiment of Renown", `• ${res.ror.name} (${res.ror.pts})`);
       L.push("", `${res.total} points`);
     }
-    return L.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    return limits.withTarget(L.join("\n").replace(/\n{3,}/g, "\n\n").trim(),res.points);
   }
 
   // ---------- 40K list-building limits the builder keeps to (the AoS check is web/aos_listcheck.js) ----------
@@ -1184,6 +1185,7 @@
     }
     function openSaved(i) {
       const x = savedAll()[i]; if (!x) return;
+      x.text = limits.withTarget(x.text,x.points);
       st.res = {...x, ok: true, saved: true};
       q("lc-out").innerHTML = `<div class="card lc-res"><h3>${esc(x.title)} · ${x.total} / ${x.points} points</h3>
         <p class="note">A saved list, as it was built on ${esc(x.at)}. Rules changes since then aren't applied: use it in Matchup to check it against the current rules.</p>

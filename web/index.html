@@ -1186,7 +1186,8 @@ function listCheck(m, side, s = state()) {
   if (GAME === "aos") {
     // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
     const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
-    const limit = 2000, tot = m.found.reduce((t, e) => t + pts(e), 0) + (L ? L.surcharge : 0);
+    const limit = WHArmyLimits.target(text,GAME), tot = m.found.reduce((t, e) => t + pts(e), 0) + (L ? L.surcharge : 0);
+    if (limit !== 2000) notes.push("Custom points limit. Verify format-specific regiment limits with your event pack.");
     const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
     if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
     if (L) { issues.push(...L.issues); notes.push(...L.notes); }
@@ -1203,7 +1204,7 @@ function listCheck(m, side, s = state()) {
     const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
     return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
-  const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = WHArmyLimits.format(BATTLE_SIZES[size].pts,rs);
+  const B = WHArmyLimits.format(WHArmyLimits.target(text,GAME),rs), size = B.size;
   if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
   const enhs = m.found.filter(e => e.enh);
   const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
@@ -2473,7 +2474,7 @@ function initListCreator() {
       clearTimeout(mt); ATTACH[side] = {};
       $("#f" + side).value = res.army || res.faction;
       await fillDets($("#d" + side), res.army || res.faction, res.scope || "");
-      $("#l" + side).value = res.text;
+      $("#l" + side).value = WHArmyLimits.withTarget(res.text,res.points);
       await refreshMatches(); render();
       location.hash = "#predict";
     }

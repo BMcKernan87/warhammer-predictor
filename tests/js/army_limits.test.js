@@ -35,3 +35,27 @@ test("A datasheet's two-leader permission respects starting strength in both pat
     if(models===10) for(const issue of [built[0],result.issues[0]])assert.match(issue,/starting strength of 20/);
   }
 });
+
+test("Export, saved handoff, parser and Matchup preserve 975 spent at each target", () => {
+  const lp=require("../../web/listparse.js");
+  for (const game of ["40k","aos"]) for(const points of [1000,1500,2000,2500]) {
+    const u={name:"Sentinel",models:[],keywords:["Character","Hero"],stats:{UnitSize:1,Cost:975},points:[{models:"1 model",cost:975}]};
+    const p={unit:u,models:1,warlord:true,pts:975};
+    const r={picks:[p],regs:[{hero:p}],points,game,total:975,faction:"Testers"};
+    const text=creator.listText(r);
+    assert.equal(limits.withTarget(text,points),text);
+    assert.equal(limits.target(text,game),points);
+    if(game==="40k") assert.ok(text.includes(({1000:"Incursion",2000:"Strike Force"}[points]||"Total")+" (975 Points)"));
+    const rules={units:[u],faction:"Testers",detachments:[]};
+    const m=lp.parse(rules,text,game);
+    assert.deepEqual(m.missed,[],text);
+    const env={WHArmyLimits:limits,GAME:game,RS:{a:rules},urPoints:()=>975};
+    vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="),html.indexOf("function listCheckHtml")),env);
+    const c=env.listCheck(m,"a",{la:text});
+    assert.equal(c.tot,975);
+    assert.equal(c.limit,points);
+    if(points===1500||points===2500) assert.match(c.notes.join(" "),/format/i);
+  }
+  assert.equal(limits.target("Strike Force (1000 Points)","40k"),2000);
+  assert.equal(limits.target(limits.withTarget("Strike Force (975 Points)",1000),"40k"),1000);
+});
