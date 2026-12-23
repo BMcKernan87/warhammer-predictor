@@ -55,6 +55,7 @@
       : a.tot!==b.tot ? "Unequal rosters · "+a.tot.toLocaleString()+" vs "+b.tot.toLocaleString()+" pts." : "";
     return {issue, label:"Historical faction estimate · "+inputs+". List points, units and equipment are excluded."};
   }
+  function open(side) { chosen[side] = false; paint(side); }
   function init() {
     const doc = root.document, wrap = doc?.getElementById("listcomp-wrap");
     if (wrap) wrap.open = !(root.matchMedia && root.matchMedia(NARROW).matches);
@@ -76,7 +77,7 @@
       copy();
     }
   }
-  const api = {forecastContext, heading, closed, set, init};
+  const api = {forecastContext, heading, closed, set, open, init};
   if (node) module.exports = api;
   else {
     root.WHCompact = api;

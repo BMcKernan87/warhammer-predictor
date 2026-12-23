@@ -46,32 +46,10 @@ const urNum = v => parseInt(String(v || "").replace(/[^\d]/g, "")) || 0;
 // Catalog and pasted prices are separate. An export's amount already includes
 // equipment and upgrades. A missing price must never turn into a free unit.
 function urCost(e, rules, game = GAME) {
-  const u=e.unit;
-  const number = v => {
-    const hit = String(v ?? "").match(/^\s*(\d[\d,]*)\s*(?:points?|pts?)?\s*$/i);
-    return hit ? Number(hit[1].replace(/,/g,"")) : null;
-  };
-  const n = e.models || (game==="aos" ? urNum(u.stats?.UnitSize) : urNum(u.points?.[0]?.models)) || 1;
-  let base=null, single=null, multiplier=1, extra=0;
-  if (game==="aos") {
-    const size=urNum(u.stats?.UnitSize)||1;
-    multiplier=Math.max(e.reinforced?2:1,Math.ceil(n/size));
-    single=number(u.stats?.Cost);
-    if(single!=null)base=single*multiplier;
-  } else {
-    const ps=(u.points||[]).filter(p=>/model/i.test(p.models)).sort((a,b)=>urNum(a.models)-urNum(b.models));
-    const tier=ps.find(p=>urNum(p.models)>=n);
-    single=number(ps[0]?.cost);
-    base=number(tier?.cost);
-    if(e.enh) {
-      const upgrade=typeof WHArmyLimits!=="undefined" ? WHArmyLimits.enhancement(e,rules).x :
-        (rules?.enhancements||[]).find(x=>x.name.toLowerCase()===e.enh.toLowerCase());
-      extra=number(upgrade?.cost);
-    }
-  }
-  const priced=base!=null&&extra!=null?base+extra:null;
-  const pasted=number(e.pts),supplied=pasted!=null;
-  return {n,single,multiplier,base,extra,priced,supplied,amount:supplied?pasted:priced};
+  const p = WHArmyRules.priceOf(e,rules,game);
+  return {...p,single:p.base,n:e.models||p.size||1,extra:p.upgrade,
+    multiplier:game==="aos"?Math.max(e.reinforced?2:1,Math.ceil((e.models||p.size)/p.size)):1,
+    base:p.base==null?null:p.base+p.reinforce};
 }
 function urCostDetail(entry,rules) {
   const c=urCost(entry,rules);
@@ -86,7 +64,7 @@ function urCostDetail(entry,rules) {
       parts.push("Catalog "+fmt(c.priced)+" · difference "+(c.amount>c.priced?"+":"")+(c.amount-c.priced)+" pts");
   }
   return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+fmt(c.amount)+'</summary>'+
-    '<span class="src">'+parts.join(" · ")+'</span></details>';
+    '<span class="src">'+parts.join(" · ")+(c.notes.length?" · "+esc(c.notes.join(" · ")):"")+'</span></details>';
 }
 function urPoints(u,n,entry) {
   // Review callers without a rules pack need just the unit price.
@@ -162,9 +140,10 @@ function urLoadout(u, n, entry) {
     const slots = new Map();
     for (const w of ws) {
       const key = base(w.name);
-      if (!slots.has(key)) slots.set(key, {names: new Set(), initial: 0, named: 0, removed: 0});
+      if (!slots.has(key)) slots.set(key, {names: new Set(), initial: 0, named: 0, removed: 0, ranged: false, per: 1});
       const slot = slots.get(key);
       slot.names.add(w.name);
+      if (!urIsMelee(w)) slot.ranged = true;
       slot.initial = Math.max(slot.initial, counts.get(w.name) || 0);
       slot.named = Math.max(slot.named, listed.get(w.name) || 0);
     }
@@ -182,17 +161,32 @@ function urLoadout(u, n, entry) {
     const replacements = new Map();
     for (const option of u.options || []) {
       const m = String(option).match(/^(.*?)\breplaced with\s+(.+)$/i) || String(option).match(/\breplace\s+(.+?)\s+with\s+(.+)$/i);
+      // A swap can give a model several copies of one gun, for example two lascannons.
+      const supplied = norm(m ? m[2] : option);
+      for (const key of mentions(supplied)) {
+        const copies = supplied.match(new RegExp("(?:^| )([1-6]) " + key + "s?(?: |$)"));
+        if (copies) slots.get(key).per = Math.max(slots.get(key).per, +copies[1]);
+      }
       if (!m) continue; // Equipment carried in addition leaves the default slot intact.
       const previous = mentions(m[1]).filter(key => slots.get(key).initial);
       for (const key of mentions(m[2])) if (!replacements.has(key)) replacements.set(key, previous);
     }
+    for (const slot of slots.values()) {
+      // Single vehicles often list multiple copies of a ranged weapon explicitly.
+      const cap = n === 1 && slot.ranged ? 6 : n * slot.per;
+      slot.named = Math.min(slot.named, Math.max(slot.initial, cap));
+    }
     for (const [key, previous] of replacements) {
       const slot = slots.get(key), added = Math.max(0, slot.named - slot.initial);
-      for (const old of previous) slots.get(old).removed += added;
+      for (const old of previous) slots.get(old).removed += Math.ceil(added / slot.per);
     }
-    for (const {names, initial, named, removed} of slots.values()) {
-      const remaining = Math.max(0, initial - removed);
-      const quantity = named ? Math.min(named, removed ? remaining : Math.max(initial, n)) : remaining;
+    const extras = [...slots.values()].filter(x => !x.initial && x.named);
+    for (const {names, initial, named, removed, ranged} of slots.values()) {
+      // Some exports list only one model's defaults. Reduce a default only for a linked
+      // replacement or an explicit count which accounts for the whole slot.
+      const other = extras.filter(x => x.ranged === ranged).reduce((t,x) => t + x.named, 0);
+      const quantity = removed ? Math.max(0, initial - removed) :
+        named && named + other === initial ? named : Math.max(named, initial);
       for (const name of names) counts.set(name, quantity);
     }
     for (const [w, c] of [...counts]) if (!c) counts.delete(w);

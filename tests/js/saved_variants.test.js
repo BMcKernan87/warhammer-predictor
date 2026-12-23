@@ -34,7 +34,7 @@ test("Matchup variant IDs preserve assignments, deployment and legacy saves",asy
     assert.equal(w.ATTACH.a["Warboss#1"],"Boyz#"+i);
   }
   $("#ra").value="Changed";await w.test.saveList("a",true);
-  assert.equal(rows.size,3);assert.equal(rows.get(ids[2]).deployment,"Changed");
+  assert.equal(rows.size,3);assert.equal(rows.get(ids[2]).reserves,"Changed");
   await w.test.loadSavedList("a","old");
   assert.equal($("#ra").value,"");assert.equal(Object.keys(w.ATTACH.a).length,0);
 });

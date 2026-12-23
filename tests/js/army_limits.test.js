@@ -1,63 +1,64 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs");
-const limits = require("../../web/army_limits.js"), creator = require("../../web/list_creator.js");
-const html = fs.readFileSync(__dirname + "/../../web/index.html","utf8");
-function check(entries, rules, points=2000) {
-  const env = {WHArmyLimits:limits,GAME:"40k",RS:{a:rules},norm:x=>x.toLowerCase(),urCost:()=>({amount:100}),
-    leadersOf:(m,b)=>m.found.filter(e=>e.leading===b)};
-  vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="), html.indexOf("function listCheckHtml")),env);
-  const result = env.listCheck({found:entries},"a",{la:"Points limit: "+points+"\n"+(points===1000?"Incursion":"Strike Force")});
-  const notes = [], built = creator.check40k({points,picks:entries,total:100*entries.length},rules,notes);
-  return {result,built,notes};
-}
-test("Builder and Matchup agree on character allowance, repeatable upgrades and unsupported packs", () => {
-  const entries = ["A","B","C","D","Tools","Tools"].map((enh,i)=>({unit:{name:"Unit "+i,keywords:i<4?["Character"]:[]},enh,warlord:i===0}));
-  const rules = {enhancements:entries.map(e=>({name:e.enh,text:e.enh==="Tools"?"Squad unit only.":"Character model only.",cost:5}))};
+const AR = require("../../web/army_rules.js"), creator = require("../../web/list_creator.js");
+const lp = require("../../web/listparse.js");
+
+test("Creator and Matchup share size, upgrade choices and conditional leader rules", () => {
+  const rules = {enhancements:["A","B","C","Tools"].map(name=>({name,text:name==="Tools"?"Squad unit only.":"Character model only.",cost:5}))};
+  const rows = ["A","B","C","Tools","Tools"].map((enh,i)=>({unit:{name:"Unit "+i,keywords:i<3?["Character"]:[]},enh,warlord:i===0}));
+  const check = (entries,points,pack=rules) => {
+    const reviewed=AR.check40k(entries,{limit:points,rules:pack});
+    const built={points,rules:pack,picks:entries,total:100*entries.length};
+    assert.deepEqual(creator.check40k(built),reviewed.issues.map(x=>x+"."));
+    return {reviewed,built};
+  };
   for(const points of [1000,2000]) {
-    const {built,result,notes}=check(entries,rules,points);
-    assert.deepEqual(built,Array.from(result.issues));
-    assert.equal(built.length,points===2000?0:1);
-    assert.equal(result.notes[0],notes[0]);
-    assert.match(result.summary,/4 \/ [24] enhancements/);
+    const {reviewed}=check(rows,points);
+    assert.equal(reviewed.choices,4);
+    assert.equal(reviewed.issues.length,points===2000?0:1);
   }
-  const {notes,result}=check(entries,{...rules,edition:"10th"});
-  assert.match(notes[0],/unavailable/);
-  assert.equal(result.notes[0],notes[0]);
-});
-test("A datasheet's two-leader permission respects starting strength in both paths", () => {
+  const {reviewed,built}=check(rows,2000,{...rules,edition:"10th"});
+  assert.equal(reviewed.cap,null); assert.ok(built.open.length);
   for(const models of [10,20]) {
-    const guard = {unit:{name:"Squad",loadout:"Up to two Leader units at a starting strength of 20."},models,role:"bodyguard"};
-    guard.attached = ["A","B"].map(name=>({unit:{name,leads:["Squad"]},leading:guard,warlord:name==="A"}));
-    const {built,result}=check([guard,...guard.attached],{});
-    assert.equal(built.length,models===20?0:1);
-    assert.equal(result.issues.length,built.length);
-    if(models===10) for(const issue of [built[0],result.issues[0]])assert.match(issue,/starting strength of 20/);
+    const guard={unit:{name:"Squad",loadout:"Up to two Leader units at a starting strength of 20."},models};
+    const leaders=["Y","Z"].map(name=>({unit:{name,leads:["Squad"]},leading:guard,on:guard,warlord:name==="Y"}));
+    const result=check([guard,...leaders],2000);
+    assert.equal(result.reviewed.issues.length,models===20?0:1);
+    if(models===10)assert.match(result.reviewed.issues[0],/below 20/);
   }
 });
 
 test("Export, saved handoff, parser and Matchup preserve 975 spent at each target", () => {
-  const lp=require("../../web/listparse.js");
   for (const game of ["40k","aos"]) for(const points of [1000,1500,2000,2500]) {
     const u={name:"Sentinel",models:[],keywords:["Character","Hero"],stats:{UnitSize:1,Cost:975},points:[{models:"1 model",cost:975}]};
     const p={unit:u,models:1,warlord:true,pts:975};
     const r={picks:[p],regs:[{hero:p}],points,game,total:975,faction:"Testers"};
     const text=creator.listText(r);
-    assert.equal(limits.withTarget(text,points),text);
-    assert.equal(limits.target(text,game),points);
-    if(game==="40k") assert.ok(text.includes(({1000:"Incursion",2000:"Strike Force"}[points]||"Total")+" (975 Points)"));
+    assert.equal(AR.withTarget(text,points),text);
+    assert.equal(AR.limitOf(text,game).limit,points);
+    assert.match(text,/Points used: 975/);
     const rules={units:[u],faction:"Testers",detachments:[]};
     const m=lp.parse(rules,text,game);
     assert.deepEqual(m.missed,[],text);
-    const env={WHArmyLimits:limits,GAME:game,RS:{a:rules},urCost:()=>({amount:975})};
-    vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="),html.indexOf("function listCheckHtml")),env);
-    const c=env.listCheck(m,"a",{la:text});
-    assert.equal(c.tot,975);
-    assert.equal(c.limit,points);
-    if(points===1500||points===2500) assert.match(c.notes.join(" "),/format/i);
+    assert.equal(AR.totalOf(m.found,rules,game).total,975);
+    if(game==="40k"&&(points===1500||points===2500)){
+      creator.check40k(r); assert.ok(r.open.some(x=>x.includes("Detachment Points")));
+    }
   }
-  assert.equal(limits.target("Strike Force (1000 Points)","40k"),2000);
-  assert.equal(limits.target(limits.withTarget("Strike Force (975 Points)",1000),"40k"),1000);
+  assert.equal(AR.limitOf("Strike Force (1000 Points)","40k").limit,2000);
+  assert.equal(AR.limitOf(AR.withTarget("Strike Force (975 Points)",1000),"40k").limit,1000);
+});
+test("selected prices retain explicit zero, unresolved tiers and normalized upgrades",()=>{
+  const rules={enhancements:[{name:"Boss’s shield",cost:"15 pts"}]};
+  const e={unit:{points:[{models:"1 model",cost:100},{models:"2 models",cost:""}]},models:1,enh:"Boss's shield"};
+  assert.equal(AR.priceOf(e,rules,"40k").amount,115);
+  assert.equal(AR.priceOf({...e,pts:0},rules,"40k").amount,0);
+  assert.equal(AR.priceOf({...e,models:2},rules,"40k").amount,null);
+  assert.equal(AR.priceOf({...e,models:3},rules,"40k").amount,null);
+  assert.equal(AR.priceOf({...e,enh:"Other"},rules,"40k").amount,null);
+  assert.equal(AR.priceOf({unit:{stats:{Cost:0}}},{},"aos").amount,0);
+  assert.equal(AR.priceOf({unit:{stats:{Cost:"see page 0"}}},{},"aos").amount,null);
 });
 
 test("the detachment comparison carries custom limits without applying defaults", () => {
@@ -65,7 +66,7 @@ test("the detachment comparison carries custom limits without applying defaults"
   const rules={game:"40k",faction:"Testers",detachments:[{name:"Test",dp:5}],
     enhancements:[{name:"Tools",text:"Squad unit only.",cost:5},{name:"Shield",text:"Character model only.",cost:10}]};
   const found=["Shield","Tools","Tools"].map((enh,i)=>({unit:{name:i?"Squad":"Captain",keywords:i?[]:["Character"]},enh}));
-  const env={WHArmyLimits:limits,GAME:"40k",RS:{a:rules,b:rules},MATCH:{a:{found},b:{found:[]}},
+  const env={WHArmyRules:AR,GAME:"40k",RS:{a:rules,b:rules},MATCH:{a:{found},b:{found:[]}},
     state:()=>({fa:"Testers",da:"Test",la:"Points limit: 1500",lb:"Points limit: 1000"}),deck:()=>null,primaryFor:()=>null};
   vm.runInNewContext(fs.readFileSync(__dirname+"/../../web/field_context.js","utf8"),env);
   const {before,after,enemy}=env.WHFieldContext.options("a",env.MATCH.a,"Points limit: 2000");
@@ -76,6 +77,11 @@ test("the detachment comparison carries custom limits without applying defaults"
   assert.ok(!custom.issues.some(x=>x.includes("DP exceeds")));
   assert.equal(standard.dpLimit,3); assert.equal(standard.enhLimit,4);
   assert.ok(standard.issues.some(x=>x.includes("DP exceeds")));
+  const previous = env.state;
+  env.state=()=>({...previous(),pla:"1000"});
+  const override=env.WHFieldContext.options("a",env.MATCH.a,"Points limit: 2000");
+  assert.equal(override.before.dpLimit,2); assert.equal(override.after.dpLimit,2);
+  assert.ok(audit({...before,enhLimit:1}).issues.some(x=>x.includes("More than")));
   assert.equal(enemy.dpLimit,2); assert.equal(enemy.enhLimit,2);
-  assert.ok(!audit({...before,enhLimit:1}).issues.some(x=>x.includes("More than")));
+  assert.ok(!audit({...before,enhLimit:2}).issues.some(x=>x.includes("More than")));
 });

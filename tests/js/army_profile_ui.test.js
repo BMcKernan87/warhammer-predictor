@@ -12,7 +12,7 @@ assert.ok(bootAt>0);
 for(const width of [400,1280]){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true});
   const w=dom.window;Object.defineProperty(w,"innerWidth",{value:width});
-  for(const f of ["calc.js","army_limits.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js"])w.eval(read(f));
+  for(const f of ["calc.js","army_rules.js","listparse.js","tactics.js","rules_in_play.js","army_breakdown.js","army_profile.js","evidence.js"])w.eval(read(f));
   // the inline script's own lexical scope (its const/let bindings) through a direct eval
   w.eval(inline.slice(0,bootAt)+"\n;window.__run=code=>eval(code);");
   w.FIX=X;

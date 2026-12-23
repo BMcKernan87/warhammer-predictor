@@ -3,7 +3,7 @@ const test=require("node:test"), assert=require("node:assert/strict"), vm=requir
 const read=f=>require("node:fs").readFileSync(__dirname+"/../../web/"+f,"utf8");
 const html=read("index.html");
 const prices=game=>{
-  const ctx={GAME:game,WHArmyLimits:require("../../web/army_limits.js"),RS:{a:{}}};
+  const ctx={GAME:game,WHArmyRules:require("../../web/army_rules.js"),RS:{a:{}}};
   vm.runInNewContext(read("unitreview.js"),ctx);
   vm.runInNewContext(html.slice(html.indexOf("function statLine("),html.indexOf("function listCheckHtml")),ctx);
   return ctx;

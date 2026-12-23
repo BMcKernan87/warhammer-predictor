@@ -52,6 +52,15 @@
       max:w.melee?Math.min(w.firers,e.models||1):w.firers,extra:!!w.extra,weapon:w.weapon})));
     return out;
   }
+  /* Profiles that are ways of using the same weapon ("– standard" / "– supercharge", "– strike" / "– sweep") share its uses:
+   * [{key, member, base, melee, keys, names, max, used, left}] for the weapons with more than one profile. */
+  function shared(U,sel={},ps=profiles(U),counts=dep({},"calc","WHCalc").profileAllowances(ps,sel).counts){
+    const g=new Map();
+    for(const p of ps){const k=p.member+"|"+p.base+"|"+p.melee;(g.get(k)||g.set(k,[]).get(k)).push(p);}
+    return [...g].filter(([,ps])=>ps.length>1&&new Set(ps.map(p=>p.name)).size>1).map(([key,ps])=>{
+      const max=Math.max(...ps.map(p=>p.max)),used=ps.reduce((t,p)=>t+counts[p.key],0);
+      return {key,member:ps[0].member,base:ps[0].base,melee:ps[0].melee,keys:ps.map(p=>p.key),names:ps.map(p=>p.name),max,used,left:max-used};});
+  }
   /* Default selection for one mode against one target. Shooting: every ranged profile at its loadout count,
    * except that only the best variant of a weapon ("– standard" / "– supercharge") is used. Melee: each
    * model fights with one melee weapon (Extra Attacks weapons come on top), so the unit's models are given
@@ -158,7 +167,11 @@
     const sel=opts.sel||defaultSelection(U,T,mode,deps);
     const volley=[];
     const ps=profiles(U).filter(p=>p.melee===melee),allocation=C.profileAllowances(ps,sel);
-    if(allocation.error)return {status:"error",reason:allocation.error};
+    if(allocation.error){
+      const over=shared(U,sel,ps,allocation.counts).filter(g=>g.left<0);
+      const why=over.map(g=>g.names.join(" and ")+" draw on the same weapons. For these profiles this unit has "+g.max+", and "+g.used+" are selected.").join(" ");
+      return {status:"error",invalid:true,reason:[why,allocation.error].filter(Boolean).join(" ")};
+    }
     for(const p of ps){
       const n=allocation.counts[p.key];
       if(n)volley.push({weapon:p.weapon,firers:n,key:p.key});
@@ -234,8 +247,25 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       ?`<label class="chk"><input type="checkbox" data-${prefix}="${f.key}"${val?" checked":""}> ${esc(f.label)}</label>`
       :`<label>${esc(f.label)}<select data-${prefix}="${f.key}">${f.opts.map(([v,l])=>`<option value="${v}"${String(val??"")===v?" selected":""}>${l}</option>`).join("")}</select></label>`;
     function facts(){
-      const c=ctx(),key=(SVm()?.rosterKey(c.match)??JSON.stringify([c.match.A?.found,c.match.B?.found]));
-      if(key!==st.key||!U){st.key=key;U={A:units(c.match.A,c.deps),B:units(c.match.B,c.deps)};st.sel=null;}
+      const c=ctx(),other=st.side==="A"?"B":"A";
+      const data=SVm()?.rosterKey(c.match);
+      const key=JSON.stringify([data, ...["A","B"].map(s=>(c.match[s]?.found||[]).map(e=>data?e.unit?.weapons:e))]);
+      if(key!==st.key||!U){
+        const oldA=U?.[st.side][st.att],oldT=U?.[other][st.tgt],mine=st.touched&&st.sel;
+        st.key=key; U={A:units(c.match.A,c.deps),B:units(c.match.B,c.deps)}; st.sel=null;
+        // Stay on the same units after a roster edit. Prefer the current index when names repeat.
+        const locate=(list,old,i)=>list[i]?.name===old?.name&&old?i:list.findIndex(u=>u.name===old?.name);
+        const i=locate(U[st.side],oldA,st.att),j=locate(U[other],oldT,st.tgt);
+        if(i>=0)st.att=i;
+        if(j>=0)st.tgt=j;
+        if(i>=0&&mine){
+          const ps=profiles(U[st.side][i]).filter(p=>p.melee===(st.mode==="melee"));
+          if(ps.length===Object.keys(mine).length && ps.every(p=>Object.hasOwn(mine,p.key))){
+            st.sel=Object.fromEntries(ps.map(p=>[p.key,Math.min(p.max,mine[p.key])]));
+            st.selKey=st.side+"|"+st.att+"|"+st.tgt+"|"+st.mode;
+          }
+        }
+      }
       return c;
     }
     function draw(){
@@ -245,9 +275,16 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       const A=own[st.att],T=opp[st.tgt],ps=profiles(A).filter(p=>p.melee===(st.mode==="melee"));
       const selKey=st.side+"|"+st.att+"|"+st.tgt+"|"+st.mode;
       // a pinned weapon choice applies only if it still names this unit's weapons
-      if(st.pinSel){st.pinSel=false;st.sel=SVm().validSelection(st.sel,ps);}
-      if(!st.sel||st.selKey!==selKey){st.sel=defaultSelection(A,T,st.mode,c.deps);st.selKey=selKey;}
+      if(st.pinSel){st.pinSel=false;st.touched=true;st.sel=SVm().validSelection(st.sel,ps);}
+      if(!st.sel||st.selKey!==selKey){st.sel=defaultSelection(A,T,st.mode,c.deps);st.selKey=selKey;st.touched=false;}
       const allowance=dep(c.deps,"calc","WHCalc").profileAllowances(ps,st.sel);
+      const groups=shared(A,st.sel,ps,allowance.counts);
+      const uses=p=>{
+        const g=groups.find(g=>g.keys.includes(p.key));
+        if(!g)return "";
+        const others=g.names.filter(n=>n!==p.name).join(", ");
+        return ' <span class="'+(g.left<0?"miss":"src")+'">shares '+g.max+' use'+(g.max===1?"":"s")+' with '+esc(others)+' · '+(g.left<0?-g.left+" too many":g.left+" left")+'</span>';
+      };
       const sb=SB();if(sb){const v=sb.view("40k");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();
       const R=compute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs},c.deps);
@@ -257,14 +294,14 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
 <label>Attack<select data-k="mode"><option value="ranged"${st.mode==="ranged"?" selected":""}>Shooting</option><option value="melee"${st.mode==="melee"?" selected":""}>Melee</option></select></label>
 <label>Attacking unit<select data-k="att">${own.map((u,i)=>`<option value="${i}"${i===st.att?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label>
 <label>Target (Army ${other})<select data-k="tgt">${opp.map((u,i)=>`<option value="${i}"${i===st.tgt?" selected":""}>${esc(u.name)}</option>`).join("")}</select></label></div>
-${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num">Models using it</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.name)}${A.members.length>1?` <span class="src">${esc(p.unit)}</span>`:""}</td><td class="num"><input type="number" min="0" max="${p.max}" value="${st.sel[p.key]??0}" data-w="${esc(p.key)}" aria-label="${esc(p.name)} models"></td></tr>`).join("")}</tbody></table></div>`:`<p class="src">This unit has no ${st.mode==="melee"?"melee":"ranged"} weapons.</p>`}
+${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num">Models using it</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.name)}${A.members.length>1?` <span class="src">${esc(p.unit)}</span>`:""}${uses(p)}</td><td class="num"><input type="number" min="0" max="${p.max}" value="${st.sel[p.key]??0}" data-w="${esc(p.key)}" aria-label="${esc(p.name)} models"></td></tr>`).join("")}</tbody></table></div>`:`<p class="src">This unit has no ${st.mode==="melee"?"melee":"ranged"} weapons.</p>`}
 <div aria-live="polite">${allowance.messages.map(t=>`<p class="src">${esc(t)}</p>`).join("")}${allowance.error?`<p class="miss" role="alert">${esc(allowance.error)}</p>`:""}</div>
 <fieldset class="whatif"><legend>Buffs (army, detachment, stratagems, auras)</legend>${BUFFS.map(f=>field("b",f,st.buffs[f.key])).join("")}</fieldset>
 <fieldset class="whatif"><legend>Enemy debuffs</legend>${DEBUFFS.map(f=>field("d",f,st.debuffs[f.key])).join("")}</fieldset>
 ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: one ticked there is ticked here, and back.</p>`:""}
 <div class="ac-out">${ps.length&&!allowance.error?html(R,esc):""}</div>`;
       el.querySelectorAll("[data-k]").forEach(s=>s.addEventListener("change",()=>{const k=s.dataset.k;st[k]=k==="att"||k==="tgt"?+s.value:s.value;if(k==="side"){st.att=0;st.tgt=0;}st.pinMsg="";draw();}));
-      el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,Math.min(+s.max,Math.floor(+s.value||0)));draw();}));
+      el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,Math.min(+s.max,Math.floor(+s.value||0)));st.touched=true;draw();}));
       el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;
         if(sb)sb.setCalc("40k",side,k,v);else into[k]=v;draw();}));
       if(sv&&M)M.wire(el,{use:id=>{st.pinMsg=M.applyPin(sv,id,U,st);draw();},del:id=>{sv.remove(id);st.pinMsg="";draw();},
@@ -273,6 +310,6 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
     return {draw};
   }
 
-  const api={VERSION,BUFFS,DEBUFFS,units,profiles,defaultSelection,mergeBuffs,compute,html,mount};
+  const api={VERSION,BUFFS,DEBUFFS,units,profiles,shared,defaultSelection,mergeBuffs,compute,html,mount};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHAttackCalc=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

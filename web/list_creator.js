@@ -26,7 +26,6 @@
  */
 (function (root) {
   "use strict";
-  const limits = typeof module !== "undefined" && module.exports ? require("./army_limits.js") : root.WHArmyLimits;
   const VERSION = "list-creator-1";
   const norm = s => String(s || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
   const up = s => String(s || "").toUpperCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
@@ -65,9 +64,14 @@
     // Regiments of Renown are taken whole, under their own rules, not as single units
     return (rules && rules.units || []).filter(u => !isStatic(u) && !(game === "40k" && has(u, "FORTIFICATION")) && !/regiment of renown/i.test(u.role || "") && (cost(u, game) || 0) > 0);
   }
-  function maxCopies(u, game, format) {
-    if (game === "aos") return isEpic(u) ? 1 : 3;
-    return limits.copies(u,format) ?? Infinity;
+  // 40K limits come from army_rules.js, the table Matchup's list check reads. A points total the source has no
+  // battle size for is built inside the next smaller size's limits, and the list says which checks stay open.
+  const AR = (typeof module !== "undefined" && module.exports) ? require("./army_rules.js") : root.WHArmyRules;
+  const sizeAt = pts => AR.sizeFor(pts) || (pts >= 2000 ? "Strike Force" : "Incursion");
+  function maxCopies(u, game, points) {
+    if (isEpic(u)) return 1;
+    if (game === "aos") return 3;
+    return AR.copies(u, sizeAt(points || 2000)).max;
   }
 
   // ---------- how often a unit appears in real lists (unitfreq) ----------
@@ -509,8 +513,7 @@
     if (ror) picks.push(ror);
     const count = n => picks.filter(p => p.unit.name === n).length;
     const ownLeft = u => own ? (own[u.name] || 0) - picks.filter(p => p.unit.name === u.name).reduce((a, p) => a + p.models, 0) : Infinity;
-    const format = limits.format(points, rules);
-    const canAdd = u => u && count(u.name) < maxCopies(u, game, format) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
+    const canAdd = u => u && count(u.name) < maxCopies(u, game, points) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
     const addUnit = (u, reason) => { if (!canAdd(u)) return null; const p = {unit: u, pts: cost(u, game), models: models(u, game), reason}; picks.push(p); return p; };
 
     // AoS regiments: each HERO leads one; units join a HERO whose options take them
@@ -573,7 +576,7 @@
     const enhs = [];
     const enhSource = s => s && (s.kind === "enhancement" || s.kind === "heroic" || s.kind === "artefact" || s.kind === "monstrous");
     const takeEnh = (s, note) => {
-      if (!s || enhs.some(e => e.name === s.name) || (game === "40k" ? enhs.length >= (format.enh ?? Infinity) : enhs.some(e => e.table === s.table))) return false;
+      if (!s || enhs.some(e => e.name === s.name) || (game === "40k" ? enhs.length >= AR.SIZES[sizeAt(points)].enh : enhs.some(e => e.table === s.table))) return false;
       const need = restrict(s), ok = p => isChar(p.unit, game) && !isEpic(p.unit) && !p.enh && fitsRestrict(p.unit, need) && (s.kind !== "monstrous" || has(p.unit, "MONSTER"));
       let host = picks.find(ok);
       if (!host) {
@@ -702,9 +705,10 @@
       owned: own ? {fieldable: units.length, used: new Set(picks.filter(p => !p.ror).map(p => p.unit.name)).size, note: ror ? "Regiment of Renown models are not checked against your collection." : null} : null,
       ror: ror ? {name: ror.unit.name, pts: ror.pts, home: ror.unit.home || null, abilities: (ror.unit.abilities || []).map(a => a.name)} : null, rorNote};
     if (theme) { const cp = picks.filter(p => core.has(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0); res.theme = {id: theme.id, kind: theme.kind, title: theme.title, why: theme.why}; res.themeShare = res.total ? +(cp / res.total).toFixed(2) : 0; }
-    res.text = listText({...res, rules});
+    Object.defineProperty(res, "rules", {value: rules, writable: true, enumerable: false, configurable: true});
+    res.text = listText(res);
     res.checkNotes = game === "aos" && points !== 2000 ? ["Custom points limit. Check format-specific regiment limits with your event pack."] : [];
-    res.issues = game === "40k" ? check40k(res,rules,res.checkNotes) : [];
+    res.issues = game === "40k" ? check40k(res) : [];
     if (roster) res.issues.push(...RN.check(roster, picks.map(p => ({unit: p.unit, warlord: !!p.warlord, regiment: p.ror ? "ror" : p.reg ? regs.indexOf(p.reg) + 1 : null}))).issues);
     return res;
   }
@@ -790,8 +794,9 @@
   function listText(res) {
     const L = [];
     if (res.game === "40k") {
-      const label = limits.format(res.points,res.rules).size;
-      L.push(res.faction, res.scope || "", `${label === "Custom" ? "Total" : label} (${res.total} Points)`, "");
+      // the limit and what the list spends are written apart, so reading the list back keeps both
+      const size = AR.sizeFor(res.points,res.rules);
+      L.push(res.faction, res.scope || "", ...(size ? [`${size} (${res.points} Points)`] : []), `Points limit: ${res.points}`, `Points used: ${res.total}`, "");
       const line = p => {
         const out = [`${p.unit.name} (${p.pts + (p.enhCost || 0)} Points)`];
         if (p.leading) out.push(`  • Attached as: ${isSupport(p.unit) ? "Support" : "Leader"}`); else if (p.ledBy) out.push("  • Attached as: Bodyguard");
@@ -822,16 +827,17 @@
         }
       });
       if (res.ror) L.push("Regiment of Renown", `• ${res.ror.name} (${res.ror.pts})`);
-      L.push("", `${res.total} points`);
+      L.push("", `Points limit: ${res.points}`, `Points used: ${res.total}`);
     }
-    return limits.withTarget(L.join("\n").replace(/\n{3,}/g, "\n\n").trim(),res.points);
+    return L.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
   // ---------- 40K list-building limits the builder keeps to (the AoS check is web/aos_listcheck.js) ----------
   // 11th edition attach limits, the same reading as the page's list check
-  const isSupport = limits.isSupport;
+  const isSupport = AR.isSupport;
+  // the same unit twice on one bodyguard is allowed nowhere in this builder, even where two Leaders are
   function attachRoom(p, b, on = (b.attached || []).filter(x => x !== p)) {
-    return !on.some(x => x.unit.name === p.unit.name) && !limits.attachment(b,[...on,p]);
+    return !on.some(x => x.unit.name === p.unit.name) && AR.canJoin(b.unit, b.models, on.map(x => x.unit), p.unit);
   }
 
   // does a stratagem's TARGET line take this unit? Each "or" alternative's words must be the unit's keywords or name
@@ -844,18 +850,15 @@
     return tgt.replace(/\([^)]*\)/g, "").split(/,|\bor\b/i).some(alt => norm(alt).split(" ").filter(w => w && !TGT_SKIP.has(w)).every(w => words.has(w)));
   }
 
-  function check40k(res, rules = {enhancements:res.enhs}, notes = []) {
-    const checked = limits.check(res.picks,rules,limits.format(res.points,rules),res.scope ? res.scope.split(" + ") : []);
-    const issues = checked.issues.map(i => i.reason);
-    notes.push(...checked.notes);
+  function check40k(res) {
+    const issues = [];
     if (res.total > res.points) issues.push(`${res.total} points is over the ${res.points} limit.`);
+    const rows = res.picks.map(p => ({unit: p.unit, models: p.models, enh: p.enh, src: p}));
+    rows.forEach(r => { r.on = r.src.leading ? rows.find(x => x.src === r.src.leading) || null : null; });
+    const chk = AR.check40k(rows, {limit: res.points, rules: res.rules || null, dets: res.scope ? res.scope.split(" + ") : []});
+    issues.push(...chk.issues.map(t => t + ".")); res.open = chk.open;
+    if (!chk.size) res.open.unshift(`Detachment Points, enhancement and copy limits for a ${res.points}-point game`);
     if (!res.picks.some(p => p.warlord)) issues.push("No Warlord: the list has no CHARACTER.");
-    for (const p of res.picks) if (p.leading && !(p.unit.leads || []).includes(p.leading.unit.name)) issues.push(`${p.unit.name} can't lead ${p.leading.unit.name}.`);
-    for (const b of res.picks.filter(p => p.attached?.length)) {
-      const problem = limits.attachment(b,b.attached);
-      if (problem) issues.push(b.unit.name + " has too many characters attached. " + problem);
-    }
-    for (const p of res.picks) if (isSupport(p.unit) && !p.leading) issues.push(`${p.unit.name} is a Support unit and must be attached to a unit.`);
     return issues;
   }
 
@@ -868,14 +871,17 @@
    * Accepted: "20 Boyz", "20x Boyz", "Boyz x20", "Boyz (20 models)", "Boyz 20", or a name alone (one unit at its
    * smallest size). A number in brackets alone is read as points and ignored, so a pasted army list counts one
    * unit per line. Small unqualified quantities are provisional unit counts until the player answers the preview. */
-  function parseCollection(rules, text, game) {
+  function parseCollection(rules, text, game, choices = {}) {
     const units = fieldable(rules, game), byNorm = new Map(units.map(u => [norm(u.name), u]));
     const find = name => { const n = norm(name); if (!n) return null; if (byNorm.has(n)) return byNorm.get(n);
       const sing = n.replace(/s$/, ""); for (const [k, u] of byNorm) if (k === sing || k.replace(/s$/, "") === n) return u;
       const hits = units.filter(u => norm(u.name).includes(n) || (n.length >= 6 && n.includes(norm(u.name)))); return hits.length === 1 ? hits[0] : null; };
     const owned = {}, lines = [], missed = [];
+    const singular = s => norm(s).replace(/s$/, "");
+    const modelNames = u => [u.name, ...(u.models || []).map(x=>x.name),
+      ...(u.composition || []).map(c=>String(c).replace(/^[\s\d–-]+/, ""))].map(singular).filter(Boolean);
     let header = null;
-    for (const raw of String(text || "").split(/\r?\n/)) {
+    for (const [at,raw] of String(text || "").split(/\r?\n/).entries()) {
       let t = raw.replace(/^[\s•◦*\-–]+/, "").replace(/\s+/g, " ").trim();
       if (!t) { header = null; continue; }
       const bullet = /^\s*[•◦*\-–]/.test(raw), indent = raw.length - raw.trimStart().length;
@@ -884,34 +890,51 @@
       if (child && /^(?:Attached as:|Warlord$|Enhancements?:|Wargear:)/i.test(t)) continue;
       t = t.replace(/\(\s*\+?\d+\s*(?:pts|points)?\s*\)|\[\s*\d+\s*(?:pts|points)?\s*\]|\b\d+\s*(?:pts|points)\b/gi, " ").replace(/\s+/g, " ").trim();
       let n = null, kind = "", perUnit = null, m;
-      if ((m = t.match(/^(.+?)\s*\(?(\d+)\s+(models?|units?)(?:\s+of\s+(\d+)(?:\s+models?)?)?\)?$/i))) {
+      if ((m = t.match(/^(\d+)\s*[x×]\s+(.+?)\s*\((\d+)\s+models?\)$/i))) {
+        n=+m[1]; t=m[2]; perUnit=+m[3]; kind="u";
+      } else if ((m = t.match(/^(.+?)\s*\(?(\d+)\s+(models?|units?)(?:\s+of\s+(\d+)(?:\s+models?)?)?\)?$/i))) {
         t = m[1]; n = +m[2]; kind = m[3][0].toLowerCase(); perUnit = m[4] ? +m[4] : null;
       } else if ((m = t.match(/^(\d+)\s+(models?|units?)(?:\s+of)?(?:\s+(\d+)(?:\s+models?)?)?\s+(.+)$/i))) {
         n = +m[1]; kind = m[2][0].toLowerCase(); perUnit = m[3] ? +m[3] : null; t = m[4];
       } else if ((m = t.match(/^(\d+)\s*[x×]?\s+(.+)$/i))) { n = +m[1]; t = m[2]; }
       else if ((m = t.match(/^(.+?)\s*[x×]\s*(\d+)$/i))) { n = +m[2]; t = m[1]; }
       else if ((m = t.match(/^(.+?)\s+(\d+)$/))) { n = +m[2]; t = m[1]; }
-      const u = find(t.replace(/\s*\((?:general|warlord)\)/i, ""));
-      if (!u || n === 0 || perUnit === 0) { missed.push(raw.trim()); continue; }
+      const name = t.replace(/\s*\((?:general|warlord)\)/i, "").replace(/:.*$/, "");
+      const u = find(name);
+      // Several model rows can describe the same squad. Keep its header
+      // across equipment lines, but never absorb a different named squad.
+      if (child && n > 0 && kind !== "u" && (!byNorm.has(norm(name)) || u === header.unit)
+          && (u === header.unit || modelNames(header.unit).includes(singular(name)))) {
+        const total = header.kids + n;
+        if (!Number.isSafeInteger(total)) { missed.push(raw.trim()); continue; }
+        header.line.models = header.kids = total;
+        delete header.line.choice; delete header.line.ask;
+        continue;
+      }
+      if (!u || n === 0 || perUnit === 0) {
+        if (!child || !n || n === 0 || perUnit === 0) missed.push(raw.trim());
+        continue;
+      }
       const size = models(u, game);
-      // The exported child count describes the unit above it, even after intervening equipment lines.
-      const replaces = child && header.line.unit === u.name && n != null && kind !== "u";
-      const uncertain = !replaces && !kind && n != null && n < size;
+      const uncertain = !kind && n != null && n < size;
       const mod = n == null ? size : kind === "u" || uncertain ? n * (perUnit || size) : n;
       if (!Number.isSafeInteger(mod)) { missed.push(raw.trim()); continue; }
-      if (replaces) {
-        header.line.models = mod;
-        delete header.line.choice;
-        header = null;
-      } else {
-        const line = {text: raw.trim(), unit: u.name, models: mod};
-        if (uncertain) line.choice = {individual: n, fullUnits: mod};
-        lines.push(line);
-        header = {line, indent, bullet};
+      const line = {text: raw.trim(), unit: u.name, models: mod, at, child: !!(bullet || indent)};
+      if (uncertain) {
+        line.ask = {models:n, units:mod};
+        if (choices[at] === n || choices[at] === mod) line.models = choices[at];
+        else line.choice = {individual:n, fullUnits:mod};
       }
+      lines.push(line);
+      header = {line, indent, bullet, unit:u, kids:0};
     }
     for (const line of lines) owned[line.unit] = (owned[line.unit] || 0) + line.models;
     return {owned, lines, missed, ambiguous: lines.filter(l => l.choice)};
+  }
+  function collectionDiff(was = {}, next = {}) {
+    const rows = [...new Set([...Object.keys(was || {}), ...Object.keys(next || {})])].sort()
+      .map(unit => ({unit, was: was?.[unit] || 0, now: next?.[unit] || 0})).filter(r => r.was !== r.now);
+    return {rows, added: rows.filter(r => r.now > r.was), lost: rows.filter(r => r.now < r.was)};
   }
   function collectionText(owned, rules, game) {
     const sizes = new Map((rules ? fieldable(rules, game) : []).map(u => [u.name, models(u, game)]));
@@ -961,7 +984,7 @@
           <textarea id="lc-coll-text" spellcheck="false" rows="6"></textarea>
           <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-save">Review changes</button><button type="button" class="lnk" id="lc-coll-clear">Clear this army</button></div>
           <p class="note" id="lc-coll-st" role="status" aria-live="polite"></p>
-          <div id="lc-coll-preview"></div>
+          <div id="lc-coll-prev"></div>
         </details>
         <div class="rm-bar">
           <button type="button" class="go sm" id="lc-go">Build a list</button>
@@ -1095,10 +1118,11 @@
       const g = ctx.game(), army = q("lc-f").value, own = collFor(g, army), n = own ? Object.keys(own).length : 0;
       q("lc-coll-text").value = own && st.rules ? collectionText(own, st.rules, g) : "";
       q("lc-coll-n").textContent = n ? `(${n} unit${n === 1 ? "" : "s"} saved)` : "(none saved)";
+      q("lc-coll-save").textContent = n ? "Review changes" : "Save my models";
       q("lc-own-only").disabled = !n; if (!n) q("lc-own-only").checked = false;
     }
     function discardReview() {
-      q("lc-coll-preview").replaceChildren();
+      q("lc-coll-prev").replaceChildren();
       q("lc-coll-st").textContent = "";
     }
     function saveColl(owned, previous, missed = []) {
@@ -1122,48 +1146,58 @@
       if (!st.rules) return;
       discardReview();
       const g = ctx.game(), army = q("lc-f").value, before = collFor(g, army) || {};
-      const draft = q("lc-coll-text").value, status = q("lc-coll-st"), preview = q("lc-coll-preview");
+      const draft = q("lc-coll-text").value, status = q("lc-coll-st"), preview = q("lc-coll-prev");
       const parsed = parseCollection(st.rules, draft, g);
       if (!parsed.lines.length) {
         status.textContent = "No units matched. Saved models are unchanged. Check the army and names, or use Clear this army to remove them.";
         return;
       }
+      if (!Object.keys(before).length && !parsed.missed.length && !parsed.ambiguous.length) {
+        saveColl(parsed.owned, before);
+        return;
+      }
       status.textContent = "Review changes for " + army + ". Saving replaces this army’s collection.";
       preview.innerHTML = parsed.ambiguous.map((line, i) => `<div class="rm-top">
         <label for="lc-qty-${i}">${esc(line.text)}
-          <select id="lc-qty-${i}" required>
+          <select id="lc-qty-${i}" data-lc-ask="${line.at}" required>
             <option value="">Models or units?</option>
-            <option value="individual">${line.choice.individual} individual model${line.choice.individual === 1 ? "" : "s"}</option>
-            <option value="fullUnits">${line.choice.individual} full unit${line.choice.individual === 1 ? "" : "s"} (${line.choice.fullUnits} models)</option>
+            <option value="${line.choice.individual}">${line.choice.individual} individual model${line.choice.individual === 1 ? "" : "s"}</option>
+            <option value="${line.choice.fullUnits}">${line.choice.individual} full unit${line.choice.individual === 1 ? "" : "s"} (${line.choice.fullUnits} models)</option>
           </select>
         </label></div>`).join("")
-        + `<p id="lc-coll-diff" aria-live="polite"></p>
+        + `<p id="lc-coll-diff" aria-live="polite"></p><ul id="lc-coll-counts"></ul>
           <p class="note">Unread entries: ${esc(parsed.missed.join(", ") || "none")}.</p>
-          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-apply">Save my models</button>
-          <button type="button" class="lnk" id="lc-coll-cancel">Cancel</button></div>`;
-      const apply = q("lc-coll-apply"), diff = q("lc-coll-diff");
+          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-yes">Save my models</button>
+          <button type="button" class="lnk" id="lc-coll-no">Cancel</button></div>`;
+      const apply = q("lc-coll-yes"), diff = q("lc-coll-diff");
       function compare() {
         const owned = {...parsed.owned};
         for (const [i, line] of parsed.ambiguous.entries()) {
-          const choice = q("lc-qty-" + i).value;
-          if (!choice) { apply.disabled = true; diff.textContent = "Choose models or units for each quantity to see changes."; return null; }
-          owned[line.unit] += line.choice[choice] - line.models;
+          const choice = +q("lc-qty-" + i).value;
+          if (!choice) {
+            q("lc-coll-counts").replaceChildren();
+            diff.textContent = "Choose models or units for each quantity to see changes.";
+            return null;
+          }
+          owned[line.unit] += choice - line.models;
         }
-        const added = [], removed = [];
-        for (const name of new Set([...Object.keys(before), ...Object.keys(owned)])) {
-          const delta = (owned[name] || 0) - (before[name] || 0);
+        const added = [], removed = [], {rows} = collectionDiff(before, owned);
+        q("lc-coll-counts").innerHTML = rows.map(r=>`<li>${esc(r.unit)}: ${r.was} to ${r.now}</li>`).join("");
+        for (const {unit:name,was,now} of rows) {
+          const delta = now - was;
           if (delta) (delta > 0 ? added : removed).push(Math.abs(delta) + " " + name);
         }
         diff.textContent = "Add: " + (added.join(", ") || "none") + ". Remove: " + (removed.join(", ") || "none") + ".";
-        apply.disabled = false;
         return owned;
       }
       preview.querySelectorAll("select").forEach(el => el.addEventListener("change", compare));
-      q("lc-coll-cancel").onclick = () => { discardReview(); status.textContent = "Cancelled. Saved models are unchanged."; q("lc-coll-text").focus(); };
+      q("lc-coll-no").onclick = () => { discardReview(); status.textContent = "Cancelled. Saved models are unchanged."; q("lc-coll-text").focus(); };
       apply.onclick = () => {
         if (ctx.game() !== g || q("lc-f").value !== army || q("lc-coll-text").value !== draft) { discardReview(); return; }
         const next = compare();
         if (next) saveColl(next, before, parsed.missed);
+        else preview.querySelector(":invalid")?.focus();
+        if (next) q("lc-coll-save").focus();
       };
       compare();
     }
@@ -1185,7 +1219,7 @@
     }
     function openSaved(i) {
       const x = savedAll()[i]; if (!x) return;
-      x.text = limits.withTarget(x.text,x.points);
+      x.text = AR.withTarget(x.text,x.points);
       st.res = {...x, ok: true, saved: true};
       q("lc-out").innerHTML = `<div class="card lc-res"><h3>${esc(x.title)} · ${x.total} / ${x.points} points</h3>
         <p class="note">A saved list, as it was built on ${esc(x.at)}. Rules changes since then aren't applied: use it in Matchup to check it against the current rules.</p>
@@ -1202,6 +1236,8 @@
       if (rosterS && ctx.parse) issues = RNs.waive(rosterS, issues, ctx.parse(rules, res.text, g).found);
       const parsed = ctx.parse ? ctx.parse(rules, res.text, g) : null, missed = parsed ? parsed.missed : [];
       const notes = [...(res.checkNotes || [])];
+      if (g === "40k") notes.push(AR.SOURCE);
+      if (res.open?.length) notes.push("Check with your event pack · " + res.open.join(" · "));
       if (String(res.scope || "").startsWith(AOR)) {
         const RN = root.WHRenown, roster = RN && RN.rosterFor(st.renown, rules.id, res.scope.slice(AOR.length));
         if (!roster) issues.push("Which units this Army of Renown allows is not in the page's roster data: check this list against its own rules.");
@@ -1215,7 +1251,7 @@
         ${res.picked && (res.picked.theme || res.picked.kind) ? `<p class="note lc-picked">Chosen for you: ${esc([res.picked.theme ? "theme " + res.picked.theme : "", res.picked.kind ? "interaction type " + (KIND_NAME[res.picked.kind] || res.picked.kind) : ""].filter(Boolean).join(", "))}. Set them yourself to choose.</p>` : ""}
         ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${res.themeShare >= 1 ? "Every point is spent on theme units." : `${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.`}</p>` : ""}
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
-        ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : limits.format(res.points,rules).lim ? " and the list keeps to points, copy limits, enhancements and Leader pairings" : ". The selected points limit was checked"}.</p>`}
+        ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : !res.open?.length ? " and the list keeps to points, copy limits, enhancements and Leader pairings" : ". The selected points limit was checked"}.</p>`}
         ${stockNote(res)}
         ${notes.length ? `<p class="note">${esc(notes.join(" "))}</p>` : ""}
         ${res.ror ? `<p class="note lc-ror">Regiment of Renown: ${esc(res.ror.name)} (${res.ror.pts} points${res.ror.home && res.ror.home !== res.faction ? ", from " + esc(res.ror.home) : ""})${res.ror.abilities.length ? ", with " + esc(res.ror.abilities.join(", ")) : ""}. Its units come as the regiment lists them; they can't be your general, and they can't use this army's enhancements or lores unless they share its faction keyword.</p>` : ""}
@@ -1237,8 +1273,11 @@
       q("lc-gallery").innerHTML = `<h3>${esc(title)}</h3><p class="note">${esc(note)}</p>${lists.length ? `<ol class="lc-gal">${lists.map(card).join("")}</ol>` : ""}`;
       if (!lists.length && q("lc-own-only").checked) {
         st.res = st.opp = null; q("lc-out").replaceChildren(); q("lc-opp").replaceChildren();
-        q("lc-gallery").insertAdjacentHTML("beforeend", `<p>No list fits your saved models and these settings. Check you have enough models for complete units and their required partners.</p>
-          <button type="button" class="lnk" id="lc-broaden">Search beyond my collection</button>`);
+        const stock = stockFor() || {}, game = ctx.game();
+        const short = fieldable(st.rules,game).filter(u=>stock[u.name] && stock[u.name]<models(u,game))
+          .map(u=>u.name+" ("+stock[u.name]+" of "+models(u,game)+")");
+        q("lc-gallery").insertAdjacentHTML("beforeend", `<p>No list fits the models you saved and these settings. Check complete units and their required partners.${short.length?" Short of a full unit · "+esc(short.slice(0,6).join(", "))+".":""}</p>
+          <button type="button" class="lnk" id="lc-widen">Search beyond my collection</button>`);
       }
     }
     const diveOpts = army => ({owned: stockFor(army), points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
@@ -1302,7 +1341,7 @@
     host.addEventListener("click", e => {
       const t = e.target.closest("button"); if (!t) return;
       if (["lc-dive", "lc-dive-all", "lc-themes", "lc-rors"].includes(t.id)) { st.searchId++; st.searchButton = t.id; }
-      if (t.id === "lc-broaden") { q("lc-own-only").checked = false; resetResults(); q(st.searchButton).click(); return; }
+      if (t.id === "lc-widen") { q("lc-own-only").checked = false; resetResults(); q(st.searchButton).click(); return; }
       if (t.id === "lc-go") { run(null); }
       else if (t.id === "lc-dive") { st.seedNo += 1; dive(); }
       else if (t.id === "lc-dive-all") { st.seedNo += 1; diveAll(); }
@@ -1330,6 +1369,6 @@
     return {refresh: fill, state: st};
   }
 
-  const api = {VERSION, AOR, sources, interactions, build, deepDive, choose, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, regimentsOfRenown, rorDive, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, parseCollection, collectionText, COLL_KEY, rng};
+  const api = {VERSION, AOR, sources, interactions, build, deepDive, choose, themes, themeDive, loreKeywords, funScore, armiesOfRenown, scopesOf, listText, check40k, regimentsOfRenown, rorDive, gateKeywords, keywordMap, shareFn, FEELBAD, feelbad, cost, mount, parseCollection, collectionDiff, collectionText, COLL_KEY, rng};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHListCreator = api;
 })(typeof window !== "undefined" ? window : globalThis);

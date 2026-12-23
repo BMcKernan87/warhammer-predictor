@@ -18,3 +18,7 @@ check(unit,5,['1x Cannon','5x Rifle'],{Rifle:4,Cannon:1,Sidearm:5});
 check({...unit,options:['A model may be equipped with a cannon.']},1,['1x Cannon'],{Rifle:1,Cannon:1,Sidearm:1});
 check({...unit,weapons:[unit.weapons[0],X.wpn('Cannon – normal',{}),X.wpn('Cannon – hot',{}),unit.weapons[2]]},
   5,['1x Cannon'],{Rifle:4,'Cannon – normal':1,'Cannon – hot':1,Sidearm:5});
+// Two copies on one model cost one swap. The same slot can occur more than once.
+check({...unit,options:['Each model may have its Rifle replaced with 2 Cannons.']},5,['4x Cannon'],{Rifle:3,Cannon:4,Sidearm:5});
+check({...unit,options:['This model may also carry cannons.']},1,['3x Cannon'],{Rifle:1,Cannon:3,Sidearm:1});
+check({...unit,options:[]},5,['4x Rifle','1x Cannon'],{Rifle:4,Cannon:1,Sidearm:5});

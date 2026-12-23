@@ -26,7 +26,7 @@
   const sys = g => g === "aos" ? "AoS" : "40K";
 
   function loadedVersion(store,c,side,active) {
-    const s=c.setup||{}, ref=store.armyFor(c.game,s["f"+side],s["l"+side],s["d"+side]);
+    const s=c.setup||{}, ref=store.armyFor(c.game,s["f"+side],s["l"+side],c.armyUse?.(side) ?? s["d"+side]);
     return ref?.id===active.id && (active.current==null || ref.v===active.current);
   }
   function armyCard(c, h) {
@@ -34,7 +34,10 @@
     const v = act?.versions.find(x=>x.v===act.current) || act?.versions.at(-1);
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
     const onScreen = act && ["a", "b"].find(k => loadedVersion(S,c,k,act));
+    // the same list saved more than once with nothing on screen to tell the versions apart: ask, and credit nothing until then
+    const unsure = c.army ? [] : S.armiesFor?.(game, c.setup["f" + (c.k || "a")], c.setup["l" + (c.k || "a")], c.armyUse?.(c.k || "a")) || [];
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
+      ${unsure.length > 1 ? `<label class="miss">Which saved version is on screen? Answers stay unassigned until you choose.<select data-today-which>${opt("", "Choose a version…", "")}${unsure.map(x => opt(x.id + "|" + x.v, `${x.name || "Army"} v${x.v}${x.detachments ? " · " + x.detachments : ""}`, "")).join("")}</select></label>` : ""}
       ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
         <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>
@@ -455,7 +458,8 @@
       else if (d.todaySave) {
         const k = d.todaySave, text = c.setup["l" + k] || "";
         const a = R().saveArmy({game: c.game, faction: c.setup["f" + k], detachments: c.setup["d" + k], name: "My " + (c.setup["f" + k] || "army"), text});
-        redraw();
+        if (a && h.useArmy) h.useArmy(k, a.id, a.versions.at(-1).v);
+        else redraw();
         el.querySelector("[data-today-msg]").textContent = a ? "Saved " + a.name + " · version " + a.versions.length + "." : "Paste a list for Army " + k.toUpperCase() + " first.";
       }
       else if (d.todayEmphSave !== undefined || d.todayEmphReset !== undefined) {
@@ -477,6 +481,7 @@
       const t = e.target;
       if (t.dataset.todaySwitch !== undefined && t.value) { R().setActive(c.game, t.value); redraw(); }
 
+      if (t.dataset.todayWhich !== undefined && t.value) { const [id, v] = t.value.split("|"); h.useArmy?.(c.k || "a", id, +v); return; }
       if (t.dataset.todayImport !== undefined && t.files?.[0]) {
         const f = t.files[0];
         if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }

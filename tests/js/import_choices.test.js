@@ -6,7 +6,7 @@ const html=read('index.html'),inline=[...html.matchAll(/<script>([\s\S]*?)<\/scr
 const X=require('./fixtures/ab_roster');
 async function fixture(units=[X.gunline]){
   const {window:w}=new JSDOM(html,{runScripts:'outside-only'});
-  w.eval(read('army_limits.js'));
+  w.eval(read('army_rules.js'));
   w.eval(read('listparse.js'));
   w.rules={faction:'Blue',units,detachments:[{name:'First',dp:1},{name:'Second',dp:2}]};
   w.eval(read('unitreview.js')+'\n'+inline.slice(0,inline.lastIndexOf('window.addEventListener("hashchange", route);'))+'\nwindow.run=code=>eval(code)');
@@ -58,12 +58,13 @@ test('Choosing the second identical short name edits only its line and preserves
     const raw='3 Aquilon Terminators (200 pts)\n• 3x Shared gun';
     q('la').value=raw+'\n'+raw;
     await run('refreshMatches()');
-    assert.equal(run('MATCH.a.found.length'),0);
+    assert.equal(run('MATCH.a.found.length'),2);
+    assert.ok(run('MATCH.a.found.every(e => !e.unit.weapons.length && e.choose.length===2)'));
     assert.equal(q('weapon-variants-a').querySelectorAll('button').length,4);
     await q('weapon-variants-a').querySelector('[data-variant="1"][data-choice="1"]').onclick();
     assert.equal(q('la').value,raw+'\n3 '+variants[1].name+' (200 pts)\n• 3x Shared gun');
-    assert.equal(run('MATCH.a.found[0].unit.name'),variants[1].name);
-    assert.equal(run('MATCH.a.found[0].pts'),200);
+    assert.equal(run('MATCH.a.found[1].unit.name'),variants[1].name);
+    assert.equal(run('MATCH.a.found[1].pts'),200);
     assert.equal(run('MATCH.a.ambiguous.length'),1);
     assert.equal(run('MATCH.a.ambiguous[0].lineIndex'),0);
   }finally{w.close();}
@@ -75,7 +76,10 @@ test('A unique gear line or full name resolves the variant regardless of catalog
     const raw='Aquilon Terminators';
     for(const line of [raw, raw+'\n• Shared gun',raw+'\n• Solarite Power Talons\n• Solarite Power Gauntlets']){
       const m=parse(line);
-      assert.equal(m.found.length,0);
+      assert.equal(m.found.length,1);
+      assert.deepEqual(m.missed,[]);
+      assert.deepEqual(m.found[0].unit.weapons,[]);
+      assert.deepEqual(m.found[0].choose,m.ambiguous[0].choices);
       assert.deepEqual(m.ambiguous[0].choices,variants.map(u=>u.name));
     }
     for(const unit of units){

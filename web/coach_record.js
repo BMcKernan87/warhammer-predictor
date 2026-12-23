@@ -505,6 +505,7 @@
   }
 
   // ---------- the store ----------
+  const detKey = d => String(d || "").split(/\s*\+\s*/).map(norm).filter(Boolean).sort().join("+");
   function create(opts = {}) {
     const now = opts.now || (() => Date.now());
     let rec = empty(), storage = opts.storage === undefined ? (() => { try { return root.localStorage; } catch (_) { return null; } })() : opts.storage;
@@ -1060,20 +1061,26 @@
         rec.profile.activeVersion={...rec.profile.activeVersion,[game]:selected};
         rec.profile.updated=now(); dirty.add("profile"); save(); return true;
       },
-      // Legacy text alone is evidence only when it identifies one version.
-      armyFor(game,faction,text,detachments) {
-        const t=String(text || "").trim(), matches=[], rows=[];
-        const config = x => norm(x).split(/\s*\+\s*/).sort().join("+");
-        for (const a of Object.values(rec.armies)) if (a.game===game && norm(a.faction)===norm(faction)) {
-          for (const v of a.versions) if (v.text===t) {
-            rows.push({id:a.id,v:v.v});
-            if (detachments==null || config(v.detachments)===config(detachments)) matches.push({id:a.id,v:v.v});
-          }
-        }
-        if (!detachments && rows.length===1) return rows[0];
-        if (matches.length===1) return matches[0];
-        return detachments!=null && matches.find(x=>x.id===rec.profile.active?.[game] &&
-          x.v===rec.profile.activeVersion?.[game]) || null;
+      // Saved versions whose list is the text on screen. opts.detachments narrows them to the same build; a version
+      // saved without detachments, or a setup with none chosen, can't rule anything out.
+      armiesFor(game, faction, text, opts = {}) {
+        const t = String(text || "").trim(), key = detKey;
+        const want = key(typeof opts === "string" ? opts : opts?.detachments), out = [];
+        if (!t) return out;
+        for (const a of Object.values(rec.armies)) if (a.game === game && norm(a.faction) === norm(faction))
+          for (const v of a.versions) if (v.text === t && (!want || !v.detachments || key(v.detachments) === want)) out.push({id: a.id, v: v.v, name: a.name, detachments: v.detachments || "", exact: !!want && key(v.detachments) === want});
+        return out;
+      },
+      // The one saved version on screen, or null. opts.active is the version the player loaded or picked and wins while
+      // it still matches. When the same list was saved more than once and nothing settles it, nothing is credited.
+      armyFor(game, faction, text, opts = {}) {
+        let xs = this.armiesFor(game, faction, text, opts);
+        const on = opts?.active && xs.find(x => x.id === opts.active.id && x.v === opts.active.v);
+        if (on) return {id: on.id, v: on.v};
+        if (xs.some(x => x.exact)) xs = xs.filter(x => x.exact);
+        // the same build saved again later is one build: its latest version
+        xs = xs.filter((x, i) => !xs.some((y, j) => j > i && y.id === x.id && detKey(y.detachments) === detKey(x.detachments)));
+        return xs.length === 1 ? {id: xs[0].id, v: xs[0].v} : null;
       },
       // Games and follow-ups
       today: () => day(now()),

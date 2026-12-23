@@ -380,7 +380,7 @@ Results refer to the saved army ID and version. Named variants can retain their 
 
 ### 8–1 · Setup, points and list parsing
 
-Both screens use web/army_limits.js with the 11th edition formats documented in DATA.md. This supersedes the former fixed three-enhancement builder cap. Named unit upgrades and conditional Leader limits use the selected datasheet text. Custom limits are carried in a separate points-limit line, independent of spend. Unknown format limits require checking against the relevant pack. Review both armies above Analyse matchup. The historical estimate identifies its inputs and keeps roster warnings separate from the forecast. Selected model counts, pasted prices and catalog costs share a breakdown. Missing prices leave a named subtotal. An explicit zero remains known. The reader distinguishes totals from expensive misspellings and top-level squad counts from wrapped equipment.
+Both screens use web/army_rules.js with the 11th edition formats documented in DATA.md. This supersedes the former fixed three-enhancement builder cap. Named unit upgrades and conditional Leader limits use the selected datasheet text. Custom limits are carried in a separate points-limit line, independent of spend. Unknown format limits require checking against the relevant pack. Review both armies above Analyse matchup. The historical estimate identifies its inputs and keeps roster warnings separate from the forecast. Selected model counts, pasted prices and catalog costs share a breakdown. Missing prices leave a named subtotal. An explicit zero remains known. The reader distinguishes totals from expensive misspellings and top-level squad counts from wrapped equipment.
 
 ### Verification limits
 

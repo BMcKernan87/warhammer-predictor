@@ -57,19 +57,18 @@
     });
   }
 
-  // Prices in a pasted export include upgrades. An independent size-price
-  // comparison can highlight a discrepancy without declaring a list illegal.
-  function costOf(e,rules,game){ return urCost(e,rules,game); }
+  // One price reading for the whole page (army_rules.js): a printed 0 is free, a missing price stays unknown.
+  function costOf(e,rules,game){return root.WHArmyRules.priceOf(e,rules,game);}
   function groupUnits(match,profile,rules,game){
     const found=match?.found||[];
     const groups=game==="40k"?WHRulesInPlay.groups(match):found.map(e=>({name:e.unit.name,members:[e]}));
     const copies=new Map();
     return groups.map((g,i)=>{
-      const u=profile?.units?.[i]||{},price=g.members.map(e=>costOf(e,rules,game).amount);
+      const u=profile?.units?.[i]||{},price=root.WHArmyRules.totalOf(g.members,rules,game);
       const num=(copies.get(g.name)||0)+1;copies.set(g.name,num);
       const name=g.name+(groups.filter(h=>h.name===g.name).length>1?" #"+num:"");
       return {...u,id:u.id||"G"+(i+1),name,oc:u.oc??u.control??null,tags:u.tags||[],leaders:u.leaders||[],
-        points:price.every(x=>x!=null)?price.reduce((a,b)=>a+b,0):null,
+        points:price.complete?price.total:null,
         transport:g.members.some(e=>(e.unit.keywords||[]).some(k=>/TRANSPORT/i.test(k))),
         abilities:g.members.flatMap(e=>(e.unit.abilities||[]).map(a=>({...a,source:e.unit.name})))};
     });
@@ -77,6 +76,13 @@
   const stored=new Map(), plans=new Map(), undo=new Map();
   let mode="",ready=false,rendered="",deliveryKey="",lastSetup="";
   const keyFor=side=>GAME+":"+side;
+  // A choice belongs to a side in this setup. The active army alone is not evidence
+  // for an ambiguous paste, and a changed roster still has to match the saved build.
+  const using=new Map();
+  const useArmy=(side,id,v)=>{
+    if(!root.WHRecord?.setActive?.(GAME,id,v))return;
+    using.set(keyFor(side),{id,v});rendered="";refresh();
+  };
   const saved=(side,item)=>stored.set(keyFor(side),{text:item.text,faction:item.faction,name:item.name||"Saved list"});
   function roster(side,s){
     const f=s["f"+side],m=MATCH[side],text=s["l"+side].trim();
@@ -89,14 +95,18 @@
     const review=rows.filter(x=>x.supplied&&(x.priced==null||x.amount!==x.priced));
     const units=groupUnits(m,null,RS[side],GAME);
     const n=units.length,upgrades=m.found.filter(e=>e.enh).map(e=>e.enh);
-    const checks=listCheck(m,side,s);
-    const tally=checks?.tot??null;
-    const ptLabel=tally==null?"Cost unresolved":tally+" pts"+
-      (checks.missing?.length?" known · missing "+checks.missing.join(", "):m.missed.length?" matched":"");
-    const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat()])];
+    const checks=listCheck(m,side,s),cost=checks?.cost;
+    const tally=cost?.complete?cost.total:null;
+    const ptLabel=!cost?"No units":(cost.complete?"":"at least ")+cost.total.toLocaleString("en-US")+" / "+checks.limit.toLocaleString("en-US")+" pts"
+      +(cost.complete?"":", no price for "+[...new Set(cost.missing)].join(", "))+(m.missed.length?" (part of the list)":"");
+    const limitBox=q("pl"+side);if(limitBox&&checks)limitBox.placeholder=checks.limit+(checks.limitSource==="assumed"?" (assumed)":" (from the list)");
+    // "not attached" is advice, not a fault: it is listed apart and never counts as something to fix
+    const advice=[...new Set(Object.values(m.issues||{}).flat().filter(t=>/^not attached/.test(t)))];
+    const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat().filter(t=>!/^not attached/.test(t)&&!(checks?.issues||[]).some(i=>i.includes(t)))])];
+    for(const e of m.found)if(e.choose)warnings.push(e.unit.name+" · which one? "+e.choose.join(" or "));
     if(m.missed.length)warnings.push("Unmatched entries · "+m.missed.join(", "));
     if(m.loose?.length)warnings.push("Read by one word only · "+m.loose.map(x=>x.line+" as "+x.unit).join(", "));
-    if(build&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
+    if(build&&tally!=null&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
     const wanted=build?.dets||m.dets||[];
     const actual=s["d"+side].split(" + ").map(norm);
     if(!m.importKept&&wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
@@ -105,6 +115,7 @@
     const html=`<b>${safe(type)}</b>${n?` · ${safe(ptLabel)} · ${n} groups · ${m.found.length-n} attached
       <div class="src">${safe(upgrades.join(" · ")||"No upgrades read")} · ${source===rows.length?"Supplied costs":source?"Mixed costs":"Estimated costs"} · Catalog ${safe(String(date).slice(0,10))}</div>`:""}
       ${warnings.length?`<div class="miss">${safe(warnings.join(" · "))}</div>`:""}
+      ${advice.length?`<div class="src">Optional · ${safe(advice.join(" · "))}</div>`:""}
       ${review.length?`<details><summary>Review ${review.length} supplied price${review.length===1?"":"s"}</summary>
         <ul class="plan">${review.map(x=>`<li>${safe(x.e.key||x.e.unit.name)} · supplied ${x.amount}, catalog ${x.priced??"unresolved"}${x.e.enh&&x.base?" (base "+x.base+")":""}</li>`).join("")}</ul>
         <p class="src">The export takes precedence. Compare sizes, upgrades, equipment and repeat costs before deciding which price applies.</p></details>`:""}`;
@@ -124,16 +135,16 @@
       ${f==="Orks"?`<button type="button" class="lnk" data-naz-pair="${side}">Compare Nazdreg · three vs five</button><div data-pair-host></div>`:""}`;
     }
     root.WHCompact?.set?.(side,{n,type,ptLabel,warnings,faction:f,key:GAME+":"+f+"|"+text.length});
-    return {n,type,ptLabel,warnings,review,rows,checks};
+    return {n,type,ptLabel,warnings,review};
   }
   async function loadBuild(side,revert){
     const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===q("pip-load-"+side).querySelector("select").value);
     if(!item||item.faction!==s["f"+side]||GAME!=="40k"||s.benchmark)return;
-    if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],faction:item.faction});
+    if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],limit:s["pl"+side],faction:item.faction});
     else undo.delete(key);
     clearTimeout(mt);clearMatchAdvice();
     ATTACH[side]=item.attach||{};
-    q("l"+side).value=item.text;q("r"+side).value=item.res||"";
+    q("l"+side).value=item.text;q("r"+side).value=item.res||"";q("pl"+side).value=item.limit||"";
     await fillDets(q("d"+side),item.faction,item.dets.join(" + "));
     await refreshMatches();render();
   }
@@ -142,10 +153,11 @@
     const profile=apFacts(k),opProfile=apFacts(opp);
     const own=groupUnits(MATCH[k],profile,RS[k],GAME),enemy=groupUnits(MATCH[opp],opProfile,RS[opp],GAME);
     const extra=GAME==="aos"?aosCtx(s):{};
+    const armyUse=side=>({detachments:s["d"+side],active:using.get(keyFor(side))});
     return {game:GAME,setup:s,side,k,opp,deck:deck(),benchmark:s.benchmark,own,enemy,profile,opProfile,
       ownName:s["f"+k],enemyName:s["f"+opp],match:{A:MATCH.a,B:MATCH.b},ownMatch:MATCH[k],
       battleplan:extra.battleplan||null,formation:extra.formation,magic:extra.magic,
-      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k],s["d"+k])||null,
+      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k],armyUse(k))||null,armyUse,
       deps:GAME==="40k"?{loadout:urLoadout}:{}};
   }
 
@@ -180,7 +192,7 @@
     };
     el.querySelector("[data-army-save]").onclick=()=>{
       const army=R.saveArmy({game:c.game,faction:c.ownName,detachments:c.setup["d"+c.k],text:c.setup["l"+c.k]});
-      if(army){saved(c.k,{...army,text:c.setup["l"+c.k]});rendered="";refresh();}
+      if(army){using.set(keyFor(c.k),{id:army.id,v:army.versions.at(-1).v});saved(c.k,{...army,text:c.setup["l"+c.k]});rendered="";refresh();}
       el.querySelector("[data-army-msg]").textContent=army?R.savedLabel?.()||"Army saved.":"Check your list before saving.";
     };
   }
@@ -398,12 +410,13 @@
       await loadArmy(k,active,version);await open("learn");
     });
     if(example)return action("Try the sample","Explore the first turn on both sides of the matchup. Runs locally.",()=>open("prepare"));
-    if(!ours.n)return action("Start my list","Paste a roster into Army "+k.toUpperCase()+" to see its jobs and costs.",pasteRoster);
-    const panel=q("pip-roster-checks"), count=Number(panel?.dataset.count);
+    const panel=q("roster-review"), count=Number(panel?.dataset.count);
     if(count)return action("Check both lists",count+" item"+(count===1?"":"s")+" to review before preparing the matchup.",()=>{
-      const first=panel.querySelector("[data-check]");
+      const activeSide=panel.querySelector('[data-rr-side="'+panel.dataset.firstSide+'"]')||panel;
+      const first=activeSide.querySelector("button");
       if(first){first.closest("details").open=true;first.focus();first.scrollIntoView?.({block:"center"});}
     });
+    if(!ours.n)return action("Start my list","Paste a roster into Army "+k.toUpperCase()+" to see its jobs and costs.",pasteRoster);
     if(!a.n||!b.n)return action("Learn my army","Try assigning jobs before you choose an opponent.",()=>open("learn"));
     action("Prepare this matchup","Compare opening choices and the opposing reply.",()=>open("prepare"));
   }
@@ -421,7 +434,7 @@
     else if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
+    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy});
     else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
     else {
       let requested=requestedTest;
@@ -437,70 +450,6 @@
     if(mode==="learn")armyPicker(el,c);
     rendered=key+mode;
   }
-  function rosterChecks(a,b) {
-    const host=q("pip-roster-checks");
-    if(!host)return;
-    const groups=new Map(), actions=[];
-    function add(group,side,label,id,line){
-      const key=side+"|"+id+"|"+label;
-      const items=groups.get(group)||new Map();
-      if(items.has(key))return;
-      const ix=actions.push({side,id,line})-1;
-      items.set(key,'<button type="button" class="lnk" data-check="'+ix+'">Army '+side.toUpperCase()+' · '+safe(label)+'</button>');
-      groups.set(group,items);
-    }
-    for(const [side,info] of [["a",a],["b",b]]){
-      const m=MATCH[side], field="l"+side;
-      const row=e=>"matched-"+side+"-"+m.found.indexOf(e);
-      if(!m.found.length && !m.missed.length)add("Import",side,"Add a list",field);
-      for(const [index,entry] of (m.ambiguous||[]).entries()){
-        add("Import",side,"Choose the profile for "+entry.line+" · line "+(entry.lineIndex+1),
-          "weapon-variant-"+side+"-"+index,entry.line);
-      }
-      for(const line of m.missed){
-        if(m.ambiguous?.some(x=>x.line===line))continue;
-        const suggestion=m.suggestions?.find(x=>x.line===line)?.suggestion;
-        add("Import",side,"Unmatched · "+line+
-          (suggestion?" · Did you mean "+suggestion+"?":""),field,line);
-      }
-      for(const x of m.loose||[])add("Import",side,"Confirm "+x.line+" as "+x.unit,field,x.line);
-      for(const r of info.rows){
-        const name=r.e.key||r.e.unit.name;
-        if(r.amount==null)add("Prices",side,name+" · missing price",row(r.e));
-        else if(r.supplied&&r.priced!==r.amount)add("Prices",side,name+" · supplied "+r.amount+", catalog "+(r.priced??"unknown"),row(r.e));
-        for(const issue of m.issues?.[r.e.key]||[])add(/not attached/.test(issue)?"Optional advice":"Eligibility",side,name+" · "+issue,row(r.e));
-      }
-      for(const issue of info.checks?.issues||[]){
-        if(Object.values(m.issues||{}).flat().some(i=>issue.includes(i)))continue;
-        const entry=m.found.find(e=>issue.includes(e.unit.name)||(e.enh&&issue.includes(e.enh)));
-        add("Eligibility",side,issue,entry?row(entry):/detachment/i.test(issue)?"d"+side+"-sum":field);
-      }
-      const conflict=typeof pendingImport==="function" && pendingImport(side);
-      if(conflict?.mission)add("Import",side,"Resolve mission","m"+side);
-      if(conflict?.detachment || info.warnings.some(w=>w.startsWith("Selector differs")))add("Import",side,"Resolve detachment","d"+side+"-sum");
-    }
-    const count=actions.length-(groups.get("Optional advice")?.size||0);
-    const heading=count ? count+" item"+(count===1?"":"s")+" to review across both armies" : "Both lists read · "+a.ptLabel+" vs "+b.ptLabel;
-    const html='<strong>'+safe(heading)+'</strong>'+[...groups].map(([name,items])=>
-      '<details'+(name!=="Optional advice"&&count<=3?" open":"")+'><summary>'+name+' ('+items.size+')</summary><ul>'+
-      [...items.values()].map(x=>"<li>"+x+"</li>").join("")+"</ul></details>").join("");
-    if(host.dataset.rendered!==html){host.innerHTML=html;host.dataset.rendered=html;}
-    host.dataset.count=String(count);
-    host.onclick=event=>{
-      const action=actions[event.target.closest("[data-check]")?.dataset.check];
-      if(!action)return;
-      const {side,id,line}=action;
-      const field=q(id)?.querySelector("[data-variant]") || q(id) || q("l"+side);
-      field.closest(".side.is-min")?.querySelector(".side-head")?.click();
-      for(let p=field.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
-      field.focus({preventScroll:true});
-      if(line && field.setSelectionRange){
-        const i=field.value.indexOf(line);
-        if(i>=0)field.setSelectionRange(i,i+line.length);
-      }
-      field.scrollIntoView?.({block:"center"});
-    };
-  }
   function refresh(){
     if(!ready||!IDX||!D||!RS.a&&!RS.b)return;
     const s=state(),side=q("pip-side"),k=side.value.toLowerCase();
@@ -509,7 +458,6 @@
     lastSetup=GAME;
     side.options[0].textContent="A · "+s.fa;side.options[1].textContent="B · "+s.fb;
     const a=roster("a",s),b=roster("b",s),ours=k==="a"?a:b;
-    rosterChecks(a,b);
     const primary=GAME==="aos"?aosPlan(s.lay):primaryFor(s["m"+k],s["m"+(k==="a"?"b":"a")]);
     q("pip-context").textContent=[ours.type,ours.ptLabel,primary||"Scoring unresolved",
       s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
@@ -532,8 +480,11 @@
     clearTimeout(mt);clearMatchAdvice();
     q("f"+side).value=army.faction;
     await fillDets(q("d"+side),army.faction,v.detachments||"");
-    ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";
-    if(army.id)root.WHRecord?.setActive?.(GAME,army.id,v.v);
+    ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";q("pl"+side).value="";
+    if(army.id){
+      using.set(keyFor(side),{id:army.id,v:v.v});
+      root.WHRecord?.setActive?.(GAME,army.id,v.v);
+    }else using.delete(keyFor(side));
     saved(side,{text:v.text,faction:army.faction,name:army.name+(v.v?" · v"+v.v:"")});
     rendered="";await refreshMatches();render();refresh();
   }
@@ -577,7 +528,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={rosterChecks,init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,loadArmy};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,loadArmy};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

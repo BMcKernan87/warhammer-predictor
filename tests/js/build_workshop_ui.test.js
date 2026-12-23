@@ -10,7 +10,7 @@ const script=inline.slice(0,inline.lastIndexOf('window.addEventListener("hashcha
 function page(width,game="40k"){
   const dom=new JSDOM(html,{runScripts:"outside-only",pretendToBeVisual:true}),w=dom.window;
   Object.defineProperty(w,"innerWidth",{value:width});
-  for(const f of ["calc.js","army_limits.js","listparse.js","rules_in_play.js","army_breakdown.js","aos_play.js","builds.js"])w.eval(read(f));
+  for(const f of ["calc.js","army_rules.js","listparse.js","rules_in_play.js","army_breakdown.js","aos_play.js","builds.js"])w.eval(read(f));
   const a={faction:"Orks",units:[X.gunline,{...X.leader,leads:["Gunline"]},X.tank,X.sniper],
     detachments:[{name:"Original",dp:2,abilities:[]},{name:"New",dp:1,abilities:[
       {name:"Charge",text:"Attacks made by friendly INFANTRY units have [Sustained Hits 1]."}]}],stratagems:[]};

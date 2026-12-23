@@ -28,7 +28,8 @@ const used = (res, name) => res.picks.filter(p => p.unit.name === name).reduce((
     ["Hunter Pack (90 Points)\n  • Wargear: Teeth\n  • 6x Hunter Pack", 6],
     ["Hunter Pack (3 models)\nHunter Pack (3 models)", 6],
     ["2 units of 3 Hunter Pack", 6], ["Hunter Pack (2 units)", 6],
-    ["2 units of Hunter Pack", 6]
+    ["2 units of Hunter Pack", 6], ["2x Hunter Pack (3 models)", 6],
+    ["Hunter Pack\n  • 2x Hunter Pack\n  • 1x Hunter Pack", 3]
   ]) {
     const result = parse(description);
     assert.deepEqual(result.owned, {"Hunter Pack": count}, description);
@@ -38,6 +39,9 @@ const used = (res, name) => res.picks.filter(p => p.unit.name === name).reduce((
     assert.deepEqual(again.ambiguous, []);
   }
   assert.deepEqual(parse("2 Hunter Pack").ambiguous[0].choice, {individual: 2, fullUnits: 6});
+  const change = LC.collectionDiff({"Hunter Pack":6}, {"Hunter Pack":3, Scouts:5});
+  assert.deepEqual(change.lost,[{unit:"Hunter Pack",was:6,now:3}]);
+  assert.deepEqual(change.added,[{unit:"Scouts",was:0,now:5}]);
   const built = LC.build(F.forty, "40k", {points: 2000, seed: 3});
   const reread = parse(built.text);
   for (const p of built.picks) assert.equal(reread.owned[p.unit.name], used(built, p.unit.name));

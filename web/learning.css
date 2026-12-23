@@ -505,16 +505,16 @@
 #pip-local[open],#pip-quick #go-note{flex-basis:100%}
 #pip-local[open]{order:2}
 #pip-local .pip-shortcuts{margin-top:10px}
-#pip-roster-checks:empty,#evidence-status:empty{display:none}
+#roster-review:empty,#evidence-status:empty{display:none}
 @media(max-width:700px){
   #pip-next .go{width:100%;font-size:1rem}
   #pip-quick button,#pip-local>summary{min-height:44px}
   #pip-local>summary{line-height:44px}
 }
-#pip-roster-checks{margin:.8rem 0;overflow-wrap:anywhere}
-#pip-roster-checks details{margin:.35rem 0}
-#pip-roster-checks ul{padding-inline-start:1.25rem;margin-block:.3rem}
-#pip-roster-checks button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#roster-review{margin:.8rem 0;overflow-wrap:anywhere}
+#roster-review details{margin:.35rem 0}
+#roster-review ul{padding-inline-start:1.25rem;margin-block:.3rem}
+#roster-review button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .units .u:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .units .unit-cost{margin-block:.3rem}
-@media(max-width:700px){#pip-roster-checks button{min-height:44px}}
+@media(max-width:700px){#roster-review button{min-height:44px}}

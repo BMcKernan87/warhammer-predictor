@@ -22,6 +22,11 @@ calc.draw();
 panel.querySelector('[data-pin-use]').click();
 assert.equal(panel.querySelector('[data-w]').max,'2');
 assert.equal(panel.querySelector('[data-w]').value,'2');
+const edited=panel.querySelector('[data-w]');
+edited.value='1'; edited.dispatchEvent(new dom.window.Event('change'));
+e.enh='Different upgrade';
+calc.draw();
+assert.equal(panel.querySelector('[data-w]').value,'1','a still-legal manual selection survives a roster edit');
 assert.deepEqual(SV.validSelection({a:5,b:4},[{key:'a',max:2}]),{a:2});
 dom.window.close();
 
@@ -34,6 +39,7 @@ dom.window.close();
     const input=panel.querySelectorAll('[data-w]')[i];input.value=n;
     input.dispatchEvent(new page.window.Event('change'));
   }
+  assert.match(panel.textContent,/shares 5 uses with Plasma/);
   set(1,5);
   assert.match(panel.querySelector('[role=alert]').textContent,/5 shared uses/);
   assert.equal(panel.querySelector('.ac-out').textContent,'');

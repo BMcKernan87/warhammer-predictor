@@ -4,16 +4,12 @@ const C = require("../../web/calc.js"), LP = require("../../web/listparse.js"), 
 const unit = {name: "Veil", models: [{name: "Veil", M: "6", T: "4", Sv: "3", W: "2", Ld: "6", OC: "1"}], keywords: ["Infantry"],
   abilities: [{name: "Shroud", text: "Each time a ranged attack targets this unit, -1 to Hit roll."}]};
 assert.strictEqual(C.parseTarget(unit, "40k", {models: 5}).def.hitRanged, -1, "shorthand -1 to hit");
-// A bare name can identify a unit family but cannot determine its weapon.
+// a datasheet split by weapon matches the bare name ("Aquilon Terminators")
 const R = {units: [{name: "Aquilon Terminators with Solarite Power Talons", models: [], composition: ["3-6 Aquilon Terminators"], points: [{models: "3", cost: "150"}]},
   {name: "Aquilon Terminators with Solarite Power Gauntlets", models: [], composition: ["3-6 Aquilon Terminators"], points: [{models: "3", cost: "150"}]}], detachments: [{name: "Blitz Brigade"}]};
-const pending = LP.parse(R, "3 Aquilon Terminators", "40k");
-assert.strictEqual(pending.found.length, 0, "an unknown weapon must not enter the attack pool");
-assert.deepStrictEqual(pending.ambiguous[0].choices.slice().sort(), R.units.map(u=>u.name).sort());
-for (const unit of R.units) {
-  const selected = LP.parse(R, "3 " + unit.name, "40k");
-  assert.strictEqual(selected.found[0].unit.name, unit.name, "full name selects the exact variant");
-  assert.strictEqual(selected.found[0].models, 3);
+{ // the bare name is matched but the variant is left to the player (burndown 09): no weapons are assumed
+  const e = LP.parse(R, "3 Aquilon Terminators", "40k").found[0];
+  assert.strictEqual(e.unit.name, "Aquilon Terminators", "weapon-split datasheet"); assert.strictEqual(e.choose.length, 2); assert.deepStrictEqual(e.unit.weapons, []);
 }
 // a renamed detachment in the list header resolves to its codex name
 const res = LP.parse({...R, detAliases: {"Rollin' Deff": "Blitz Brigade"}}, "Orks\nRollin' Deff, Bully Boyz\n3 Aquilon Terminators", "40k");
