@@ -77,6 +77,7 @@ async function run(late){
     assert.match(banner(),/Orks plays Unstoppable Force, Necrons plays Immovable Object/);
     assert.match(header(),/Unstoppable Force/);
     await w.WHLearning.open("prepare");
+    assert.equal(w.location.hash,"#matchup");
     const field=k=>q('#pip-battle [data-bf="'+k+'"]');
     const exercise=()=>w.WHFieldContext.prompt(w.state());
     const attach=()=>{
@@ -85,6 +86,7 @@ async function run(late){
       assert.doesNotMatch(exercise(),/CONDITIONAL OBJECTIVE EXERCISE/);
       field("use").click();
       assert.equal(q("#pip-setup").hidden,false);
+      assert.equal(w.location.hash,"#predict");
       assert.equal(q("#pip-field-attached").hidden,false);
       assert.match(exercise(),/CONDITIONAL OBJECTIVE EXERCISE/);
       assert.equal(w.WHFieldContext.prompt({...w.state(),benchmark:true}),"");
@@ -162,7 +164,7 @@ async function run(late){
       await new Promise(ok=>w.setTimeout(ok,10));
       q('#player-log [data-practice-target="counterplay"]').click();
       await new Promise(ok=>w.setTimeout(ok,10));
-      assert.equal(w.location.hash,"#predict");
+      assert.equal(w.location.hash,"#practice");
       assert.equal(q("#pip-stage").hidden,false);
       assert.match(q(".pip-drill h3").textContent,/One response across two lanes/);
       assert.equal(q(".pip-feedback"),null);

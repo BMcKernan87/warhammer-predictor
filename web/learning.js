@@ -335,7 +335,7 @@
       const game=requestedTable;
       requestedTable=null;
       if(view==="predict"&&GAME===game&&!state().benchmark){
-        mode="today";rendered="";refresh();
+        mode="today";root.WHNav?.select(mode,true);rendered="";refresh();
         const card=q("pip-session").querySelector("[data-today-game]")?.closest(".pip-card");
         if(card){
           card.tabIndex=-1;
@@ -346,7 +346,7 @@
       }
     }
     if(view==="predict"&&requestedTest){
-      mode="practice";rendered="";
+      mode="practice";root.WHNav?.select(mode,true);rendered="";
       refresh();
       requestedTest=null;
       q("pip-title").focus({preventScroll:true});
@@ -396,7 +396,7 @@
     }
   }
   // Today hands over one exercise by id, or loads the saved army into a side.
-  function start(id){requestedTest="id:"+id;mode="practice";rendered="";refresh();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
+  function start(id){requestedTest="id:"+id;mode="practice";root.WHNav?.select(mode);rendered="";refresh();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
   async function loadArmy(side,army,version){
     const v=version!=null?army?.versions?.find(x=>x.v===version):
       army?.versions?.find(x=>x.v===army.current)||army?.versions?.at(-1);
@@ -410,7 +410,7 @@
     saved(side,{text:v.text,faction:army.faction,name:army.name+(v.v?" · v"+v.v:"")});
     rendered="";await refreshMatches();render();refresh();
   }
-  async function open(action){
+  async function open(action,fromHash){
     if(action==="flip"){
       q("pip-side").value=q("pip-side").value==="A"?"B":"A";
       action="prepare";
@@ -418,7 +418,9 @@
     if(["a","b"].some(k=>LASTLIST[k]!==q("l"+k).value)){
       clearTimeout(mt);await refreshMatches();render();
     }
+    if(fromHash&&fromHash!==location.hash)return;
     mode=modes[action]?action:"";
+    root.WHNav?.select(mode);
     refresh();
     if(action==="build")wiOpen(q("pip-side").value.toLowerCase());
     else if(action==="moves"){q("mc-wrap").open=true;q("mc-wrap").scrollIntoView?.({block:"start"});}

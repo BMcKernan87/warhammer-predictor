@@ -9,10 +9,11 @@
   const node = typeof module !== "undefined" && module.exports;
   const ACTIVITIES = [
     ["today", "Today", "today"], ["armies", "My armies", "learn"], ["prepare", "Prepare", "plans"],
-    ["practice", "Practice", "practice"], ["review", "Review", "today"]
+    ["practice", "Practice", "practice"], ["review", "Review", "review"]
   ];
-  const HASHES = new Set([...ACTIVITIES.map(a => a[0]), "table"]);
-  const activity = hash => ACTIVITIES.find(a => "#" + a[0] === hash) || null;
+  const HASHES = new Set([...ACTIVITIES.map(a => a[0]), "matchup", "table"]);
+  // Prepare owns both the plan library and the opening for the loaded lists.
+  const activity = hash => hash === "#matchup" ? ["prepare", "Prepare", "prepare"] : ACTIVITIES.find(a => "#" + a[0] === hash) || null;
   function versionText(release, idx) {
     const app = release?.commit ? "App " + release.commit.slice(0, 7) + (release.dirty ? " (dirty)" : "") : "App build unverified";
     const date = g => String(idx?.[g]?.last_update || "unknown").slice(0, 10);
@@ -49,23 +50,25 @@
     return true;
   }
   function mark(nav, hash) {
-    for (const a of nav.querySelectorAll("[data-activity]")) {
-      if ("#" + a.dataset.activity === hash) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (!nav) return;
+    const act = activity(hash);
+    for (const a of nav.querySelectorAll("a")) {
+      const selected = act ? a.dataset.activity === act[0] : "#" + a.dataset.view === (hash || "#predict");
+      if (selected) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
-    const inMore = [...nav.querySelectorAll(".nav-more a")].some(a => a.getAttribute("aria-current") === "page" && !activity(hash));
-    nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", inMore);
+    nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", !!nav.querySelector('.nav-more a[aria-current="page"]'));
+  }
+  function select(mode, replace = false) {
+    const hash = mode === "prepare" ? "#matchup" : "#" + (ACTIVITIES.find(a => a[2] === mode)?.[0] || "predict");
+    if (root.location.hash !== hash) root.history[replace ? "replaceState" : "pushState"](null, "", hash);
+    mark(root.document.querySelector('nav[aria-label="Sections"]'), hash);
   }
   // Open the Pip mode for an activity hash once the page is ready.
   function open(hash, tries = 40) {
     const act = activity(hash), L = root.WHLearning, start = root.document?.getElementById("pip-start");
-    if (!act) return;
+    if (!act || root.location.hash !== hash) return;
     if (!L?.open || !start || start.hidden) { if (tries > 0) setTimeout(() => open(hash, tries - 1), 250); return; }
-    Promise.resolve(L.open(act[2])).then(() => {
-      if (act[0] !== "review") return;
-      const h = [...root.document.querySelectorAll(".pip-today h3")].find(x => /After a game/.test(x.textContent));
-      const card = h?.closest(".pip-card");
-      if (card) { card.tabIndex = -1; card.focus({preventScroll: true}); card.scrollIntoView?.({block: "start"}); }
-    });
+    L.open(act[2], hash);
   }
   // Same hash, new content: a tap on the link you are already on, or a game switch, fires no hashchange.
   function reopen() {
@@ -79,7 +82,8 @@
     build(nav, doc);
     const onHash = () => {
       mark(nav, root.location.hash);
-      if (activity(root.location.hash)) setTimeout(() => open(root.location.hash), 0);
+      const hash = root.location.hash;
+      if (activity(hash)) setTimeout(() => open(hash), 0);
       root.WHTabletop?.route?.(root.location.hash);
     };
     root.addEventListener("hashchange", onHash);
@@ -97,7 +101,7 @@
     };
     ver();
   }
-  const api = {ACTIVITIES, HASHES, activity, versionText, build, mark, init, reopen};
+  const api = {ACTIVITIES, HASHES, activity, versionText, build, mark, select, init, reopen};
   if (node) module.exports = api;
   else {
     root.WHNav = api;

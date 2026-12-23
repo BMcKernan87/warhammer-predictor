@@ -15,7 +15,7 @@ test("builds activity links and keeps every old link", () => {
   N.mark(nav, "#prepare");
   assert.equal(nav.querySelector('[data-activity="prepare"]').getAttribute("aria-current"), "page");
   assert.equal(nav.querySelector('[data-activity="today"]').getAttribute("aria-current"), null);
-  assert.equal(N.activity("#review")[2], "today");
+  assert.equal(N.activity("#review")[2], "review");
   assert.equal(N.activity("#games"), null);
 });
 
@@ -42,4 +42,27 @@ test("More closes on a section, Close, a tap outside or Escape; the nav no longe
   const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../web/index.html"), "utf8");
   assert.ok(!/nav\{[^}]*overflow-x:auto/.test(css), "an overflowing nav would clip the menu");
   assert.match(css, /@media \(max-width:700px\)\{[\s\S]*?\.nav-more-list\{position:fixed;left:0;right:0;bottom:0/, "a bottom sheet on phones");
+});
+
+test("shortcut history, setup, Back and same-system reopen all agree", async () => {
+  const dom = new JSDOM('<nav aria-label="Sections"><a href="#predict" data-view="predict">Matchup</a></nav><div id="pip-start"></div>',{url:"https://pip.invalid/#prepare",runScripts:"outside-only"});
+  const w=dom.window,nav=w.document.querySelector("nav"),seen=[];
+  w.WHLearning={open(mode){seen.push(mode);w.WHNav.select(mode);}};
+  w.eval(require("node:fs").readFileSync(require("node:path").join(__dirname,"../../web/nav_groups.js"),"utf8"));
+  if (w.document.readyState==="loading") await new Promise(r=>w.document.addEventListener("DOMContentLoaded",r));
+  await new Promise(r=>w.setTimeout(r,10));
+  const current=()=>[...nav.querySelectorAll('[aria-current="page"]')].map(a=>a.hash);
+  assert.deepEqual(current(),["#prepare"]); assert.equal(seen.at(-1),"plans");
+  w.WHNav.select("prepare");
+  assert.equal(w.location.hash,"#matchup"); assert.deepEqual(current(),["#prepare"]);
+  w.WHNav.select("");
+  assert.equal(w.location.hash,"#predict"); assert.deepEqual(current(),["#predict"]);
+  w.WHNav.reopen();
+  assert.equal(seen.length,1);
+  const back=new Promise(r=>w.addEventListener("hashchange",r,{once:true}));
+  w.history.back(); await back; await new Promise(r=>w.setTimeout(r,10));
+  assert.equal(w.location.hash,"#matchup"); assert.equal(seen.at(-1),"prepare");
+  assert.deepEqual(current(),["#prepare"]);
+  w.WHNav.select("review"); w.WHNav.reopen(); assert.equal(seen.at(-1),"review");
+  w.close();
 });
