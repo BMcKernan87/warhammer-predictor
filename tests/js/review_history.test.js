@@ -19,12 +19,17 @@ test("review can add a past result, search and correct a game beyond the recent 
     const submit = f=>f.dispatchEvent(new dom.window.Event("submit",{bubbles:true,cancelable:true}));
     const search = v=>{ const x=q("[data-review-search]");x.value=v;x.dispatchEvent(new dom.window.Event("input")); };
     const army = S.saveArmy({game, faction:"Necrons", text:"10 Immortals"});
+    S.saveArmy({game, faction:"Necrons", text:"10 Immortals",detachments:"Awakened Dynasty"});
+    S.setActive(game,army.id,1);
+    T.renderReview(el,{game,setup:{fa:"Necrons",la:"10 Immortals"}});
+    assert.equal(q("[data-review-log]").elements.roster.value,"-1","ambiguous setup keeps the game unassigned");
     T.renderReview(el,{game});
     const f = q("[data-review-log]");
     f.elements.date.value="2026-12-21"; f.elements.opponent.value="Orks"; f.elements.result.value="loss";
     submit(f);
     const g = S.games(game)[0];
     assert.equal(g.date,"2026-12-21");assert.equal(g.army.id, army.id);
+    assert.equal(g.army.v,1,"opening Review preserves an earlier selected version");
     assert.equal(S.openGame(game),null);
     for(let i=0;i<4;i++) S.saveGame({game,date:"2026-12-22",opponent:"test"+i,army:null});
     T.renderReview(el,{game});

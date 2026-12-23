@@ -29,13 +29,18 @@
     const s=c.setup||{}, ref=store.armyFor(c.game,s["f"+side],s["l"+side],c.armyUse?.(side) ?? s["d"+side]);
     return ref?.id===active.id && (active.current==null || ref.v===active.current);
   }
+  function unresolvedVersions(store, c) {
+    if (c.army || !c.setup) return [];
+    const k = c.k || "a", s = c.setup;
+    return store.armiesFor?.(c.game, s["f"+k], s["l"+k], c.armyUse?.(k) ?? s["d"+k]) || [];
+  }
   function armyCard(c, h) {
     const S = R(), game = c.game, act = S.active(game), others = S.armies(game).filter(a => !act || a.id !== act.id);
     const v = act?.versions.find(x=>x.v===act.current) || act?.versions.at(-1);
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
     const onScreen = act && ["a", "b"].find(k => loadedVersion(S,c,k,act));
     // the same list saved more than once with nothing on screen to tell the versions apart: ask, and credit nothing until then
-    const unsure = c.army ? [] : S.armiesFor?.(game, c.setup["f" + (c.k || "a")], c.setup["l" + (c.k || "a")], c.armyUse?.(c.k || "a")) || [];
+    const unsure = unresolvedVersions(S,c);
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
       ${unsure.length > 1 ? `<label class="miss">Which saved version is on screen? Answers stay unassigned until you choose.<select data-today-which>${opt("", "Choose a version…", "")}${unsure.map(x => opt(x.id + "|" + x.v, `${x.name || "Army"} v${x.v}${x.detachments ? " · " + x.detachments : ""}`, "")).join("")}</select></label>` : ""}
       ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
@@ -495,7 +500,7 @@
         });
       }
     };
-    bindTable(el, c.game, redraw);
+    bindTable(el, c.game, redraw, c);
   }
 
   function bindPostgame(el, c, items) {
@@ -525,7 +530,9 @@
     const unfinished = g => !g.result || (g.bookmarks?.length && !g.review?.lesson) || (g.tableLesson && !g.tableLesson.outcome);
     const selected = games.find(g => g.id === state.id) || games[0];
     state.id = selected?.id;
-    const activeIndex = versions.findIndex(v => v.army.id === active?.id);
+    const current = c.army || (active && {id:active.id,v:active.current});
+    const activeIndex = unresolvedVersions(S,c).length > 1 ? -1 :
+      versions.findIndex(v => v.army.id === current?.id && (current.v == null || v.army.v === current.v));
     const redraw = () => renderReview(el, c, h, state);
     el.innerHTML = `<div class="pip-today" data-review-workspace>
       <details class="pip-card"${!games.length ? " open" : ""}><summary>Log a game</summary>
@@ -592,7 +599,7 @@
     bindTable(el, game, () => renderTable(el, game));
   }
 
-  function bindTable(el, game, redraw) {
+  function bindTable(el, game, redraw, context) {
     const S = R();
     function done(text, id) {
       redraw();
@@ -646,7 +653,9 @@
       const f = e.target, v = k => f.elements.namedItem(k)?.value || "";
       const message = f.querySelector("[data-today-status]");
       if (f.dataset.todayGame !== undefined) {
+        const roster = context?.army || (context && unresolvedVersions(S,context).length > 1 ? null : undefined);
         const g = S.saveGame({game, date: v("date"), opponent: v("opponent"), mission: v("mission"),
+          army: roster,
           goal: v("custom").trim() || v("goal"), next: true, lessonId: v("lessonId"), ...(v("playbookId") ? {playbookId: v("playbookId")} : {})});
         if (g) done(g.tableLesson?.ref?.course ? "Game and army practice cue recorded." :
           g.tableLesson ? "Game and replay cue recorded." : "Game recorded.");
