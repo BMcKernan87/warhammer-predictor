@@ -228,7 +228,7 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       ?`<label class="chk"><input type="checkbox" data-${prefix}="${f.key}"${val?" checked":""}> ${esc(f.label)}</label>`
       :`<label>${esc(f.label)}<select data-${prefix}="${f.key}">${f.opts.map(([v,l])=>`<option value="${v}"${String(val??"")===v?" selected":""}>${l}</option>`).join("")}</select></label>`;
     function facts(){
-      const c=ctx(),key=JSON.stringify([c.match.A?.found?.length,c.match.B?.found?.length,(c.match.A?.found||[]).map(e=>e.unit?.name+e.models+e.group),(c.match.B?.found||[]).map(e=>e.unit?.name+e.models+e.group)]);
+      const c=ctx(),key=(SVm()?.rosterKey(c.match)??JSON.stringify([c.match.A?.found,c.match.B?.found]));
       if(key!==st.key||!U){st.key=key;U={A:units(c.match.A,c.deps),B:units(c.match.B,c.deps)};st.sel=null;}
       return c;
     }
@@ -239,7 +239,7 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       const A=own[st.att],T=opp[st.tgt],ps=profiles(A).filter(p=>p.melee===(st.mode==="melee"));
       const selKey=st.side+"|"+st.att+"|"+st.tgt+"|"+st.mode;
       // a pinned weapon choice applies only if it still names this unit's weapons
-      if(st.pinSel){st.pinSel=false;if(!ps.some(p=>(+st.sel[p.key]||0)>0))st.sel=null;}
+      if(st.pinSel){st.pinSel=false;st.sel=SVm().validSelection(st.sel,ps);}
       if(!st.sel||st.selKey!==selKey){st.sel=defaultSelection(A,T,st.mode,c.deps);st.selKey=selKey;}
       const sb=SB();if(sb){const v=sb.view("40k");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();

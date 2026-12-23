@@ -1,0 +1,26 @@
+// A mounted calculator should agree with a fresh visit after equipment-only changes.
+const assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const AC=require('../../web/attack_calc'), SV=require('../../web/saved_units'), X=require('./fixtures/ab_roster');
+const dom=new JSDOM(), el=()=>dom.window.document.createElement('div');
+const squad=X.unit('Squad',{weapons:[X.wpn('Rifle',{}), X.wpn('Cannon',{S:8,D:3})]});
+const e={unit:squad,models:5,wargear:['Rifle']};
+const ctx=()=>({names:{},match:{A:{found:[e]},B:X.B},saved,deps:{loadout:(u,n,a)=>a.wargear?new Map([[a.wargear[0],a.enh?2:n]]):X.loadout(u,n)}});
+const saved=SV.create(), panel=el(), calc=AC.mount(panel,ctx,String);
+calc.draw();
+assert.equal(panel.querySelector('[data-w]').value,'5');
+panel.querySelector('[data-pin-add]').click();
+e.wargear[0]='Cannon';
+calc.draw();
+const fresh=el();AC.mount(fresh,ctx,String).draw();
+assert.equal(panel.querySelector('.ac-out').innerHTML,fresh.querySelector('.ac-out').innerHTML);
+assert.match(panel.querySelector('[data-w]').dataset.w,/Cannon/);
+panel.querySelector('[data-pin-use]').click();
+assert.equal(panel.querySelector('[data-w]').value,'5');
+panel.querySelector('[data-pin-add]').click();
+e.enh='Upgrade';
+calc.draw();
+panel.querySelector('[data-pin-use]').click();
+assert.equal(panel.querySelector('[data-w]').max,'2');
+assert.equal(panel.querySelector('[data-w]').value,'2');
+assert.deepEqual(SV.validSelection({a:5,b:4},[{key:'a',max:2}]),{a:2});
+dom.window.close();
