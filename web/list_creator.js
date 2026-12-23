@@ -964,8 +964,9 @@
           <p class="note">Type or paste the models you own for this army, one unit per line: "20 Boyz", "Boyz x20", "3 Trukk" or a pasted army list (one unit per line). For small quantities, specify "Hunter Pack (2 models)" or "2 units of Hunter Pack". Kept in this browser only.</p>
           <label for="lc-coll-text" class="note">Models you own</label>
           <textarea id="lc-coll-text" spellcheck="false" rows="6"></textarea>
-          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-save">Save my models</button><button type="button" class="lnk" id="lc-coll-clear">Clear this army</button></div>
+          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-save">Review changes</button><button type="button" class="lnk" id="lc-coll-clear">Clear this army</button></div>
           <p class="note" id="lc-coll-st" role="status" aria-live="polite"></p>
+          <div id="lc-coll-preview"></div>
         </details>
         <div class="rm-bar">
           <button type="button" class="go sm" id="lc-go">Build a list</button>
@@ -999,7 +1000,7 @@
     async function load() {
       const g = ctx.game(), army = q("lc-f").value;
       if (st.army === g + "|" + army) return;
-      resetResults(); st.rules = null;
+      resetResults(); discardReview(); st.rules = null;
       st.army = g + "|" + army; q("lc-st").textContent = "Reading the rules…";
       const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(army)).catch(() => null), freq(g), g === "aos" ? renown() : null]);
       if (st.army !== g + "|" + army) return;
@@ -1068,8 +1069,15 @@
     const savedAll = () => { try { return JSON.parse((store() || {getItem: () => null}).getItem(SAVE_KEY) || "[]"); } catch (e) { return []; } };
     const savedPut = xs => { const S = store(); if (!S) return false; try { S.setItem(SAVE_KEY, JSON.stringify(xs.slice(0, SAVE_MAX))); return true; } catch (e) { return false; } };
     // ---- your collection (COLL_KEY), per game and army ----
-    const collAll = () => { try { const x = JSON.parse((store() || {getItem: () => null}).getItem(COLL_KEY) || "null"); return x && x.armies ? x : {v: 1, armies: {}}; } catch (e) { return {v: 1, armies: {}}; } };
-    const collFor = (g, army) => collAll().armies[g + "|" + army] || null;
+    function collAll() {
+      try {
+        const raw = store().getItem(COLL_KEY);
+        if (raw === null) return {v: 1, armies: {}};
+        const x = JSON.parse(raw);
+        return x && x.v === 1 && x.armies && typeof x.armies === "object" && !Array.isArray(x.armies) ? x : null;
+      } catch (e) { return null; }
+    }
+    const collFor = (g, army) => collAll()?.armies[g + "|" + army] || null;
     const stockFor = (army = q("lc-f").value) => q("lc-own-only").checked ? collFor(ctx.game(), army) || {} : null;
     function stockNote(r) {
       const stock = collFor(ctx.game(), r.army || r.faction) || {}, needs = new Map();
@@ -1088,26 +1096,81 @@
       st.gallery = []; st.res = st.opp = null; st.searchId = (st.searchId || 0) + 1;
       for (const id of ["lc-out", "lc-opp", "lc-gallery"]) q(id).replaceChildren();
     }
-    const collPut = (g, army, owned) => { const S = store(); if (!S) return false; const C = collAll(); if (owned && Object.keys(owned).length) C.armies[g + "|" + army] = owned; else delete C.armies[g + "|" + army]; C.at = new Date().toISOString().slice(0, 10); try { S.setItem(COLL_KEY, JSON.stringify(C)); return true; } catch (e) { return false; } };
     function renderColl() {
       const g = ctx.game(), army = q("lc-f").value, own = collFor(g, army), n = own ? Object.keys(own).length : 0;
       q("lc-coll-text").value = own && st.rules ? collectionText(own, st.rules, g) : "";
       q("lc-coll-n").textContent = n ? `(${n} unit${n === 1 ? "" : "s"} saved)` : "(none saved)";
       q("lc-own-only").disabled = !n; if (!n) q("lc-own-only").checked = false;
     }
-    function saveColl() {
+    function discardReview() {
+      q("lc-coll-preview").replaceChildren();
+      q("lc-coll-st").textContent = "";
+    }
+    function saveColl(owned, previous, missed = []) {
+      const g = ctx.game(), army = q("lc-f").value, key = g + "|" + army;
+      const status = q("lc-coll-st"), all = collAll(), n = Object.keys(owned).length;
+      if (!all) { status.textContent = "Cannot read saved models. Your draft is still here."; return; }
+      if (JSON.stringify(all.armies[key] || {}) !== JSON.stringify(previous)) {
+        status.textContent = "Your saved models changed. Review your draft again before saving."; return;
+      }
+      if (n) all.armies[key] = owned;
+      else delete all.armies[key];
+      all.at = new Date().toISOString().slice(0, 10);
+      try { store().setItem(COLL_KEY, JSON.stringify(all)); }
+      catch (e) { status.textContent = "Storage failed. Your saved models and draft are unchanged."; return; }
+      discardReview(); resetResults(); renderColl();
+      q("lc-own-only").checked = n > 0;
+      status.textContent = (n ? `Saved ${n} unit${n === 1 ? "" : "s"} for ${army}.` : `Cleared saved models for ${army}.`)
+        + (missed.length ? " Not matched to a unit with points: " + missed.join("; ") + "." : "");
+    }
+    function reviewColl() {
       if (!st.rules) return;
-      const g = ctx.game(), army = q("lc-f").value, P = parseCollection(st.rules, q("lc-coll-text").value, g);
-      if (P.ambiguous.length) {
-        q("lc-coll-st").textContent = "Specify models or units for " + P.ambiguous.map(l => l.text).join(", ") + ".";
+      discardReview();
+      const g = ctx.game(), army = q("lc-f").value, before = collFor(g, army) || {};
+      const draft = q("lc-coll-text").value, status = q("lc-coll-st"), preview = q("lc-coll-preview");
+      const parsed = parseCollection(st.rules, draft, g);
+      if (!parsed.lines.length) {
+        status.textContent = "No units matched. Saved models are unchanged. Check the army and names, or use Clear this army to remove them.";
         return;
       }
-      const ok = collPut(g, army, P.owned);
-      if (ok) resetResults();
-      renderColl();
-      const n = Object.keys(P.owned).length;
-      if (n && ok) q("lc-own-only").checked = true;
-      q("lc-coll-st").textContent = !ok ? "This browser won't keep your models (storage is off)." : (n ? `Saved ${n} unit${n === 1 ? "" : "s"} for ${army}.` : `Nothing saved for ${army}.`) + (P.missed.length ? ` Not matched to a unit with points: ${P.missed.slice(0, 8).join("; ")}${P.missed.length > 8 ? ` and ${P.missed.length - 8} more` : ""}.` : "");
+      status.textContent = "Review changes for " + army + ". Saving replaces this army’s collection.";
+      preview.innerHTML = parsed.ambiguous.map((line, i) => `<div class="rm-top">
+        <label for="lc-qty-${i}">${esc(line.text)}
+          <select id="lc-qty-${i}" required>
+            <option value="">Models or units?</option>
+            <option value="individual">${line.choice.individual} individual model${line.choice.individual === 1 ? "" : "s"}</option>
+            <option value="fullUnits">${line.choice.individual} full unit${line.choice.individual === 1 ? "" : "s"} (${line.choice.fullUnits} models)</option>
+          </select>
+        </label></div>`).join("")
+        + `<p id="lc-coll-diff" aria-live="polite"></p>
+          <p class="note">Unread entries: ${esc(parsed.missed.join(", ") || "none")}.</p>
+          <div class="rm-bar"><button type="button" class="go sm" id="lc-coll-apply">Save my models</button>
+          <button type="button" class="lnk" id="lc-coll-cancel">Cancel</button></div>`;
+      const apply = q("lc-coll-apply"), diff = q("lc-coll-diff");
+      function compare() {
+        const owned = {...parsed.owned};
+        for (const [i, line] of parsed.ambiguous.entries()) {
+          const choice = q("lc-qty-" + i).value;
+          if (!choice) { apply.disabled = true; diff.textContent = "Choose models or units for each quantity to see changes."; return null; }
+          owned[line.unit] += line.choice[choice] - line.models;
+        }
+        const added = [], removed = [];
+        for (const name of new Set([...Object.keys(before), ...Object.keys(owned)])) {
+          const delta = (owned[name] || 0) - (before[name] || 0);
+          if (delta) (delta > 0 ? added : removed).push(Math.abs(delta) + " " + name);
+        }
+        diff.textContent = "Add: " + (added.join(", ") || "none") + ". Remove: " + (removed.join(", ") || "none") + ".";
+        apply.disabled = false;
+        return owned;
+      }
+      preview.querySelectorAll("select").forEach(el => el.addEventListener("change", compare));
+      q("lc-coll-cancel").onclick = () => { discardReview(); status.textContent = "Cancelled. Saved models are unchanged."; q("lc-coll-text").focus(); };
+      apply.onclick = () => {
+        if (ctx.game() !== g || q("lc-f").value !== army || q("lc-coll-text").value !== draft) { discardReview(); return; }
+        const next = compare();
+        if (next) saveColl(next, before, parsed.missed);
+      };
+      compare();
     }
     function saveCurrent() {
       const r = st.res; if (!r || !r.text) return;
@@ -1250,8 +1313,8 @@
       else if (t.id === "lc-themes") { st.seedNo += 1; themeAll(); }
       else if (t.id === "lc-rors") { st.seedNo += 1; rorAll(); }
       else if (t.id === "lc-save") { saveCurrent(); }
-      else if (t.id === "lc-coll-save") { saveColl(); }
-      else if (t.id === "lc-coll-clear") { q("lc-coll-text").value = ""; saveColl(); }
+      else if (t.id === "lc-coll-save") { reviewColl(); }
+      else if (t.id === "lc-coll-clear" && st.rules) { saveColl({}, collFor(ctx.game(), q("lc-f").value) || {}); }
       else if (t.id === "lc-vs" || t.id === "lc-vs-again") { st.seedNo += 1; opponent(); }
       else if (t.id === "lc-play" && st.res && st.opp && ctx.use) { (async () => { await ctx.use("a", st.res); await ctx.use("b", st.opp); })(); }
       else if (t.dataset.lcSavedOpen) { openSaved(+t.dataset.lcSavedOpen); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
@@ -1263,6 +1326,7 @@
       else if ((t.id === "lc-use-a" || t.id === "lc-use-b") && st.res && ctx.use) { ctx.use(t.id.endsWith("a") ? "a" : "b", st.res); }
     });
     q("lc-f").addEventListener("change", load);
+    q("lc-coll-text").addEventListener("input", discardReview);
     q("lc-own-only").addEventListener("change", resetResults);
     q("lc-kind").addEventListener("change", renderList);
     q("lc-mode").addEventListener("change", () => { q("lc-theme-l").hidden = q("lc-mode").value !== "theme"; });
