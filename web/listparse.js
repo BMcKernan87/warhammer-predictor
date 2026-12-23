@@ -237,7 +237,8 @@
       let pm = name.match(PTS); const pts = pm ? +pm[1].replace(/[ ,]/g, "") : null; if (pm) name = name.slice(0, pm.index).trim();
       // A spend or format header can include a unit name. Do not infer a
       // heading from its price. Large unknown units need a visible correction.
-      if (pm && (!name || norm(name) === fac || /\d[\d,]*\s*\/\s*$/.test(name) || (/\b(?:army|roster|list|total)\s*$/i.test(name) && !exactUnit(idx,name)))) {
+      if (pm && (!name || norm(name) === fac || /\d[\d,]*\s*\/\s*$/.test(name) ||
+          /\bcombined arms\s*[-–—:]\s*$/i.test(name) || (/\b(?:army|roster|list|total)\s*$/i.test(name) && !exactUnit(idx,name)))) {
         finish();
         continue;
       }

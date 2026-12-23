@@ -29,3 +29,12 @@ test("A Warlord bullet cannot consume the next top-level squad",()=>{
   assert.equal(m.found.length,2);
   assert.equal(m.found[1].models,10);
 });
+
+test("Combined Arms sample headings cannot duplicate the general",()=>{
+  const units=[{name:"Kragnos, the End of Empires",stats:{UnitSize:1,Cost:580},keywords:["Hero"]}];
+  const text="Kragnos Combined Arms — 1,930 points\nRegiment 1\n• Kragnos, the End of Empires (General)";
+  const m=parser.parse({units,faction:"Test Host"},text,"aos");
+  assert.deepEqual(m.missed,[]);
+  assert.equal(m.found.length,1);
+  assert.equal(m.found[0].pts,null);
+});
