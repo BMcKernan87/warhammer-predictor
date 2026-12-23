@@ -344,7 +344,7 @@
     const d = RW.diff(old, data, Object.keys(old.units));
     const units = [...d.changed, ...d.removed];
     const notes = Object.fromEntries(Object.entries(R().record().notes || {}).filter(([k]) => k.startsWith(c.game + "|" + act.faction.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim() + "|")));
-    const hits = RW.affected(units, {armies: R().armies(c.game).filter(a => a.faction === act.faction), playbooks: R().playbooks(c.game), experiments: R().experiments(c.game), notes});
+    const hits = RW.affected(units, {data,armies: R().armies(c.game).filter(a => a.faction === act.faction), playbooks: R().playbooks(c.game), experiments: R().experiments(c.game), notes});
     host.innerHTML = `<div class="pip-card" data-rules-watch="changed"><h3>Rules changes · ${esc(act.faction)}</h3>
       <p>New rules data ${esc(date)} (last acknowledged ${esc(old.date || "unknown")}). ${units.length ? `${d.changed.length} of your units changed${d.removed.length ? `, ${d.removed.length} no longer in the export` : ""}.` : "None of your units changed."}</p>
       ${units.length ? `<p>${d.changed.map(esc).join(", ")}${d.removed.length ? ` · removed: ${d.removed.map(esc).join(", ")}` : ""}</p>` : ""}

@@ -29,7 +29,9 @@
         if (!row.choose && byName.has(norm(row.unit?.name))) out.add(row.unit.name);
       }
     }
-    for (const t of texts) for (const line of String(t || "").split("\n")) {
+    // A removed leader may be absent from the new catalog. Keep the other half
+    // of an explicit attachment independently addressable by exact name.
+    for (const t of texts) for (const line of String(t || "").split(/\n|\s+leading\s+|\s+led by\s+/i)) {
       const n = byName.get(norm(unitName(line)));
       if (n) out.add(n);
     }
@@ -58,12 +60,16 @@
     return {changed,removed,...(details.length ? {details} : {})};
   }
   // Saved items that mention any of the units.
-  function affected(units, {armies = [], playbooks = [], experiments = [], notes = {}} = {}) {
+  function affected(units, {armies = [], playbooks = [], experiments = [], notes = {}, data = null} = {}) {
     const words = text => " " + norm(text).replace(/[^\p{L}\p{N}]+/gu," ") + " ";
     const hit = text => units.filter(u => words(text).includes(words(u)));
     const out = [];
+    // Parse against the entire faction even if just one half of a group changed.
+    const catalog = new Map((data?.units || []).map(u=>[u.name,u]));
+    for (const name of units) if (!catalog.has(name)) catalog.set(name,{name});
+    const roster = {...data,units:[...catalog.values()]};
     for (const a of armies) for (const v of a.versions || []) {
-      const names = namesIn([v.text],{game:a.game,faction:a.faction,units:units.map(name => ({name}))});
+      const names = namesIn([v.text],{...roster,game:a.game,faction:a.faction}).filter(n=>units.includes(n));
       if (names.length) out.push({kind:"Army",label:(a.name || a.faction) + " v" + v.v,units:names,id:a.id,v:v.v});
     }
     for (const b of playbooks) { const h = hit(Object.values(b).filter(x => typeof x === "string").join(" ")); if (h.length) out.push({kind: "Playbook", label: "vs " + b.opponent, units: h}); }

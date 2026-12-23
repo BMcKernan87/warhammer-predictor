@@ -45,6 +45,10 @@ test("89–90: stable stats with prior values, parsed attachments and exact vers
   const army={id:"x",name:"Orks",game:"40k",versions:[{v:1,text:"Warboss leading 10 Boyz"},{v:2,text:"5 Meganobz"}]};
   const names=["Warboss","Boyz","Meganobz","Nobz"];
   assert.deepEqual(RW.affected(names,{armies:[army]}).map(h=>[h.id,h.v,h.units]),[["x",1,["Boyz","Warboss"]],["x",2,["Meganobz"]]]);
+  for (const data of [null,{units:names.map(name=>({name}))}]) {
+    assert.deepEqual(RW.affected(["Boyz"],{armies:[army],data}).map(h=>h.v),[1]);
+    assert.deepEqual(RW.affected(["Nobz"],{armies:[army],data}),[]);
+  }
   const stats={cost:190,move:12,control:2}, n="Blood Knights";
   const data=stats=>({game:"aos",units:[{name:n,stats}]});
   const snap=RW.snapshot(data(stats),[n]);
