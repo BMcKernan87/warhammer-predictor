@@ -35,6 +35,11 @@ const used = (res, name) => res.picks.filter(p => p.unit.name === name).reduce((
   assert.equal(narrow.ok, false); assert.match(narrow.reason, /None of the interactions found uses only models you own \(1 unit of yours/);
   const plain = LC.build(F.forty, "40k", {points: 2000, seed: 3});
   assert.equal(plain.owned, null, "no collection, no change");
+  assert.equal(LC.build(F.forty, "40k", {owned: {}}).ok, false, "explicitly empty inventory never broadens");
+  for (const fn of [LC.deepDive, LC.themeDive]) {
+    const lists = fn(F.forty, "40k", {owned: {...owned, "Hunter Pack": 6}});
+    for (const r of lists) assert.ok(r.owned && used(r, "Hunter Pack") <= 6);
+  }
 }
 
 // ---- 40K: spare points buy a bigger unit you own the models for

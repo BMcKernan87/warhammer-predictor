@@ -75,6 +75,26 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-go").click();
   assert.match(q("lc-out").querySelector(".lc-owned").textContent, /Built only from models you own: \d of the 4 units you can field\./);
   assert.ok(!/Scouts|Gate Engine|Iron Sentinels/.test(q("lc-text").value), "no unit outside the collection");
+  armyNames = ["Testers", "Rivals"];
+  for (const id of ["lc-dive", "lc-themes", "lc-dive-all"]) {
+    q(id).click(); for (let i = 0; i < 5; i++) await tick();
+    assert.ok(panel.state.gallery.length, id);
+    for (const r of panel.state.gallery) {
+      assert.equal(r.army, "Testers", "skip armies with no saved inventory");
+      assert.ok(r.owned && r.owned.used <= 4);
+      assert.ok(r.picks.filter(p => p.unit.name === "Hunter Pack").reduce((n, p) => n + p.models, 0) <= 3);
+    }
+    assert.equal(q("lc-gallery").querySelectorAll(".lc-owned").length, panel.state.gallery.length);
+  }
+  armyNames = ["Testers"];
+  w.localStorage.setItem("wh-collection-v1", JSON.stringify({v: 1, armies: {"40k|Testers": {Scouts: 5}}}));
+  q("lc-dive").click(); await tick(); await tick();
+  assert.match(q("lc-gallery").textContent, /No list fits your saved models/);
+  assert.equal(q("lc-text"), null, "no stale results on an empty gallery");
+  assert.equal(q("lc-own-only").checked, true);
+  q("lc-broaden").click(); await tick(); await tick();
+  assert.equal(q("lc-own-only").checked, false);
+  assert.match(q("lc-gallery").textContent, /Exploratory list\. Missing from saved models:/);
   q("lc-own-only").checked = false; q("lc-go").click(); assert.equal(q("lc-out").querySelector(".lc-owned"), null);
   q("lc-coll-clear").click();
   assert.equal(JSON.parse(w.localStorage.getItem("wh-collection-v1")).armies["40k|Testers"], undefined); assert.equal(q("lc-own-only").disabled, true);
@@ -100,6 +120,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-ror").value = "Wandering Band"; q("lc-go").click();
   assert.match(q("lc-text").value, /Regiment of Renown\n• (5 )?Wandering Band \(150\)/);
   assert.match(q("lc-out").querySelector(".lc-ror").textContent, /Wandering Band \(150 points\)/);
+  assert.match(q("lc-out").textContent, /Allied models not verified: Wandering Band/);
   q("lc-ror").value = "";
   q("lc-rors").click(); await tick(); await tick();
   assert.match(q("lc-gallery").textContent, /Regiments of Renown: Testers/);

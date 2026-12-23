@@ -431,7 +431,8 @@
     let all = opts.interactions || interactions(rules, game, opts);
     // models you own (opts.owned: unit name -> models, from the collection): only units with at least one unit's
     // worth of models, and never more copies or reinforcements than the models allow
-    const own = opts.owned && Object.keys(opts.owned).length ? opts.owned : null;
+    // An empty stock is still a constraint (e.g. an unsaved faction in Every army).
+    const own = opts.owned || null;
     if (own) {
       units = units.filter(u => (own[u.name] || 0) >= models(u, game)); byName = new Map(units.map(u => [u.name, u]));
       all = all.filter(it => it.units.every(n => byName.has(n)));
@@ -723,6 +724,10 @@
     const friendly = opts.friendly !== false;
     let its = opts.interactions || interactions(rules, game, opts);
     if (friendly) its = its.filter(it => !it.feelbad.length);
+    if (opts.owned) {
+      const available = new Set(fieldable(rules, game).filter(u => opts.owned[u.name] >= models(u, game)).map(u => u.name));
+      its = its.filter(it => it.units.every(n => available.has(n)));
+    }
     const scopes = scopesOf(rules, game), out = [], seen = new Set(), tries = opts.tries || 3;
     let n = opts.seed || 1;
     for (const scope of scopes) {
@@ -966,6 +971,7 @@
     async function load() {
       const g = ctx.game(), army = q("lc-f").value;
       if (st.army === g + "|" + army) return;
+      resetResults(); st.rules = null;
       st.army = g + "|" + army; q("lc-st").textContent = "Reading the rules…";
       const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(army)).catch(() => null), freq(g), g === "aos" ? renown() : null]);
       if (st.army !== g + "|" + army) return;
@@ -997,7 +1003,7 @@
       // an unset theme or interaction type is picked by the tool, from this list's seed, and the list says what it picked
       const pick = choose(st.its, st.themes, {seed: st.seedNo, kind: seedId ? "" : q("lc-kind").value, theme: byTheme ? q("lc-theme").value || "auto" : "", friendly: q("lc-friendly").checked, game: g});
       const opts = {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, renown: st.renown, theme: pick.theme, scope: pick.theme && pick.theme.scope, ror: g === "aos" ? q("lc-ror").value : "",
-        owned: q("lc-own-only").checked ? collFor(g, q("lc-f").value) : null};
+        owned: stockFor()};
       let res = build(st.rules, g, {...opts, interactions: pick.kind ? st.its.filter(it => it.kind === pick.kind) : st.its});
       // a picked interaction type that can't make a list here gives way to every type
       if (!res.ok && pick.kind && pick.auto.kind) { res = build(st.rules, g, {...opts, interactions: st.its}); pick.kind = ""; }
@@ -1021,6 +1027,7 @@
         q("lc-opp").innerHTML = `<div class="card lc-res"><h3>Opponent: ${esc(army)} · ${esc(r.scope || "")} · ${r.total} / ${r.points} points</h3>
           <p class="note">Built the same way for a random army: around ${esc(r.used[0].title)}. Fun score ${r.fun}.${issues.length ? "" : " The list check found no problems."}</p>
           ${issues.length ? `<p class="warn">Check before playing: ${esc(issues.join(" "))}</p>` : ""}
+          ${stockNote(r)}
           <textarea id="lc-opp-text" readonly spellcheck="false" aria-label="Opponent list">${esc(r.text)}</textarea>
           <div class="rm-bar"><button type="button" class="go sm" id="lc-play">Play these two in Matchup</button><button type="button" class="lnk" id="lc-vs-again">Another opponent</button></div></div>`;
         q("lc-st").textContent = `Opponent found: ${army}.`;
@@ -1035,6 +1042,24 @@
     // ---- your collection (COLL_KEY), per game and army ----
     const collAll = () => { try { const x = JSON.parse((store() || {getItem: () => null}).getItem(COLL_KEY) || "null"); return x && x.armies ? x : {v: 1, armies: {}}; } catch (e) { return {v: 1, armies: {}}; } };
     const collFor = (g, army) => collAll().armies[g + "|" + army] || null;
+    const stockFor = (army = q("lc-f").value) => q("lc-own-only").checked ? collFor(ctx.game(), army) || {} : null;
+    function stockNote(r) {
+      const stock = collFor(ctx.game(), r.army || r.faction) || {}, needs = new Map();
+      for (const p of r.picks) if (!p.ror) needs.set(p.unit.name, (needs.get(p.unit.name) || 0) + p.models);
+      const missing = [];
+      for (const [name, count] of needs) {
+        const short = count - (stock[name] || 0);
+        if (short > 0) missing.push(short + " " + name);
+      }
+      if (r.owned && !r.ror && !missing.length) return `<p class="note lc-owned">Built only from models you own: ${r.owned.used} of the ${r.owned.fieldable} units you can field.</p>`;
+      const allies = r.ror ? " Allied models not verified: " + r.ror.name + "." : "";
+      const gap = missing.length ? " Missing from saved models: " + missing.join(", ") + "." : " Main army fits your collection.";
+      return `<p class="note lc-exploratory">Exploratory list.${esc(allies + gap)}</p>`;
+    }
+    function resetResults() {
+      st.gallery = []; st.res = st.opp = null; st.searchId = (st.searchId || 0) + 1;
+      for (const id of ["lc-out", "lc-opp", "lc-gallery"]) q(id).replaceChildren();
+    }
     const collPut = (g, army, owned) => { const S = store(); if (!S) return false; const C = collAll(); if (owned && Object.keys(owned).length) C.armies[g + "|" + army] = owned; else delete C.armies[g + "|" + army]; C.at = new Date().toISOString().slice(0, 10); try { S.setItem(COLL_KEY, JSON.stringify(C)); return true; } catch (e) { return false; } };
     function renderColl() {
       const g = ctx.game(), army = q("lc-f").value, own = collFor(g, army), n = own ? Object.keys(own).length : 0;
@@ -1046,6 +1071,7 @@
       if (!st.rules) return;
       const g = ctx.game(), army = q("lc-f").value, P = parseCollection(st.rules, q("lc-coll-text").value, g);
       const ok = collPut(g, army, P.owned);
+      if (ok) resetResults();
       renderColl();
       const n = Object.keys(P.owned).length;
       if (n && ok) q("lc-own-only").checked = true;
@@ -1099,7 +1125,7 @@
         ${res.theme ? `<p class="note">Theme: ${esc(res.theme.why)} ${res.themeShare >= 1 ? "Every point is spent on theme units." : `${Math.round(100 * res.themeShare)}% of the points are theme units; the rest fill with units that bring no other background keyword.`}</p>` : ""}
         <p class="note">Fun score ${funScore(res)}: each interaction counts 1 plus how uncommon its units are, and each kind of interaction adds 0.5. A stated heuristic, not a win-rate forecast. ${res.used.length} interaction${res.used.length === 1 ? "" : "s"} in this list.</p>
         ${issues.length || missed.length ? `<p class="warn">Check before playing: ${esc([...issues, ...missed.map(x => "the page's list reader did not recognise “" + x + "”")].join(" "))}</p>` : `<p class="note">The page's own list reader recognised every line${g === "aos" ? " and the regiment check found no problems" + (String(res.scope || "").startsWith(AOR) && !issues.length ? ", nor did the Army of Renown roster check" : "") : " and the list keeps to points, copy limits, enhancements and Leader pairings"}.</p>`}
-        ${res.owned ? `<p class="note lc-owned">Built only from models you own: ${res.owned.used} of the ${res.owned.fieldable} units you can field.${res.owned.note ? " " + esc(res.owned.note) : ""}</p>` : ""}
+        ${stockNote(res)}
         ${notes.length ? `<p class="note">${esc(notes.join(" "))}</p>` : ""}
         ${res.ror ? `<p class="note lc-ror">Regiment of Renown: ${esc(res.ror.name)} (${res.ror.pts} points${res.ror.home && res.ror.home !== res.faction ? ", from " + esc(res.ror.home) : ""})${res.ror.abilities.length ? ", with " + esc(res.ror.abilities.join(", ")) : ""}. Its units come as the regiment lists them; they can't be your general, and they can't use this army's enhancements or lores unless they share its faction keyword.</p>` : ""}
         ${res.rorNote ? `<p class="note">${esc(res.rorNote)}</p>` : ""}
@@ -1113,18 +1139,24 @@
     // deep dive: a list for every detachment / formation / Army of Renown, best first
     const card = (r, i) => `<li class="card lc-card"><b>${esc(r.army)} · ${r.theme ? esc(r.theme.title) + " · " : ""}${r.ror ? esc(r.ror.name) + " · " : ""}${esc(r.scope)}</b> <span class="tag">fun ${r.fun}</span>
       ${r.theme ? `<span class="tag">${Math.round(100 * r.themeShare)}% theme</span>` : ""}<br><span class="note">${r.theme ? esc(r.theme.why) + " " : ""}${r.seed.kind === "theme" ? "" : `Built around ${esc(r.seed.title)}.`}${r.theme || r.own ? "" : " This one's own rules name no unit or narrow keyword, so the list comes from unit rules."} ${r.used.filter(it => it.kind !== "theme").length} interactions, ${r.total} points, units ${Math.round(100 * avgNiche(r))} uncommon on average.</span>
-      <br><button type="button" class="lnk" data-lc-open="${i}">Open this list</button></li>`;
+      ${stockNote(r)}<button type="button" class="lnk" data-lc-open="${i}">Open this list</button></li>`;
     const avgNiche = r => r.used.length ? r.used.reduce((a, it) => a + it.niche, 0) / r.used.length : 0;
     function gallery(title, lists, note) {
       st.gallery = lists;
       q("lc-gallery").innerHTML = `<h3>${esc(title)}</h3><p class="note">${esc(note)}</p>${lists.length ? `<ol class="lc-gal">${lists.map(card).join("")}</ol>` : ""}`;
+      if (!lists.length && q("lc-own-only").checked) {
+        st.res = st.opp = null; q("lc-out").replaceChildren(); q("lc-opp").replaceChildren();
+        q("lc-gallery").insertAdjacentHTML("beforeend", `<p>No list fits your saved models and these settings. Check you have enough models for complete units and their required partners.</p>
+          <button type="button" class="lnk" id="lc-broaden">Search beyond my collection</button>`);
+      }
     }
-    const diveOpts = () => ({points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
+    const diveOpts = army => ({owned: stockFor(army), points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
     async function dive() {
       if (!st.rules) return;
-      const g = ctx.game(), army = q("lc-f").value;
+      const g = ctx.game(), army = q("lc-f").value, search = st.searchId;
       q("lc-st").textContent = "Deep dive: building a list for each " + (g === "aos" ? "battle formation and Army of Renown" : "detachment") + "…";
       await new Promise(r => setTimeout(r, 0));
+      if (search !== st.searchId) return;
       const lists = deepDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
       const all = scopesOf(st.rules, g).length;
@@ -1134,9 +1166,10 @@
     }
     async function themeAll() {
       if (!st.rules) return;
-      const g = ctx.game(), army = q("lc-f").value;
+      const g = ctx.game(), army = q("lc-f").value, search = st.searchId;
       q("lc-st").textContent = "Thematic lists: building a list for each theme…";
       await new Promise(r => setTimeout(r, 0));
+      if (search !== st.searchId) return;
       const lists = themeDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its, themes: st.themes});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
       gallery(`Thematic lists: ${army}`, lists, `${lists.length} lists from ${st.themes.length} themes in the rules data: Armies of Renown, sub-faction and order keywords, and named characters. A list is shown when theme units make up at least half its points; lists with the same units are shown once. Most on-theme first.`);
@@ -1145,9 +1178,10 @@
     }
     async function rorAll() {
       if (!st.rules) return;
-      const g = ctx.game(), army = q("lc-f").value;
+      const g = ctx.game(), army = q("lc-f").value, search = st.searchId;
       q("lc-st").textContent = "Regiments of Renown: building a list with each one…";
       await new Promise(r => setTimeout(r, 0));
+      if (search !== st.searchId) return;
       const lists = rorDive(st.rules, g, {...diveOpts(), freq: st.freqData, interactions: st.its});
       lists.forEach(r => { r.army = army; r.rules = st.rules; });
       gallery(`Regiments of Renown: ${army}`, lists, `${lists.length} lists, one for each Regiment of Renown the rules data lets ${army} take that fits in half the points. Best fun score first; the regiment's own rules don't add to the score.`);
@@ -1155,24 +1189,29 @@
       if (lists[0]) show(lists[0]);
     }
     async function diveAll() {
+      const search = st.searchId;
       const g = ctx.game(), armies = ctx.armies(), lists = [];
       if (g === "aos") await renown();
       for (let i = 0; i < armies.length; i++) {
-        if (ctx.game() !== g) break;
+        if (ctx.game() !== g || search !== st.searchId) return;
+        if (q("lc-own-only").checked && !collFor(g, armies[i])) continue;
         q("lc-st").textContent = `Every army: ${armies[i]} (${i + 1} of ${armies.length})…`;
         await new Promise(r => setTimeout(r, 0));
         const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(armies[i])).catch(() => null), freq(g)]);
         if (!rules) continue;
         const its = interactions(rules, g, {freq: f});
-        const best = deepDive(rules, g, {...diveOpts(), freq: f, interactions: its, tries: 2})[0];
+        const best = deepDive(rules, g, {...diveOpts(armies[i]), freq: f, interactions: its, tries: 2})[0];
         if (best) { best.army = armies[i]; best.rules = rules; lists.push(best); }
       }
+      if (search !== st.searchId) return;
       lists.sort((a, b) => b.fun - a.fun);
       gallery("Deep dive: every army", lists, `The best list found for each of ${lists.length} armies, each from a deep dive through all its ${g === "aos" ? "battle formations and Armies of Renown" : "detachments"}. Best fun score first.`);
       q("lc-st").textContent = `Deep dive done: ${lists.length} ${lists.length === 1 ? "army" : "armies"}.`;
     }
     host.addEventListener("click", e => {
       const t = e.target.closest("button"); if (!t) return;
+      if (["lc-dive", "lc-dive-all", "lc-themes", "lc-rors"].includes(t.id)) { st.searchId++; st.searchButton = t.id; }
+      if (t.id === "lc-broaden") { q("lc-own-only").checked = false; resetResults(); q(st.searchButton).click(); return; }
       if (t.id === "lc-go") { run(null); }
       else if (t.id === "lc-dive") { st.seedNo += 1; dive(); }
       else if (t.id === "lc-dive-all") { st.seedNo += 1; diveAll(); }
@@ -1192,6 +1231,7 @@
       else if ((t.id === "lc-use-a" || t.id === "lc-use-b") && st.res && ctx.use) { ctx.use(t.id.endsWith("a") ? "a" : "b", st.res); }
     });
     q("lc-f").addEventListener("change", load);
+    q("lc-own-only").addEventListener("change", resetResults);
     q("lc-kind").addEventListener("change", renderList);
     q("lc-mode").addEventListener("change", () => { q("lc-theme-l").hidden = q("lc-mode").value !== "theme"; });
     q("lc-friendly").addEventListener("change", renderList);
