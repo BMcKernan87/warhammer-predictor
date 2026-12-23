@@ -57,16 +57,8 @@
     });
   }
 
-  // Prices in a pasted export include upgrades. An independent size-price
-  // comparison can highlight a discrepancy without declaring a list illegal.
-  function costOf(e,rules,game){
-    const n=e.models||urDefaultModels(e.unit),supplied=e.pts!=null&&Number.isFinite(+e.pts);
-    const cost=urPoints(e.unit,n,{...e,pts:null});
-    const upgrade=e.enh&&(rules?.enhancements||[]).find(x=>norm(x.name)===norm(e.enh));
-    const extra=game==="40k"&&e.enh?parseInt(upgrade?.cost,10):0;
-    const base=cost>0?cost:null,priced=base!=null&&Number.isFinite(extra)?base+extra:null;
-    return {amount:supplied?+e.pts:priced,base,priced,supplied};
-  }
+  // One price reading for the whole page (army_rules.js): a printed 0 is free, a missing price stays unknown.
+  function costOf(e,rules,game){return root.WHArmyRules.priceOf(e,rules,game);}
   function groupUnits(match,profile,rules,game){
     const found=match?.found||[];
     const groups=game==="40k"?WHRulesInPlay.groups(match):found.map(e=>({name:e.unit.name,members:[e]}));
@@ -96,14 +88,18 @@
     const review=rows.filter(x=>x.supplied&&(x.priced==null||x.amount!==x.priced));
     const units=groupUnits(m,null,RS[side],GAME);
     const n=units.length,upgrades=m.found.filter(e=>e.enh).map(e=>e.enh);
-    const complete=n&&rows.every(x=>x.amount!=null);
-    const tally=complete?rows.reduce((a,x)=>a+x.amount,0):null;
-    const ptLabel=tally==null?"Cost unresolved":tally+" pts"+(m.missed.length?" matched":"");
-    const checks=listCheck(m,side,s);
-    const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat()])];
+    const checks=listCheck(m,side,s),cost=checks?.cost;
+    const tally=cost?.complete?cost.total:null;
+    const ptLabel=!cost?"No units":(cost.complete?"":"at least ")+cost.total.toLocaleString("en-US")+" / "+checks.limit.toLocaleString("en-US")+" pts"
+      +(cost.complete?"":", no price for "+[...new Set(cost.missing)].join(", "))+(m.missed.length?" (part of the list)":"");
+    const limitBox=q("pl"+side);if(limitBox&&checks)limitBox.placeholder=checks.limit+(checks.limitSource==="assumed"?" (assumed)":" (from the list)");
+    // "not attached" is advice, not a fault: it is listed apart and never counts as something to fix
+    const advice=[...new Set(Object.values(m.issues||{}).flat().filter(t=>/^not attached/.test(t)))];
+    const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat().filter(t=>!/^not attached/.test(t)&&!(checks?.issues||[]).some(i=>i.includes(t)))])];
+    for(const e of m.found)if(e.choose)warnings.push(e.unit.name+" · which one? "+e.choose.join(" or "));
     if(m.missed.length)warnings.push("Unmatched entries · "+m.missed.join(", "));
     if(m.loose?.length)warnings.push("Read by one word only · "+m.loose.map(x=>x.line+" as "+x.unit).join(", "));
-    if(build&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
+    if(build&&tally!=null&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
     const wanted=build?.dets||m.dets||[];
     const actual=s["d"+side].split(" + ").map(norm);
     if(wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
@@ -112,6 +108,7 @@
     const html=`<b>${safe(type)}</b>${n?` · ${ptLabel} · ${n} groups · ${m.found.length-n} attached
       <div class="src">${safe(upgrades.join(" · ")||"No upgrades read")} · ${source===rows.length?"Supplied costs":source?"Mixed costs":"Estimated costs"} · Catalog ${safe(String(date).slice(0,10))}</div>`:""}
       ${warnings.length?`<div class="miss">${safe(warnings.join(" · "))}</div>`:""}
+      ${advice.length?`<div class="src">Optional · ${safe(advice.join(" · "))}</div>`:""}
       ${review.length?`<details><summary>Review ${review.length} supplied price${review.length===1?"":"s"}</summary>
         <ul class="plan">${review.map(x=>`<li>${safe(x.e.key||x.e.unit.name)} · supplied ${x.amount}, catalog ${x.priced??"unresolved"}${x.e.enh&&x.base?" (base "+x.base+")":""}</li>`).join("")}</ul>
         <p class="src">The export takes precedence. Compare sizes, upgrades, equipment and repeat costs before deciding which price applies.</p></details>`:""}`;
@@ -135,11 +132,11 @@
   async function loadBuild(side,revert){
     const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===q("pip-load-"+side).querySelector("select").value);
     if(!item||item.faction!==s["f"+side]||GAME!=="40k"||s.benchmark)return;
-    if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],faction:item.faction});
+    if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],limit:s["pl"+side],faction:item.faction});
     else undo.delete(key);
     clearTimeout(mt);clearMatchAdvice();
     ATTACH[side]=item.attach||{};
-    q("l"+side).value=item.text;q("r"+side).value=item.res||"";
+    q("l"+side).value=item.text;q("r"+side).value=item.res||"";q("pl"+side).value=item.limit||"";
     await fillDets(q("d"+side),item.faction,item.dets.join(" + "));
     await refreshMatches();render();
   }
@@ -370,7 +367,7 @@
     clearTimeout(mt);clearMatchAdvice();
     q("f"+side).value=army.faction;
     await fillDets(q("d"+side),army.faction,v.detachments||"");
-    ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";
+    ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";q("pl"+side).value="";
     saved(side,{text:v.text,faction:army.faction,name:army.name});
     rendered="";await refreshMatches();render();refresh();
   }

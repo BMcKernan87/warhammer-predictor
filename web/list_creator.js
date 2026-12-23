@@ -64,10 +64,14 @@
     // Regiments of Renown are taken whole, under their own rules, not as single units
     return (rules && rules.units || []).filter(u => !isStatic(u) && !(game === "40k" && has(u, "FORTIFICATION")) && !/regiment of renown/i.test(u.role || "") && (cost(u, game) || 0) > 0);
   }
-  function maxCopies(u, game) {
+  // 40K limits come from army_rules.js, the table Matchup's list check reads. A points total the source has no
+  // battle size for is built inside the next smaller size's limits, and the list says which checks stay open.
+  const AR = (typeof module !== "undefined" && module.exports) ? require("./army_rules.js") : root.WHArmyRules;
+  const sizeAt = pts => AR.sizeFor(pts) || (pts >= 2000 ? "Strike Force" : "Incursion");
+  function maxCopies(u, game, points) {
     if (isEpic(u)) return 1;
     if (game === "aos") return 3;
-    return has(u, "BATTLELINE") || has(u, "DEDICATED TRANSPORT") ? 6 : 3;
+    return AR.copies(u, sizeAt(points || 2000)).max;
   }
 
   // ---------- how often a unit appears in real lists (unitfreq) ----------
@@ -508,7 +512,7 @@
     if (ror) picks.push(ror);
     const count = n => picks.filter(p => p.unit.name === n).length;
     const ownLeft = u => own ? (own[u.name] || 0) - picks.filter(p => p.unit.name === u.name).reduce((a, p) => a + p.models, 0) : Infinity;
-    const canAdd = u => u && count(u.name) < maxCopies(u, game) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
+    const canAdd = u => u && count(u.name) < maxCopies(u, game, points) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
     const addUnit = (u, reason) => { if (!canAdd(u)) return null; const p = {unit: u, pts: cost(u, game), models: models(u, game), reason}; picks.push(p); return p; };
 
     // AoS regiments: each HERO leads one; units join a HERO whose options take them
@@ -571,7 +575,7 @@
     const enhs = [];
     const enhSource = s => s && (s.kind === "enhancement" || s.kind === "heroic" || s.kind === "artefact" || s.kind === "monstrous");
     const takeEnh = (s, note) => {
-      if (!s || enhs.some(e => e.name === s.name) || (game === "40k" ? enhs.length >= 3 : enhs.some(e => e.table === s.table))) return false;
+      if (!s || enhs.some(e => e.name === s.name) || (game === "40k" ? enhs.length >= AR.SIZES[sizeAt(points)].enh : enhs.some(e => e.table === s.table))) return false;
       const need = restrict(s), ok = p => isChar(p.unit, game) && !isEpic(p.unit) && !p.enh && fitsRestrict(p.unit, need) && (s.kind !== "monstrous" || has(p.unit, "MONSTER"));
       let host = picks.find(ok);
       if (!host) {
@@ -701,6 +705,7 @@
       ror: ror ? {name: ror.unit.name, pts: ror.pts, home: ror.unit.home || null, abilities: (ror.unit.abilities || []).map(a => a.name)} : null, rorNote};
     if (theme) { const cp = picks.filter(p => core.has(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0); res.theme = {id: theme.id, kind: theme.kind, title: theme.title, why: theme.why}; res.themeShare = res.total ? +(cp / res.total).toFixed(2) : 0; }
     res.text = listText(res);
+    Object.defineProperty(res, "rules", {value: rules, writable: true, enumerable: false, configurable: true});
     res.issues = game === "40k" ? check40k(res) : [];
     if (roster) res.issues.push(...RN.check(roster, picks.map(p => ({unit: p.unit, warlord: !!p.warlord, regiment: p.ror ? "ror" : p.reg ? regs.indexOf(p.reg) + 1 : null}))).issues);
     return res;
@@ -783,7 +788,9 @@
   function listText(res) {
     const L = [];
     if (res.game === "40k") {
-      L.push(res.faction, res.scope || "", `Strike Force (${res.total} Points)`, "");
+      // the limit and what the list spends are written apart, so reading the list back keeps both
+      const size = AR.sizeFor(res.points);
+      L.push(res.faction, res.scope || "", ...(size ? [`${size} (${res.points} Points)`] : []), `Points limit: ${res.points}`, `Points used: ${res.total}`, "");
       const line = p => {
         const out = [`${p.unit.name} (${p.pts + (p.enhCost || 0)} Points)`];
         if (p.leading) out.push(`  • Attached as: ${isSupport(p.unit) ? "Support" : "Leader"}`); else if (p.ledBy) out.push("  • Attached as: Bodyguard");
@@ -814,23 +821,17 @@
         }
       });
       if (res.ror) L.push("Regiment of Renown", `• ${res.ror.name} (${res.ror.pts})`);
-      L.push("", `${res.total} points`);
+      L.push("", `Points limit: ${res.points}`, `Points used: ${res.total}`);
     }
     return L.join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
 
   // ---------- 40K list-building limits the builder keeps to (the AoS check is web/aos_listcheck.js) ----------
   // 11th edition attach limits, the same reading as the page's list check
-  const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
-  const attachText = u => JSON.stringify(u.abilities || []) + (u.loadout || "") + (u.composition || []).join(" ");
-  // "up to two Leader units" (Kroot Carnivores only at a Starting Strength of 20)
-  const leaderCap = b => /up to two leader units/i.test(attachText(b.unit)) && (!/starting strength of 20/i.test(attachText(b.unit)) || b.models >= 20) ? 2 : 1;
+  const isSupport = AR.isSupport;
+  // the same unit twice on one bodyguard is allowed nowhere in this builder, even where two Leaders are
   function attachRoom(p, b, on = (b.attached || []).filter(x => x !== p)) {
-    const sup = isSupport(p.unit);
-    if (on.some(x => x.unit.name === p.unit.name)) return false;
-    if (on.filter(x => isSupport(x.unit) === sup).length >= (sup ? 1 : leaderCap(b))) return false;
-    const one = (attachText(b.unit).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i) || [])[1];
-    return !(!sup && one && norm(p.unit.name).includes(norm(one)) && on.some(x => !isSupport(x.unit) && norm(x.unit.name).includes(norm(one))));
+    return !on.some(x => x.unit.name === p.unit.name) && AR.canJoin(b.unit, b.models, on.map(x => x.unit), p.unit);
   }
 
   // does a stratagem's TARGET line take this unit? Each "or" alternative's words must be the unit's keywords or name
@@ -844,18 +845,14 @@
   }
 
   function check40k(res) {
-    const issues = [], c = {};
+    const issues = [];
     if (res.total > res.points) issues.push(`${res.total} points is over the ${res.points} limit.`);
-    for (const p of res.picks) c[p.unit.name] = (c[p.unit.name] || 0) + 1;
-    for (const [n, k] of Object.entries(c)) { const u = res.picks.find(p => p.unit.name === n).unit, m = maxCopies(u, "40k"); if (k > m) issues.push(`${n} ×${k}: at most ${m}.`); }
-    const e = res.picks.filter(p => p.enh);
-    if (e.length > 3) issues.push(`${e.length} enhancements: at most 3.`);
-    if (new Set(e.map(p => p.enh)).size < e.length) issues.push("The same enhancement is taken twice.");
-    for (const p of e) if (isEpic(p.unit)) issues.push(`${p.unit.name} is an Epic Hero and can't take an enhancement.`);
+    const rows = res.picks.map(p => ({unit: p.unit, models: p.models, enh: p.enh, src: p}));
+    rows.forEach(r => { r.on = r.src.leading ? rows.find(x => x.src === r.src.leading) || null : null; });
+    const chk = AR.check40k(rows, {limit: res.points, rules: res.rules || null, dets: res.scope ? [res.scope] : []});
+    issues.push(...chk.issues.map(t => t + ".")); res.open = chk.open;
+    if (!chk.size) res.open.unshift(`Detachment Points for a ${res.points}-point game`);
     if (!res.picks.some(p => p.warlord)) issues.push("No Warlord: the list has no CHARACTER.");
-    for (const p of res.picks) if (p.leading && !(p.unit.leads || []).includes(p.leading.unit.name)) issues.push(`${p.unit.name} can't lead ${p.leading.unit.name}.`);
-    for (const p of res.picks) if (p.leading && !attachRoom(p, p.leading)) issues.push(`${p.leading.unit.name} has too many characters attached.`);
-    for (const p of res.picks) if (isSupport(p.unit) && !p.leading) issues.push(`${p.unit.name} is a Support unit and must be attached to a unit.`);
     return issues;
   }
 

@@ -1,0 +1,79 @@
+/* Both armies' open questions in one place, above Analyse matchup (burndown 06, 09, 10).
+ * Three kinds, kept apart: unread lines and unsettled units, price questions and broken limits need an answer; checks the
+ * page can't make are listed as such; attachment advice is optional and never blocks. Every item links to its row.
+ * build() is pure. render() paints and wires. Exposes WHRosterReview. */
+(function (root) {
+  "use strict";
+  const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const s = n => n === 1 ? "" : "s";
+  /* d: {side, faction, n, match: {missedAt, loose, found}, check: listCheck result, prices: [{key, name, supplied, priced}],
+   *     entryIssues: [{key, text}], conflicts: [{id, label, pasted, current}]} */
+  function build(d) {
+    const m = d.match || {}, c = d.check || {}, out = {side: d.side, faction: d.faction, need: [], price: [], open: [], advice: []};
+    for (const x of m.missedAt || []) out.need.push({kind: "line", at: x.at, line: x.line, suggest: x.suggest || null, text: `Not read: “${x.line}”`});
+    for (const e of m.found || []) if (e.choose) out.need.push({kind: "choose", at: e.at, line: e.line, key: e.key, name: e.unit.name, options: e.choose, text: `Which ${e.unit.name}? The list names no weapon that settles it, so its attacks are left out of the maths`});
+    for (const x of d.conflicts || []) out.need.push({kind: "conflict", id: x.id, text: `${x.label}: the pasted list says ${x.pasted}, the setup says ${x.current}`});
+    for (const t of c.issues || []) out.need.push({kind: "rule", text: t});
+    for (const x of d.entryIssues || []) {
+      const optional = /^not attached/.test(x.text), key = x.key;
+      if (optional) out.advice.push({kind: "unit", key, text: `${key.split("#")[0]}: ${x.text}`});
+      else if (!(c.issues || []).some(t => t.includes(x.text) || x.text.includes(t))) out.need.push({kind: "unit", key, text: `${key.split("#")[0]}: ${x.text}`});
+    }
+    for (const x of m.loose || []) out.price.push({kind: "line", line: x.line, text: `Read by one word only: “${x.line}” as ${x.unit}`});
+    if (c.cost) for (const nm of new Set(c.cost.missing)) out.price.push({kind: "unit", key: nm + "#1", text: `No price for ${nm}; the total leaves it out`});
+    for (const x of d.prices || []) out.price.push({kind: "unit", key: x.key, text: `${x.name}: ${x.supplied} pts in the list, ${x.priced == null ? "no catalog price" : x.priced + " in the catalog"}`});
+    for (const t of c.open || []) out.open.push({kind: "note", text: `Not checked: ${t}`});
+    return out;
+  }
+  const count = r => r.need.length + r.price.length;
+  // the state of one army in words: never "clean" while anything is unread
+  function verdict(r, n) {
+    if (!n && !r.need.length) return "no list yet";
+    if (r.need.length) return `${r.need.length} thing${s(r.need.length)} to settle` + (r.price.length ? `, ${r.price.length} price or reading question${s(r.price.length)}` : "");
+    if (r.price.length) return `${r.price.length} price or reading question${s(r.price.length)}`;
+    return r.open.length ? "nothing wrong found, some checks not possible" : "nothing wrong found in the checks made";
+  }
+  function item(side, x, i) {
+    const go = `<button type="button" class="lnk" data-rr-go="${side}|${esc(x.kind)}|${x.at ?? ""}|${esc(x.key || "")}">Go to it</button>`;
+    let act = x.kind === "note" ? "" : go;
+    if (x.kind === "rule") act = `<button type="button" class="lnk" data-rr-go="${side}|rule||">Open the list check</button>`;
+    if (x.suggest) act = `<button type="button" class="lnk" data-rr-fix="${side}|${x.at}|${esc(x.suggest)}">Use ${esc(x.suggest)}</button> ` + go;
+    if (x.kind === "choose") act = x.options.map(o => `<button type="button" class="lnk" data-rr-pick="${side}|${x.at}|${esc(x.name)}|${esc(o)}">${esc(o)}</button>`).join(" ") + " " + go;
+    if (x.kind === "conflict") act = `<button type="button" class="lnk" data-rr-use="${side}">Use pasted values</button> <button type="button" class="lnk" data-rr-keep="${side}">Keep current settings</button>`;
+    return `<li>${esc(x.text)} <span class="rr-act">${act}</span></li>`;
+  }
+  function html(rs) {
+    const part = (r, label, xs) => xs.length ? `<p class="rr-h">${label}</p><ul>${xs.map((x, i) => item(r.side, x, i)).join("")}</ul>` : "";
+    const total = rs.reduce((t, r) => t + count(r), 0), extra = rs.reduce((t, r) => t + r.advice.length + r.open.length, 0);
+    const bodies = rs.map(r => count(r) + r.open.length + r.advice.length ? `<div class="rr-side" data-rr-side="${r.side}"><h3>Army ${r.side.toUpperCase()} · ${esc(r.faction)}</h3>${part(r, "Settle first", r.need)}${part(r, "Prices and readings", r.price)}${part(r, "Checks the page can't make", r.open)}${part(r, "Optional advice", r.advice)}</div>` : "").join("");
+    const head = rs.map(r => `<span class="rr-v ${r.need.length ? "bad" : ""}"><b>Army ${r.side.toUpperCase()}:</b> ${esc(verdict(r, r.n))}</span>`).join(" · ");
+    return {total, extra, head, bodies};
+  }
+  // Swap the text of one line, keeping its count, bullet and points
+  function fixLine(text, at, name, unit) {
+    const L = String(text).split("\n"); if (L[at] == null) return text;
+    const i = name ? L[at].toLowerCase().indexOf(String(name).toLowerCase()) : -1;
+    if (i >= 0) L[at] = L[at].slice(0, i) + unit + L[at].slice(i + String(name).length);
+    else { const m = L[at].match(/^(\s*(?:[•◦\-–*·▪]\s*)?(?:\d{1,2}\s*x?\s+)?)(.*?)(\s*[\[(]?\s*\+?\d[\d,]*\s*(?:points|pts?)\b.*)?$/i); L[at] = m ? m[1] + unit + (m[3] || "") : unit; }
+    return L.join("\n");
+  }
+  function render(host, rs, ctx) {
+    if (!host) return;
+    const h = html(rs), box = host.querySelector("details");
+    const wasOpen = box ? box.open : false, sig = JSON.stringify([h.head, h.bodies]);
+    if (host.dataset.sig === sig) return;
+    host.dataset.sig = sig;
+    host.innerHTML = h.bodies ? `<details${wasOpen || h.total ? " open" : ""}><summary><b>Check both lists</b> ${h.head}</summary><div class="rr-body">${h.bodies}</div></details>` : `<p class="src rr-ok">${h.head}</p>`;
+    host.hidden = false;
+    host.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+      if (d.rrGo != null) { const [side, kind, at, key] = d.rrGo.split("|"); ctx.go(side, kind, at === "" ? null : +at, key); }
+      if (d.rrFix != null) { const [side, at, u] = d.rrFix.split("|"); ctx.edit(side, t => fixLine(t, +at, null, u)); }
+      if (d.rrPick != null) { const [side, at, nm, u] = d.rrPick.split("|"); ctx.edit(side, t => fixLine(t, +at, nm, u)); }
+      if (d.rrUse != null) ctx.pasted(d.rrUse, true);
+      if (d.rrKeep != null) ctx.pasted(d.rrKeep, false);
+    };
+  }
+  const api = {build, count, verdict, html, fixLine, render};
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHRosterReview = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);

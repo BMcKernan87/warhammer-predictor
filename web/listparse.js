@@ -2,7 +2,8 @@
  * "Name (90 Points)" or "Name90 points" unit lines, "• 20x Poxwalker" model lines, "◦ 2x Weapon" wargear,
  * "• Attached as: Leader/Bodyguard", "Attached unit N" groups, "• Enhancement(s): X", "• Warlord"/"• General",
  * "• Reinforced", and simple hand-written lists ("10 Boyz", "Warboss leading Boyz", "Plasmancer, enhancement – X").
- * Returns {found:[{unit,line,models,wargear,enh,warlord,role,group,leads,dup}], missed, dets, disposition, faction}.
+ * Returns {found:[{unit,line,at,models,wargear,enh,warlord,role,group,leads,dup,choose}], missed, missedAt:[{line,at,suggest}],
+ * dets, disposition, faction}. `at` is the line's number in the text; `choose` lists the datasheets a short name could mean.
  * Exposed as window.ListParse (and module.exports for tests). */
 (function (root) {
   "use strict";
@@ -32,13 +33,54 @@
     if (u) return u;
     u = idx.units.find(x => (" " + n + " ").includes(" " + norm(x.name) + " "));
     if (u) return u;
-    // a datasheet split by weapon ("Aquilon Terminators with Solarite Power Gauntlets / ... Talons"): take the first variant
-    const variants = idx.units.filter(x => norm(x.name).startsWith(n + " with ")).sort((a, b) => a.name.localeCompare(b.name));
-    if (variants.length) return variants[0];
+    // a datasheet split by weapon ("Aquilon Terminators with Solarite Power Gauntlets / ... Talons"): the caller has to
+    // settle which one is meant (info.variants), so the answer never depends on the catalog's order
+    const variants = variantsOf(idx, n);
+    if (variants.length) { if (info && variants.length > 1) info.variants = variants; return variants[0]; }
     u = idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
     if (u && info) info.loose = true;
     return u;
   }
+  function variantsOf(idx, n) {
+    const seen = new Set();
+    return idx.units.filter(x => norm(x.name).startsWith(n + " with ") && !seen.has(x.name) && seen.add(x.name)).sort((a, b) => a.name < b.name ? -1 : 1);
+  }
+  // the one variant the written gear points to, or null: gear that names a weapon (or the words after "with") of just one
+  function variantByGear(vs, gear) {
+    const own = v => [norm(v.name).split(" with ").slice(1).join(" with "), ...(v.weapons || []).map(w => norm(String(w.name).split(/\s+[–-]\s+/)[0]))].filter(Boolean).map(x => nameKey(x).join(" "));
+    const has = new Map(vs.map(v => [v, own(v)])), lines = gear.map(g => " " + nameKey(String(g).replace(/^\d+\s*x?\s+/i, "")).join(" ") + " ");
+    const hit = vs.filter(v => has.get(v).some(w => !vs.some(o => o !== v && has.get(o).includes(w)) && lines.some(l => l.includes(" " + w + " "))));
+    return hit.length === 1 ? hit[0] : null;
+  }
+  // Which variant is unknown: keep what they share, give no weapons, so nothing exact is worked out from a guess.
+  function undecided(vs, raw) {
+    const same = f => vs.every(v => JSON.stringify(f(v)) === JSON.stringify(f(vs[0])));
+    return {...vs[0], name: vs[0].name.split(/ with /i)[0], weapons: [], loadout: "", options: [], points: same(v => v.points) ? vs[0].points : [], variants: vs.map(v => v.name)};
+  }
+  // edit distance with neighbouring swaps, stopped early above `max`
+  function distance(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let p2 = null, p1 = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) {
+        row[j] = Math.min(p1[j] + 1, row[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], p2[j - 2] + 1);
+      }
+      p2 = p1; p1 = row;
+    }
+    return p1[b.length];
+  }
+  // the unit a misspelt name most likely means, only when one datasheet is clearly closest
+  function suggest(idx, raw) {
+    const n = norm(String(raw).replace(PTS, "").replace(/^\d{1,2}\s*x?\s+/i, "").replace(/(\s*\([^()]*\))+\s*$/, "")); if (n.length < 4) return null;
+    const max = Math.max(1, Math.min(3, Math.floor(n.length / 5))), hits = new Map();
+    for (const u of idx.units) { const d = distance(n, norm(u.name), max); if (d <= max && (!hits.has(u.name) || d < hits.get(u.name))) hits.set(u.name, d); }
+    const best = [...hits].sort((a, b) => a[1] - b[1]);
+    return best.length && (best.length === 1 || best[0][1] < best[1][1]) ? best[0][0] : null;
+  }
+  // "Strike Force (2000 points)", "Total: 1,995 points", "My Necrons (1990 points)" above the first unit
+  const TOTAL = /\b(total|army|list|roster|points|limit|force|size|spent|used)\b/i;
   // a strict datasheet match, after dropping a model count and trailing brackets ("1x Stompa (Warlord)")
   function exactUnit(idx, raw) {
     const nm = String(raw).replace(/^\d{1,2}\s*x?\s+/i, "").replace(/(\s*\([^()]*\))+\s*$/, "").trim(), n = norm(nm), key = nameKey(nm).join(" ");
@@ -92,7 +134,7 @@
   }
   function parse(rules, text, game = "40k", opts = {}) {
     text = deGerman(text);
-    const res = {found: [], missed: [], loose: [], dets: [], disposition: null, faction: null};
+    const res = {found: [], missed: [], missedAt: [], loose: [], dets: [], disposition: null, faction: null};
     if (!rules || !String(text || "").trim()) return res;
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
     const allyIdx = (opts.allies || []).filter(Boolean).map(r => ({faction: r.faction, idx: buildIndex(r)}));
@@ -106,17 +148,32 @@
     let cur = null, group = 0, inGroup = false, seen = new Set(), prevBullet = false;
     const skip = new Set((opts.skipNames || []).map(norm));
     const lines = String(text).replace(/\r/g, "").split("\n");
+    let at = -1;
+    const miss = (line, idx0) => { res.missed.push(line); res.missedAt.push({line, at, suggest: suggest(idx0, line)}); };
     const finish = () => {
       if (!cur) return;
+      if (cur.variants) {
+        const v = variantByGear(cur.variants, cur.wargear);
+        if (v) cur.unit = v; else { cur.unit = undecided(cur.variants); cur.choose = cur.variants.map(x => x.name); }
+        delete cur.variants;
+      }
       if (!cur.models) cur.models = cur.count || defaultModels(cur.unit, game, cur.reinforced);
       delete cur.count; delete cur.lineCount; res.found.push(cur); cur = null;
     };
     const extraLeaders = [];
+    const startsUnit = (cur, line) => {
+      const nm = line.replace(PTS, "").replace(/^\d+\s*x\s+/i, "");
+      if (!exactUnit(idx, nm) || (cur.unit.weapons || []).some(w => norm(w.name) === norm(nm))) return false;
+      return !isModelOf(cur.unit, nm) || !!cur.lineCount;
+    };
     for (let raw of lines) {
+      at++;
       const line = raw.trim();
       if (!line) continue;
-      // continuation of a wargear bullet ("• 1x Plasma gun" newline "1x Power fist")
-      const cont = !BULLET.test(raw) && prevBullet && cur && /^\d+\s*x\s+/i.test(line);
+      // continuation of a wargear bullet ("• 1x Plasma gun" newline "1x Power fist"). An unindented line that names
+      // another datasheet in full ("10x Boyz" under the Warboss's "• Warlord") starts that unit instead.
+      const wrapped = !BULLET.test(raw) && prevBullet && cur && /^\d+\s*x\s+/i.test(line);
+      const cont = wrapped && (/^\s/.test(raw) || !startsUnit(cur, line));
       const isBullet = BULLET.test(raw) || cont;
       prevBullet = isBullet;
       // curly apostrophes ("General’s Regiment") read as straight ones; the original line is kept for display
@@ -170,7 +227,14 @@
       let pm = name.match(PTS); const pts = pm ? +pm[1].replace(/[ ,]/g, "") : null; if (pm) name = name.slice(0, pm.index).trim();
       // 500+ points is usually an army title or total ("Strike Force (2000 points)"), but a single expensive
       // model (Stompa, Gargant, Titan) costs that much too: keep the line when its name is exactly a datasheet.
-      if (pts && pts >= 500 && !exactUnit(idx, name)) { finish(); continue; }
+      // Only a real heading is skipped without a word: a title above the first unit, a total, a detachment or the army.
+      // (Only Titan-sized models cost 950 or more, and those are caught above by name or near-name.)
+      // Any other expensive line ("Stompaa (800 points)") goes on, and is reported when no datasheet matches it.
+      if (pts && pts >= 500 && !exactUnit(idx, name)) {
+        const typo = suggest(idx, name);
+        if (typo) { finish(); miss(line, idx); continue; }
+        if (!cur && !res.found.length || !name || pts >= 950 || TOTAL.test(name) || norm(name).includes(fac) || dn.some(d => norm(name).includes(norm(d)))) { finish(); continue; }
+      }
       let ptsAos = null;
       // AoS app lines give points in brackets with no unit: "Kragnos, the End of Empires (580)"
       if (!pm && game === "aos") { const bm = name.match(/^(.+?)\s*\((\d{2,4})\)\s*$/); if (bm && matchName(idx, bm[1])) { name = bm[1]; ptsAos = +bm[2]; } }
@@ -213,13 +277,13 @@
       if (!u) for (const a of allyIdx) { u = matchName(a.idx, name, how); if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
       // a Regiment of Renown is not one of the faction's own warscrolls: only an exact name counts there
       if (u && how.loose && regiment === "ror") u = null;
-      if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
+      if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) miss(line, idx); continue; }
       if (how.loose) res.loose.push({line, unit: u.name});
       // 40K: "Immolator (twin multi-melta)": a bare bracket on a non-CHARACTER that names no known enhancement is wargear
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
       const dup = seen.has(u.name); seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      cur = {unit: u, line, at, ...(how.variants ? {variants: how.variants} : {}), models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;
@@ -274,6 +338,6 @@
     const name=norm(bodyguard?.name);
     return !!name&&(leader?.leads||[]).some(x=>norm(x)===name);
   }
-  const api = {parse, summary, norm, canLead};
+  const api = {parse, summary, norm, canLead, suggest: (rules, raw) => suggest(buildIndex(rules), raw)};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ListParse = api;
 })(typeof window !== "undefined" ? window : globalThis);

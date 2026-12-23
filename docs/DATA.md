@@ -1729,7 +1729,7 @@ Only keywords used for our own units count: "friendly X", "X units from your arm
 
 **Building.** The seed is the interaction picked, or a weighted random pick from the 30 highest scores. The detachment (40K) or battle formation (AoS) is the seed's own, else the one whose rules touch the seed's units most. Then units are added one at a time, each scored by +1.2 for completing an interaction with units already in the list, + the uncommon score (×0.15 when "Prefer units rarely seen" is off), −0.6 for each copy already taken, +1.5 for the first CHARACTER or HERO, +0.8 while the list has fewer than two Battleline units (AoS: non-HERO units of 10+ models), and a small seeded random term so "Another list" differs. The fun score is that stated heuristic: more interactions, more kinds and less common units. It is not a win-rate forecast.
 
-**Limits the builder keeps.** 40K: points, three copies (six for Battleline and Dedicated Transports, one for Epic Heroes), at most three different enhancements, none on Epic Heroes, enhancement restrictions ("X model only"), a Warlord, and Leaders attached only to units they can lead, one Leader per unit. AoS: up to five regiments, each led by a HERO whose regiment options take its units (3 units, 4 in the general's regiment), checked with the page's own `WHAoSList.assign`; a WARMASTER is the general; one heroic trait and one artefact, never on a UNIQUE hero; a spell, prayer or manifestation lore only when the list has a WIZARD or PRIEST (or an enhancement gives one). Units are taken at their smallest size; 40K lists have no wargear lines, so the page reads its default loadouts. Every built list is read back with the page's own list reader (and for AoS the regiment check), and anything it does not recognise is shown. "Use as Army A/B" puts the list, army and detachment into Matchup.
+**Limits the builder keeps.** 40K: points, the copy and enhancement limits of `web/army_rules.js` (the same table Matchup checks; before 2026-12-23 the builder stopped at three enhancements), none on Epic Heroes, enhancement restrictions ("X model only"), a Warlord, and Leaders attached only to units they can lead, one Leader per unit. AoS: up to five regiments, each led by a HERO whose regiment options take its units (3 units, 4 in the general's regiment), checked with the page's own `WHAoSList.assign`; a WARMASTER is the general; one heroic trait and one artefact, never on a UNIQUE hero; a spell, prayer or manifestation lore only when the list has a WIZARD or PRIEST (or an enhancement gives one). Units are taken at their smallest size; 40K lists have no wargear lines, so the page reads its default loadouts. Every built list is read back with the page's own list reader (and for AoS the regiment check), and anything it does not recognise is shown. "Use as Army A/B" puts the list, army and detachment into Matchup.
 
 **Kind to the opponent** (on by default) leaves out interactions and units whose rules match a feel-bad pattern: can't be targeted, −1 to hit against it, denying the opponent's stratagems or commands, and stopping the opponent charging, shooting or fighting. The page names the pattern on each interaction it would leave out.
 
@@ -1933,3 +1933,23 @@ Bryan asked for every feature already on the page to be fully realised. A sweep 
   before terrain and visibility (13.07) and the Aircraft section (23).
 - **Still open, and said on the page:** whether the 10 AIRCRAFT and 3 FORTIFICATION datasheets that have a Move may charge (section 23 not read); sight over or through terrain (no heights in any of our data); Regiments of Renown show points and abilities but not
   their units (not in the export); worldwide win rates are from 29 November (Listhammer disallows Claude); Trugg's Leystone table.
+
+## Website burndown (2026-12-23)
+
+A 50-item review of the page (build cab8db7). Each item's acceptance test is a committed test. Batch 1 plus items 09, 10 and 29:
+
+- **List reading** (`web/listparse.js`). An unindented "10x Boyz" after a bullet starts a unit when it names another datasheet in full; a wrapped
+  weapon line still belongs to the unit above. A line of 500+ points is skipped only when it is a real heading (a title above the first unit, a
+  total, the army or detachment name, or 950+ points with no near name); anything else unmatched is reported with the closest datasheet when one
+  is clearly closest (edit distance). On 159 real lists three changed, each by reading units it used to drop. A name shared by weapon variants
+  ("Aquilon Terminators") is settled by the written gear, else the player is asked and the unit has no weapons in any calculation until then.
+- **One table of limits and one price** (`web/army_rules.js`, WHArmyRules), used by the List creator, Matchup, Unit review and What if. Source: Warhammer
+  Community, Apr 2026, read again 2026-12-22: Incursion 1,000/2 DP/2 enhancements/2 per unit, Strike Force 2,000/3/4/3, Battleline doubled, an
+  Upgrade enhancement on up to three non-Character units counts as one choice. Other points limits, and Dedicated Transports above the normal
+  limit, are reported as not checked. A printed 0 is free; a missing price is unknown and named, and the total reads "at least". The datasheet's
+  higher price for further copies and its per-weapon prices are shown, not added.
+- **Points limit** is its own field and its own line in built lists ("Points limit: 1000", "Points used: 975").
+- **Check both lists** (`web/roster_review.js`) sits above Analyse matchup: unread lines, unsettled weapons, broken limits and pasted values that disagree
+  with the setup first, then prices, then checks the page cannot make, then optional attachment advice.
+- **Faction history wording.** The percentage is labelled as faction history, after any points gap between the two rosters (over 5% of the limit) or
+  unread part. The AoS model names no favourite.

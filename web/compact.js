@@ -46,6 +46,8 @@
     head.setAttribute("aria-expanded", String(!min));
     head.querySelector("i").textContent = min ? "Edit" : "Close";
   }
+  // open a side because something on the page points into it
+  function open(side) { chosen[side] = false; paint(side); }
   function init() {
     const doc = root.document, wrap = doc?.getElementById("listcomp-wrap");
     if (wrap) wrap.open = !(root.matchMedia && root.matchMedia(NARROW).matches);
@@ -56,7 +58,7 @@
       copy();
     }
   }
-  const api = {heading, closed, set, init};
+  const api = {heading, closed, set, open, init};
   if (node) module.exports = api;
   else {
     root.WHCompact = api;

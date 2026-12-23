@@ -9,7 +9,7 @@ const C = require("../../web/calc.js"), R = require("../../web/rules_in_play.js"
 const X = require("./fixtures/ab_roster.js");
 const run = (src, env) => vm.runInNewContext(src, env);
 function context() {
-  const env = {GAME:"40k", WHArmyBreakdown:AB, WHRulesInPlay:R, urLoadout:X.loadout,
+  const env = {GAME:"40k", WHArmyRules:require("../../web/army_rules.js"), WHArmyBreakdown:AB, WHRulesInPlay:R, urLoadout:X.loadout,
     pct:p=>Math.round(p*100)+"%", esc:x=>String(x).replaceAll("<","&lt;"),
     RS:{a:{detachments:[{name:"Original",dp:3},{name:"Court",dp:2},{name:"Hand",dp:1}],
         enhancements:[{name:"Tools",text:"Gunline unit only. Test.",cost:15,detachment:"Hand"}]}},

@@ -16,8 +16,7 @@
   function options(k,variant=null,text=null){
     const s=state(),other=k==="a"?"b":"a",side=k.toUpperCase(),game=GAME;
     const profile=(key,m,edited=false)=>{
-      const size=/incursion|1,?000 points/i.test(edited?text:s["l"+key])?"Incursion":"Strike Force";
-      const cap=typeof BATTLE_SIZES==="undefined"?{}:BATTLE_SIZES[size];
+      const AR=root.WHArmyRules,cap=AR?AR.SIZES[AR.limitOf(edited?text:s["l"+key],game,s["pl"+key]).size]:{};
       const dets=(m?.dets||[]).map(n=>typeof detAlias==="function"?detAlias(n):n).join(" + ");
       return {game,faction:s["f"+key],rules:RS[key],match:m,list:edited?text:s["l"+key],
         names:edited&&dets?dets:s["d"+key]||dets,dpLimit:cap?.dp,enhLimit:cap?.enh};
