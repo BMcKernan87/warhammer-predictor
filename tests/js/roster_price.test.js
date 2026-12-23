@@ -41,3 +41,25 @@ test("A zero is known, missing catalog prices are omitted and named, upgrades co
   assert.equal(g.urCost({...e,pts:110},rules).amount,110);
   assert.equal(g.urCost(e,{}).amount,null);
 });
+
+test("a reviewed group and its What if comparison count a normalized enhancement once",()=>{
+  const w=prices("40k");
+  vm.runInNewContext(read("whatif.js"),w);
+  w.urRoleOf=()=>"holder";
+  const rules={enhancements:[{name:"Boss’s Shield",cost:"15 pts",text:"Character model only."}]};
+  const entry={unit:{name:"Captain",points:[{models:"1 model",cost:100}]},enh:"Boss's Shield"};
+  const check=e=>{
+    const price=w.urCost(e,rules), row={price,e,name:e.unit.name,pts:price.amount,pcts:{},n:1};
+    return w.wiBuild({rows:[row]}, {found:[e]}, {names:""}, rules);
+  };
+  const estimated=check(entry);
+  assert.equal(estimated.teams[0].points,115);
+  assert.equal(estimated.warning.length,0);
+  assert.equal(check({...entry,pts:115}).warning.length,0);
+  const free=check({...entry,pts:0});
+  assert.equal(free.teams[0].points,0);
+  assert.match(free.warning[0],/0 pasted .*115 including upgrade/);
+  const missing=check({...entry,enh:"Unknown"});
+  assert.equal(missing.teams[0].points,null);
+  assert.match(missing.warning[0],/price unknown/);
+});

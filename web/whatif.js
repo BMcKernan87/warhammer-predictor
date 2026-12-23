@@ -36,12 +36,13 @@ function wiFormation(m, side, variant) {
     : !variant && parsed && current && parsed !== current ? " (selector overrides pasted " + parsed + ")" : "";
   return {names, rules, upgrades, label: (names || "unspecified") + source};
 }
-function wiPackageFacts(m, opponent) {
+function wiPackageFacts(m, opponent, rules) {
   const AB = WHArmyBreakdown, deps = {loadout: urLoadout, collectOdds: true};
   const targets = AB.unitFacts(opponent, deps).sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
   return AB.unitFacts(m, deps).filter(u => u.G.bodyguard).map(u => {
     const body = u.G.bodyguard;
-    const price = u.points == null ? "price unknown" : u.points + " pts" + (u.members.some(e => !e.pts && e.enh) ? " before upgrades" : "");
+    const amounts = rules && typeof urCost==="function" ? u.members.map(e=>urCost(e,rules).amount) : [u.points];
+    const price = amounts.some(x=>x==null) ? "price unknown" : amounts.reduce((a,b)=>a+b,0) + " pts";
     const label = u.G.characters.map(e => e.unit.name).concat((body.models || 1) + " " + body.unit.name).join(" + ");
     const detail = [price, u.defence.wounds ? u.defence.wounds + " wounds" : "wounds unknown", u.deepStrike ? "Deep Strike" : ""].filter(Boolean).join(", ");
     const attacks = targets.map(t => {
@@ -67,7 +68,7 @@ function wiContext(side, variant, text) {
   if (check) lines.push(check.summary, ...check.notes);
   if (variant && m.wiWarnings) lines.push(...m.wiWarnings);
   let packages = [];
-  try { packages = wiPackageFacts(m, other); }
+  try { packages = wiPackageFacts(m, other, RS[side]); }
   catch (err) { lines.push("Attached unit calculations unavailable. Check profiles before comparing."); }
   if (!packages.length) lines.push("No attached units measured.");
   return {formation, check, lines, packages};
@@ -164,9 +165,13 @@ function wiRecipients(teams, rules, names, faction) {
 function wiBuild(R, match, formation, rules) {
   const teams = wiTeams(R, rules), recipients = wiRecipients(teams,rules,formation.names,R.f);
   const warning = [];
-  for (const r of R.rows) if (r.e.pts) {
-    const catalog = urPoints(r.e.unit,r.n,{...r.e,pts:null});
-    if (catalog && catalog !== +r.e.pts) warning.push(r.name+" "+r.e.pts+" pasted / "+catalog+" base");
+  for (const r of R.rows) {
+    const p = r.price || urCost(r.e,rules);
+    if (p.amount==null) warning.push(r.name+" · price unknown");
+    else if (p.supplied && p.priced!==p.amount) {
+      const catalog=p.priced==null ? "catalog unknown" : p.priced+(r.e.enh && GAME==="40k" ? " including upgrade" : " base");
+      warning.push(r.name+" "+p.amount+" pasted / "+catalog);
+    }
   }
   const check = typeof listCheck === "function" && GAME === "aos" ? listCheck(match,R.side) : null;
   const benefits = teams.filter(t=>t.led).map(t=>t.name);
@@ -276,7 +281,7 @@ function wiWorkshopHtml(W) {
     <b>Edited · ${esc(W.after.pts)} pts</b> · ${esc(W.after.build.names)}</p>
     <p class="src">Held fixed · ${esc([s["f"+(W.side==="a"?"b":"a")],s.ma,s.mb,s.lay||"layout unknown",s.ft?"Army "+s.ft+" first":"first player unknown"].filter(Boolean).join(" · "))}</p>
     ${list(X.trade.length?X.trade:["Same groups and rated jobs. Compare upgrades and rule access."])}
-    ${W.before.build.warning.length || W.after.build.warning.length ? '<p class="miss">Pasted and base prices differ. Check upgrades, loadout, model count and points date.</p>'+list([W.before,W.after].flatMap((v,i)=>v.build.warning.map(x=>(i?"Edited":"Current")+" · "+x))) : ""}
+    ${W.before.build.warning.length || W.after.build.warning.length ? '<p class="miss">Check prices against the catalog, including upgrades, loadout, model count and points date.</p>'+list([W.before,W.after].flatMap((v,i)=>v.build.warning.map(x=>(i?"Edited":"Current")+" · "+x))) : ""}
     ${list(X.tests)}
     <details class="mdet" open><summary>Test the plan after losing one unit</summary>
     <p class="src">Candidates use the group’s strongest member at or above the 60th faction percentile for the job, cheapest known cost first. The arrow points to a possible backup. Check position, timing and mission eligibility. The same group can appear in different tests.</p>

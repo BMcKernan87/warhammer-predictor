@@ -64,7 +64,8 @@ function urCost(e, rules, game = GAME) {
     single=number(ps[0]?.cost);
     base=number(tier?.cost);
     if(e.enh) {
-      const upgrade=(rules?.enhancements||[]).find(x=>x.name.toLowerCase()===e.enh.toLowerCase());
+      const upgrade=typeof WHArmyLimits!=="undefined" ? WHArmyLimits.enhancement(e,rules).x :
+        (rules?.enhancements||[]).find(x=>x.name.toLowerCase()===e.enh.toLowerCase());
       extra=number(upgrade?.cost);
     }
   }
@@ -309,12 +310,14 @@ function urGroups(rows, rules) {
     if (!groups.has(key)) groups.set(key,{members:[], pts:0, priced:true});
     const group = groups.get(key);
     group.members.push(r);
-    group.pts += r.pts || 0;
-    if (!r.pts) group.priced = false;
-    if (GAME==="40k" && r.e?.enh && !r.e.pts) {
-      const enh = rules?.enhancements?.find(x=>norm(x.name)===norm(r.e.enh));
-      if (enh && Number.isFinite(parseInt(enh.cost))) group.pts += parseInt(enh.cost);
-      else group.priced = false;
+    // Review rows include upgrades. A caller supplying only a base price
+    // can still price an upgrade from the selected rules snapshot.
+    group.pts += r.pts ?? 0;
+    if (r.pts == null) group.priced = false;
+    if (!r.price && GAME==="40k" && r.e?.enh && r.e.pts==null) {
+      const {extra}=urCost({...r.e,unit:r.e.unit||{}},rules);
+      if (extra==null) group.priced=false;
+      else group.pts+=extra;
     }
   }
   const labels = new Map();
@@ -363,7 +366,7 @@ async function urReview(side, opts = {}) { // opts.ref: score against the refere
   const pool = await urPool(f, rules, targets, tkey);
   const rows = [];
   for (const [i, e] of m.found.entries()) {
-    const n = e.models || urDefaultModels(e.unit), pts = urCost(e,rules).amount;
+    const n = e.models || urDefaultModels(e.unit), price = urCost(e,rules), pts = price.amount;
     const lead = leadersOf(m, e).map(l => { const en = enhAbility(rules, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; });
     const me = urMeasure(e.unit, n, pts, e, targets, lead);
     if (GAME === "40k" && e.role === "bodyguard" && lead.length) targets.forEach((t, k) => { for (const ml of [false, true]) { const g = urGroupAttack(m, e, t, ml); if (g) me.perT[k][ml ? "melee" : "ranged"] = Math.max(me.perT[k][ml ? "melee" : "ranged"], g.share); } });
@@ -374,7 +377,7 @@ async function urReview(side, opts = {}) { // opts.ref: score against the refere
     const better = r => pool.filter(p => p.name !== e.unit.name && p.pts <= Math.max(pts, 1) * 1.25 && urPct(pool, r, p.m.raw[r]) >= pcts[r] + 10)
       .map(p => ({name: p.name, pts: p.pts, pct: urPct(pool, r, p.m.raw[r]), leadable: m.found.some(o => (o.unit.leads || []).some(x => norm(x) === norm(p.name)))}))
       .sort((a, b) => b.pct - a.pct).slice(0, 3);
-    rows.push({i, e, name: e.unit.name, n, pts, me, pcts, syn, score, ranked, better, seen: urInLists(f, e.unit.name)});
+    rows.push({i, e, name: e.unit.name, n, pts, price, me, pcts, syn, score, ranked, better, seen: urInLists(f, e.unit.name)});
   }
   const coverage = urCoverage(rows,rules);
   // what a typical faction unit scores in its best role, with neutral synergy: the yardstick for "average pick"
@@ -872,7 +875,7 @@ function urSuggestHtml(G) {
 // ---------- Pip's judgement ----------
 function urPrompt(R) {
   const s = state(), side = R.side, fo = side === "a" ? s.fb : s.fa, list = side === "a" ? s.la : s.lb;
-  const lines = R.rows.map(r => `#${r.i} ${r.name} (${r.n} model${r.n > 1 ? "s" : ""}, ${r.pts} pts)${r.e.enh ? " [Enhancement " + r.e.enh + "]" : ""}
+  const lines = R.rows.map(r => `#${r.i} ${r.name} (${r.n} model${r.n > 1 ? "s" : ""}, ${r.pts ?? "unknown"} pts)${r.e.enh ? " [Enhancement " + r.e.enh + "]" : ""}
   role percentiles within ${R.f}'s ${R.poolN} datasheets: ${Object.entries(r.pcts).map(([k, v]) => `${k} ${v}`).join(", ")}
   measured: melee ${pct(r.me.mel)} and ranged ${pct(r.me.rng)} of target wounds removed on average; ${fx(r.me.vol[0], 1)} anti-infantry / ${fx(r.me.vol[1], 1)} anti-tank volleys to destroy it; OC ${r.me.oc}; mobility ${Object.entries(r.me.mob.f).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"} (Move ${urMove(r.e.unit)}); buffs others: ${r.me.sup.names.join(", ") || "none"}
   synergy in this list ${r.syn.score}/100: ${r.syn.notes.join("; ") || "none found"}
@@ -944,7 +947,7 @@ async function urRender() {
     const {cur, html} = urRoleSel(R, r), pu = P && P.units.find(x => x.i === r.i), sc = r.score(cur);
     const group = groups.find(g=>g.members.includes(r));
     const label = group.members.length>1 ? r.name : group.name;
-    return `<details class="card urrow"><summary><span class="urname"><b>${esc(label)}</b> <span class="src">${r.n} model${r.n > 1 ? "s" : ""} · ${r.pts || "?"} pts${group.members.length>1 ? " · "+(group.priced ? group.pts+" pts together" : "group cost incomplete") : ""}</span></span>
+    return `<details class="card urrow"><summary><span class="urname"><b>${esc(label)}</b> <span class="src">${r.n} model${r.n > 1 ? "s" : ""} · ${r.pts ?? "?"} pts${group.members.length>1 ? " · "+(group.priced ? group.pts+" pts together" : "group cost incomplete") : ""}</span></span>
       <span class="urscore"><b>${sc}/100</b> ${urBar(sc)} <small>role score · ${esc(UR_ROLES[cur].label)}</small></span></summary>
       <div class="urgrid">
         <div><label>Role in this list ${html}</label>
