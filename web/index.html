@@ -420,6 +420,21 @@ fieldset.ot-pick{display:block}
       <div><h2>Train with Pip</h2><div id="pip-context" class="src"></div></div>
       <label>My army<select id="pip-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
     </div>
+    <div id="pip-stage" hidden>
+      <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Back to setup</button></div>
+      <div id="pip-session"></div>
+    </div>
+  </div>
+  <div id="pip-setup">
+  <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
+  <div id="pip-next">
+    <div><strong id="pip-next-title"></strong><div class="src" id="pip-next-detail"></div></div>
+    <button type="button" class="go" id="pip-next-action">Try the sample</button>
+  </div>
+  <div id="pip-roster-checks" aria-live="polite"></div>
+  <div class="coach-bar" id="pip-quick">
+    <button type="button" class="lnk" id="pip-paste">Paste a roster</button>
+    <details id="pip-local"><summary>Local tools</summary>
     <div class="pip-shortcuts" role="group" aria-label="Coaching options">
       <button type="button" data-pip="today" class="pip-today-btn"><b>Today</b><span>One recommended session, my army, my next game and progress</span></button>
       <button type="button" data-pip="plans" class="pip-plans-btn"><b>Opponents and plans</b><span>Playbooks, battle cards, list tests</span></button>
@@ -428,18 +443,11 @@ fieldset.ot-pick{display:block}
       <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
       <button type="button" data-pip="practice"><b>Practice decisions</b><span>Test your reasoning</span></button>
     </div>
-    <div id="pip-stage" hidden>
-      <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Back to setup</button></div>
-      <div id="pip-session"></div>
-    </div>
-  </div>
-  <div id="pip-setup">
-  <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
-  <div class="coach-bar">
-    <button class="go" id="go" type="button">Analyse matchup</button>
-    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
+    </details>
+    <button class="lnk" id="go" type="button">Analyse matchup</button><span class="src">Optional AI</span>
+    <button class="lnk" id="export-evidence" type="button">Export evidence and prompt</button>
     <span class="src" id="evidence-status" aria-live="polite"></span>
-    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. The four coaching shortcuts work locally.</span>
+    <span class="src" id="go-note">Local tools run here. Analyse matchup uses your chosen assistant.</span>
   </div>
   <p id="glance" class="glance" hidden></p>
   <div id="answer">

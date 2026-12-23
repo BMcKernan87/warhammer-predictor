@@ -495,3 +495,19 @@
 
 .pip-load [data-naz-pair],.pip-load [data-pair-host]{flex-basis:100%;grid-column:1/-1;min-width:0}
 .pip-load [data-pair-host]:empty{display:none}
+
+#pip-next{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--brass);border-radius:7px;padding:16px}
+#pip-next strong{font:700 1.35rem var(--f-display);overflow-wrap:anywhere}
+#pip-next .src{margin-top:4px;overflow-wrap:anywhere}
+#pip-next .go{white-space:normal}
+#pip-quick{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px}
+#pip-local>summary{cursor:pointer;color:var(--a);font-weight:600}
+#pip-local[open],#pip-quick #go-note{flex-basis:100%}
+#pip-local[open]{order:2}
+#pip-local .pip-shortcuts{margin-top:10px}
+#pip-roster-checks:empty,#evidence-status:empty{display:none}
+@media(max-width:700px){
+  #pip-next .go{width:100%;font-size:1rem}
+  #pip-quick button,#pip-local>summary{min-height:44px}
+  #pip-local>summary{line-height:44px}
+}

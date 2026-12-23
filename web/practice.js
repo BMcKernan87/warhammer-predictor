@@ -712,6 +712,7 @@
         '<div class="tools"><button type="submit" class="go sm">Show feedback</button></div></form>';
       const form=el.querySelector("form");
       const input=k=>form.elements.namedItem(k);
+      c.onPractice?.(q,false);
       if(focus)form.querySelector("h3").focus();
       input("position").onchange=()=>draw(+input("position").value,true);
       // Timed decision (WC-047): the clock paces you; it never locks the answer.
@@ -738,6 +739,7 @@
         clearInterval(ticking);ticking=null;
         const r=record(entry,c);
         root.WHMatchupPractice?.clear?.();
+        c.onPractice?.(q,true);
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
         const rows=history(game);
         const next=q.focus||q.variant?suggest(items,rows,game):i+1;

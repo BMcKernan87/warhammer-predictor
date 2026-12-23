@@ -65,6 +65,15 @@ async function run(late){
     assert.match(header(),/Battlefield Dominance/);
     assert.match(banner(),/Orks plays Battlefield Dominance, Necrons plays Battlefield Dominance/);
     assert.equal(q("#assistant-settings").open,false);
+    assert.equal(q("#pip-next-action").textContent,"Try the sample");
+    q("#pip-paste").click();
+    assert.equal(d.activeElement,q("#la"));
+    assert.equal(q("#la").selectionEnd,q("#la").value.length);
+    q("#pip-next-action").click();
+    await new Promise(ok=>w.setTimeout(ok,10));
+    assert.equal(w.location.hash,"#matchup");
+    assert.equal(q("#assistant-settings").open,false);
+    await w.WHLearning.open("close");
     const change=(selector,value)=>{
       const el=q(selector);
       el.value=value;
@@ -153,8 +162,11 @@ async function run(late){
       await w.WHLearning.open("practice");
       assert.ok(q('input[name="pip-choice"]'));
       assert.equal(q(".pip-feedback"),null);
+      const pending=q(".pip-drill h3").textContent;
       await w.WHLearning.open("close");
-      await w.WHLearning.open("practice");
+      assert.equal(q("#pip-next-action").textContent,"Resume practice");
+      q("#pip-next-action").click();
+      assert.equal(q(".pip-drill h3").textContent,pending);
       assert.ok(q('input[name="pip-choice"]'));
       // Even a correct move can conceal a flaw. Follow that gap from the
       // separate player history to a different position testing the same idea.

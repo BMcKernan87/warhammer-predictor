@@ -356,6 +356,66 @@
     if(view==="tactics")refresh();
     if(view==="predict"&&mode){mode="";rendered="";refresh();}
   }
+  // Only a drill identifier, side and display title are kept. No notes,
+  // answers or roster text are saved when the player opens a task.
+  const continuation=game=>"pip-practice-resume:"+game;
+  function drill(c,item,done){
+    if(c.benchmark)return;
+    try{
+      if(done)root.localStorage.removeItem(continuation(c.game));
+      else root.localStorage.setItem(continuation(c.game),JSON.stringify({id:item.id,title:item.title,side:c.side,at:Date.now()}));
+    }catch(_){}
+  }
+  function pasteRoster(){
+    const k=q("pip-side").value.toLowerCase(),list=q("l"+k);
+    document.querySelector(".side."+k+".is-min .side-head")?.click();
+    list.focus({preventScroll:true});list.select();
+    list.scrollIntoView?.({block:"center"});
+  }
+  function nextStep(s,k,a,b){
+    const R=s.benchmark?null:root.WHRecord,active=R?.active?.(GAME);
+    const example=a.type==="Example"&&b.type==="Example",ours=k==="a"?a:b;
+    const version=active?.current??active?.versions.at(-1)?.v;
+    const title=active?"Training with "+active.name+" · v"+version:s["f"+k]+" into "+s[k==="a"?"fb":"fa"];
+    const button=q("pip-next-action"), tasks=[];
+    if(!button)return;
+    let last;
+    try{if(R)last=JSON.parse(root.localStorage.getItem(continuation(GAME)));}catch(_){}
+    if(last?.id&&["A","B"].includes(last.side))tasks.push({at:last.at,label:"Resume practice",detail:last.title,run:()=>{
+      q("pip-side").value=last.side;start(last.id);
+    }});
+    const assignment=R?.assignments?.(GAME).filter(x=>!x.done).at(-1);
+    if(assignment)tasks.push({at:assignment.created,label:"Practice "+assignment.skill,detail:"Unfinished follow-up · "+assignment.note,run:()=>{
+      const item=root.WHPractice?.cases?.(context(s)).find(x=>x.skill===assignment.skill);
+      if(item)start(item.id);else open("today");
+    }});
+    const pending=g=>!g.result||(g.bookmarks?.length&&!g.review?.lesson)||(g.tableLesson&&!g.tableLesson.outcome);
+    const game=R?.games?.(GAME).filter(g=>pending(g)&&g.date<=R.today()).sort((a,b)=>b.updated-a.updated)[0];
+    if(game)tasks.push({at:game.updated||game.created,label:"Review game",detail:[game.date,game.opponent,"Review unfinished"].filter(Boolean).join(" · "),run:async()=>{
+      await open("review");
+      [...document.querySelectorAll("[data-review-id]")].find(b=>b.dataset.reviewId===game.id)?.click();
+    }});
+    const next=best(tasks,t=>t.at||0);
+    const action=(label,detail,run)=>{
+      q("pip-next-title").textContent=title;q("pip-next-detail").textContent=detail;
+      button.textContent=label;button.onclick=run;
+    };
+    if(next)return action(next.label,next.detail,next.run);
+    if(active&&example)return action("Open my army","Load the active version into Army "+k.toUpperCase()+" and open its lessons.",async()=>{
+      await loadArmy(k,active,version);await open("learn");
+    });
+    if(example)return action("Try the sample","Explore the first turn on both sides of the matchup. Runs locally.",()=>open("prepare"));
+    if(!ours.n)return action("Start my list","Paste a roster into Army "+k.toUpperCase()+" to see its jobs and costs.",pasteRoster);
+    const count=ours.review.length+ours.warnings.length;
+    if(count)return action("Check my list",count+" price or roster checks for Army "+k.toUpperCase()+".",()=>{
+      document.querySelector(".side."+k+".is-min .side-head")?.click();
+      const target=q("pip-roster-"+k);
+      const details=target.querySelector("details");if(details)details.open=true;
+      target.tabIndex=-1;target.focus();target.scrollIntoView?.({block:"center"});
+    });
+    if(!a.n||!b.n)return action("Learn my army","Try assigning jobs before you choose an opponent.",()=>open("learn"));
+    action("Prepare this matchup","Compare opening choices and the opposing reply.",()=>open("prepare"));
+  }
   function showSession(s,key){
     q("pip-setup").hidden=!!mode;
     q("pip-stage").hidden=!mode;
@@ -372,7 +432,17 @@
     else if(mode==="prepare")prepare(el,c);
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
     else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
-    else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
+    else {
+      let requested=requestedTest;
+      c.onPractice=(item,done)=>{
+        drill(c,item,done);
+        if(requested?.startsWith("id:")&&requested!=="id:"+item.id&&!done){
+          el.insertAdjacentHTML("afterbegin",'<p class="note">That position needs a different setup. Here is an available exercise.</p>');
+        }
+        requested=null;
+      };
+      root.WHPractice.render(el,c,requestedTest);requestedTest=null;
+    }
     if(mode==="learn")armyPicker(el,c);
     rendered=key+mode;
   }
@@ -387,6 +457,7 @@
     const primary=GAME==="aos"?aosPlan(s.lay):primaryFor(s["m"+k],s["m"+(k==="a"?"b":"a")]);
     q("pip-context").textContent=[ours.type,ours.ptLabel,primary||"Scoring unresolved",
       s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
+    if(!mode)nextStep(s,k,a,b);
     q("pip-start").hidden=false;
     rulesCards(s);
     root.WHFieldContext?.renderDetachment(s,key);
@@ -419,6 +490,7 @@
       clearTimeout(mt);await refreshMatches();render();
     }
     if(fromHash&&fromHash!==location.hash)return;
+    if(q("pip-local"))q("pip-local").open=false;
     mode=modes[action]?action:"";
     root.WHNav?.select(mode);
     refresh();
@@ -437,6 +509,7 @@
       location.hash="#predict";
     });
     q("pip-side").addEventListener("change",refresh);
+    q("pip-paste")?.addEventListener("click",pasteRoster);
     q("v-predict").addEventListener("click",e=>{
       const b=e.target.closest("button,a");if(!b)return;
       if(b.dataset.pip)open(b.dataset.pip);
