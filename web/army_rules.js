@@ -73,8 +73,11 @@
         else option.count = (option.count || 0) + n;
       }
     }
+    // A list that writes out the unit's weapons and leaves a paid one off has none of it.
+    const arms = new Set((e.unit?.weapons || []).map(w => key(String(w.name).split(/\s+[–-]\s+/)[0])));
+    const written = !e.gearSource && (e.wargear || []).some(l => String(l).split(/[,;]/).some(p => arms.has(key(p.trim().replace(/^\d+\s*[x×]?\s+/i, "")))));
     for (const {item, cost, count, unclear} of options.values()) {
-      if (cost === 0 || (count === 0 && !unclear)) continue;
+      if (cost === 0 || (count == null && !unclear && written) || (count === 0 && !unclear)) continue;
       if (count == null || unclear || cost == null || !Number.isSafeInteger(count * cost)) {
         missing.push(item);
         notes.push(cost == null ? `check the price per ${item}` : `quantity unknown for ${item} (${cost} pts each). Enter a count, including 0x for none`);

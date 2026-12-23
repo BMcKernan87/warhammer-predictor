@@ -22,6 +22,12 @@ test("copies printed in any order match their own prices", () => {
   assert.deepEqual(total(parse("Siege Tank (125 points)\nSiege Tank (100 points)\nSiege Tank (100 points)")).rows.map(r => r.priced), [125, 100, 100]);
 });
 
+test("a paid weapon missing from a written loadout is not taken; with no loadout it is unknown", () => {
+  const car = {...unit("Car", {n: 1, weapons: [wpn("Flamer", {}), wpn("Melta", {})]}), points: [row(1, 100), {models: "per Melta", cost: "15"}]}, r = {...rules, units: [car]};
+  const price = t => AR.totalOf(LP.parse(r, t).found, r, "40k").rows[0];
+  assert.equal(price("Car\n• 1x Flamer").amount, 100); assert.equal(price("Car\n• 1x Melta").amount, 115); assert.equal(price("Car").amount, null); assert.equal(price("Car\n• 1x Flamer\n• Melta").amount, null);
+});
+
 test("an Agent costs more in another army", () => {
   assert.equal(AR.priceOf({unit: agent}, rules, "40k").amount, 90); assert.equal(AR.priceOf({unit: agent, ally: "Agents"}, rules, "40k").amount, 100);
 });

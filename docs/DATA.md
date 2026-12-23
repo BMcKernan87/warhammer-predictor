@@ -2085,7 +2085,7 @@ existed on both sides: Codex's version is kept, with ours where it read more. De
   and prices Agents of the Imperium by the army that takes them. The compiler used to drop those headings. A price row now has `copies` ("1", "1-2", "3+") or `when`, and repeated rows are kept once.
   Each copy is charged its own price, in the list check, the List creator and the Gauntlet's swaps. **Rules compiled before 2026-12-23 lack the headings**: for a unit with two prices the page then asks, unless the list has a price.
   A pasted price always stands. Among pasted squads of one size the cheapest counts as the earliest copy.
-- **Per-weapon prices** are added when the list says how many. When it doesn't, the page says so instead of comparing.
+- **Per-weapon prices** are added when the list says how many. A written loadout without the paid weapon has none of it. With no loadout, the page says the number is unknown instead of comparing.
 - **Leaders.** A leader whose possible squads differ stays unattached until the player picks one. Squads written the same way are interchangeable, so nothing is asked. "leading the 20 Boyz" is still read.
 - **Two units on one line.** A price at the end covers both, so the split drops it.
 - **Squad sizes in real exports.** Special models on their own lines are counted, which closes the Kabalite Warriors gap. If some model rows have no number, or a name the datasheet lacks, the header's count or the datasheet's size is used.
