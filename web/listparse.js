@@ -92,7 +92,7 @@
   }
   function parse(rules, text, game = "40k", opts = {}) {
     text = deGerman(text);
-    const res = {found: [], missed: [], loose: [], dets: [], disposition: null, faction: null};
+    const res = {game, found: [], missed: [], loose: [], dets: [], disposition: null, faction: null};
     if (!rules || !String(text || "").trim()) return res;
     const idx = buildIndex(rules), dn = detNames(rules, game), dispo = opts.missions || [];
     const allyIdx = (opts.allies || []).filter(Boolean).map(r => ({faction: r.faction, idx: buildIndex(r)}));
@@ -263,7 +263,7 @@
   function summary(res) {
     const byG = {}, solo = [];
     res.found.forEach(e => e.group != null ? (byG[e.group] ||= []).push(e) : solo.push(e));
-    const one = e => `${e.models > 1 ? e.models + "x " : ""}${e.unit.name}${e.warlord ? " (Warlord)" : ""}${e.enh ? " [Enhancement: " + e.enh + "]" : ""}${e.wargear.length ? " — " + e.wargear.slice(0, 8).join(", ") : ""}`;
+    const one = e => `${e.models > 1 ? e.models + "x " : ""}${e.unit.name}${e.warlord ? (res.game === "aos" ? " (General)" : " (Warlord)") : ""}${e.enh ? " [Enhancement: " + e.enh + "]" : ""}${e.wargear.length ? " — " + e.wargear.slice(0, 8).join(", ") : ""}`;
     return [
       ...Object.values(byG).map(g => "Attached unit: " + g.filter(e => e.role !== "bodyguard").map(one).join(" + ") + " leading " + g.filter(e => e.role === "bodyguard").map(one).join(" + ")),
       ...solo.map(one)

@@ -16,7 +16,7 @@ const index = {
 const units = {
   ORK:[boyz,{...leader,name:"Nazdreg",leads:["Meganobz"]},{...termies,name:"Meganobz"},unit("Gretchin",{n:10,pts:40})],
   NEC:[{...gunline,name:"Immortals"},unit("Canoptek Wraiths",{n:6})],
-  IJ:[{...aos.knights,name:"Gore-gruntas"}],KB:[aos.archers],SB:[{...aos.knights,name:"Blood Knights"}]
+  IJ:[{...aos.knights,name:"Gore-gruntas"},{...aos.knights,name:"Kragnos, the End of Empires"}],KB:[aos.archers],SB:[{...aos.knights,name:"Blood Knights"}]
 };
 const rules = {"rules/index.json":index};
 for (const [game,info] of Object.entries(index)) {
@@ -112,11 +112,17 @@ async function run(late){
     q("[data-course-army=necrons]").click();
     assert.ok(q("#game-course [data-course-commit]"));
     await w.setGame("aos");
+    assert.match(q("#ua").textContent,/General/);
+    assert.doesNotMatch(q("#ua").textContent,/Warlord/);
+    assert.doesNotMatch(q("#rb").placeholder,/Terminator|Impulsor/);
+    assert.match(q("#ua [title*='Herald']").title,/AoS/);
+    assert.doesNotMatch(q("#call").textContent,/leans [^%]+49% to 49%/);
     assert.equal(q("#game-course [data-course-commit]"),null);
     assert.deepEqual(packs(),["orruks","soulblight"]);
     assert.doesNotMatch(banner(),/Battlefield Dominance/);
     assert.equal(q("#pip-load-a").hidden,true);
     await w.setGame("40k");
+    assert.match(q("#ra").placeholder,/Impulsor/);
     assert.deepEqual(packs(),["necrons","orks"]);
     assert.match(banner(),/Orks plays Battlefield Dominance, Necrons plays Battlefield Dominance/);
     if(!late){

@@ -1258,7 +1258,9 @@ function unitShareChip(f, name, short) {
   const s = unitShare(f, name), w = unitShareWorld(f, name);
   let out = "";
   if (s) {
-    const tip = `${s.n} of ${s.of} ${f} lists from Tabletop Herald 11th-edition events in Germany include ${name}${s.of < 20 ? " (small sample)" : ""}`;
+    const dataSource = typeof UR !== "undefined" && UR.freqs?.[GAME]?.source;
+    const source = dataSource ? String(dataSource).split(", collected")[0] : (GAME === "aos" ? "Age of Sigmar tournament lists" : "40K tournament lists");
+    const tip = `${s.n} of ${s.of} ${f} lists from ${source} include ${name}${s.of < 20 ? " (small sample)" : ""}`;
     out += `<span class="chip j" title="${esc(tip)}">${short ? s.pct + "%" : `In ${s.pct}% of ${s.of} tournament lists`}</span>`;
   }
   if (w) {
@@ -1268,7 +1270,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -1981,7 +1983,10 @@ function render() {
     bar[2].style.flexBasis = (eb * 100) + "%"; bar[2].textContent = pct(eb);
     const conf = Math.max(r.pdec, 1 - r.pdec), bd = band(conf), favA = ea >= eb;
     const WC = WORLD_CHECK[GAME];
-    if (useW) {
+    if (pct(ea) === pct(eb)) {
+      $("#call").innerHTML = `<b>Even game</b> at this precision. Each side shows ${pct(ea)} to win and the draw chance is ${pct(ed)}.`;
+      if (useW) $("#vnote").textContent = "Worldwide faction history, with any selected skill adjustment.";
+    } else if (useW) {
       const favA = ea >= eb, h = wfc.h;
       $("#call").innerHTML = s.fa === s.fb && !wfc.sk ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
       $("#vnote").textContent = `Forecast from worldwide results (${worldPeriod(GAME, WORLD_SYNC[GAME])}; ${WORLD_SYNC[GAME].events.toLocaleString()} events): the head-to-head win rate, pulled toward each army's overall win rate when there are few games. Tested on ${WC.n.toLocaleString()} German games it never saw, it picked ${pct(WC.acc)} of winners (the German army model: ${pct(WC.acc_army)}). Assumes evenly matched players; who plays still matters most.`;
@@ -2202,6 +2207,9 @@ async function setGame(g) {
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
   const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
+  for (const id of ["#ra", "#rb"]) $(id).placeholder = g === "aos"
+    ? "Where will each unit start? For example, Blood Knights on the table and a unit in reserve under its deployment ability."
+    : "Terminators with the Captain in Deep Strike, Incursors in the Impulsor";
   const sub = (id, a, b) => { const e = $(id); if (e) e.textContent = g === "aos" ? b : a; };
   sub("#rip-sub", "Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries", "strike order, charges and turn-1 reach, wards and mortal damage, reserves, battle formation, battleplan, battle tactics");
   sub("#ab-sub", "roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps", "roles, points efficiency, kill pieces, durability, threat ranges, unit swaps");
