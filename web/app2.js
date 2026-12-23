@@ -46,7 +46,7 @@ THE ANALYSIS TO CONVERT:
 ${analysis}
 
 Reply with only one JSON object of this shape:
-{"forecast":{"winner":"A"|"B","p_a":0.55,"p_b":0.42,"p_draw":0.03,"adjustments":[{"points_for_a":5,"why":"<reason with tag>"}]},
+{"forecast":{"winner":"A"|"B"|"draw","p_a":0.55,"p_b":0.42,"p_draw":0.03,"adjustments":[{"points_for_a":5,"why":"<reason with tag>"}]},
  "moves":[{"round":0,"side":"A","phase":"Deployment","unit":"<unit name>","action":"<what to do, one line>","target":"<enemy unit or empty>","objective":"<objective/board area or empty>",
    "purpose":"<why this move wins the game, one sentence>","reasoning":"<2-4 sentences of the analytical case, citing stats or mission rules>",
    "alternatives":[{"option":"<other move>","why_not":"<why it is worse here>"}],
@@ -66,7 +66,7 @@ RULES
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
 - An attached unit (bodyguard plus its characters) is one target: name the bodyguard to aim at the unit, and name the CHARACTER only when Precision weapons pick it out or everything in front of it dies first. The page resolves the whole attached unit either way.
 - "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
-- Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
+- Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the most probable result among A, draw and B. The three probabilities sum to 1.
 - "score_after": omit numerical cumulative scores. The tactical planner requires observed scoring facts, and a hypothetical plan cannot adjudicate them.
 - "ranked_moves": copy the analysis's "Ranked moves" section: for each side, round 0 twice (decision "Deployment" and "Reserves") and rounds 1-5 once each, 2-4 options per decision from likeliest to least likely. "p" is the chance that player chooses it (judgement; at most 1.0 in total per decision). Exactly one option per decision has "recommended": true (Pip's pick, the one marked ★). "units": roster references from the list above. "candidate": the MOVE CANDIDATES id the analysis gave, or "".
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game). Its "identity" is the exception: how that list functions in any matchup, from its own units and LIST PROFILE, without mentioning the opponent.
@@ -335,6 +335,10 @@ async function buildPlan(s, analysis, evidence = null) {
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
     else if (!s.benchmark && priorModel) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
     if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source=s.benchmark?"Pip, rules-only judgement":"Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
+    for (const fc of [PLAN.forecast_data,PLAN.forecast]) {
+      const pick = threeWay(fc)?.pick;
+      if (pick) fc.winner = pick;
+    }
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { PLAN.game_plans = j.game_plans; GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
@@ -397,7 +401,12 @@ async function lockForecast() {
   } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 
-function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}` : "—"; }
+function forecastText(fc, s) {
+  if (!fc || fc.p_a==null) return "—";
+  const three=threeWay(fc);
+  return `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}`+
+    (three ? " · Draw "+pct(fc.p_draw)+" · "+(three.pick ? "Pick "+three.pick : "Tied forecast") : "");
+}
 function renderForecastLine() {
   const el = $("#fcline"); if (!el || !PLAN) return;
   const s = PLAN.setup, f = PLAN.forecast, d = PLAN.forecast_data, adj = (f && Array.isArray(f.adjustments)) ? f.adjustments : [];
@@ -1017,12 +1026,17 @@ function renderLedger() {
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
     const s = f.setup || {}, fc = f.forecast || {};
     const matching = gradingOptions(f);
+    const wp = f.predictions?.find(p => p.type==="winner");
+    const result = wp && gradeOf(f.id,wp.id)?.actual;
     const gopts = `<option value="">${matching.length ? "Choose a matching game and side…" : "No matching game"}</option>`+
       matching.map(row=>`<option value="${esc(row.key)}" ${gradingChoices.get(f.id)===row.key?"selected":""}>${esc(row.label)}</option>`).join("");
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
-      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
+      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${forecastText(fc,s)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}${typeof WHSavedItems !== "undefined" && WHSavedItems.canRemove("forecasts", f.id) ? WHSavedItems.button("forecasts", f.id, f.id) : ""}
       <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts}</select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
+      ${wp ? `<label>Actual result in forecast order<select data-result="${esc(f.id)}">
+        <option value="">Unknown</option>${["A","draw","B"].map(k=>`<option value="${k}" ${result===k?"selected":""}>${k==="draw"?"Draw":k+" · "+esc(k==="A"?s.fa:s.fb)}</option>`).join("")}
+      </select></label>` : ""}
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
       <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
       ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
@@ -1041,34 +1055,70 @@ function renderLedger() {
       return;
     }
     const same = selected && old?.replay?.revisionId===selected.ref.revisionId && old.replay.armyA===selected.ref.armyA;
-    saveGrade(fid,{[pid]:{outcome:sel.value||null,by:"you",replay:selected?.ref,evidence:same?old.evidence||"":""}});
+    const actual = selected && f.predictions?.some(p => p.id===pid && p.type==="winner") ?
+      actualOutcome(selected) || (same && old.actual) || null : null;
+    saveGrade(fid,{[pid]:{outcome:sel.value||null,actual,by:"you",replay:selected?.ref,evidence:same?old.evidence||"":""}});
+  });
+  document.querySelectorAll("[data-result]").forEach(sel => sel.onchange=()=>{
+    const fid=sel.dataset.result, f=FORECASTS.find(row=>row.id===fid);
+    const selected=selectedGrade(f), wp=f.predictions.find(p=>p.type==="winner");
+    const actual=sel.value, verified=selected && actualOutcome(selected);
+    if (!selected || (actual && verified && actual!==verified)) {
+      sel.value=gradeOf(fid,wp.id)?.actual||"";
+      document.querySelector(`[data-gs="${fid}"]`).textContent=selected ?
+        "That result conflicts with the verified score. Check the game and side mapping." :
+        "Choose a matching game and side first.";
+      return;
+    }
+    const pick=threeWay(f.forecast)?.pick;
+    const outcome=!actual ? null : !pick ? "untestable" : actual===pick ? "hit" : "miss";
+    saveGrade(fid,{[wp.id]:{actual,outcome,by:"you",replay:selected.ref,evidence:"Recorded result · "+actual}});
   });
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
   if (typeof renderSimChecks === "function") renderSimChecks();
 }
-function winnerOutcomes() { // actual result of each locked forecast whose winner prediction has been graded
-  const out = [];
+function actualOutcome(selected) {
+  const final=selected.record.final;
+  if (final?.verified!==true) return null;
+  if (final.winner==="draw") return "draw";
+  if (!["A","B"].includes(final.winner)) return null;
+  return final.winner===selected.ref.armyA ? "A" : "B";
+}
+function threeWay(fc,actual) {
+  const values=[fc?.p_a,fc?.p_draw,fc?.p_b], keys=["A","draw","B"];
+  if (!values.every(v=>Number.isFinite(v) && v>=0 && v<=1) ||
+      Math.abs(values.reduce((a,b)=>a+b,0)-1)>1e-6) return null;
+  const best=keys.filter((key,i)=>values[i]===Math.max(...values));
+  const pick=best.length===1 ? best[0] : null;
+  const score=keys.includes(actual) ? values.reduce((total,p,i)=>total+(p-Number(keys[i]===actual))**2,0) : null;
+  return {pick,score};
+}
+function winnerOutcomes() {
+  const rows=[];
   for (const f of FORECASTS) {
-    const fc = f.forecast || {}; if (fc.p_a == null || !fc.winner) continue;
-    const wp = (f.predictions || []).find(p => p.type === "winner") || (f.predictions || []).find(p => /\bwin(s|ner)?\b/i.test(p.statement || ""));
-    const g = wp && gradeOf(f.id, wp.id); if (!g || !["hit", "miss"].includes(g.outcome)) continue;
-    const aWon = (fc.winner === "A") === (g.outcome === "hit") ? 1 : 0;
-    out.push({f, aWon, pip: fc.source === "Pip, list-adjusted" ? fc.p_a : null, data: f.forecast_data ? f.forecast_data.p_a : (fc.source === "data model" ? fc.p_a : null), list: f.forecast_list ? f.forecast_list.p_a : null});
+    const wp=f.predictions?.find(p=>p.type==="winner");
+    const actual=wp && gradeOf(f.id,wp.id)?.actual;
+    if (!["A","draw","B"].includes(actual)) continue;
+    const pip=f.forecast?.source==="Pip, list-adjusted" ? threeWay(f.forecast,actual) : null;
+    const data=threeWay(f.forecast_data,actual);
+    if (pip && data) rows.push({actual,pip,data});
   }
-  return out;
+  return rows;
 }
 function renderWinnerCompare() {
-  const el = $("#lwin"); if (!el) return;
-  const rows = winnerOutcomes(), both = rows.filter(r => r.pip != null && r.data != null);
-  const br = (a, k) => a.length ? (a.reduce((t, r) => t + (r[k] - r.aWon) ** 2, 0) / a.length) : null;
-  const right = (a, k) => a.filter(r => (r[k] >= 0.5) === !!r.aWon).length;
-  el.innerHTML = both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked winner</th><th class="num">Brier</th></tr></thead><tbody>
-    <tr><td>Tournament data only</td><td class="num">${both.length}</td><td class="num">${right(both, "data")} / ${both.length}</td><td class="num">${br(both, "data").toFixed(3)}</td></tr>
-    <tr><td>Pip, adjusted for the lists</td><td class="num">${both.length}</td><td class="num">${right(both, "pip")} / ${both.length}</td><td class="num">${br(both, "pip").toFixed(3)}</td></tr>
-    ${both.filter(r => r.list != null).length ? (() => { const L = both.filter(r => r.list != null); return `<tr><td>Page list estimate</td><td class="num">${L.length}</td><td class="num">${right(L, "list")} / ${L.length}</td><td class="num">${br(L, "list").toFixed(3)}</td></tr>`; })() : ""}</tbody></table>
-    <p class="src">Lower Brier is better. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
-    : `<p class="empty">No graded games with both forecasts yet. Each new locked forecast stores both; once its winner prediction is graded it shows up here.</p>`;
+  const el=$("#lwin"); if (!el) return;
+  const rows=winnerOutcomes();
+  function line(key,label) {
+    const picks=rows.filter(r=>r[key].pick);
+    const right=picks.filter(r=>r[key].pick===r.actual).length;
+    const score=rows.reduce((sum,r)=>sum+r[key].score,0)/rows.length;
+    return `<tr><td>${label}</td><td class="num">${rows.length}</td><td class="num">${right} / ${picks.length}</td><td class="num">${score.toFixed(3)}</td></tr>`;
+  }
+  el.innerHTML=rows.length ? `<table><thead><tr><th>Forecast</th><th>Games</th><th>Correct picks</th><th>3-way Brier</th></tr></thead>
+    <tbody>${line("data","Tournament data")}${line("pip","Pip, list-adjusted")}</tbody></table>
+    <p class="src">A win, draw and B win each contribute squared probability error. Lower is better (0 to 2). Tied picks count only for the score. ${rows.length<30?"Fewer than 30 games. Treat differences cautiously.":""}</p>`
+    : '<p class="empty">Record an explicit result for a game with both three-way forecasts. Older right or wrong grades alone cannot identify a draw.</p>';
 }
 async function saveGrade(fid, items) {
   const db = await DBP; if (!db) return;
@@ -1101,7 +1151,7 @@ Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untes
     const j = await sample.json(prompt, {modelTier: "complex", cache: false});
     if (selectedGrade(f)?.key!==selected.key) throw Error("The selected replay changed. Choose it again.");
     const items = {};
-    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by:"Claude",replay:selected.ref}; }
+    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by:"Claude",replay:selected.ref,actual:p.type==="winner"?actualOutcome(selected):null}; }
     await saveGrade(fid, items);
     document.querySelector(`[data-gs="${fid}"]`).textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }

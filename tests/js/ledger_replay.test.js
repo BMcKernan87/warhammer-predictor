@@ -45,3 +45,24 @@ test("mirror matches require choosing an orientation even for manual grading",as
   choose("[data-g]",2);choose("[data-o]",2);await new Promise(r=>setImmediate(r));
   assert.equal(writes[0].items.winner.replay.armyA,"B");
 });
+
+test("three-way scores preserve verified draws, explicit reversals and side symmetry",async t=>{
+  const {set,choose,winnerOutcomes,gradeWithClaude,writes,$}=ledger(t);
+  const odds={p_a:.48,p_draw:.05,p_b:.47,source:"Pip, list-adjusted"};
+  const f={...forecast,forecast:odds,forecast_data:{...odds,source:"data model"}};
+  set(f,[record],{f:{items:{winner:{outcome:"miss"}}}});
+  assert.equal(winnerOutcomes().length,0);
+  choose("[data-g]",1);await gradeWithClaude("f");
+  assert.equal(writes[0].items.winner.actual,"B");
+  assert.equal(winnerOutcomes()[0].pip.pick,"A");
+  const original=winnerOutcomes()[0].pip.score;
+  set({...f,forecast:{...odds,p_a:.47,p_b:.48}},[record],{f:{items:{winner:{actual:"A"}}}});
+  assert.ok(Math.abs(winnerOutcomes()[0].pip.score-original)<1e-12);
+  set(f,[{...record,final:{winner:"draw",verified:true}}]);
+  choose("[data-g]",1);await gradeWithClaude("f");
+  const row=winnerOutcomes()[0];
+  assert.equal(row.actual,"draw");
+  assert.equal(row.pip.score,.48**2+.95**2+.47**2);
+  assert.equal($("[data-result]").value,"draw");
+  choose("[data-result]",1);assert.equal($("[data-result]").value,"draw");
+});
