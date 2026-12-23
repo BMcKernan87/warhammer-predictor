@@ -114,16 +114,44 @@ function urLoadout(u, n, entry) {
   }
   if (!counts.size && !listed.size) ws.forEach(w => counts.set(w.name, n));
   if (listed.size) {
-    // a listed weapon the loadout doesn't have replaces the one the options text names ("... have their Storm Bolter replaced with 1 Assault Cannon")
+    // Work in equipment slots, then project the resolved quantity onto every profile.
+    // A listed default is the quantity remaining after swaps. Never subtract swaps twice.
     const base = x => norm(String(x).split(/\s+[–-]\s+|:\s+/)[0]);
-    const opts = (u.options || []).map(o => String(o)).filter(o => /replaced with/i.test(o));
-    const done = new Set();
-    for (const [w, k] of listed) {
-      if (counts.has(w)) { counts.set(w, Math.max(counts.get(w), Math.min(k, n))); continue; }
-      counts.set(w, Math.min(k, n));
-      if (done.has(base(w))) continue; done.add(base(w)); // "Multi-melta" and "Multi-melta – Hunter" are one gun
-      const o = opts.find(o => norm(o.split(/replaced with/i)[1] || "").includes(base(w)));
-      if (o) for (const d of [...counts.keys()]) if (d !== w && !listed.has(d) && norm(o.split(/replaced with/i)[0]).includes(base(d))) counts.set(d, Math.max(0, counts.get(d) - k));
+    const slots = new Map();
+    for (const w of ws) {
+      const key = base(w.name);
+      if (!slots.has(key)) slots.set(key, {names: new Set(), initial: 0, named: 0, removed: 0});
+      const slot = slots.get(key);
+      slot.names.add(w.name);
+      slot.initial = Math.max(slot.initial, counts.get(w.name) || 0);
+      slot.named = Math.max(slot.named, listed.get(w.name) || 0);
+    }
+    // Match whole weapon names, longest first, so "heavy rifle" does not also consume "rifle".
+    const keys = [...slots.keys()].filter(Boolean).sort((a,b) => b.length - a.length);
+    const mentions = text => {
+      let rest = " " + norm(text) + " ";
+      return keys.filter(key => {
+        const phrase = [" " + key + " ", " " + key + "s "].find(s => rest.includes(s));
+        if (!phrase) return false;
+        rest = rest.replaceAll(phrase, " ");
+        return true;
+      });
+    };
+    const replacements = new Map();
+    for (const option of u.options || []) {
+      const m = String(option).match(/^(.*?)\breplaced with\s+(.+)$/i) || String(option).match(/\breplace\s+(.+?)\s+with\s+(.+)$/i);
+      if (!m) continue; // Equipment carried in addition leaves the default slot intact.
+      const previous = mentions(m[1]).filter(key => slots.get(key).initial);
+      for (const key of mentions(m[2])) if (!replacements.has(key)) replacements.set(key, previous);
+    }
+    for (const [key, previous] of replacements) {
+      const slot = slots.get(key), added = Math.max(0, slot.named - slot.initial);
+      for (const old of previous) slots.get(old).removed += added;
+    }
+    for (const {names, initial, named, removed} of slots.values()) {
+      const remaining = Math.max(0, initial - removed);
+      const quantity = named ? Math.min(named, removed ? remaining : Math.max(initial, n)) : remaining;
+      for (const name of names) counts.set(name, quantity);
     }
     for (const [w, c] of [...counts]) if (!c) counts.delete(w);
   }
