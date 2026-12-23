@@ -1843,7 +1843,7 @@ let TRADE=null;
 function trRender(){
   const h=$("#tp-trade"),v=AC?.view?.();if(!h)return;if(!TRADE||!v||TRADE.game!==GAME){h.hidden=true;return;}
   const pair=v.names.att+"|"+v.names.tgt+"|"+v.mode;if(TRADE.pair&&TRADE.pair!==pair){TRADE.dist="";TRADE.sees="";}TRADE.pair=pair;
-  WHTradeTest.render(h,v,TRADE,(k,x)=>{if(k==="close"){TRADE=null;h.hidden=true;return;}if(k==="cover"){AC.cover(x);return;}TRADE[k]=x;trRender();h.querySelector(`[data-tr=${k}]`)?.focus({preventScroll:true});});
+  WHTradeTest.render(h,v,TRADE,(k,x)=>{if(k==="close"){TRADE=null;h.hidden=true;AC.draw();return;}if(k==="cover"){AC.cover(x);return;}TRADE[k]=x;AC.draw();h.querySelector(`[data-tr=${k}]`)?.focus({preventScroll:true});});
 }
 function testTrade(d){
   location.hash="#tactics";tpSub("attack");
@@ -1853,8 +1853,8 @@ function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
   const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();if(!on){$("#tp-attack").innerHTML='<p class="src">The attack calculator needs the rules data for this game.</p>';return;}if(w.hidden)return;
   if(ACG!==GAME){AC=null;ACG=GAME;}
-  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{},drawn:trRender};},esc);
-  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},drawn:trRender};},esc);
+  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{},trade:TRADE?.game===GAME?TRADE:null,drawn:trRender};},esc);
+  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},trade:TRADE?.game===GAME?TRADE:null,drawn:trRender};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
 // Tactics tab: which lists the planner and calculator are using (matched on the Matchup tab)
@@ -2087,6 +2087,7 @@ async function refreshMatches() {
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
   for(const side of ["a","b"])reconcileImport(side,s,MATCH[side]);
+  globalThis.WHGauntlet?.refresh?.();
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();

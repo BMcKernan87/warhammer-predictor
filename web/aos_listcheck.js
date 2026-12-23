@@ -46,26 +46,36 @@
     if(faction&&up(faction)===L)return true;
     return [...kws(unit),...profileWords(unit)].some(k=>k===L||sing(k)===ls);
   }
-  // assign the regiment's units to the leader's options, respecting each option's maximum (small backtracking)
-  function assign(units,opts,faction){
+  // Each unit fills exactly one slot. Drafts in the list creator can leave slots open.
+  function assign(units,opts,faction,{partial=false}={}){
     const used=opts.map(()=>0),pick=new Array(units.length).fill(-1);
-    const go=i=>{if(i===units.length)return true;
-      const cand=opts.map((o,k)=>k).filter(k=>fits(units[i],opts[k],faction)&&used[k]<opts[k].max);
-      for(const k of cand){used[k]++;pick[i]=k;if(go(i+1))return true;used[k]--;}
-      pick[i]=-1;return false;};
-    if(go(0))return {ok:true,pick};
-    // report the units that fit no option at all, or the option that is over its limit
-    const none=units.filter(u=>!opts.some(o=>fits(u,o,faction)));
-    return {ok:false,none,limited:none.length?null:opts.filter(o=>o.max<Infinity).map(o=>({o,n:units.filter(u=>fits(u,o,faction)).length})).filter(x=>x.n>x.o.max)};
+    const choices=units.map(u=>opts.flatMap((o,k)=>fits(u,o,faction)?[k]:[]));
+    const counts=opts.map((o,k)=>({o,n:choices.filter(c=>c.includes(k)).length}));
+    const none=units.filter((u,i)=>!choices[i].length);
+    const missing=partial?[]:counts.filter(x=>x.n<x.o.min);
+    const go=i=>{
+      if(!partial&&opts.reduce((n,o,k)=>n+Math.max(0,(o.min||0)-used[k]),0)>units.length-i)return false;
+      if(i===units.length)return true;
+      for(const k of choices[i]){
+        if(used[k]>=opts[k].max)continue;
+        used[k]++;pick[i]=k;
+        if(go(i+1))return true;
+        used[k]--;
+      }
+      pick[i]=-1;return false;
+    };
+    if(!none.length&&!missing.length&&go(0))return {ok:true,pick};
+    return {ok:false,none,missing,limited:none.length?null:counts.filter(x=>x.n>x.o.max)};
   }
 
   function check(found,rules,opts={}){
     const issues=[],notes=[],faction=opts.faction||(rules&&rules.faction)||"";
     const list=(found||[]).filter(e=>e&&e.unit);
     if(!list.length)return {version:VERSION,issues,notes,regiments:[],auxiliary:0,surcharge:0};
-    const marked=list.some(e=>e.regiment!=null&&e.regiment!==undefined);
-    const regs=new Map();for(const e of list)if(typeof e.regiment==="number")(regs.get(e.regiment)||regs.set(e.regiment,[]).get(e.regiment)).push(e);
-    const aux=list.filter(e=>e.regiment==="aux"),ror=list.filter(e=>e.regiment==="ror");
+    const fielded=list.filter(e=>!isStatic(e.unit));
+    const marked=fielded.some(e=>e.regiment!=null);
+    const regs=new Map();for(const e of fielded)if(typeof e.regiment==="number")(regs.get(e.regiment)||regs.set(e.regiment,[]).get(e.regiment)).push(e);
+    const aux=fielded.filter(e=>e.regiment==="aux"),ror=fielded.filter(e=>e.regiment==="ror");
     const generals=list.filter(e=>e.warlord);
     // ---- the general
     if(!generals.length)notes.push("No general marked in the list.");
@@ -78,25 +88,27 @@
     const out=[];
     if(!marked)notes.push("Regiments are not marked in the list (no \"Regiment 1\" style headers), so regiment rules were not checked.");
     else{
+      for(const e of fielded)if(e.regiment==null)issues.push(`${e.models>1?e.models+" ":""}${e.unit.name} has no placement. Move the unit under a regiment header or list it under Auxiliary Units.`);
       if(regs.size<1)issues.push("No regiment: an army needs at least 1.");
       if(regs.size>5)issues.push(`${regs.size} regiments: at most 5.`);
       for(const [n,es] of [...regs.entries()].sort((a,b)=>a[0]-b[0])){
-        const units=es.filter(e=>!isStatic(e.unit)),heroes=units.filter(e=>isHero(e.unit));
+        const units=es,heroes=units.filter(e=>isHero(e.unit));
         const leader=heroes[0]||null,general=es.some(e=>e.warlord);
         const rest=units.filter(e=>e!==leader),limit=general?4:3;
         const R={n,leader:leader?leader.unit.name:null,general,units:rest.map(e=>e.unit.name),limit};
         out.push(R);
         if(!leader){issues.push(`Regiment ${n} has no HERO to lead it.`);continue;}
-        if(rest.length>limit)issues.push(`Regiment ${n} (${leader.unit.name}) has ${rest.length} units; at most ${limit}${general?" in the general's regiment":""}.`);
+        if(rest.length>limit){issues.push(`Regiment ${n} (${leader.unit.name}) has ${rest.length} units; at most ${limit}${general?" in the general's regiment":""}.`);continue;}
         // a combined army (Orruk Warclans) can hold the same HERO once per sub-faction with different options: any one may lead
         const alts=[leader.unit,...((rules&&rules.units)||[]).filter(u=>u!==leader.unit&&u.name===leader.unit.name)].filter(u=>options(u).length);
         if(!alts.length){notes.push(`${leader.unit.name}: its regiment options are not in the rules data, so its units were not checked.`);continue;}
         let A=null,O=null;for(const L of alts){const o=options(L),a=assign(rest.map(e=>e.unit),o,faction);if(!A||a.ok){A=a;O=o;}if(a.ok)break;}
         if(!A.ok){
           if(A.none.length)for(const u of A.none)issues.push(isHero(u)?`${u.name} is a HERO in ${leader.unit.name}'s regiment, and that regiment can't take it; it needs its own regiment.`:`${u.name} can't join ${leader.unit.name}'s regiment (it takes ${O.map(o=>(o.max===Infinity?"any ":o.min+"-"+o.max+" ")+o.label).join(", ")}).`);
-          else for(const x of A.limited||[])issues.push(`${leader.unit.name}'s regiment can take at most ${x.o.max} ${x.o.label}; the list has ${x.n}.`);
+          for(const {o} of A.missing)issues.push(`${leader.unit.name}'s regiment must include ${o.required?"":"at least "+o.min+" "}${o.label}.`);
+          if(!A.none.length&&!A.missing.length&&!A.limited.length)issues.push(`${leader.unit.name}'s regiment needs separate units for each required slot (${O.filter(o=>o.min).map(o=>o.min+" "+o.label).join(", ")}).`);
+          for(const x of A.limited||[])issues.push(`${leader.unit.name}'s regiment can take at most ${x.o.max} ${x.o.label}; the list has ${x.n}.`);
         }
-        for(const o of O)if(o.required&&!rest.some(e=>fits(e.unit,o,faction)))issues.push(`${leader.unit.name}'s regiment must include ${o.label}.`);
       }
       for(const g of generals)if(typeof g.regiment!=="number")issues.push(`The general (${g.unit.name}) must lead a regiment.`);
       else{const R=out.find(r=>r.n===g.regiment);if(R&&R.leader!==g.unit.name)issues.push(`The general (${g.unit.name}) must lead its regiment, not join ${R.leader}'s.`);}
