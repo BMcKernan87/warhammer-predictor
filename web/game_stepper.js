@@ -94,10 +94,24 @@
     if (!at || !records) return null;
     return {...records.identity(g), mapRevision, eventId:list[at].eventId, cutoffId:list[at-1].eventId};
   }
-  const norm = s => str(s, 200).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  function matches(guess, actual) {
-    const a = norm(guess), b = norm(actual);
-    return !!a && !!b && (a === b || a.includes(b) || b.includes(a));
+  const aliases = new Map([["meganobz with nazdreg","meganobz"]]);
+  function norm(value) {
+    const key = str(value,200).toLowerCase().replace(/^\d+\s*x?\s+/,"")
+      .replace(/\s*(?:[x×]\s*\d+|\(\d+\))$/,"").replace(/[^a-z0-9]+/g," ").trim();
+    return aliases.get(key) || key;
+  }
+  const matches = (guess,actual) => !!norm(guess) && norm(guess) === norm(actual);
+  // Badges refer to the already visible board, never identities from a later event.
+  function guessUnits(visible,side) {
+    if (!visible.frame) return (visible.choices[side] || []).map(name => ({id:name,name,label:name}));
+    return visible.frame.units.map((u,i) => ({...u,label:"#"+(i+1)+" · "+u.name})).filter(u => u.side===side);
+  }
+  function gradeGuess(visible,action,pick) {
+    const choices = guessUnits(visible,action.side);
+    if (!choices.some(u => u.id===pick)) return null;
+    const id = action.spatial?.unitId;
+    const actual = choices.filter(u => id ? u.id===id : matches(u.name,action.unit));
+    return actual.length===1 ? actual[0].id===pick : null;
   }
   function label(g, k) { return k ? str(g?.armies?.[k]?.faction, 60) || "Army " + k : "Both armies"; }
 
@@ -227,10 +241,10 @@
         ${s.result ? `<p><b>Result</b> · ${esc(s.result)}</p>` : ""}${s.ts ? `<p class="src">${guide && practice ? "Transcript time "+esc(s.ts) : timestamp(s,g)}</p>` : ""}`;
     }
     function guessCard(s) {
-      const options = allowed.choices[s.side] || [];
+      const options = guessUnits(allowed,s.side);
       return `<h4>Next · ${s.round ? "Round " + s.round : "Before the game"} · ${who(s.side) || "Side not stated"} · ${esc(s.phase)}</h4>
         <p>Which unit acts next, and what does it do?</p>
-        <label>Unit<select data-step-unit><option value="">Pick a unit</option>${options.map(u => `<option>${esc(u)}</option>`).join("")}<option value="?">Something else</option></select></label>
+        <label>Unit<select data-step-unit><option value="">Pick a unit</option>${options.map(u => `<option value="${esc(u.id)}">${esc(u.label)}</option>`).join("")}<option value="?">Something else</option></select></label>
         <label>What it does<input data-step-plan maxlength="200" placeholder="Moves onto, shoots, charges…"></label>
         <div class="coach-bar"><button type="button" class="go sm" data-step-reveal>Show the move</button></div>`;
     }
@@ -482,10 +496,14 @@
     }
     function reveal() {
       const s = list[pending], pick = body.querySelector("[data-step-unit]").value;
-      if (pick && pick !== "?") { tally.tried++; if (matches(pick, s.unit)) tally.unit++; }
+      const chosen = guessUnits(allowed,s.side).find(u => u.id===pick);
+      const correct = gradeGuess(allowed,s,pick);
+      if (correct !== null) { tally.tried++; if (correct) tally.unit++; }
+      const verdict = !chosen ? "No unit picked." : correct === null ? "Ungraded · The record does not identify a unique visible squad." :
+        correct ? "You named the unit." : "Not the unit you picked (" + esc(chosen.label) + ").";
       const plan = body.querySelector("[data-step-plan]").value.trim();
       i = pending; pending = null; draw(false);
-      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${pick && pick !== "?" ? (matches(pick, s.unit) ? "You named the unit." : "Not the unit you picked (" + esc(pick) + ").") : "No unit picked."}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
+      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
       box.focus({preventScroll: true});
     }
     function go(to, auto = false) {

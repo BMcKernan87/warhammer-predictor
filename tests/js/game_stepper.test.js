@@ -145,3 +145,27 @@ test("opening the replay does not announce future reserve arrival rounds", () =>
   w.WHGameStepper.render(el, g);
   assert.doesNotMatch(el.querySelector("[data-step-body]").textContent, /arrives round/);
 });
+
+test("a guess uses a visible squad badge and ambiguous transcript actors are ungraded",t=>{
+  assert.equal(S.matches("Boyz","Beast Snagga Boyz"),false);
+  assert.equal(S.matches("Warboss","Warboss in Mega Armour"),false);
+  const {window:w}=new JSDOM("<div id='h'></div>",{runScripts:"outside-only"});
+  t.after(()=>w.close());
+  for (const file of ["game_map","game_stepper"]) w.eval(fs.readFileSync(path.join(__dirname,"../../web/"+file+".js"),"utf8"));
+  const el=w.document.querySelector("#h");
+  const row={round:1,event:"moves",unit:"Immortals",side:"A"};
+  const record={game:"40k",armies:{A:{list:["Immortals","Immortals"]}},spatial:{version:1,
+    units:["left","right"].map(id=>({id,name:"Immortals",side:"A"}))},
+    events:[row,{...row,spatial:{unitId:"right"}},{...row,spatial:{unitId:"left"}}]};
+  const ui=w.WHGameStepper.render(el,record,{guess:true});
+  const choose=()=>{
+    ui.go("next");
+    const picker=el.querySelector("[data-step-unit]");
+    assert.deepEqual([...picker.options].slice(1,3).map(o=>o.textContent),["#1 · Immortals","#2 · Immortals"]);
+    picker.value="right";
+    el.querySelector("[data-step-reveal]").click();
+  };
+  choose();assert.equal(ui.tally().tried,0);assert.match(el.textContent,/Ungraded/);
+  choose();assert.equal(ui.tally().unit,1);
+  choose();assert.equal(ui.tally().tried,2);assert.equal(ui.tally().unit,1);
+});
