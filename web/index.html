@@ -491,6 +491,7 @@ fieldset.ot-pick{display:block}
         <button type="button" class="lnk" id="sa">Save as new</button>
         <button type="button" class="lnk" id="update-a" disabled>Update saved variant</button>
         <span class="src" role="status" id="sa-st"></span></div>
+      <div id="import-a" aria-live="polite" hidden></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
@@ -506,6 +507,7 @@ fieldset.ot-pick{display:block}
         <button type="button" class="lnk" id="sb">Save as new</button>
         <button type="button" class="lnk" id="update-b" disabled>Update saved variant</button>
         <span class="src" role="status" id="sb-st"></span></div>
+      <div id="import-b" aria-live="polite" hidden></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
@@ -1191,6 +1193,8 @@ function listCheck(m, side, s = state()) {
   const rs = RS[side], text = s["l" + side] || "";
   const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
   const issues = [], notes = [];
+  if(s["m"+side])notes.push("Mission · "+s["m"+side]);
+  if(s["d"+side])notes.push((GAME==="aos"?"Formation":"Detachment")+" · "+s["d"+side]);
   if (GAME === "aos") {
     // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
     const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
@@ -1924,9 +1928,9 @@ Generate from the units actually listed; do not copy any reference game's plan, 
 
 GAME: ${GAME === "aos" ? "Warhammer Age of Sigmar 4th edition" : "Warhammer 40,000 11th edition"}.
 Army A: ${s.fa}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.da) || "not given"}, mission ${s.ma || "not given"}. List:
-${s.la || "(none)"}
+${promptList(s,"a") || "(none)"}
 Army B: ${s.fb}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.db) || "not given"}, mission ${s.mb || "not given"}. List:
-${s.lb || "(none)"}
+${promptList(s,"b") || "(none)"}
 
 PARSED ROSTERS:
 Army A:
@@ -1988,9 +1992,9 @@ Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets
 async function askPlans() {
   const sample = await askFor(), st = $("#gp-status"), btn = $("#gp-go");
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
+  await refreshMatches();
   const s = state();
   if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
-  await refreshMatches();
   btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta(); if(typeof loadDeck==="function")await loadDeck(GAME); try { const X = await urBoth(); UR.keys = urKeyMaths(X); } catch (e) {}
   try {
     const j = await sample.json(gamePlanPrompt(s), {modelTier: "default"});
@@ -2002,6 +2006,63 @@ async function askPlans() {
 let RS = {};
 let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
 let LASTLIST = {a: null, b: null};
+const pastedSettings = {a:null,b:null};
+function pendingImport(side) {
+  const item=pastedSettings[side];
+  if(!item || item.kept || item.text!==$("#l"+side).value || item.faction!==$("#f"+side).value)return null;
+  const current=detVal($("#d"+side)), mission=$("#m"+side).value, diff={};
+  const key=value=>value.split(" + ").map(x=>norm(detAlias(x))).sort().join("|");
+  if(item.dets && key(current)!==key(item.dets))diff.detachment={current,pasted:item.dets};
+  if(item.mission && norm(mission)!==norm(item.mission))diff.mission={current:mission,pasted:item.mission};
+  return Object.keys(diff).length?diff:null;
+}
+function selectImported(side,item) {
+  if(item.dets){
+    const box=$("#d"+side), names=item.dets.split(" + ").map(x=>norm(detAlias(x)));
+    for(const input of box.querySelectorAll("input"))input.checked=names.includes(norm(input.value));
+    detSummary(box);
+  }
+  if(item.mission)setMission($("#m"+side),item.mission);
+}
+function showImport(side) {
+  const el=$("#import-"+side),diff=pendingImport(side);
+  el.hidden=!diff;
+  if(!diff){el.replaceChildren();return;}
+  const row=(label,x)=>x?`<div>${label} · current <b>${esc(x.current||"unspecified")}</b> · pasted <b>${esc(x.pasted)}</b></div>`:"";
+  el.innerHTML=`<div class="warn">${row(GAME==="aos"?"Formation":"Detachment",diff.detachment)}${row("Mission",diff.mission)}
+    <button type="button" class="sm" data-paste="use">Use pasted values</button>
+    <button type="button" class="sm" data-paste="keep">Keep current settings</button></div>`;
+  el.querySelectorAll("[data-paste]").forEach(button=>button.onclick=async()=>{
+    if(JSON.stringify(diff)!==JSON.stringify(pendingImport(side)))return showImport(side);
+    const item=pastedSettings[side];
+    if(button.dataset.paste==="use"){selectImported(side,item);pastedSettings[side]=null;}
+    else item.kept=true;
+    showImport(side);
+    clearMatchAdvice();
+    await refreshMatches();render();
+    $("#m"+side).focus();
+  });
+}
+function reconcileImport(side,s,m) {
+  const text=s["l"+side],old=pastedSettings[side],faction=s["f"+side];
+  if(LASTLIST[side]===null || old?.faction!==faction)pastedSettings[side]=null;
+  if(LASTLIST[side]!==null && LASTLIST[side]!==text){
+    const item={text,faction,dets:(m.dets||[]).join(" + "),mission:m.disposition};
+    // Editing a unit line does not revoke an explicit decision on unchanged headers.
+    const kept=pastedSettings[side]?.kept && old.dets===item.dets && old.mission===item.mission;
+    if(!kept)selectImported(side,{dets:s["d"+side]?"":item.dets,mission:s["m"+side]?"":item.mission});
+    pastedSettings[side]={...item,kept};
+    if(!pendingImport(side) && !kept)pastedSettings[side]=null;
+  }
+  if(pastedSettings[side]?.kept)m.importKept=true;
+  LASTLIST[side]=text;
+  showImport(side);
+}
+// Keep the user's original text intact. Setup headers already appear in the prompt from the selectors.
+function promptList(s,side){
+  const headers=new Set(MATCH[side]?.setupLines||[]);
+  return (s["l"+side]||"").split(/\r?\n/).filter(line=>!headers.has(line.trim())).join("\n").trim();
+}
 let rosterRevision=0;
 async function refreshMatches() {
   const revision=++rosterRevision;
@@ -2011,15 +2072,7 @@ async function refreshMatches() {
   if(revision!==rosterRevision) return;
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
-  // pick up detachments / force disposition written in a freshly pasted list
-  for (const side of ["a", "b"]) {
-    const m = MATCH[side];
-    if (LASTLIST[side] !== s["l" + side] && LASTLIST[side] !== null) {
-      if (m.dets.length && !detVal($("#d" + side))) { await fillDets($("#d" + side), s["f" + side], m.dets.join(" + ")); }
-      if (m.disposition && !$("#m" + side).value) $("#m" + side).value = m.disposition;
-    }
-    LASTLIST[side] = s["l" + side];
-  }
+  for(const side of ["a","b"])reconcileImport(side,s,MATCH[side]);
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
@@ -2132,11 +2185,11 @@ Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detNam
 Army B: ${s.fb}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.db) || "not specified"}; mission: ${s.mb || "not given"}.
 First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Battleplan/terrain: ${s.lay || "not given"}.
 
-ARMY A LIST (as pasted)
-${s.la || "(not provided)"}
+ARMY A LIST (setup above)
+${promptList(s,"a") || "(not provided)"}
 
-ARMY B LIST (as pasted)
-${s.lb || "(not provided)"}
+ARMY B LIST (setup above)
+${promptList(s,"b") || "(not provided)"}
 
 PARSED ROSTERS (models per unit, wargear, enhancements, attached leaders; read from the lists above)
 Army A:
@@ -2369,7 +2422,12 @@ async function boot() {
   $("#ft").addEventListener("change", render);
   $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
-  ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
+  for(const side of ["a","b"])$("#m"+side).addEventListener("change",()=>{
+    showImport(side);
+    showMatches($("#u"+side),MATCH[side],side);
+    render();
+  });
+  $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
     local: {

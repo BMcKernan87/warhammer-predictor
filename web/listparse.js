@@ -123,7 +123,7 @@
       let body = line.replace(BULLET, "").trim().replace(/[’‘`]/g, "'");
       // "Battle Formation: X" / "Detachment: X" / "Faction Terrain: X" (AoS and app exports)
       const pre = body.match(/^(battle formation|detachments?|faction terrain)\s*:\s*(.+)$/i);
-      if (pre && !isBullet) { if (/terrain/i.test(pre[1])) body = pre[2].trim(); else { const d = dn.find(x => norm(x) === norm(pre[2].replace(PTS, ""))); if (d) { if (!res.dets.includes(d)) res.dets.push(d); continue; } } }
+      if (pre && !isBullet) { if (/terrain/i.test(pre[1])) body = pre[2].trim(); else { const d = dn.find(x => norm(x) === norm(pre[2].replace(PTS, ""))); if (d) { if (!res.dets.includes(d)) res.dets.push(d); (res.setupLines ||= []).push(line); continue; } } }
       if (!isBullet && (/^\+|:$/.test(body) || skip.has(norm(body)) || body.length > 140)) { if (!/:$/.test(body)) finish(); continue; }
       // ----- detachments / disposition / faction lines -----
       // old names that a codex renamed count as the detachment they became (rules.detAliases: old -> current)
@@ -131,8 +131,9 @@
         ...Object.entries(rules.detAliases || {}).filter(([o, n]) => dn.includes(n) && norm(body).includes(norm(o))).map(([, n]) => n)])];
       const bodyNoPts = norm(body.replace(PTS, "").replace(/\d+$/, ""));
       // a unit line whose name holds a detachment's ("Terminator Assault Squad" holds "Terminator Assault") stays a unit
-      if (!isBullet && dhits.length && !(dhits.every(d => norm(d) !== bodyNoPts) && exactUnit(idx, body.replace(PTS, ""))) && (/detachment|points\)|,| and /i.test(body) || dhits.some(d => norm(d) === bodyNoPts))) { for (const d of dhits) if (!res.dets.includes(d)) res.dets.push(d); if (!/^\s*\d/.test(body)) continue; }
-      if (!isBullet && dispo.some(m => norm(m) === norm(body))) { res.disposition = dispo.find(m => norm(m) === norm(body)); continue; }
+      if (!isBullet && dhits.length && !(dhits.every(d => norm(d) !== bodyNoPts) && exactUnit(idx, body.replace(PTS, ""))) && (/detachment|points\)|,| and /i.test(body) || dhits.some(d => norm(d) === bodyNoPts))) { for (const d of dhits) if (!res.dets.includes(d)) res.dets.push(d); if (!/^\s*\d/.test(body)) { (res.setupLines ||= []).push(line); continue; } }
+      const mission = !isBullet && dispo.find(m => norm(m) === norm(body.replace(/^(?:force disposition|mission)\s*:\s*/i, "")));
+      if (mission) { res.disposition = mission; (res.setupLines ||= []).push(line); continue; }
       if (!isBullet && (norm(body) === fac || norm(body).startsWith(fac + " ") && !/\d/.test(body))) { res.faction = rules.faction; continue; }
       if (/^attached unit\b/i.test(body)) { finish(); group++; inGroup = true; continue; }
       // AoS regiments: "General's Regiment" / "Regiment 2", "Auxiliary Units", "Regiments of Renown"; anything else ends them

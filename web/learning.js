@@ -106,7 +106,7 @@
     if(build&&build.points!==tally)warnings.push("Compare the matched total with "+build.points+" supplied points.");
     const wanted=build?.dets||m.dets||[];
     const actual=s["d"+side].split(" + ").map(norm);
-    if(wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
+    if(!m.importKept&&wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
     const date=IDX[GAME].points_update?.date||IDX[GAME].last_update||"unknown";
     const source=rows.filter(x=>x.supplied).length;
     const html=`<b>${safe(type)}</b>${n?` · ${ptLabel} · ${n} groups · ${m.found.length-n} attached
