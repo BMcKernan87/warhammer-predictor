@@ -777,10 +777,11 @@ fieldset.ot-pick{display:block}
   <div id="replay-open" hidden></div>
   <div id="game-practice"></div>
   <details id="game-archive" class="card"><summary>Transcript import and full records · contains results</summary>
-  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip shows what it will import first and leaves out empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation. You decide on files whose names don't show a matchup.</p>
+  <p class="note" style="margin-top:-4px">Upload a battle-report transcript (.md or .txt) or caption file (.srt or .vtt) and Claude extracts what happened: deployment, reserves, every key event by round, units destroyed, scores and the final result. Records are what forecasts get graded against. Player names are left out. Pick several files at once to import a whole folder: Pip shows what it will import first and leaves out empty downloads, repeated copies, War Room re-runs of a game in the same pick, games already imported and games kept private for the blind evaluation. You decide on files whose names don't show a matchup.</p>
   <div class="card gx">
-    <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,text/plain,text/markdown"></label>
+    <div class="row2"><label for="gx-file">Transcript files<input type="file" id="gx-file" multiple accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
     <label for="gx-title">Title (optional)<input id="gx-title" placeholder="e.g. Dark Angels vs Necrons"></label></div>
+    <label for="gx-url" style="margin-top:10px">YouTube link (optional, lets a revealed move open the video at its time)<input id="gx-url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>
     <label for="gx-text" style="margin-top:10px">…or paste the transcript<textarea id="gx-text" placeholder="Paste a full transcript"></textarea></label>
     <div class="coach-bar"><button type="button" class="go sm" id="gx-go">Extract game record</button><span class="note" id="gx-status" style="margin:0"></span></div>
   </div>
@@ -870,6 +871,9 @@ fieldset.ot-pick{display:block}
 <script src="roster_review.js"></script>
 <script src="free_wargear.js"></script>
 <script src="replay_loader.js"></script>
+<script src="captions.js"></script>
+<script src="quote_check.js"></script>
+<script src="game_join.js"></script>
 <script src="replay_practice.js"></script>
 <script src="game_map.js"></script>
 <script src="game_record.js"></script>

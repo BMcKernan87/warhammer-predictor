@@ -412,7 +412,7 @@ function renderForecastLine() {
 
 // ---------------- Games: transcript extractor ----------------
 let GAMES = [], FORECASTS = [], GRADES = {};
-function extractPrompt(text, title) {
+function extractPrompt(text, title, part = "") {
   return `Extract a structured game record from this Warhammer battle-report transcript (machine speech recognition: unit names may be misheard; correct them only when obvious). Report only what the speakers say happened. Never guess missing values: use null. Do not include player names or any personal details.
 
 Reply with only one JSON object:
@@ -424,10 +424,11 @@ Reply with only one JSON object:
  "reserves":[{"side":"A","unit":"","arrived_round":2}],
  "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
  "destroyed":[{"side":"B","unit":"","round":2,"by":"<attacking unit or null>"}],
+ "vp_basis":"round"|"running"|null,
  "round_vp":[{"round":1,"a":null,"b":null}],
  "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
  "decisive":["<the 2-4 decisions players said mattered most>"]}
-Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends.
+Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends. "vp_basis" says what round_vp holds: "round" when the speakers give the points earned in that round, "running" when they read out the total so far; null when that isn't clear. Never convert one into the other. Scores are whole numbers. Copy "ts" exactly as the transcript shows it.
 
 Optional map evidence: add a top-level "spatial" object only when the transcript supports it. It has version:1 and may have width, height, evidence, units, objectives, terrain and zones. Use these row shapes; omit unsupported fields or use null for unknown positions/regions:
 units: [{"id":"A1","side":"A","name":"<unit>","pos":null,"region":null,"evidence":"<short exact transcript quote>","status":"active|reserve"}]
@@ -442,15 +443,31 @@ An event may add "spatial":{"unitId":"A1","targetId":"B1","to":[0,0],"region":"c
 
 Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", or null. Use one only when explicitly stated and the viewpoint is unambiguous. Map own/enemy deployment to the correct army only if identified. Ambiguous left/right, "over here", "toward centre", or a target's location cannot establish the acting unit's destination. Most transcripts should produce an unscaled schematic with unknown positions. Preserve missing information rather than manufacture a complete map.
 
-${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
+${title ? "Title hint: " + title + "\n" : ""}${part ? part + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
-const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = name => !!window.WHGameImport?.isHeldOut(name);
+const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = (...parts) => !!window.WHGameImport?.heldOutIn(...parts);
+const HELD_TEXT = "That game is kept private for the blind evaluation, so it is not imported here.";
+const NOT_TRANSCRIPT = "This is a VTT simulation, not a transcript. Use \"Import a VTT replay or restore a backup\" above.";
+// One record from a transcript of any length. One that is too long for a request is read in overlapping parts and joined (game_join.js).
+async function readRecord(sample, text, title, cap, say = () => {}) {
+  const words = WHCaptions.toText(text), ask = (t, brief = "") => sample.json(extractPrompt(t, title, brief), {modelTier: "complex", cache: false});
+  const size = t => new TextEncoder().encode(t).length;
+  if (size(extractPrompt(words, title)) <= cap) return ask(words);
+  const room = cap - size(extractPrompt("", title)) - 12000; // space for the squad list later parts are given
+  if (room < 8000) throw {message: "this view allows too little text for one request"};
+  return WHGameJoin.run(await sha256(text) + "|" + title, words, room, ask, (n, of) => say(`Reading part ${n} of ${of}…`));
+}
 let extractStop = false;
 // One extraction: returns {status: "new" or "unchanged", text}. Shared by the single and multi-file paths.
-async function extractOne(sample, db, text, title, source, selected) {
-  const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
+async function extractOne(sample, db, text, title, source, selected, {cap = 262144, url = "", say} = {}) {
+  const link = window.WHGameImport?.videoUrl(url) || window.WHGameImport?.statedUrl(text) || selected?.source_url || null;
+  if (heldOut(text, title, source, url, link, selected)) throw {message: HELD_TEXT, held: true}; // before anything is sent
+  const g = await readRecord(sample, text, title, cap, say);
   if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
+  if (heldOut(g)) throw {message: HELD_TEXT, held: true};
+  delete g.source_url; if (link) g.source_url = link;
+  const odd = WHGameStepper.roundScores(g).reduce((n, r) => n + (r.invalid?.length || 0), 0) + ["a", "b"].filter(k => g.final?.[k] != null && WHGameStepper.vpValue(g.final[k]) === null).length;
   g.extracted = new Date().toISOString(); g.source = source; g.source_hash = await sha256(text);
   const previous = selected || replayRecords().find(x => x.source_hash === g.source_hash && x.game === g.game);
   const record = WHGameRecord.revision(g, previous), id = record.id;
@@ -460,6 +477,7 @@ async function extractOne(sample, db, text, title, source, selected) {
   let msg;
   if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
   else { msg = mapReviews.remember(record); renderGames(); }
+  if (odd) msg += ` ${odd} score${odd === 1 ? " is" : "s are"} not a whole number of points, so ${odd === 1 ? "it shows" : "they show"} as missing.`;
   if (previous) {
     try { msg += " " + await mapReviews.carry(previous, record); }
     catch { msg += " The original corrections are preserved. Check the new map separately."; }
@@ -496,10 +514,11 @@ function runMany(sample, db, files, cap, btn, out) {
       x.note = "reading…"; draw(false);
       try {
         const text = await x.file.text();
+        if (heldOut(text)) { end(x, "skipped", "kept private for the blind evaluation"); continue; }
+        if (WHCaptions.kind(text) === "simulation") { end(x, "skipped", NOT_TRANSCRIPT); continue; }
         const hash = await sha256(text);
         if (replayRecords().some(g => g.source_hash === hash)) { end(x, "unchanged", "this transcript is already imported"); continue; }
-        if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { end(x, "skipped", "above the size limit for one request; split it in two"); continue; }
-        const done = await extractOne(sample, db, text, "", "file: " + x.name);
+        const done = await extractOne(sample, db, text, "", "file: " + x.name, null, {cap, say: t => { x.note = t; draw(false); }});
         end(x, done.status, done.text);
       } catch (e) { end(x, "failed", String(e.code || e.message || "unknown")); }
     }
@@ -524,26 +543,38 @@ async function runExtract(options = {}) {
   let text = $("#gx-text").value.trim();
   const f = files[0];
   if (f) text = await f.text();
-  if (f && !selected && heldOut(f.name)) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  const url = selected ? "" : ($("#gx-url")?.value || "").trim(), title = selected ? selected.title : $("#gx-title").value.trim();
+  if (heldOut(f?.name, title, url, text, selected)) { out.textContent = HELD_TEXT; return; }
+  if (WHCaptions.kind(text) === "simulation") { out.textContent = NOT_TRANSCRIPT; return; }
+  if (url && !window.WHGameImport.videoUrl(url)) { out.textContent = "That isn't a YouTube video link. Correct it, or leave it empty: the link is optional."; $("#gx-url").focus(); return; }
   if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   if (selected && await sha256(text) !== selected.source_hash) {
     out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
   }
-  const title = selected ? selected.title : $("#gx-title").value.trim(), bytes = new TextEncoder().encode(extractPrompt(text, title)).length;
-  if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected)).text;
-    $("#gx-text").value = ""; $("#gx-file").value = "";
-  } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
+    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected, {cap, url, say: t => { out.textContent = t; }})).text;
+    $("#gx-text").value = ""; $("#gx-file").value = ""; if ($("#gx-url")) $("#gx-url").value = "";
+  } catch (e) {
+    out.textContent = e.failed ? e.message + " Nothing was saved. " : e.held ? HELD_TEXT : "Extraction failed (" + (e.code || e.message || "unknown") + ").";
+    if (e.failed) {
+      const again = document.createElement("button");
+      again.type = "button"; again.className = "go sm"; again.dataset.gxPart = "";
+      again.textContent = `Retry part ${e.failed.join(" and ")}`;
+      again.onclick = () => runExtract(options);
+      out.append(again);
+    }
+  }
   finally { btn.disabled = false; }
 }
 const mapReviews = window.WHGameReviews?.create();
 let activeReplay = null;
 function replayRecords() {
-  if (!mapReviews) return GAMES;
+  const kept = g => !window.WHGameImport?.heldOutIn?.(g); // held-out games stay out of replays, coaching and grading; the archive still lists what was saved earlier
+  if (!mapReviews) return GAMES.filter(kept);
   const byRevision = new Map();
   for (const g of [...GAMES,...mapReviews.records()]) {
+    if (!kept(g)) continue;
     const id = WHGameRecord.identity(g).revisionId;
     if (!byRevision.has(id)) byRevision.set(id,g);
   }
@@ -689,12 +720,16 @@ const replayTools = (g, practice, again) => typeof WHReplayTools === "undefined"
   WHReplayTools.need(practice || g?.simulation ? ["viewer"] : ["viewer", "frames"], again);
 const REPLAY_FILTER = {game: "", army: "", mission: "", source: ""};
 const replayMissions = g => [...new Set([g.missions?.A, g.missions?.B].filter(Boolean))].join(" / ");
-function filterReplays(el, facts) {
+// A game shows when any of its revisions fits, with the newest one that fits in front (burndown 119).
+function filterReplays(el, facts, fill) {
   let shown = 0;
+  const fits = n => !Object.entries(REPLAY_FILTER).some(([k, v]) => v && ![].concat(facts[n][k]).includes(v));
   for (const card of el.querySelectorAll("[data-replay-card]")) {
-    const d = facts[card.dataset.replayCard];
-    card.hidden = Object.entries(REPLAY_FILTER).some(([k, v]) => v && ![].concat(d[k]).includes(v));
-    if (!card.hidden) shown++;
+    const all = card.dataset.replayGroup.split(",").map(Number), hit = all.find(fits);
+    card.hidden = hit === undefined;
+    if (card.hidden) continue;
+    shown++;
+    if (String(hit) !== card.dataset.replayCard) { card.dataset.replayCard = String(hit); fill(card, hit, all); }
   }
   const none = el.querySelector("[data-replay-none]");
   if (none) none.hidden = shown > 0;
@@ -765,15 +800,18 @@ function replayMenu() {
           const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
         }).join("")}</details>` : ""}`;
+  const versions = (n,all) => { const rest = all.filter(m => m !== n);
+    return `${n === all[0] ? "" : '<p class="src" data-older-match>An earlier version of this game matches your filters. The newest one doesn\'t.</p>'}${card(games[n],n)}
+      ${rest.length ? `<details><summary>${n === all[0] ? "Earlier" : "Other"} versions of this game (${rest.length})</summary>${rest.map(m => `<div class="replay-older">${card(games[m],m)}</div>`).join("")}</details>` : ""}`; };
+  const fill = (box,n,all) => { box.innerHTML = versions(n,all); };
   el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' +
     (groups.size > 1 ? `<div class="replay-filters">${picker("game","System")}${picker("army","Army")}${picker("mission","Mission")}${picker("source","Source")}</div><p class="empty" data-replay-none hidden>No replay matches these filters.</p>` : "") +
-    [...groups.values()].map(([n,...older]) => `<div class="card" data-replay-card="${n}">${card(games[n],n)}
-      ${older.length ? `<details><summary>Earlier versions of this game (${older.length})</summary>${older.map(m => `<div class="replay-older">${card(games[m],m)}</div>`).join("")}</details>` : ""}</div>`).join("") : "";
+    [...groups.values()].map(all => `<div class="card" data-replay-card="${all[0]}" data-replay-group="${all.join(",")}">${versions(all[0],all)}</div>`).join("") : "";
   if (groups.size < 2) for (const k of Object.keys(REPLAY_FILTER)) REPLAY_FILTER[k] = "";
-  filterReplays(el, facts);
+  filterReplays(el, facts, fill);
   el.onchange = e => {
     const key = e.target.dataset?.replayFilter;
-    if (key) { REPLAY_FILTER[key] = e.target.value; filterReplays(el, facts); }
+    if (key) { REPLAY_FILTER[key] = e.target.value; filterReplays(el, facts, fill); }
   };
   const missing = missingPracticeBoards(games);
   if (missing) {
@@ -877,8 +915,12 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     <div data-replay-stage></div>${!practice && !g.simulation && g.source_hash ? `
     <details class="card"><summary>Enrich this map from its original transcript</summary>
       <p class="src">The source must match this game. A new extraction keeps this revision and carries forward only unambiguous edits.</p>
-      <label>Original transcript<input type="file" data-enrich-source accept=".md,.txt,text/plain,text/markdown"></label>
-      <button type="button" class="lnk" data-enrich>Check source and extract</button></details>` : ""}
+      <label>Original transcript<input type="file" data-enrich-source accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
+      <button type="button" class="lnk" data-enrich>Check source and extract</button></details>
+    <details class="card" data-quote-check><summary>Check the map's quotes against its transcript</summary>
+      <p class="src">Choose the original transcript. Pip looks up each quote the map uses up to the move on screen. The transcript stays in this page while the replay is open and is not saved.</p>
+      <label>Original transcript<input type="file" data-quote-source accept=".md,.txt,.srt,.vtt,text/plain,text/markdown,text/vtt"></label>
+      <p class="src" role="status" data-quote-status></p><div data-quote-list></div></details>` : ""}
     <div data-replay-message class="src" role="status"></div>`;
   const out = host.querySelector("[data-replay-message]");
   host.querySelector("[data-replay-close]").onclick = closeReplay;
@@ -889,7 +931,29 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     if (!file && !$("#gx-text").value.trim()) { out.textContent = "Select the original transcript or paste it under Transcript import first."; return; }
     runExtract({record:g,file,button:enrich,out});
   };
+  // Quotes are looked up only as far as the move on screen, again each time the player steps.
+  let quotes = null, quoteStep = 0;
+  const quoteList = host.querySelector("[data-quote-list]"), quoteTimes = {}, quoteDraw = () => {
+    if (quotes && quoteList) { const now = review.reviewed(); quoteList.innerHTML = WHQuoteCheck.html(quotes,now,WHGameStepper.steps(now),quoteStep,quoteTimes); }
+  };
+  if (quoteList) {
+    host.querySelector("[data-quote-source]").onchange = async e => {
+      const file = e.target.files[0], say = host.querySelector("[data-quote-status]");
+      quotes = null; quoteList.replaceChildren();
+      if (!file) return;
+      const text = await file.text();
+      if (await sha256(text) !== g.source_hash) { say.textContent = "That file is not the transcript this replay was made from."; return; }
+      quotes = WHQuoteCheck.load(text); say.textContent = "Checked up to the move on screen."; quoteDraw();
+    };
+    quoteList.onchange = e => {
+      const key = e.target.dataset.quoteTime; if (key === undefined) return;
+      const t = WHCaptions.seconds(e.target.value);
+      if (t === null) { host.querySelector("[data-quote-status]").textContent = "Write the time as 12:05 or 1:12:05."; return; }
+      quoteTimes[key] = t; quoteDraw();
+    };
+  }
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
+    shown:n => { if (n !== quoteStep) { quoteStep = n; quoteDraw(); } },
     practice,target,review,branch,guide,guideSide,guideSkill,
     progress:p => savePlace(WHGameRecord.identity(g).revisionId,p),
     study:function study(step,pin) { if (replayTools(g,false,() => study(step,pin)) && openReplay(g,false,undefined,pin)) activeReplay.go(step); },
@@ -904,7 +968,10 @@ async function restoreReplay(e) {
   if (!file || !mapReviews) return;
   try {
     if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
-    const text = await file.text(), data = JSON.parse(text);
+    const text = await file.text();
+    if (["srt","webvtt"].includes(WHCaptions.kind(text))) throw new Error("This is a caption file, not a VTT simulation. Add it under Transcript import instead.");
+    const data = JSON.parse(text);
+    if (heldOut(file.name,data?.record,data)) throw new Error(HELD_TEXT);
     if (data?.format === "coach-replay") {
       const game = WHGameRecord.revision(WHGameInterchange.convert(text));
       WHGameRecord.validate(game);
@@ -934,7 +1001,7 @@ function renderGames() {
       <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
-      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${(g.round_vp || []).length ? `<p class="src">${({round: "Points from each round", running: "Running score after each round"})[WHGameStepper.scoreBasis(g)] || "Scores as recorded; the record doesn't say whether they are per round or running totals"}</p><div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}${r.invalid ? ' <span class="miss">a value here is not a score; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
@@ -1152,7 +1219,7 @@ function syncReplayPractice() {
   }
   if (replayPanel && replayGames !== GAMES) {
     replayGames = GAMES;
-    replayPanel.update(GAMES);
+    replayPanel.update(GAMES.filter(g => !heldOut(g)));
   }
 }
 
@@ -1182,7 +1249,7 @@ function initApp2() {
     if (!activeReplay) replayMenu();
   });
   $("#gx-go").addEventListener("click", () => runExtract());
-  $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
+  $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt|srt|vtt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();
   // Someone with saved replays will probably open one: fetch the viewer once the page is quiet, but never the video tools.
   setTimeout(() => { if (typeof WHReplayTools !== "undefined" && mapReviews && replayRecords().length) WHReplayTools.ahead(); }, 6000);
