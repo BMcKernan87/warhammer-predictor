@@ -417,7 +417,7 @@ function extractPrompt(text, title) {
 Reply with only one JSON object:
 {"title":"<short title, e.g. 'Custodes vs Orks'>","game":"40k"|"aos",
  "armies":{"A":{"faction":"","detachment":"","list":["<unit, with count>"]},"B":{...}},
- "missions":{"A":"","B":""},"layout":"","first_turn":"A"|"B"|null,
+ "date":"<event date YYYY-MM-DD if explicitly stated, else null>", "missions":{"A":"","B":""},"layout":"","first_turn":"A"|"B"|null,
  "deployment":"<2-4 sentences on how each side deployed and what was held in reserve>",
  "reserves":[{"side":"A","unit":"","arrived_round":2}],
  "events":[{"round":1,"side":"A","phase":"Movement|Shooting|Charge|Fight|Command|Hero|Combat|Deployment|Scoring","unit":"","event":"<what happened, one line>","target":"","objective":"","result":"<damage, kill, control change>","ts":"<transcript timestamp if shown>"}],
@@ -967,6 +967,41 @@ function ledgerStats() {
   });
   return {rows, brier: brier(rows), calc: rows.filter(r => r.src === "calculated"), judg: rows.filter(r => r.src !== "calculated"), brierOf: brier, bins};
 }
+// Recheck the exact replay on every write, including manual grades.
+const gradingChoices = new Map();
+function gradeSides(f,record) {
+  const faction = name => typeof name==="string" ? name.toLowerCase().trim().replace(/\s+/g," ") : "";
+  if (!f || !record || record.simulation || !["40k","aos"].includes(f.game) || f.game!==record.game) return [];
+  const a=faction(f.setup?.fa), b=faction(f.setup?.fb);
+  if (!a || !b) return [];
+  return ["A","B"].filter(k => faction(record.armies?.[k]?.faction)===a &&
+    faction(record.armies?.[k==="A"?"B":"A"]?.faction)===b);
+}
+function gradingOptions(f) {
+  const options=[];
+  for (const record of GAMES) {
+    const sides=gradeSides(f,record);
+    if (!sides.length) continue;
+    const ref=WHGameRecord.identity(record);
+    const date = record.date || record.event_date;
+    const when = date ? "Played "+String(date).slice(0,10) :
+      record.extracted ? "Event date unknown · imported "+String(record.extracted).slice(0,10) : "Event date unknown";
+    for (const armyA of sides) {
+      const mapping = "Forecast A → record "+armyA+" · Forecast B → record "+(armyA==="A"?"B":"A");
+      const label = [when,replayMission(record)||"Mission unknown",ref.revisionId,
+        sides.length===2?"Mirror · "+mapping:mapping].join(" · ");
+      options.push({key:ref.revisionId+":"+armyA,record,label,mapping,ref:{...ref,armyA}});
+    }
+  }
+  return options;
+}
+function selectedGrade(f) {
+  const field = document.querySelector(`[data-g="${f.id}"]`);
+  return gradingOptions(f).find(row=>row.key===field?.value);
+}
+function gradeSourceLabel(grade) {
+  return grade?.replay ? " · "+esc(grade.replay.revisionId)+" · A → "+esc(grade.replay.armyA) : "";
+}
 function renderLedger() {
   const st = ledgerStats(), n = st.rows.length, all = FORECASTS.reduce((t, f) => t + (f.predictions || []).length, 0);
   const graded = FORECASTS.reduce((t, f) => t + (f.predictions || []).filter(p => gradeOf(f.id, p.id)).length, 0);
@@ -979,9 +1014,11 @@ function renderLedger() {
   $("#lcal").innerHTML = st.bins.map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td><td class="num">${b.n}</td><td class="num">${b.pred != null ? pct(b.pred) : "—"}</td><td class="num">${b.obs != null ? pct(b.obs) : "—"}</td></tr>`).join("");
   $("#lsmall").hidden = n >= 30;
   renderWinnerCompare();
-  const gopts = `<option value="">Choose a game record…</option>` + GAMES.map(g => `<option value="${esc(g.id)}">${esc(g.title || g.id)}</option>`).join("");
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
     const s = f.setup || {}, fc = f.forecast || {};
+    const matching = gradingOptions(f);
+    const gopts = `<option value="">${matching.length ? "Choose a matching game and side…" : "No matching game"}</option>`+
+      matching.map(row=>`<option value="${esc(row.key)}" ${gradingChoices.get(f.id)===row.key?"selected":""}>${esc(row.label)}</option>`).join("");
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
       <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}${typeof WHSavedItems !== "undefined" && WHSavedItems.canRemove("forecasts", f.id) ? WHSavedItems.button("forecasts", f.id, f.id) : ""}
@@ -991,10 +1028,21 @@ function renderLedger() {
       ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
         return `<tr><td>${esc(p.id)}</td><td>${esc(p.statement)}${p.calc_note ? `<div class="src">${esc(p.calc_note)}</div>` : ""}</td>
         <td class="num">${p.probability != null ? pct(p.probability) : "—"}<div class="src">${esc(p.prob_source || "")}</div></td>
-        <td><select data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}</div></td>
-        <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
+        <td><select aria-label="Outcome for ${esc(p.id)}" data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}${gradeSourceLabel(g)}</div></td>
+        <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" role="status" data-gs="${esc(f.id)}"></p></div>`;
   }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
-  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
+  document.querySelectorAll("[data-g]").forEach(sel => sel.onchange=()=>gradingChoices.set(sel.dataset.g,sel.value));
+  document.querySelectorAll("[data-o]").forEach(sel => sel.onchange=()=>{
+    const [fid,pid]=sel.dataset.o.split("|"), old=gradeOf(fid,pid);
+    const f=FORECASTS.find(row=>row.id===fid), selected=f && selectedGrade(f);
+    if (sel.value && !selected) {
+      sel.value=old?.outcome||"";
+      document.querySelector(`[data-gs="${fid}"]`).textContent="Choose a matching game and side before grading.";
+      return;
+    }
+    const same = selected && old?.replay?.revisionId===selected.ref.revisionId && old.replay.armyA===selected.ref.armyA;
+    saveGrade(fid,{[pid]:{outcome:sel.value||null,by:"you",replay:selected?.ref,evidence:same?old.evidence||"":""}});
+  });
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
   if (typeof renderSimChecks === "function") renderSimChecks();
@@ -1031,27 +1079,31 @@ async function saveGrade(fid, items) {
   try { await db.doc("grades/" + fid).set(next); } catch (e) { const el = document.querySelector(`[data-gs="${fid}"]`); if (el) el.textContent = "Couldn't save grade (" + (e.code || e.message) + ")."; }
 }
 async function gradeWithClaude(fid) {
-  const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value, g = GAMES.find(x => x.id === gid);
+  const f = FORECASTS.find(x => x.id === fid), selected=f && selectedGrade(f), g=selected?.record;
   const msg = document.querySelector(`[data-gs="${fid}"]`);
   if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
   const sample = await askFor(); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
   msg.textContent = "Grading each prediction against the game record…";
-  const rec = {...g}; delete rec.id;
-  const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}; in the record, sides are named by faction, so match by faction.
+  const rec = {...g,round_vp:WHGameStepper.roundScores(g)}; delete rec.id;
+  delete rec.source; delete rec.title;
+  const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Use this explicit side mapping, including in mirror games. ${selected.mapping}. Disputed or missing scores are untestable.
 
 PREDICTIONS:
 ${JSON.stringify((f.predictions || []).map(p => ({id: p.id, statement: p.statement, success: p.success, failure: p.failure, deadline: p.deadline})))}
 
 GAME RECORD:
-${JSON.stringify(rec).slice(0, 200000)}
+${JSON.stringify(rec)}
 
 Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untestable","evidence":"<one sentence citing the record, with round and timestamp if present>"}}`;
   try {
+    const cap = (await sample.limits?.())?.inputBytes || 262144;
+    if (new TextEncoder().encode(prompt).length>cap) throw Error("Full evidence exceeds the grading limit. Grade manually.");
     const j = await sample.json(prompt, {modelTier: "complex", cache: false});
+    if (selectedGrade(f)?.key!==selected.key) throw Error("The selected replay changed. Choose it again.");
     const items = {};
-    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by: "Claude vs " + (g.title || gid)}; }
+    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by:"Claude",replay:selected.ref}; }
     await saveGrade(fid, items);
-    msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
+    document.querySelector(`[data-gs="${fid}"]`).textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
 }
 // Restore the locked snapshot. The live roster and the optional dice working
