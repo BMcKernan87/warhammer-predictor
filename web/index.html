@@ -133,6 +133,8 @@ textarea.deptxt{min-height:0;height:auto}
 .u{font-size:.85rem;border-bottom:1px dashed var(--line);padding-bottom:6px}
 .u b{font-weight:600} .u .st{font-family:var(--f-mono);font-size:.76rem;color:var(--muted);display:block}
 .miss{color:var(--warn);font-size:.82rem}
+.roster-review{margin:10px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}.roster-review summary{cursor:pointer}.roster-review h3{margin:10px 0 0;font-size:1rem}.roster-review ul{margin:2px 0 0 1.1em;padding:0}.rr-h{margin:6px 0 0;font-size:.85rem;color:var(--muted)}.rr-v.bad{color:var(--warn)}.rr-ok{margin:0}.rr-act button{margin-right:6px}
+.u.hit{outline:2px solid var(--brass);outline-offset:2px}.ucost{font-size:.86rem}.ucost summary{cursor:pointer}
 .foot{margin-top:28px;font-size:.78rem;color:var(--muted)}
 .go.sm{font-size:.95rem;padding:8px 14px}
 .lnk{font:inherit;font-size:.85rem;background:none;border:0;color:var(--brass);text-decoration:underline;cursor:pointer;padding:0}
@@ -435,6 +437,7 @@ fieldset.ot-pick{display:block}
   </div>
   <div id="pip-setup">
   <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
+  <div id="roster-review" class="roster-review" hidden></div>
   <div class="coach-bar">
     <button class="go" id="go" type="button">Analyse matchup</button>
     <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
@@ -481,6 +484,7 @@ fieldset.ot-pick{display:block}
       <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
       <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
+      <label for="pla">Points limit <span class="src deph">blank reads it from the list</span><input id="pla" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-a" class="pip-roster"></div>
@@ -493,6 +497,7 @@ fieldset.ot-pick{display:block}
       <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
       <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
+      <label for="plb">Points limit <span class="src deph">blank reads it from the list</span><input id="plb" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-b" class="pip-roster"></div>
@@ -500,7 +505,7 @@ fieldset.ot-pick{display:block}
     </div>
   </div>
   <details class="mdet" id="saved-lists" hidden><summary><b>Saved lists</b> <span class="src">(<span id="saved-lists-n">0</span>) load, rename or remove</span></summary><div id="saved-lists-body"></div></details>
-  <datalist id="mlist"></datalist>
+  <datalist id="mlist"></datalist><datalist id="limit-list"><option>1000</option><option>1500</option><option>2000</option><option>2500</option><option>3000</option></datalist>
   <div class="row2" style="margin-top:10px;max-width:520px">
     <label for="ska">Player A skill<select id="ska"><option value="">Unknown</option><option value="low">Developing (bottom quarter)</option><option value="typ">Typical club player</option><option value="strong">Strong (top quarter)</option><option value="vstrong">Very strong (top 10%)</option><option value="elite">Elite (top 3%)</option></select></label>
     <label for="skb">Player B skill<select id="skb"><option value="">Unknown</option><option value="low">Developing (bottom quarter)</option><option value="typ">Typical club player</option><option value="strong">Strong (top quarter)</option><option value="vstrong">Very strong (top 10%)</option><option value="elite">Elite (top 3%)</option></select></label>
@@ -537,7 +542,7 @@ fieldset.ot-pick{display:block}
   <p class="card note" id="tp-pointer" style="margin-top:14px">The attack calculator, damage odds table, drill, scoring planner and rule checks are on the <a href="#tactics">Tactics tab</a>; they use the lists matched here.</p>
 
   <details class="mdet"><summary>Historical forecast and evidence</summary>
-    <p class="note">This estimate uses tournament history. A roster edit can change your scoring plan even when the percentage stays the same.</p>
+    <p class="note">This estimate uses tournament history. A roster edit can change your scoring plan even when the percentage stays the same. For these two lists, open the Army breakdown, Unit review and Tactics, or run the full analysis.</p>
   <div class="verdict" aria-live="polite" id="verdict">
     <div class="bar" id="bar"><div class="pa"></div><div class="pd"></div><div class="pb"></div></div>
     <p class="call" id="call"></p>
@@ -848,6 +853,8 @@ fieldset.ot-pick{display:block}
 <script src="saved_items.js"></script>
 <script src="calc.js"></script>
 <script src="listparse.js"></script>
+<script src="army_rules.js"></script>
+<script src="roster_review.js"></script>
 <script src="free_wargear.js"></script>
 <script src="replay_practice.js"></script>
 <script src="game_map.js"></script>
@@ -1121,15 +1128,12 @@ function applyCommonLoadouts(res, side) {
     e.wargear = top.gear.split(", "); e.gearSource = {n: top.n, of: L[sz].lists};
   }
 }
-const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
+// Leader, Support, enhancement and copy limits come from army_rules.js, which the List creator uses too
+const isSupport = u => WHArmyRules.isSupport(u);
 const canLead = (L,B) => ListParse.canLead(L.unit,B.unit);
 function canAttach(m,L,B) {
   if(!L||!B||L===B||L.role==="bodyguard"||["leader","support"].includes(B.role)||!canLead(L,B))return false;
-  const existing=leadersOf(m,B).filter(e=>e!==L),sup=isSupport(L.unit);
-  const limit=sup?1:/up to two leader units/i.test(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")+(B.unit.composition||[]).join(" "))?2:1;
-  if(existing.filter(e=>isSupport(e.unit)===sup).length>=limit)return false;
-  const one=(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
-  return !(!sup&&one&&norm(L.unit.name).includes(norm(one[1]))&&existing.some(e=>!isSupport(e.unit)&&norm(e.unit.name).includes(norm(one[1]))));
+  return WHArmyRules.canJoin(B.unit,B.models,leadersOf(m,B).filter(e=>e!==L).map(e=>e.unit),L.unit);
 }
 // 11th edition: one Leader and one Support unit per bodyguard, unless its datasheet allows up to two Leaders
 function attachIssues(m, side = null, rules = null) {
@@ -1137,12 +1141,8 @@ function attachIssues(m, side = null, rules = null) {
   if (GAME !== "40k") return out;
   const note = (e, t) => (out[e.key] ||= []).push(t);
   for (const B of m.found.filter(e => e.role === "bodyguard")) {
-    const ls = leadersOf(m, B), sup = ls.filter(l => isSupport(l.unit)), lead = ls.filter(l => !isSupport(l.unit));
-    const two = /up to two leader units/i.test(JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "") + (B.unit.composition || []).join(" "));
-    if (lead.length > (two ? 2 : 1)) note(B, `has ${lead.length} Leaders; ${two ? "at most 2" : "only 1"} allowed`);
-    const one = (JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
-    if (one && lead.filter(l => norm(l.unit.name).includes(norm(one[1]))).length > 1) note(B, `only one ${one[1]} can lead it`);
-    if (sup.length > 1) note(B, `has ${sup.length} Support units; only 1 allowed`);
+    const ls = leadersOf(m, B);
+    for (const t of WHArmyRules.attachProblems(B.unit, B.models, ls.map(l => l.unit))) note(B, t);
     for (const L of ls) if (!canLead(L, B)) note(L, `${L.unit.name}'s datasheet can't lead ${B.unit.name}`);
   }
   // enhancements: each one at most once per army, never on an Epic Hero, and only from the army's chosen detachments
@@ -1150,10 +1150,9 @@ function attachIssues(m, side = null, rules = null) {
   const dets = String((side && typeof state === "function" && state()["d" + side]) || "").split(" + ").filter(Boolean);
   const seenEnh = new Map();
   for (const e of m.found.filter(x => x.enh)) {
-    const k = norm(e.enh);
-    const x = rs && (rs.enhancements || []).find(z => norm(z.name) === k || norm(e.enh).includes(norm(z.name)));
+    const k = norm(e.enh), x = WHArmyRules.enhRule(rs, e.enh);
     // unit upgrades ("X unit only") may repeat; character enhancements may not. Some are written for one named Epic Hero.
-    const upgrade = x && /^[^.]{0,80}\bunit only\b/i.test(x.text || ""), named = x && norm(String(x.text || "").split(/model only|unit only/i)[0]).includes(norm(e.unit.name));
+    const upgrade = WHArmyRules.isUpgrade(x), named = x && norm(String(x.text || "").split(/model only|unit only/i)[0]).includes(norm(e.unit.name));
     if (!upgrade && seenEnh.has(k)) note(e, `enhancement ${e.enh} is already on ${seenEnh.get(k)}; a character enhancement can be taken once`);
     else seenEnh.set(k, e.unit.name);
     if (!upgrade && !named && (e.unit.keywords || []).some(z => /^epic hero$/i.test(z))) note(e, `${e.unit.name} is an Epic Hero and can't take an enhancement`);
@@ -1165,7 +1164,42 @@ function attachIssues(m, side = null, rules = null) {
   }
   return out;
 }
-function rosterSummary(m) { return m && m.found && m.found.length ? ListParse.summary(m) : "(no list)"; }
+// Pasted detachments or mission that disagree with the setup: [{id, label, pasted, current}], until the person chooses (10)
+const KEPT = {a: "", b: ""};
+const keepKey = side => { const s = state(); return JSON.stringify([GAME, s["l" + side], s["d" + side], s["m" + side], s["pl" + side]]); };
+function pastedConflicts(side) {
+  const s = state(), m = MATCH[side], out = []; if (!m || KEPT[side] === keepKey(side)) return out;
+  const want = [...new Set((m.dets || []).map(detAlias))], now = s["d" + side].split(" + ").filter(Boolean);
+  if (want.length && (want.length !== now.length || want.some(d => !now.some(x => norm(x) === norm(d))))) out.push({id: "det", label: GAME === "aos" ? "Battle formation" : "Detachments", pasted: want.join(" + "), current: now.join(" + ") || "none"});
+  if (m.disposition && norm(m.disposition) !== norm(s["m" + side])) out.push({id: "mission", label: GAME === "aos" ? "Battle tactics" : "Force disposition", pasted: m.disposition, current: s["m" + side] || "none"});
+  const L = WHArmyRules.limitOf(s["l" + side], GAME, ""); if (s["pl" + side] && L.source === "list" && L.limit !== +s["pl" + side]) out.push({id: "limit", label: "Points limit", pasted: String(L.limit), current: s["pl" + side]});
+  return out;
+}
+async function usePasted(side, take) {
+  if (take) { const c = pastedConflicts(side), has = id => c.find(x => x.id === id);
+    if (has("det")) await fillDets($("#d" + side), state()["f" + side], has("det").pasted);
+    if (has("mission")) setMission($("#m" + side), has("mission").pasted);
+    if (has("limit")) $("#pl" + side).value = "";
+  }
+  KEPT[side] = take ? "" : keepKey(side); await refreshMatches(); render();
+}
+// open an army's card and show the exact line, unit row or list check
+function showRosterRow(side, kind, at, key) {
+  window.WHCompact?.open?.(side); const sheet = $("#pip-sheet-" + side), box = $("#l" + side);
+  if (at != null) { const L = box.value.split("\n"), from = L.slice(0, at).join("\n").length + (at ? 1 : 0); box.focus(); box.setSelectionRange(from, from + (L[at] || "").length); box.scrollTop = Math.max(0, at - 2) * 20; box.scrollIntoView?.({block: "center"}); return; }
+  sheet.open = true;
+  const row = kind === "rule" ? sheet.querySelector(".lcheck") : [...sheet.querySelectorAll("[data-ukey]")].find(x => x.dataset.ukey === key) || sheet;
+  row.tabIndex = -1; row.focus?.(); row.classList.add("hit"); setTimeout(() => row.classList.remove("hit"), 2500); row.scrollIntoView?.({block: "center"});
+}
+function renderRosterReview() {
+  const host = $("#roster-review"); if (!host || typeof WHRosterReview === "undefined") return;
+  const rs = ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
+    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
+    return Object.assign(WHRosterReview.build({side, faction: s["f" + side], match: m, check, prices, entryIssues: Object.entries(m.issues || {}).flatMap(([key, ts]) => ts.map(text => ({key, text}))), conflicts: pastedConflicts(side)}), {n: m.found.length}); });
+  WHRosterReview.render(host, rs, {go: showRosterRow, pasted: usePasted,
+    edit: async (side, f) => { const box = $("#l" + side); box.value = f(box.value); clearTimeout(mt); await refreshMatches(); render(); }});
+}
+function rosterSummary(m) { return m && m.found && m.found.length ? (GAME === "aos" ? ListParse.summary(m).replace(/ \(Warlord\)/g, " (General)") : ListParse.summary(m)) : "(no list)"; }
 function leadersOf(m, entry) { return entry.group == null ? [] : m.found.filter(e => e !== entry && e.group === entry.group && e.role !== "bodyguard"); }
 function enhAbility(rules, e) {
   if (!e.enh || !rules) return null;
@@ -1181,18 +1215,20 @@ function statLine(u) {
 
 // ---------- list check: points and army-building rules ----------
 // 40K 11th edition (Warhammer Community, "Building an army in the new edition", Apr 2026); AoS: General's Handbook 2026-27
-const BATTLE_SIZES = {Incursion: {pts: 1000, dp: 2, enh: 2, lim: 2}, "Strike Force": {pts: 2000, dp: 3, enh: 4, lim: 3}};
+const BATTLE_SIZES = WHArmyRules.SIZES;
+// `tot` counts the known prices only; `cost.missing` names what it leaves out, and `open` what the page can't check
 function listCheck(m, side, s = state()) {
   if (!m || !m.found.length) return null;
-  const rs = RS[side], text = s["l" + side] || "";
-  const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
+  const rs = RS[side], text = s["l" + side] || "", AR = WHArmyRules, lim = AR.limitOf(text, GAME, s["pl" + side]), limit = lim.limit;
+  const n = x => x.toLocaleString("en-US");
   const issues = [], notes = [];
   if (GAME === "aos") {
     // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
     const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
-    const limit = 2000, tot = m.found.reduce((t, e) => t + pts(e), 0) + (L ? L.surcharge : 0);
+    const cost = AR.totalOf(m.found, rs, GAME, L ? L.surcharge : 0), tot = cost.total, open = [];
+    if (limit !== 2000) open.push(`anything the General's Handbook sets for ${n(limit)}-point games; only the core army rules were applied`);
     const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
-    if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
+    if (tot > limit) issues.push(`${tot - limit} pts over ${n(limit)}`);
     if (L) { issues.push(...L.issues); notes.push(...L.notes); }
     // an Army of Renown's roster options (aos_renown.js / aos_renown.json), named in the list or chosen for the army
     const aor = typeof WHRenown !== "undefined" ? (WHRenown.aorInText(text) || AOS_RENOWN[s["f" + side]]) : null;
@@ -1205,30 +1241,24 @@ function listCheck(m, side, s = state()) {
       if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
     }
     const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
-    return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
+    return {tot, limit, limitSource: lim.source, cost, open, issues, notes, summary: `${cost.complete ? "" : "at least "}${n(tot)} / ${n(limit)} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
-  const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = BATTLE_SIZES[size];
+  const size = lim.size, B = size ? AR.SIZES[size] : null, label = size || `${n(limit)} points`;
   if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
-  const enhs = m.found.filter(e => e.enh);
-  const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
-  const tot = m.found.reduce((t, e) => t + pts(e), 0) + enhs.reduce((t, e) => { const c = enhCost(e); return t + (c && !e.pts ? c.cost : 0); }, 0);
-  if (tot > B.pts) issues.push(`${tot - B.pts} pts over ${B.pts.toLocaleString()}`);
+  const cost = AR.totalOf(m.found, rs, GAME), tot = cost.total;
+  if (tot > limit) issues.push(`${tot - limit} pts over ${n(limit)}`);
   const dets = String(s["d" + side] || "").split(" + ").filter(Boolean), dobj = dets.map(n => rs && (rs.detachments || []).find(d => d.name === n)).filter(Boolean);
   const dp = dobj.reduce((t, d) => t + (parseInt(d.dp) || 0), 0);
-  if (dp > B.dp) issues.push(`detachments cost ${dp} DP; ${size} allows ${B.dp}`);
+  if (B && dp > B.dp) issues.push(`detachments cost ${dp} DP; ${size} allows ${B.dp}`);
   if (dobj.some(d => d.dp == null)) notes.push("a detachment's DP cost isn't in the data");
-  if (enhs.length > B.enh) issues.push(`${enhs.length} enhancements; ${size} allows ${B.enh}`);
-  const dup = enhs.map(e => norm(e.enh)).filter((x, i, a) => a.indexOf(x) !== i); if (dup.length) issues.push(`enhancement taken twice: ${enhs.find(e => norm(e.enh) === dup[0]).enh}`);
-  for (const e of enhs) { const c = enhCost(e); if (c && dets.length && !dets.includes(c.det)) issues.push(`${e.enh} belongs to ${c.det}, which isn't selected`);
-    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && (/upgrade/i.test(c.x.text || "") || /^[^.]*\bunit only\b/i.test(c.x.text || "") || norm(c.x.text).includes(norm(e.unit.name)+" unit only")))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
-  const count = {}; for (const e of m.found) count[e.unit.name] = (count[e.unit.name] || 0) + 1;
-  for (const [n, c] of Object.entries(count)) { const u = m.found.find(e => e.unit.name === n).unit, kw = (u.keywords || []).map(k => k.toLowerCase());
-    if (kw.includes("epic hero") && c > 1) issues.push(`${n} is an Epic Hero and can only be taken once`);
-    else { const lim = kw.includes("battleline") ? B.lim * 2 : B.lim; if (c > lim) issues.push(`${c}x ${n}; the limit is ${lim}${kw.includes("battleline") ? " (Battleline)" : ""}${kw.includes("dedicated transport") ? " (check whether Dedicated Transports are exempt)" : ""}`); } }
-  for (const e of m.found) if ((e.unit.abilities || []).some(a => /^support$/i.test(a.name || "")) && e.group == null) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
+  const body = e => e.group != null && e.role !== "bodyguard" ? m.found.find(b => b.group === e.group && b.role === "bodyguard") || null : null;
+  const rows = m.found.map(e => ({unit: e.unit, models: e.models, enh: e.enh, src: e})); rows.forEach(r => { const b = body(r.src); r.on = b ? rows.find(x => x.src === b) : null; });
+  const chk = AR.check40k(rows, {limit, size, rules: rs, dets}), open = [...chk.open];
+  issues.push(...chk.issues);
+  if (!B) open.unshift(`Detachment Points, for a ${n(limit)}-point game (the rules source covers 1,000 and 2,000)`);
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
   if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
-  return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp} DP · ${enhs.length} / ${B.enh} enhancements`};
+  return {tot, limit, limitSource: lim.source, cost, open, size, dp, issues, notes, summary: `${label}: ${cost.complete ? "" : "at least "}${n(tot)} / ${n(limit)} pts · ${dp || "?"}${B ? " / " + B.dp : ""} DP · ${chk.choices}${B ? " / " + B.enh : ""} enhancements`};
 }
 // One list against the eight practice opponents, and legal swaps (gauntlet.js); mounted by prep.js
 function gauntletCtx(h = {}) {
@@ -1246,7 +1276,8 @@ function gauntletCtx(h = {}) {
 }
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
-  return `<div class="lcheck ${c.issues.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
+  const gaps = [m.missed.length ? `${m.missed.length} line${m.missed.length === 1 ? "" : "s"} not read` : "", c.cost.missing.length ? `no price for ${[...new Set(c.cost.missing)].join(", ")}` : "", m.found.some(e => e.choose) ? "a unit's weapons not settled" : ""].filter(Boolean);
+  return `<div class="lcheck ${c.issues.length || gaps.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") + (gaps.length ? ", and the list is not complete (" + esc(gaps.join("; ")) + ")" : "") : gaps.length ? "List check: not complete (" + esc(gaps.join("; ")) + ")" : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.open.length ? `<div class="src">Not checked: ${esc(c.open.join("; "))}</div>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
 // how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
 // Hidden in rules-only benchmark mode (urFreqFor returns null there) and when the army has no list data.
@@ -1268,7 +1299,7 @@ function unitShareChip(f, name, short) {
   const s = unitShare(f, name), w = unitShareWorld(f, name);
   let out = "";
   if (s) {
-    const tip = `${s.n} of ${s.of} ${f} lists from Tabletop Herald 11th-edition events in Germany include ${name}${s.of < 20 ? " (small sample)" : ""}`;
+    const tip = `${s.n} of ${s.of} ${f} ${GAME === "aos" ? "Age of Sigmar" : "40K"} lists from Tabletop Herald events in Germany (${D?.meta?.events ? D.meta.events + " events, Jul–Dec 2026" : "2026"}) include ${name}${s.of < 20 ? " (small sample)" : ""}`;
     out += `<span class="chip j" title="${esc(tip)}">${short ? s.pct + "%" : `In ${s.pct}% of ${s.of} tournament lists`}</span>`;
   }
   if (w) {
@@ -1278,7 +1309,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? "Warlord" : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -1286,9 +1317,16 @@ function showMatches(el, m, side) {
     const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
     return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
   };
+  // the price of this group at its own size, with how it is made up
+  const price = e => {
+    const p = WHArmyRules.priceOf(e, RS[side], GAME), one = p.size > 1 ? `${p.base} for ${p.size}` : `${p.base}`;
+    const parts = [p.base == null ? "no price in the catalog" : `Base ${one}`, p.reinforce ? `${p.reinforce > 0 ? "+" : ""}${p.reinforce} for ${GAME === "aos" ? "reinforcing" : "the larger size"}` : "", p.upgrade ? `+${p.upgrade} ${e.enh}` : "", p.supplied ? `the list says ${p.amount}${p.priced == null ? "" : p.priced === p.amount ? ", the same as the catalog" : `, the catalog ${p.priced}`}` : "", ...p.notes].filter(Boolean);
+    return `<details class="ucost"><summary><b>${p.amount == null ? "Price unknown" : p.amount + " pts"}</b> for ${e.models > 1 ? e.models + " models" : "1 model"}</summary><span class="src">${esc(parts.join(" · "))}</span></details>`;
+  };
+  const stats = u => statLine(u).replace(/ · [\d/]+ pts$/, "");
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
-  el.innerHTML = (m.found.map((x, i) => `<div class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+  el.innerHTML = (m.found.map((x, i) => `<div data-ukey="${esc(x.key)}" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}${price(x)}<span class="st">${esc(stats(x.unit))}</span>${x.choose ? `<span class="chip warn">Which one? ${esc(x.choose.join(" or "))}</span>` : ""}${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
     (m.found.length ? listCheckHtml(m, side) : "") +
     (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(esc).join("; ")}</div>` : "") +
     ((m.loose || []).length ? `<div class="miss">Read by one word only, check these: ${m.loose.map(x => esc(x.line) + " → " + esc(x.unit)).join("; ")}</div>` : "");
@@ -1395,7 +1433,7 @@ function benchmarkMode(){return !!$("#benchmark-mode")?.checked;}
 function benchmarkNotice(s){return s.benchmark?"PIP BENCHMARK MODE: pregame-only inputs. Do not search for or identify the actual game, use prior conversation knowledge, or reconstruct its outcome from reference material. Disclose any recognition or inability to remain blind. Current rules are supplied, not a historical snapshot. No tournament prior is supplied; any winner probability is unvalidated judgement. Assess coaching separately from winner prediction.":"";}
 function promptMeta(s,f,opts){return s.benchmark?"Excluded in rules-only benchmark mode.":metaBrief(f,META_SYNC[GAME],opts);}
 function promptScouting(s,fs){return s.benchmark?"Excluded in rules-only benchmark mode.":fs.map(kteBrief).filter(Boolean).join("\n");}
-function state() { return {benchmark:benchmarkMode(),fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value, ra: $("#ra").value.trim(), rb: $("#rb").value.trim(), ska: $("#ska")?.value || "", skb: $("#skb")?.value || ""}; }
+function state() { return {benchmark:benchmarkMode(),fa: $("#fa").value, fb: $("#fb").value, da: detVal($("#da")), db: detVal($("#db")), ma: $("#ma").value.trim(), mb: $("#mb").value.trim(), ft: $("#ft").value, lay: $("#lay").value.trim(), la: $("#la").value, lb: $("#lb").value, ra: $("#ra").value.trim(), rb: $("#rb").value.trim(), ska: $("#ska")?.value || "", skb: $("#skb")?.value || "", pla: $("#pla")?.value || "", plb: $("#plb")?.value || ""}; }
 function entryFor(fac) {
   const pb = D.playbooks || {factions: {}, aliases: {}, general: []}; let e = pb.factions[fac], via = null;
   if (!e && pb.aliases[fac] && pb.factions[pb.aliases[fac]]) { via = pb.aliases[fac]; e = pb.factions[via]; }
@@ -1418,7 +1456,7 @@ async function loadSavedList(side, id) {
   const x = LISTS.find(l => l.id === id); if (!x) return;
   if (x.game && x.game !== GAME) await setGame(x.game);
   $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-  ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = "";
+  ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = ""; $("#pl" + side).value = x.limit || "";
   if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
   await refreshMatches(); render();
 }
@@ -1436,11 +1474,11 @@ async function saveList(side) {
   const m = side === "a" ? MATCH.a : MATCH.b, n = m.found.length;
   const name = `${fac}${detVal($("#d" + side)) ? " · " + detVal($("#d" + side)) : ""} (${n} units)`;
   const id = slug(fac) + "-" + (await sha256(text)).slice(0, 8);
-  try { await db.doc("lists/" + id).set({name, game: GAME, faction: fac, detachments: detVal($("#d" + side)), text, saved: new Date().toISOString()}); st.textContent = "Saved."; }
+  try { await db.doc("lists/" + id).set({name, game: GAME, faction: fac, detachments: detVal($("#d" + side)), limit: +$("#pl" + side).value || null, text, saved: new Date().toISOString()}); st.textContent = "Saved."; }
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
-function matchKey(s) { return JSON.stringify([GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim(),s.ra||"",s.rb||"",s.ska||"",s.skb||"",ATTACH]); }
+function matchKey(s) { return JSON.stringify([GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim(),s.ra||"",s.rb||"",s.ska||"",s.skb||"",s.pla||"",s.plb||"",ATTACH]); }
 function renderPlan(el, fac, label, side) {
   const s = state(), g = GP && GP.key === matchKey(s) ? GP[side] : null;
   const list = a => Array.isArray(a) && a.length ? `<ul class="plan">${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -1917,6 +1955,13 @@ async function refreshMatches() {
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
 }
+// Why the two rosters can't be compared as they stand, or "" (faction history knows nothing about either list)
+function rosterGap(s) {
+  const c = {}; for (const k of ["a", "b"]) { try { c[k] = listCheck(MATCH[k], k, s); } catch (e) { c[k] = null; } if (!c[k]) return s["l" + k].trim() ? "" : `Army ${k.toUpperCase()} has no list yet.`; }
+  const n = x => x.toLocaleString("en-US"), part = ["a", "b"].filter(k => MATCH[k].missed.length || !c[k].cost.complete);
+  if (Math.abs(c.a.tot - c.b.tot) > 0.05 * Math.max(c.a.limit, c.b.limit)) return `Unequal rosters: ${n(c.a.tot)} against ${n(c.b.tot)} pts${part.length ? ", and part of Army " + part.map(k => k.toUpperCase()).join(" and ") + " was not read" : ""}.`;
+  return part.length ? `Army ${part.map(k => k.toUpperCase()).join(" and Army ")} is only partly read.` : "";
+}
 function render() {
   if(typeof missionStatus==="function") missionStatus();
   if(typeof syncReplayPractice==="function") syncReplayPractice();
@@ -1946,13 +1991,15 @@ function render() {
     const WC = WORLD_CHECK[GAME];
     if (useW) {
       const favA = ea >= eb, h = wfc.h;
-      $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
+      $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `from ${esc(s.fa)} v ${esc(s.fb)} worldwide: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}${wfc.sk ? " and the player skill set below" : ""}</span>`;
       $("#vnote").textContent = `Forecast from worldwide results (${worldPeriod(GAME, WORLD_SYNC[GAME])}; ${WORLD_SYNC[GAME].events.toLocaleString()} events): the head-to-head win rate, pulled toward each army's overall win rate when there are few games. Tested on ${WC.n.toLocaleString()} German games it never saw, it picked ${pct(WC.acc)} of winners (the German army model: ${pct(WC.acc_army)}). Assumes evenly matched players; who plays still matters most.`;
       if (wfc.sk) { const SK = SKILL[GAME].check; $("#vnote").textContent = $("#vnote").textContent.replace(/Assumes evenly matched players[^.]*\.\s*/, "") + ` Player skill applied (${wfc.sk.la} vs ${wfc.sk.lb}): ${pct(wfc.p0 * (1 - wfc.draw))} for ${s.fa} on armies alone becomes ${pct(wfc.A)}. Adding skill picked ${pct(SK.acc)} of ${SK.n.toLocaleString()} German games it never saw, against ${pct(SK.acc_world)} on armies alone.`; }
     } else
-    $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : !armyHasSkill() ? `<b>Even game</b> on army alone. The model leans ${esc(favA ? s.fa : s.fb)} ${pct(favA ? ea : eb)} to ${pct(favA ? eb : ea)}, but in testing it couldn't pick ${GAME === "aos" ? "Age of Sigmar" : ""} winners better than chance.` : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
+    $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : !armyHasSkill() ? `<b>Even game.</b> In testing, army${GAME === "aos" ? " and battle formation" : ""} alone could not pick ${GAME === "aos" ? "Age of Sigmar " : ""}winners better than chance, so the page names no favourite.` : `<b>${esc(favA ? s.fa : s.fb)}</b> favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw.` + (bd && bd.n >= 20 ? `<span class="chip">calls like this were right ${pct(bd.accuracy)} of ${bd.n} times</span>` : "");
     if (!useW) $("#vnote").textContent = armyHasSkill() ? `Data forecast from army and ${GAME === "aos" ? "battle formation" : "detachment"} only, assuming evenly matched players. On its own it picks ${pct(D.walk.models.army_only.accuracy)} of winners.`
       : `Treat this as an even game: in testing, Age of Sigmar army and battle formation alone picked ${pct(D.walk.models.army_only.accuracy)} of winners, no better than always picking the more common result (${pct(D.walk.models.base_rate.accuracy)}). Faction balance is tight; who plays matters far more.`;
+    // What the number is made of comes first, and first of all that the two lists on the page are not a fair match
+    { const gap = rosterGap(s); $("#call").insertAdjacentHTML("afterbegin", (gap ? `<span class="gap">${esc(gap)}</span> ` : "") + `<span class="hist">Faction history, not your lists:</span> `); }
     const LBL = {faction_diff: "Faction strength", detachment_diff: "Detachment choice"};
     $("#whybox").innerHTML = `<p class="note" style="margin-top:0">Starting from an even game, each factor shifts ${esc(s.fa)}'s chance of winning a decisive game by:</p><div class="scroll"><table><thead><tr><th>Factor</th><th class="num">Effect on A</th></tr></thead><tbody>` +
       r.contrib.map(c => { const p = c.d * 100, cls = Math.abs(p) < .05 ? "zero" : p > 0 ? "pos" : "neg"; return `<tr><td>${LBL[c.f]}</td><td class="num ${cls}">${p >= 0 ? "+" : ""}${p.toFixed(1)} pts</td></tr>`; }).join("") + `</tbody></table></div>`;
@@ -1963,6 +2010,7 @@ function render() {
   renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
   if(typeof wiRefresh==="function") wiRefresh();
   if(typeof WHLearning!=="undefined") WHLearning.refresh();
+  try { renderRosterReview(); } catch (e) {}
   if(typeof WHReminders!=="undefined" && location.hash==="#reminders") WHReminders.render();
   if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
@@ -2189,6 +2237,7 @@ async function setGame(g) {
   ["ska", "skb"].forEach(id => { const l = document.querySelector(`label[for="${id}"]`); if (l) l.hidden = g !== "40k"; });
   $("#laylist").innerHTML = (LAYOUTS[g] || []).map(m => `<option value="${esc(m)}">`).join("");
   document.querySelectorAll(".mlbl").forEach(x => x.textContent = g === "aos" ? "Battle tactic cards (up to 2)" : "Force disposition (mission)");
+  for (const id of ["#ra", "#rb"]) $(id).placeholder = g === "aos" ? "What starts in reserves or off the table, and how it arrives, e.g. Fell Bats held in reserve; the general's regiment set up first" : "What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor";
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
   $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10) + (IDX[g].points_update ? `; points ${String(IDX[g].points_update.date||"").slice(0, 10)}` : ""); showProvenance();
   clearMatchAdvice();
@@ -2196,13 +2245,13 @@ async function setGame(g) {
   if(prior){
     ATTACH=prior.attach;
     const s=prior.setup;
-    for(const k of ["fa","fb","ra","rb","la","lb","lay","ft","ska","skb"]) $("#"+k).value=s[k]||"";
+    for(const k of ["fa","fb","ra","rb","la","lb","lay","ft","ska","skb","pla","plb"]) $("#"+k).value=s[k]||"";
     for(const side of ["a","b"]){
       setMission($("#m"+side),s["m"+side]);
       await fillDets($("#d"+side),s["f"+side],s["d"+side]);
     }
   }else{
-    for(const k of ["ft","ska","skb"]) $("#"+k).value="";
+    for(const k of ["ft","ska","skb","pla","plb"]) $("#"+k).value="";
     await applyExample();
   }
   await refreshMatches(); render();
@@ -2234,6 +2283,7 @@ async function boot() {
   $("#ft").addEventListener("change", render);
   $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
+  ["#pla", "#plb"].forEach(id => $(id).addEventListener("change", () => refreshMatches().then(render)));
   ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
@@ -2271,7 +2321,7 @@ function initListCreator() {
       clearTimeout(mt); ATTACH[side] = {};
       $("#f" + side).value = res.army || res.faction;
       await fillDets($("#d" + side), res.army || res.faction, res.scope || "");
-      $("#l" + side).value = res.text;
+      $("#l" + side).value = res.text; $("#pl" + side).value = "";
       await refreshMatches(); render();
       location.hash = "#predict";
     }

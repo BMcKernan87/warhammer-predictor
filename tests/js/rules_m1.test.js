@@ -7,7 +7,10 @@ assert.strictEqual(C.parseTarget(unit, "40k", {models: 5}).def.hitRanged, -1, "s
 // a datasheet split by weapon matches the bare name ("Aquilon Terminators")
 const R = {units: [{name: "Aquilon Terminators with Solarite Power Talons", models: [], composition: ["3-6 Aquilon Terminators"], points: [{models: "3", cost: "150"}]},
   {name: "Aquilon Terminators with Solarite Power Gauntlets", models: [], composition: ["3-6 Aquilon Terminators"], points: [{models: "3", cost: "150"}]}], detachments: [{name: "Blitz Brigade"}]};
-assert.ok(/^Aquilon Terminators with/.test(LP.parse(R, "3 Aquilon Terminators", "40k").found[0].unit.name), "weapon-split datasheet");
+{ // the bare name is matched but the variant is left to the player (burndown 09): no weapons are assumed
+  const e = LP.parse(R, "3 Aquilon Terminators", "40k").found[0];
+  assert.strictEqual(e.unit.name, "Aquilon Terminators", "weapon-split datasheet"); assert.strictEqual(e.choose.length, 2); assert.deepStrictEqual(e.unit.weapons, []);
+}
 // a renamed detachment in the list header resolves to its codex name
 const res = LP.parse({...R, detAliases: {"Rollin' Deff": "Blitz Brigade"}}, "Orks\nRollin' Deff, Bully Boyz\n3 Aquilon Terminators", "40k");
 assert.deepStrictEqual(res.dets, ["Blitz Brigade"], "detachment alias");
