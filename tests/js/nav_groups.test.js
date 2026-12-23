@@ -15,7 +15,7 @@ test("builds activity links and keeps every old link", () => {
   N.mark(nav, "#prepare");
   assert.equal(nav.querySelector('[data-activity="prepare"]').getAttribute("aria-current"), "page");
   assert.equal(nav.querySelector('[data-activity="today"]').getAttribute("aria-current"), null);
-  assert.equal(N.activity("#review")[2], "today");
+  assert.equal(N.activity("#review")[2], "review");
   assert.equal(N.activity("#games"), null);
 });
 

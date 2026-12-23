@@ -46,7 +46,7 @@
   const day = t => new Date(t).toISOString().slice(0, 10);
 
   /* Evidence for one module, from attempts in the record (practice.js rows).
-   * Independent: right on a first answer (not a retry, not older practice) for at least
+   * Independent: right on a position recorded as new to you (not a retry, a familiar one or one with no history) for at least
    * three different position types on at least two dates, and the latest answer for each
    * of the module's skills is right. Table: also a game follow-up for one of its skills
    * answered right afterwards. Rules changed: the newest evidence used another rules export. */
@@ -54,7 +54,7 @@
     const skills = new Set(mod.skills.map(lc));
     const rows = attempts.filter(a => skills.has(lc(a.skill)) && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at);
     const fresh = rows.filter(a => !a.legacy);
-    const firstRight = fresh.filter(a => a.ok && a.seen !== "retry");
+    const firstRight = fresh.filter(a => a.ok && a.seen === "new");
     const types = new Set(firstRight.map(a => a.family || a.id));
     const dates = new Set(firstRight.map(a => day(a.at)));
     const latest = new Map();
@@ -92,6 +92,16 @@
       return {module: m, index: i, result: !q ? "unavailable" : !first ? "open" : first.ok ? "right" : "missed"};
     });
   }
+  // What setup would bring a missing module's decisions back.
+  const UNLOCK = {resources: "Load Necrons as your army. This module's decisions are about Reanimation Protocols."};
+  const unlock = mod => mod.skills.map(s => UNLOCK[lc(s)]).find(Boolean) || "Load both armies and the mission in setup.";
+  // Only decisions these lists offer count toward finishing. Answers to the others stay in the record.
+  function quickTally(rows) {
+    const off = rows.filter(x => x.result === "unavailable"), on = rows.length - off.length;
+    const answered = rows.filter(x => x.result === "right" || x.result === "missed").length;
+    return {available: on, answered, unavailable: off.length, done: on > 0 && answered === on,
+      locked: off.map(x => ({title: x.module.title, how: unlock(x.module)}))};
+  }
   const GLOSSARY = [
     ["Scoring check", "The moment a mission awards points. Positions only count if they hold at that moment."],
     ["Control", "Who holds an objective at a check. 40K adds up OC within range; AoS adds up Control within range."],
@@ -106,7 +116,7 @@
     ["Changed fact", "The same position with one fact altered, to check that you know why the answer was right."],
     ["Fallback", "What you will do if the plan fails, decided before you start."]
   ];
-  const api = {COMPETENCIES, COURSES, STATES, evidence, course, pickFor, quickCheck, GLOSSARY};
+  const api = {COMPETENCIES, COURSES, STATES, evidence, course, pickFor, quickCheck, quickTally, GLOSSARY};
   if (node) module.exports = api;
   else root.WHCurriculum = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

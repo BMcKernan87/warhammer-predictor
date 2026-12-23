@@ -1977,3 +1977,17 @@ Batch 3 (items 19 to 28):
 - **Live board** (`live-board-3`). A group stops at the nearest place within 3" of a marker, not on it. A shot is worked out from the place it is fired from, with the stationary
   alternative and the extra return fire. A landing needs a point more than the gap from every enemy group; bases and spread aren't known, so the page asks for a measurement. Positions, round, turn and score are kept per game (`wh-live-v1.games`, `wh-table-v1`), and the page asks before replacing a setup.
 - **Test this trade** (`web/trade_test.js`) opens a suggested answer in the attack calculator with distance, sight and cover. It does not change the forecast.
+
+Batch 4 (items 30 to 39):
+
+- **Practice.** The picker groups decisions by skill and names each by its question and variant. The quick check counts only modules the lists offer (0 of 6, 1 unavailable) and says what
+  would unlock the rest. An answer counts for a planned game only while both factions, your saved list and detachments, an opponent list and a known mission match when it is given;
+  otherwise it is general practice. A mission the deck doesn't name can't be checked and doesn't block.
+- **New means recorded as new.** Only `seen: "new"` counts toward "Holding up", "Independent", progress and closing a follow-up. Answers with no exposure history are counted in their own column.
+- **List experiments** use finished games played with the tested list; fixtures, other builds and games dated before the experiment never count. Other lists of the army are shown as context.
+- **Game plans.** The playbook is copied onto the game (`game.plan`) at its first result, score, bookmark or review, or when it is edited after the game's day. Later edits show apart. Games without a copy say so.
+- **Review** (`web/review_space.js`, `#review`) logs a past game, searches by date, opponent or roster, corrects any game and lists unfinished reviews.
+- **Score gaps** average only games with that column recorded for both sides, with the count beside each claim. A 0 counts; a blank doesn't.
+- **Why this forecast** (`web/forecast_explain.js`) lists the steps of the model behind the headline and ends on its number. The German army model is a separate comparison.
+- **Calibration.** Each band of the German army model sits next to its win rate on unseen games with a 95% range; under 30 games gets no verdict. The AoS 55 to 60% band is overconfident (46% of 134).
+  The worldwide forecast has no band counts, so the page makes no calibration claim for it.

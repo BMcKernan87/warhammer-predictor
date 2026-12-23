@@ -91,7 +91,7 @@
     if (!ev.act) return "";
     return `<details class="pip-evidence" data-today-evidence><summary>Your evidence · ${esc(ev.act.name)}</summary>
       ${shown.length ? `<ul>${shown.map(r => `<li><b>${esc(r.skill)}</b> · ${r.patterns.filter(p => p.id !== "unfamiliar").map(p => `<span title="${esc(p.rule)}">${esc(p.label)}</span>`).join(", ")}
-        <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
+        <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar}${r.unknown ? ` · no record of whether it was new ${r.unknown}` : ""} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
         <div class="src">${r.patterns.filter(p => p.id !== "unfamiliar").map(p => esc(p.label) + ": " + esc(p.rule)).join(" ")}</div></li>`).join("")}</ul>`
         : '<p class="src">Not enough answers for this army yet to name a pattern. Patterns appear only when their rule is met.</p>'}
       <p class="src">These describe your answers, not your ability. Repeating a familiar position counts as practice but never as improvement. Open challenges are left out.</p></details>`;
@@ -142,7 +142,7 @@
     const pbs = S.playbooks(g.game), pb = mu.playbook;
     const army = mu.army ? esc(mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : "";
     const notes = mu.notes.filter(n => !(withPicker && /^No playbook/.test(n)));
-    return `<div class="pip-matchup" data-today-matchup="${esc(g.id)}"><p>${army ? "<b>Army</b> · " + army + " · " : ""}<b>Plan</b> · ${pb ? esc(pb.plan) : "none linked"}</p>
+    return `<div class="pip-matchup" data-today-matchup="${esc(g.id)}"><p>${army ? "<b>Army</b> · " + army + " · " : ""}<b>Plan</b> · ${mu.plan?.kept ? esc(mu.plan.kept.plan) : pb ? esc(pb.plan) : "none linked"}</p>
       ${withPicker && pbs.length ? `<label>Playbook for this game<select data-today-pb="${esc(g.id)}">${opt("", "No playbook")}${pbs.map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), g.playbookId || "")).join("")}</select></label>` : ""}
       ${notes.map(n => `<p class="src">${esc(n)}</p>`).join("")}</div>`;
   }
@@ -256,13 +256,9 @@
   function lossCard(c) {
     return root.WHScoreSheet ? `<div class="pip-card" data-today-loss><h3>Where you lose points</h3>${root.WHScoreSheet.patternHtml(R().games(c.game), c.game)}</div>` : "";
   }
-  function reviewCard(c, items) {
-    const S = R(), game = c.game, today = S.today(), games = S.games(game);
-    const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
-    if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above. Afterwards, review your goal and any replay cue you chose.</p></div>`;
-    const open = skills.length ? S.assignments(game).filter(a => !a.done) : [];
-    const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
-    const review = g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
+  // One game's review: result, score by round, bookmarks and the postgame lesson. Today and Review both use it.
+  function gameReview(S, g, game, skills, today, attempts, open) {
+    return `<details${open ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
         ${matchupLine(S, g, false)}
         <form data-today-result="${esc(g.id)}" class="pip-fields">
           <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
@@ -286,8 +282,17 @@
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
         ${g.bookmarks?.length && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
       </details>`;
+  }
+  function reviewCard(c, items) {
+    const S = R(), game = c.game, today = S.today(), games = S.games(game);
+    const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
+    if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above, or <a href="#review">log one you have already played</a>. Afterwards, review your goal and any replay cue you chose.</p></div>`;
+    const open = skills.length ? S.assignments(game).filter(a => !a.done) : [];
+    const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
+    const review = g => gameReview(S, g, game, skills, today, attempts, g === games[0]);
     const older = games.slice(3).filter(g => g.tableLesson);
     return `<div class="pip-card"><h3>After a game</h3>
+      <p><a href="#review">All ${games.length} games, search and log a past game</a></p>
       ${lessonSummary(games, today)}
       ${games.slice(0, 3).map(review).join("")}
       ${older.length ? `<details><summary>Earlier games with cues · ${older.length}</summary>${older.map(review).join("")}</details>` : ""}
@@ -336,11 +341,11 @@
     host.querySelector("[data-rules-ack]").onclick = () => { R().setRulesSeen(c.game, act.faction, snap); host.innerHTML = `<p class="src">Marked as checked for rules data ${esc(date)}.</p>`; };
   }
   function progressCard(c) {
-    const p = R().progress(c.game);
-    const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
+    const p = R().progress(c.game), unknown = p.skills.some(s => s.unknownN);
+    const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${unknown ? `<td>${pct(s.unknownOk, s.unknownN)}</td>` : ""}${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     const retention = root.WHRetention ? root.WHRetention.html(R().attempts(c.game)) : "";
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
-      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${unknown ? "<th>Not known if new</th>" : ""}${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p>${retention}</div>`;
@@ -352,15 +357,16 @@
     const S = R(), game = c.game, attempts = S.attempts(game), current = S.lib?.bundle?.(game) || null;
     const mods = K.course(game, attempts, S.assignments(game), current);
     const quick = K.quickCheck(game, items, attempts);
-    const done = quick.filter(x => x.result === "right" || x.result === "missed").length;
+    const tally = K.quickTally(quick);
     const chip = r => ({right: "Right", missed: "Missed · start here", open: "Not tried", unavailable: "Not available for this list"})[r];
     const title = id => mods.find(m => m.id === id)?.title || "";
     const tool = m => m.tool[1].startsWith("#") ? `<a href="${esc(m.tool[1])}">${esc(m.tool[0])}</a>` : `<button type="button" class="lnk" data-today-open="${esc(m.tool[1])}">${esc(m.tool[0])}</button>`;
     return `<div class="pip-card"><h3>My course · ${sys(game)}</h3>
-      <details${done ? "" : " open"}><summary>Quick check · ${done} of ${quick.length} answered</summary>
+      <details${tally.answered ? "" : " open"}><summary>Quick check · ${tally.answered} of ${tally.available} answered${tally.unavailable ? ` · ${tally.unavailable} unavailable for these lists` : ""}</summary>
         <p class="src">One short decision per module. Skip any of them. A miss points to where to start. One answer is not a skill level.</p>
         <ol class="plan">${quick.map(x => `<li>${esc(x.module.title)} · <span class="${x.result === "missed" ? "miss" : "src"}">${esc(chip(x.result))}</span>
-          ${x.result === "open" ? ` <button type="button" class="lnk" data-today-start="${esc(items[x.index].id)}">Start</button>` : ""}</li>`).join("")}</ol></details>
+          ${x.result === "open" ? ` <button type="button" class="lnk" data-today-start="${esc(items[x.index].id)}">Start</button>` : ""}${x.result === "unavailable" ? ` <span class="src">${esc(tally.locked.find(l => l.title === x.module.title)?.how || "")}</span>` : ""}</li>`).join("")}</ol>
+        ${tally.unavailable ? '<p class="src">Unavailable modules are left out of the count. Earlier answers to them are kept.</p>' : ""}</details>
       <ol class="plan pip-course">${mods.map(m => {
         const e = m.evidence, i = K.pickFor(m, items, q => S.seen(q));
         return `<li><details><summary><b>${esc(m.title)}</b> · <span class="gtag">${esc(e.label)}</span>${e.changed ? ' <span class="miss">Rules changed since your last answer</span>' : ""}</summary>
@@ -368,7 +374,7 @@
           <div>${esc(m.objective)}</div><div class="src">At the table · ${esc(m.cue)}</div>
           <div class="tools">${i >= 0 ? `<button type="button" class="lnk" data-today-start="${esc(items[i].id)}">Practise</button>` : ""}${tool(m)}</div></details></li>`;
       }).join("")}</ol>
-      <p class="src">“Independent” needs right first answers on three different position types over two days, with your latest answer right. “Supported at the table” also needs a game follow-up answered right. These are counts, not a rating.</p>
+      <p class="src">“Independent” needs right answers on three position types that were new to you, over two days, with your latest answer right. “Supported at the table” also needs a game follow-up answered right. These are counts, not a rating.</p>
       <p><button type="button" class="lnk" data-today-open="learn">Open my army book</button></p></div>`;
   }
   function glossaryCard() {
@@ -418,6 +424,53 @@
     }
   }
 
+  function mountPostgame(el, game, items) {
+    if (!root.WHPostgame) return;
+    const seen = new Set(R().attempts(game).map(a => a.id)), games = R().games(game);
+    for (const host of el.querySelectorAll("[data-postgame]")) {
+      const g = games.find(x => x.id === host.dataset.postgame);
+      if (g) root.WHPostgame.mount(host, g, items, seen);
+    }
+  }
+  // Review (review_space.js): log a past game, find and correct any game, unfinished reviews and score trends.
+  const reviewing = {};
+  function renderReview(el, c, h = {}) {
+    const V = root.WHReviewSpace || (node && require("./review_space.js")), S = R(), game = c.game;
+    if (!el) return;
+    if (!S || c.benchmark) { el.innerHTML = `<p class="${S ? "src" : "note"}">${S ? "Practice and personal history are off in benchmark mode." : "The coaching record did not load."}</p>`; return; }
+    const ui = reviewing[game] ||= {query: "", open: "", all: false, message: ""};
+    const items = P()?.cases(c) || [], skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
+    const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
+    el.innerHTML = V.html(S, game, ui, {loss: lossCard(c), review: g => gameReview(S, g, game, skills, S.today(), attempts, true)});
+    ui.message = "";
+    mountPostgame(el, game, items);
+    const redraw = focus => { renderReview(el, c, h); if (focus) el.querySelector(focus)?.focus({preventScroll: focus !== "[data-review-game] h3"}); };
+    bindTable(el, game, () => redraw());
+    const list = () => { el.querySelector("[data-review-list]").innerHTML = V.listHTML(V.search(V.rows(S, game), ui.query), ui.open, ui.all); };
+    el.oninput = e => { if (e.target.dataset.reviewSearch !== undefined) { ui.query = e.target.value; ui.all = false; list(); } };
+    el.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.reviewOpen) { ui.open = b.dataset.reviewOpen; redraw("[data-review-game] h3"); }
+      else if (b.dataset.reviewClose !== undefined) { ui.open = ""; redraw("[data-review-search]"); }
+      else if (b.dataset.reviewAll !== undefined) { ui.all = true; list(); }
+      else if (b.dataset.todayStart) h.start?.(b.dataset.todayStart);
+    };
+    const shared = el.onsubmit;
+    el.onsubmit = e => {
+      const f = e.target, fix = f.dataset.reviewFix;
+      if (f.dataset.reviewNew === undefined && !fix) return shared(e);
+      e.preventDefault();
+      const v = k => f.elements.namedItem(k)?.value || "", old = fix && S.games(game).find(g => g.id === fix);
+      const say = text => { const m = el.querySelector("[data-review-msg]"); m.textContent = text; m.focus({preventScroll: false}); };
+      if (!/^\d{4}-\d\d-\d\d$/.test(v("date"))) return say("Choose the date the game was played. Nothing was saved.");
+      if (!fix && v("date") > S.today()) return say("That date has not come yet. Plan it as your next game in Today. Nothing was saved.");
+      const army = V.army(v("army")), row = {game, date: v("date"), opponent: v("opponent"), mission: v("mission"), result: v("result"), army};
+      const g = S.saveGame(fix ? {...old, ...row, fixArmy: true} : row);
+      if (!g) return say("This game is linked to a cue, so its date can't change. Nothing was saved.");
+      ui.open = g.id; ui.query = ""; ui.message = (fix ? "Correction saved. " : "Game logged. ") + S.savedLabel();
+      redraw("[data-review-msg]");
+    };
+  }
   function render(el, c, h = {}) {
     if (!el) return;
     if (!R()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
@@ -431,13 +484,7 @@
     if (mpOpen && root.WHMatchupPractice && R().matchup(mpOpen)) {
       root.WHMatchupPractice.mount(mpHost, R(), mpOpen, items, c, h, {focus: evidence(c, items).focus});
     } else mpOpen = null;
-    if (root.WHPostgame) {
-      const seen = new Set(R().attempts(c.game).map(a => a.id)), games = R().games(c.game);
-      for (const host of el.querySelectorAll("[data-postgame]")) {
-        const g = games.find(x => x.id === host.dataset.postgame);
-        if (g) root.WHPostgame.mount(host, g, items, seen);
-      }
-    }
+    mountPostgame(el, c.game, items);
     const redraw = () => render(el, c, h);
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -507,7 +554,7 @@
         for (let p = form.parentElement; p && p !== el; p = p.parentElement)
           if (p.tagName === "DETAILS") p.open = true;
       }
-      const message = (form || el.querySelector("[data-today-game]")).querySelector("[data-today-status]");
+      const message = (form || el.querySelector("[data-today-game]"))?.querySelector("[data-today-status]") || el.querySelector("[data-review-msg]");
       message.textContent = text + " " + S.savedLabel();
       message.focus({preventScroll: true});
     }
@@ -518,12 +565,14 @@
     };
     const next = el.querySelector("[data-today-game]");
     const refreshProgress = () => root.WHGameCourse?.refreshProgress?.(el.querySelector(".pip-today"),S,game);
-    next.refreshCourseCue = system => {
-      if (game !== system) return;
-      lessonPicker(next,game,done);
-      refreshProgress();
-    };
-    lessonPicker(next, game, done);
+    if (next) { // Review has no planning form
+      next.refreshCourseCue = system => {
+        if (game !== system) return;
+        lessonPicker(next,game,done);
+        refreshProgress();
+      };
+      lessonPicker(next, game, done);
+    }
     const retryCourse = root.WHGameCourseView?.followUp(el,game);
     if (!retryCourse) refreshProgress();
     for (const b of el.querySelectorAll("[data-today-retry]")) {
@@ -576,7 +625,7 @@
   if (!node && root.addEventListener) root.addEventListener("pip-record", () => {
     for (const s of document.querySelectorAll("[data-today-sync]")) s.textContent = R()?.savedLabel() || "";
   });
-  const api = {render, renderTable, GOALS};
+  const api = {render, renderTable, renderReview, GOALS};
   if (node) module.exports = api;
   else root.WHToday = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

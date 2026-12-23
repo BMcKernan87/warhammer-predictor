@@ -22,24 +22,48 @@
     Scoring: "Scoring", Denial: "Scoring", Endgame: "Scoring", Roles: "Roles", Trading: "Trading", "Battle-shock": "Battle-shock"};
 
   let active = null; // {game, gameId, ids:Set}
-  function activate(game, gameId, ids) { active = {game, gameId, ids: new Set(ids)}; }
+  // check: whether setup still holds the planned pairing when the answer is given.
+  function activate(game, gameId, ids, check) { active = {game, gameId, ids: new Set(ids), check}; }
   // The game an answer belongs to, when it comes from the session that is open now.
-  function tagFor(game, id) { return active && active.game === game && active.ids.has(id) ? active.gameId : null; }
+  function tagFor(game, id) { return active && active.game === game && active.ids.has(id) && (!active.check || active.check()) ? active.gameId : null; }
   function clear() { active = null; }
 
-  // Does setup hold this game's lists? own: the pinned version's text; enemy: the opponent's faction.
+  const dets = x => String(x || "").split(" + ").map(norm).filter(Boolean).sort().join("+");
+  // The mission a game names, against the one in setup. "" when they agree or the name can't be looked up.
+  function missionGap(mu, c, k, opp) {
+    const want = norm(mu.mission), d = c?.deck, s = c?.setup || {};
+    if (!want) return "";
+    const named = xs => xs.filter(n => want.includes(norm(n))), here = [s["m" + k], s["m" + opp], s.lay, c?.battleplan].filter(Boolean);
+    if (here.some(h => norm(h) === want)) return "";
+    const plans = named(Object.keys(d?.battleplans || {})), primaries = named(Object.keys(d?.primaries || {})), forces = named(d?.force_dispositions || []);
+    const known = [...plans, ...primaries, ...forces];
+    if (!known.length) return "";
+    const fd = x => (d.force_dispositions || []).find(f => norm(f) === norm(x)), a = fd(s["m" + k]), b = fd(s["m" + opp]);
+    const now = [c?.battleplan, ...Object.keys(d.battleplans || {}).filter(n => s.lay && norm(s.lay).includes(norm(n))), a, b, a && b && d.matrix?.[a]?.[b], a && b && d.matrix?.[b]?.[a]].filter(Boolean).map(norm);
+    if (known.some(n => now.includes(norm(n)))) return "";
+    return `The mission in setup is ${here.length ? here.join(" · ") : "not chosen"}, not ${mu.mission}.`;
+  }
+
+  // Does setup hold this game? own: the pinned version's faction, list and detachments; enemy: a list for the
+  // opponent's faction; and the mission, when the game names one the deck knows. Otherwise answers stay general.
   function readiness(mu, c) {
     if (!mu) return {ok: false, why: ["No game is planned."]};
     const why = [], k = c?.k || "a", opp = c?.opp || "b";
     const ownText = String(c?.setup?.["l" + k] || "").trim(), ownFaction = c?.setup?.["f" + k] || "";
     if (mu.army?.text) {
-      if (ownText !== String(mu.army.text).trim()) why.push(`Your side in setup is not ${mu.army.name || mu.army.faction} v${mu.army.v}.`);
+      if (norm(ownFaction) !== norm(mu.army.faction)) why.push(`Your side in setup is ${ownFaction || "empty"}, not ${mu.army.faction}.`);
+      else if (ownText !== String(mu.army.text).trim()) why.push(`Your side in setup is not ${mu.army.name || mu.army.faction} v${mu.army.v}.`);
+      else if (dets(mu.army.detachments) && dets(c?.setup?.["d" + k]) !== dets(mu.army.detachments)) why.push(`Your detachment in setup is ${c?.setup?.["d" + k] || "not chosen"}, not ${mu.army.detachments}.`);
     } else why.push("This game has no saved army version; the exercises use the list in setup.");
     const pid = mu.playbook?.opponentId, plan = pid && PF()?.byId(pid);
     const want = plan ? plan.faction : mu.opponent;
     const enemyFaction = c?.setup?.["f" + opp] || "";
-    if (want && !norm(want).includes(norm(enemyFaction)) && !norm(enemyFaction).includes(norm(want.split(" · ").pop())))
-      why.push(`The opponent in setup is ${enemyFaction || "empty"}, not ${want}.`);
+    const fits = norm(enemyFaction) && (norm(want).includes(norm(enemyFaction)) || norm(enemyFaction).includes(norm(String(want).split(" · ").pop())));
+    if (!want) why.push("This game doesn't name the opponent's army.");
+    else if (!fits) why.push(`The opponent in setup is ${enemyFaction || "empty"}, not ${want}.`);
+    else if (!String(c?.setup?.["l" + opp] || "").trim()) why.push(`There is no opponent list in setup for ${want}.`);
+    const gap = missionGap(mu, c, k, opp);
+    if (gap) why.push(gap);
     return {ok: !why.length, why, ownFaction, canLoadOwn: !!mu.army?.text, opponentPlan: plan || null};
   }
 
@@ -108,9 +132,9 @@
       ${mu.playbook ? `<p><b>Your plan</b> · ${esc(mu.playbook.plan)}</p>` : `<p class="src">No playbook is linked to this game, so the session leans on your record and this army's emphasis.</p>`}
       ${ready.ok ? "" : `<div class="note" data-mp-ready>${ready.why.map(w => `<p>${esc(w)}</p>`).join("")}
         <div class="tools">${ready.canLoadOwn ? `<button type="button" class="lnk" data-mp-load-own>Load my army v${esc(mu.army.v)}</button>` : ""}${ready.opponentPlan ? `<button type="button" class="lnk" data-mp-load-opp>Load the practice opponent (${esc(ready.opponentPlan.faction)})</button>` : ""}</div>
-        <p class="src">The decisions below are built from the lists in setup${ready.opponentPlan ? "" : "; load your opponent's list there yourself"}.</p></div>`}
+        <p class="src">You can still practise. The decisions below are built from the lists in setup, and until setup matches this game your answers count as general practice, not toward this game.</p></div>`}
       ${picks.length ? `<ol class="plan">${picks.map((p, i) => `<li><b>${esc(p.area)}</b> · ${esc(p.q.skill)} · ${esc(p.q.title)}${p.seen ? ' <span class="src">seen before</span>' : ""}
-        <div class="src">${esc(p.reason)}</div><button type="button" class="${i ? "lnk" : "go sm"}" data-mp-start="${esc(p.q.id)}">${i ? "Start this one" : "Start"}</button></li>`).join("")}</ol>`
+        <div class="src">${esc(p.reason)}</div><button type="button" class="${i ? "lnk" : "go sm"}" data-mp-start="${esc(p.q.id)}">${ready.ok ? i ? "Start this one" : "Start" : i ? "Start as general practice" : "Start general practice"}</button></li>`).join("")}</ol>`
         : '<p class="note">No practice decisions are available for the lists loaded now.</p>'}
       ${sum?.n ? `<p data-mp-summary>${esc(summaryText(sum))}</p>` : ""}
       <p class="src">Pip picks each decision from your own record and this game's links, and says why. Your answers here are kept with this game and shown at the table.</p></div>`;
@@ -123,7 +147,7 @@
     if (!mu) return [];
     host.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.mpStart) { activate(mu.game.game, gameId, picks.map(p => p.q.id)); h.start?.(b.dataset.mpStart); }
+      if (b.dataset.mpStart) { activate(mu.game.game, gameId, picks.map(p => p.q.id), () => readiness(S.matchup(gameId), h.now?.() || c).ok); h.start?.(b.dataset.mpStart); }
       else if (b.dataset.mpLoadOwn !== undefined && mu.army?.text) {
         // load the pinned version, not the latest
         const a = S.armies(mu.game.game).find(x => x.id === mu.army.id);
