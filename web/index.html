@@ -1098,6 +1098,8 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
   if (side) for (const [lk, bk] of Object.entries(overrides || ATTACH[side])) {
     const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
     if (!L) continue;
+    if (L.leadChoices && bk !== "none") continue;
+    if (bk === "none") delete L.leadChoices;
     const oldG = L.group; L.group = null; L.role = null;
     // a bodyguard left with no leaders goes back to being a plain unit
     if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
@@ -1105,7 +1107,7 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
     if (B.group == null) B.group = 1000 + res.found.indexOf(B);
     L.group=B.group; L.role=isSupport(L.unit)?"support":"leader"; B.role="bodyguard";
   }
-  if (GAME === "40k") for (const e of res.found) if (e.enh) e.enhRule = enhAbility(rules, e);
+  if (GAME === "40k") for (const e of res.found) if (e.enh) { e.enhRule = enhAbility(rules, e); e.enhCost = WHArmyRules.enhRule(rules, e.enh)?.cost; }
   applyCommonLoadouts(res, side);
   res.issues = attachIssues(res, side, rules);
   return res;
@@ -1153,7 +1155,7 @@ function attachIssues(m, side = null, rules = null) {
     if (!upgrade && !named && (e.unit.keywords || []).some(z => /^epic hero$/i.test(z))) note(e, `${e.unit.name} is an Epic Hero and can't take an enhancement`);
     if (x && dets.length && x.detachment && !dets.includes(x.detachment)) note(e, `${x.name} belongs to ${x.detachment}, which this army isn't using`);
   }
-  for (const L of m.found.filter(e => e.group == null && (e.unit.leads || []).length)) {
+  for (const L of m.found.filter(e => !e.leadChoices && e.group == null && (e.unit.leads || []).length)) {
     const can = m.found.filter(b => b !== L && b.role !== "leader" && canLead(L, b));
     note(L, can.length ? `not attached; can lead ${[...new Set(can.map(b => b.unit.name))].join(" or ")}` : `not attached; nothing in this list it can lead`);
   }
@@ -1193,13 +1195,23 @@ function showRosterRow(side, kind, at, key) {
 }
 function reviewRows() {
   return ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
-    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
+    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && !r.tiers && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
     return Object.assign(WHRosterReview.build({side, faction: s["f" + side], match: m, check, prices, entryIssues: Object.entries(m.issues || {}).flatMap(([key, ts]) => ts.map(text => ({key, text}))), conflicts: pastedConflicts(side)}), {n: m.found.length}); });
 }
 function renderRosterReview() {
   const host = $("#roster-review"); if (!host || typeof WHRosterReview === "undefined") return;
   WHRosterReview.render(host, reviewRows(), {go: showRosterRow, pasted: usePasted,
-    edit: async (side, f) => { const box = $("#l" + side); box.value = f(box.value); clearTimeout(mt); await refreshMatches(); render(); }});
+    edit: async (side, f, question) => {
+      const box = $("#l" + side);
+      clearTimeout(mt);
+      // The editor debounces input. Never apply an old line number to new text.
+      if (LASTLIST[side] === box.value) {
+        if (question?.kind === "squad") delete ATTACH[side][question.key];
+        box.value = f(box.value);
+        clearMatchAdvice();
+      }
+      await refreshMatches(); render();
+    }});
 }
 function rosterSummary(m) { return m && m.found && m.found.length ? (GAME === "aos" ? ListParse.summary(m).replace(/ \(Warlord\)/g, " (General)") : ListParse.summary(m)) : "(no list)"; }
 function leadersOf(m, entry) { return entry.group == null ? [] : m.found.filter(e => e !== entry && e.group === entry.group && e.role !== "bodyguard"); }
@@ -1283,6 +1295,7 @@ function gauntletCtx(h = {}) {
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
   const gaps = [m.missed.length ? `${m.missed.length} line${m.missed.length === 1 ? "" : "s"} not read` : "", c.cost.missing.length ? `no price for ${[...new Set(c.cost.missing)].join(", ")}` : "", m.found.some(e => e.choose) ? "a unit's weapons not settled" : ""].filter(Boolean);
+  if (m.found.some(e => e.leadChoices)) gaps.push("choose a squad for a leader");
   return `<div class="lcheck ${c.issues.length || gaps.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") + (gaps.length ? ", and the list is not complete (" + esc(gaps.join("; ")) + ")" : "") : gaps.length ? "List check: not complete (" + esc(gaps.join("; ")) + ")" : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.open.length ? `<div class="src">Not checked: ${esc(c.open.join("; "))}</div>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
 // how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
@@ -1323,7 +1336,8 @@ function showMatches(el, m, side) {
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
     if (!bgs.length) return "";
     const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
-    return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
+    const placeholder = e.leadChoices ? '<option disabled selected value="">choose a squad</option>' : "";
+    return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}">${placeholder}<option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)} (${b.models}) · line ${b.at + 1}</option>`).join("")}</select></label>`;
   };
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
@@ -2435,7 +2449,21 @@ async function boot() {
     render();
   });
   $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
-  document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
+  document.addEventListener("change", async e => {
+    const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return;
+    const [side, k] = t.dataset.lead.split("|"), m = MATCH[side], box = $("#l" + side);
+    const leader = m.found.find(x => x.key === k), target = m.found.find(x => x.key === t.value);
+    if (LASTLIST[side] === box.value && leader) {
+      const named = target && (leader.leadChoices?.some(b => b.at === target.at) ||
+        (leader.leadsSquad && norm(leader.leads) === norm(target.unit.name)));
+      if (named) {
+        box.value = WHRosterReview.linkSquad(box.value, leader.at, target.at);
+        delete ATTACH[side][k];
+      } else ATTACH[side][k] = t.value;
+      clearMatchAdvice();
+    }
+    clearTimeout(mt); await refreshMatches(); render();
+  });
   if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
     local: {
       remove: id => { const g = mapReviews.records().find(x => WHGameRecord.identity(x).revisionId === id); if (!g) throw {message: "it is no longer here"}; mapReviews.forget(g); renderGames(); return g; },

@@ -63,7 +63,8 @@ function urCostDetail(entry,rules) {
     if(c.priced!=null&&c.priced!==c.amount)
       parts.push("Catalog "+fmt(c.priced)+" · difference "+(c.amount>c.priced?"+":"")+(c.amount-c.priced)+" pts");
   }
-  return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+fmt(c.amount)+'</summary>'+
+  const price=c.amount==null&&c.subtotal!=null?fmt(c.subtotal)+" subtotal · "+esc(c.equipment.missing.join(", "))+" unresolved":fmt(c.amount);
+  return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+price+(entry.defaultedModels?' · default size':'')+'</summary>'+
     '<span class="src">'+parts.join(" · ")+(c.notes.length?" · "+esc(c.notes.join(" · ")):"")+'</span></details>';
 }
 function urPoints(u,n,entry) {

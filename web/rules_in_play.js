@@ -52,6 +52,9 @@
       abilities.every(list=>list.some(a=>/^\s*deep strike\s*$/i.test(a.name||"")));
   }
   function entryPoints(e){
+    const ar=near("./army_rules.js","WHArmyRules");
+    if(ar)return ar.priceOf(e,null,"40k").amount;
+    // Standalone views may load only the combat scripts.
     if(e?.pts!=null&&Number.isFinite(+e.pts))return +e.pts;
     const pts=e?.unit?.points||[];
     if(!pts.length)return null;

@@ -124,6 +124,7 @@
       const u=e.unit,size=num(u.stats&&u.stats.UnitSize)||1,uniq=kws(u).includes("UNIQUE");
       counts[u.name]=(counts[u.name]||0)+1;
       const reinforced=!!e.reinforced||(e.models||size)>size;
+      if(e.reinforced&&size>1&&e.models!=null&&e.models<2*size)issues.push(`${u.name}: ${e.models} models marked reinforced. Choose ${size} standard or ${2*size} reinforced.`);
       if(reinforced&&size===1)issues.push(`${u.name} has a unit size of 1 and can't be reinforced.`);
       else if(reinforced&&uniq)issues.push(`${u.name} is UNIQUE and can't be reinforced.`);
       else if(reinforced&&/cannot be reinforced/i.test(u.notes||""))issues.push(`${u.name} can't be reinforced (its battle profile says so).`);

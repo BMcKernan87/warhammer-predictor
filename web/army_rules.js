@@ -47,39 +47,105 @@
     const n = m && Number(m[1].replace(/,/g, ""));
     return Number.isSafeInteger(n) ? n : null;
   }
-  function priceOf(e, rules, game) {
+  // A paid option needs an explicit quantity. A common loadout inferred
+  // from other armies isn't evidence of how many the player bought.
+  function equipmentOf(e) {
+    const options = new Map(), notes = [], missing = [];
+    const key = text => norm(text).replace(/(?<!s)s$/, "");
+    for (const row of e.unit?.points || []) {
+      const item = String(row.models).match(/^per\s+(.+)$/i)?.[1].trim();
+      if (!item) continue;
+      const k = key(item), cost = points(row.cost);
+      if (!options.has(k)) options.set(k, {item, cost, count: null});
+      else if (options.get(k).cost !== cost) options.get(k).cost = null;
+    }
+    let amount = 0;
+    if (!options.size) return {amount, notes, missing};
+    if (!e.gearSource) for (const line of e.wargear || []) {
+      for (const piece of String(line).split(/[,;]/)) {
+        const raw = piece.trim(), pre = raw.match(/^(\d+)\s*(?:[x×]\s*|\s+)(.+)$/i);
+        const post = !pre && raw.match(/^(.+?)\s+[x×]\s*(\d+)$/i);
+        const option = options.get(key(pre ? pre[2] : post ? post[1] : raw));
+        if (!option) continue;
+        const n = Number(pre ? pre[1] : post ? post[2] : NaN);
+        if (!Number.isSafeInteger(n) || n < 0) option.unclear = true;
+        else option.count = (option.count || 0) + n;
+      }
+    }
+    for (const {item, cost, count, unclear} of options.values()) {
+      if (cost === 0 || (count === 0 && !unclear)) continue;
+      if (count == null || unclear || cost == null || !Number.isSafeInteger(count * cost)) {
+        missing.push(item);
+        notes.push(cost == null ? `check the price per ${item}` : `quantity unknown for ${item} (${cost} pts each). Enter a count, including 0x for none`);
+      } else {
+        amount += count * cost;
+        notes.push(`${count} × ${item} at ${cost} pts each (+${count * cost} pts)`);
+      }
+    }
+    return {amount, notes, missing};
+  }
+  function copyCondition(row) {
+    const text = [row.condition, row.tier, row.note, row.notes, row.models].filter(Boolean).join(" ");
+    const first = /\b(?:first|1st)\b/i.test(text);
+    const later = /\b(?:additional|subsequent|further)\b/i.test(text);
+    return first === later ? null : first ? "first" : "additional";
+  }
+  function tierFor(rows, n, copy, selection) {
+    const matching = rows.filter(row => row.n === n);
+    const costs = [...new Set(matching.map(row => row.c))];
+    if (costs.length <= 1) return {cost: costs[0] ?? null};
+    const condition = copy > 1 ? "additional" : "first";
+    const applicable = new Set(matching.filter(row => row.when === condition).map(row => row.c));
+    if (matching.every(row => row.when) && applicable.size === 1) return {cost: [...applicable][0], condition};
+    const options = costs.filter(p => p != null).sort((a, b) => a - b);
+    if (options.includes(selection)) return {cost: selection, condition: "chosen"};
+    return {cost: null, options};
+  }
+  function priceOf(e, rules, game, copy = e.copyNumber || 1) {
     const u = e.unit || {}, notes = [];
-    let base = null, size = 1, step = null, multiplier = 1;
+    let base = null, size = 1, step = null, multiplier = 1, tiers;
     if (game === "aos") {
       base = points(u.stats?.Cost); size = num(u.stats?.UnitSize) || 1;
       multiplier = Math.max(e.reinforced ? 2 : 1, Math.ceil((e.models || size) / size));
       if (base != null) step = base * (multiplier - 1);
     } else {
       const rows = (u.points || []).filter(p => /model/i.test(p.models) && !/^per /i.test(p.models))
-        .map(p => ({n: num(p.models), c: points(p.cost)})).filter(p => p.n > 0).sort((a,b) => a.n - b.n);
+        .map(p => ({n: num(String(p.models).match(/(\d+)\s*models?/i)?.[1] ?? p.models), c: points(p.cost), when: copyCondition(p)}))
+        .filter(p => p.n > 0).sort((a,b) => a.n - b.n);
       size = rows[0]?.n || 1;
-      base = rows[0]?.c ?? null;
       const hit = rows.find(p => p.n >= (e.models || size));
-      if (hit?.c != null && base != null) step = hit.c - base;
-      if (step == null) notes.push("no catalog price for this squad size");
-      if (hit?.c != null && rows.some(p => p.n === hit.n && p.c > hit.c)) notes.push("the datasheet also lists a higher price for further copies");
-      const per = [...new Set((u.points || []).filter(p => /^per /i.test(p.models)).map(p => `+${points(p.cost) ?? "?"} ${p.models}`))];
-      if (per.length) notes.push("equipment prices not added: " + per.join(", "));
+      const tier = tierFor(rows, hit?.n, copy, e.selectedTier);
+      tiers = tier.options;
+      base = hit?.n === size ? tier.cost : tierFor(rows, size, copy).cost ?? tier.cost;
+      if (tier.cost != null && base != null) step = tier.cost - base;
+      if (tiers) notes.push("choose the applicable catalog price");
+      else if (step == null) notes.push("no catalog price for this squad size");
+      else if (tier.condition) notes.push(`copy ${copy} · ${tier.condition} price`);
     }
     let upgrade = 0;
     if (game === "40k" && e.enh) {
-      upgrade = points(enhRule(rules, e.enh)?.cost);
+      upgrade = points(rules ? enhRule(rules, e.enh)?.cost : e.enhCost);
       if (upgrade == null) notes.push(`no price found for ${e.enh}`);
     }
-    const priced = base == null || step == null || upgrade == null ? null : base + step + upgrade;
+    const equipment = equipmentOf(game === "40k" ? e : {});
+    notes.push(...equipment.notes);
+    const subtotal = base == null || step == null || upgrade == null ? null : base + step + upgrade + equipment.amount;
+    const priced = equipment.missing.length ? null : subtotal;
     const pasted = points(e.pts), supplied = pasted != null;
-    return {amount: supplied ? pasted : priced, supplied, priced, base, size, reinforce: step, upgrade, notes,
-      single: base, n: e.models || size, multiplier, extra: upgrade};
+    return {amount: tiers ? null : supplied ? pasted : priced, supplied, priced, base, size, reinforce: step, upgrade, notes, tiers,
+      equipment, subtotal, single: base, n: e.models || size, multiplier, extra: upgrade};
   }
   /* The army's total: {total, rows, missing: [unit names without a price], complete}. total counts the known prices only. */
   function totalOf(found, rules, game, surcharge = 0) {
-    const rows = (found || []).map(e => ({e, ...priceOf(e, rules, game)})), missing = rows.filter(r => r.amount == null).map(r => r.e.unit.name);
-    return {rows, missing, complete: !missing.length, surcharge, total: rows.reduce((t, r) => t + (r.amount || 0), 0) + (surcharge || 0)};
+    const copies = new Map();
+    const rows = (found || []).map(e => {
+      const name = e.unit.name, copy = (copies.get(name) || 0) + 1;
+      copies.set(name, copy);
+      // A subgroup reviewed in isolation retains its position in the army.
+      return {e, ...priceOf(e, rules, game, e.copyNumber || copy)};
+    });
+    const missing = rows.filter(r => r.amount == null).map(r => r.e.unit.name + (r.equipment.missing.length ? " · " + r.equipment.missing.join(", ") : ""));
+    return {rows, missing, complete: !missing.length, surcharge, total: rows.reduce((t, r) => t + (r.amount ?? r.subtotal ?? 0), 0) + (surcharge || 0)};
   }
   const pts = n => n.toLocaleString("en-US") + " pts";
   function label(cost) { return cost.missing.length ? `at least ${pts(cost.total)} (no price for ${[...new Set(cost.missing)].join(", ")})` : pts(cost.total); }
