@@ -26,6 +26,12 @@
     if (!/^\d{1,6}(?::[0-5]\d){0,2}(?:\.\d{1,3})?$/.test(text)) return null;
     return text.split(":").reduce((n,v) => 60*n + Number(v),0);
   }
+  function clock(value) {
+    const ms = Math.round(value*1000), pad = n => String(n).padStart(2,"0");
+    return (ms >= 3600000 ? pad(Math.floor(ms/3600000))+":" : "")+
+      pad(Math.floor(ms/60000)%60)+":"+pad(Math.floor(ms/1000)%60)+
+      (ms%1000?"."+String(ms%1000).padStart(3,"0").replace(/0+$/,""):"");
+  }
   function unique(frame, id) {
     const normalize = name => name.toLowerCase().replace(/^\d+\s*x?\s+/,"").replace(/\s*\([^)]*\)$/, "")
       .replace(/\s*[x×]\s*\d+$/,"").replace(/[^a-z0-9]+/g," ").trim();
@@ -39,6 +45,7 @@
   // Never follow a previous machine suggestion recursively or cross a rewind.
   function session() {
     let anchor, cursor = -1;
+    const offsets = new WeakMap();
     function clear() {
       anchor?.video?.destroy();
       anchor = null;
@@ -52,7 +59,8 @@
       cursor = index;
       if (frame.simulation || !frame.units.length || !["40k","aos"].includes(frame.system)) return;
       let previous = anchor?.index === index-1 ? anchor : null;
-      const limit = seconds(step.ts);
+      const sourceLimit = seconds(step.ts);
+      let offset = offsets.get(previous?.video) ?? 0, limit = sourceLimit;
       const doc = host.ownerDocument;
       const panel = doc.createElement("details");
       panel.className = "pip-frame";
@@ -62,7 +70,9 @@
         <p class="src">Use a local file you have permission to study. Check that the image belongs to this step. A hand-marked frame stays available for the next step in Study. Your saved map contains the reviewed change and reference only.</p>
         <label>Screenshot or video<input type="file" data-frame-file accept="image/png,image/jpeg,video/mp4,video/webm"></label>
         <div data-frame-video hidden>
-          <label>Video time at this step<input type="text" data-frame-time inputmode="decimal" placeholder="Seconds or MM:SS"></label>
+          <label>Clip starts in original video (HH:MM:SS)<input type="text" data-frame-offset value="0"></label>
+          <p class="src" data-frame-clock></p>
+          <label>Time within clip<input type="text" data-frame-time inputmode="decimal" placeholder="Seconds or MM:SS"></label>
           <button type="button" class="lnk" data-frame-read>Show this frame</button>
         </div>
         <p class="src" role="status" data-frame-message></p>
@@ -139,7 +149,7 @@
         // Reuse only the selected time. Explicitly bypass all automatic
         // identity and point suggestions for a queue selection.
         queue = root.WHGameFrameQueue.mount(q("queue"),{
-          reader,reference:image,board,limit,
+          reader,reference:image,board,limit,offset,
           active:() => live() && panel.open && editor?.open !== false && !picking && !busy && !tracking,
           onBusy(value) {
             scanning = value;
@@ -157,9 +167,23 @@
         });
         if (open) q("scan").open = true;
       }
+      function align() {
+        offset = seconds(q("offset").value);
+        limit = sourceLimit == null ? null : offset == null ? -1 : Math.round((sourceLimit-offset)*1000)/1000;
+        const valid = offset != null && (limit == null || limit>=0);
+        q("time").value = valid && limit!=null && limit<reader.duration ? String(limit) : "";
+        q("clock").textContent = offset == null ? "Enter the start time in the original video." :
+          sourceLimit == null ? "Clip begins at "+clock(offset)+". Select a local time known at this step." :
+          "Source "+clock(sourceLimit)+" · "+(limit<0 ? "This step precedes the clip." :
+            limit>=reader.duration ? "This step falls after the clip. Only earlier frames are available." : "Clip "+clock(limit));
+        if (offset != null) offsets.set(reader,offset);
+      }
       function videoControls() {
         q("video").hidden = reader?.kind !== "video";
-        q("time").value = limit == null ? "" : String(limit);
+        if (reader?.kind === "video") {
+          q("offset").value = String(offsets.get(reader) ?? 0);
+          align();
+        }
         q("clear").hidden = !anchor && !reader;
       }
       videoControls();
@@ -380,7 +404,7 @@
           if (picking) { cursorPoint = p; dot(p,picking === "other" ? "other-dot" : "dot"); }
           else mark(p);
         };
-        q("ref").textContent = (image.seconds == null ? "Screenshot" : "Video · " + image.seconds + "s") +
+        q("ref").textContent = (image.seconds == null ? "Screenshot" : offset ? "Clip "+clock(image.seconds)+" · Source "+clock(offset+image.seconds) : "Video · " + image.seconds + "s") +
           " · Frame " + image.hash.slice(0,12) + " · Step " + (index+1);
         q("body").hidden = false;
         if (manualBoard) {
@@ -546,7 +570,7 @@
       q("identity").onclick = () => inspect(true);
       function working(value) {
         busy = value;
-        for (const key of ["file","time","read","clear"]) q(key).disabled = value;
+        for (const key of ["file","time","read","clear","offset"]) q(key).disabled = value;
         enable();
       }
       async function load(replace,manualBoard) {
@@ -570,7 +594,7 @@
           }
           if (!reader) return;
           const time = reader.kind === "video" ? seconds(q("time").value) : null;
-          if (reader.kind === "video" && (time == null || time >= reader.duration || (limit != null && time > limit))) {
+          if (reader.kind === "video" && (offset == null || time == null || time >= reader.duration || (limit != null && time > limit))) {
             say("Choose a valid time within the video" + (limit == null ? "." : " up to " + limit + "s."));
             return;
           }
@@ -613,6 +637,14 @@
       editor?.addEventListener("toggle",editorToggle);
       q("file").onchange = () => load(true);
       q("read").onclick = () => load(false);
+      q("offset").oninput = () => {
+        if (busy || reader?.kind !== "video") return;
+        resetImage();
+        // A changed origin invalidates the previous match and its evidence.
+        if (reader===anchor?.video) { anchor=null; previous=null; }
+        align();
+        say("Check both times and show a fresh frame.");
+      };
       q("time").oninput = () => { resetImage(); say("Show the new frame before accepting an estimate."); };
       q("unit").onchange = () => {
         cancelScan();
@@ -636,7 +668,7 @@
       q("save").onclick = () => {
         if (!canSave()) return;
         const u = unit(), value = q("region").value, orientation = q("orientation").value;
-        const ref = sourceRef(image);
+        const ref = sourceRef(image)+(offset && image.seconds!=null ? " · Source "+clock(offset+image.seconds) : "");
         const comparison = matched && identityResult ? anchor.other : other;
         const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
           ...(matched && checkedSamples ?
@@ -676,7 +708,7 @@
     }
     return {mount,clear};
   }
-  const api = {session,region,seconds,validBoard};
+  const api = {session,region,seconds,clock,validBoard};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameFrameReview = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

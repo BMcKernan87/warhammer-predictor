@@ -817,3 +817,30 @@ test("A failed scan exposes no decoder details and leaves manual review availabl
   choose("unit","one"); choose("orientation","normal"); mark(); accept();
   assert.equal(review.current.edits.observations.length,1);
 });
+
+test("trimmed clips translate single frames and scan cutoffs, preserving both clocks",async t => {
+  const calls=[];
+  const {w,q,open,$,reads}=setup(t,"40k",{times:["02:00:10"],duration:600,
+    scan:async r=>{calls.push(r);return {samples:5,skipped:0,candidates:[]};}});
+  await open(0,true);
+  const align=value=>{q("offset").value=value; q("offset").oninput();};
+  align("01:58:10");
+  assert.equal(q("time").value,"120");
+  assert.match(q("clock").textContent,/02:00:10.*02:00/);
+  await q("read").onclick();
+  assert.deepEqual(reads,[120]);
+  assert.match(q("ref").textContent,/Clip 02:00.*Source 02:00:10/);
+  q("scan").open=true;
+  const s=k=>$("[data-scan-"+k+"]");
+  assert.equal(s("end").value,"02:00");
+  s("confirm").click();s("run").click();
+  await new Promise(r=>w.setTimeout(r,0));
+  assert.equal(calls[0].limit,120);
+  q("time").value="121";await q("read").onclick();
+  align("02:01:10");
+  q("time").value="0";await q("read").onclick();
+  align("01:00:00");
+  assert.equal(q("time").value,"");
+  await q("read").onclick();
+  assert.deepEqual(reads,[120]);
+});

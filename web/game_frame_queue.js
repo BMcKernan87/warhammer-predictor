@@ -13,7 +13,7 @@
     return pad(Math.floor(ms/60000))+":"+pad(Math.floor(ms/1000)%60)+fraction;
   };
 
-  function mount(host,{reader,reference,board,limit=null,active=()=>true,onBusy=()=>{},onChange=()=>{},use}) {
+  function mount(host,{reader,reference,board,limit=null,offset=0,active=()=>true,onBusy=()=>{},onChange=()=>{},use}) {
     const doc = host.ownerDocument;
     const details = doc.createElement("details");
     details.dataset.frameScan = "";
@@ -48,15 +48,16 @@
       </div>`;
     host.append(details);
     const q = name => details.querySelector("[data-scan-"+name+"]");
-    const {seconds,region} = root.WHGameFrameReview;
+    const {seconds,region,clock} = root.WHGameFrameReview;
+    const at = local => offset ? "Clip "+timestamp(local)+" · Source "+clock(local+offset) : timestamp(local);
     const max = Math.min(limit ?? Infinity,(Math.ceil(reader.duration*1000)-1)/1000);
     const range = () => [seconds(q("start").value),seconds(q("end").value)];
     const visible = () => host.contains(details) && details.open && active();
     let task = null, items = [], index = 0, summary = "";
     q("start").value = timestamp(Math.max(0,max-600));
     q("end").value = timestamp(max);
-    q("guide").textContent = "Reference at " + timestamp(reference.seconds) + ". Scan 4 seconds to 10 minutes locally. Enter seconds or MM:SS up to " +
-      timestamp(max) + "." + (use ? " Choose only times known at this step. Nothing is saved automatically." : "");
+    q("guide").textContent = "Reference at " + at(reference.seconds) + ". Scan 4 seconds to 10 minutes locally. Enter seconds or MM:SS up to " +
+      at(max) + "." + (use ? " Choose only times known at this step. Nothing is saved automatically." : "");
 
     function controls() {
       const busy = !!task;
@@ -83,7 +84,7 @@
       q("select").replaceChildren(...items.map(({start,end},i) => {
         const opt = doc.createElement("option");
         opt.value = String(i);
-        opt.textContent = (i+1) + " / " + items.length + " · " + timestamp(start) + " – " + timestamp(end);
+        opt.textContent = (i+1) + " / " + items.length + " · " + at(start) + " – " + at(end);
         return opt;
       }));
       q("select").value = String(index);
@@ -132,7 +133,7 @@
 
     function view(frame,point,label) {
       const figure = doc.createElement("figure"), caption = doc.createElement("figcaption");
-      caption.textContent = label + " · " + timestamp(frame.seconds);
+      caption.textContent = label + " · " + at(frame.seconds);
       const image = doc.createElement("div"), ring = doc.createElement("span");
       ring.style.left = 100*point[0] + "%";
       ring.style.top = 100*point[1] + "%";
