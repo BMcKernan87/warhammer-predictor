@@ -27,3 +27,23 @@ test("Preflight reaches an opponent typo from a closed card and keeps advice opt
   assert.equal(d.activeElement.id,"matched-b-0");
   assert.ok(d.querySelector(".side details").open);
 });
+
+test("Identical weapon names link to the exact choice on each source line",t=>{
+  const dom=new JSDOM('<div id="pip-roster-checks"></div><div id="weapon-variant-a-0"><button data-variant="0"></button></div><div id="weapon-variant-a-1"><button data-variant="1"></button></div>',{runScripts:"outside-only"});
+  t.after(()=>dom.window.close());
+  const w=dom.window,d=w.document;
+  const line="Squad";
+  w.MATCH={a:{found:[],missed:[line,line],ambiguous:[{line,lineIndex:1},{line,lineIndex:3}]},b:{found:[{}],missed:[]}};
+  const data={rows:[],warnings:[],ptLabel:"100 pts"};
+  w.eval(web("learning.js"));
+  w.WHLearning.rosterChecks(data,data);
+  const buttons=d.querySelectorAll("[data-check]");
+  assert.equal(buttons.length,2);
+  buttons[1].click();
+  assert.equal(d.activeElement.dataset.variant,"1");
+  const html=web("index.html");
+  for(const side of ["a","b"]){
+    assert.equal(html.split('id="variant-'+side+'"').length,2);
+    assert.ok(html.includes('id="weapon-variants-'+side+'"'));
+  }
+});

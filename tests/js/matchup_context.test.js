@@ -132,3 +132,10 @@ test("review keeps the original game plan through edits, removal and backup", ()
     assert.match(PG.planHTML({id:"legacy",result:"loss"}),/No original plan snapshot/);
   } finally {delete global.WHRecord;}
 });
+
+test("Two saves inside a single clock tick still produce distinct playbook revisions",()=>{
+  const s=W.create({storage:mem(),now:()=>1000}); s.init();
+  const before=s.savePlaybook({game:"40k",opponent:"Orks",plan:"Hold"});
+  const after=s.savePlaybook({...before,plan:"Move"});
+  assert.ok(after.updated>before.updated);
+});

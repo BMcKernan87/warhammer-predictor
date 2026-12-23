@@ -2016,7 +2016,7 @@ function selectImported(side,item) {
 function showVariants(side,s,m) {
   const el=$("#weapon-variants-"+side), entries=m.ambiguous||[];
   el.hidden=!entries.length;
-  el.innerHTML=entries.map((entry,i)=>`<fieldset class="whatif">
+  el.innerHTML=entries.map((entry,i)=>`<fieldset class="whatif" id="weapon-variant-${side}-${i}">
     <legend>Choose a weapon variant · line ${entry.lineIndex+1}</legend>
     <p>${esc(entry.line)}</p><p class="src">This unit stays out of damage calculations until you choose a profile.</p>
     ${entry.choices.map((name,j)=>`<button type="button" class="sm" data-variant="${i}" data-choice="${j}">${esc(name)}</button>`).join(" ")}

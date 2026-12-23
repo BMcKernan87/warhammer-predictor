@@ -361,3 +361,27 @@ For a local comparison against cab8db7, serve each web directory on loopback wit
 | Deferred tools alone | 1607 | 1460 | 1641 | 2609 | 2211 | 1641 |
 
 Frame script requests fell from seven to zero on this path. Direct #games opened Game records without script exceptions. These noisy local timings isolate the loader change. They cannot predict hosted performance or the effect of a full rules bundle.
+
+### 49–40 · Keyboard, replay review and forecasts
+
+The manual assistant dialog announces errors and returns focus. Games can resume a revision at its revealed step. Batch import lets the reviewer inspect exclusions and retry individual failures. Video review preserves the source clock when a clip starts later. Bookmarks keep their map revision even after undo. A guess identifies the visible squad and forward jumps require an explicit choice. Conflicting score rows remain disputed. Forecast grades require a matching revision and side mapping and preserve draws separately from wins.
+
+### 39–30 · Evidence, review and practice
+
+Forecast explanations distinguish the model supplying the number from the comparison model. Calibration needs held-out observations and an actual band mean. Older exports that omit a mean remain incomplete until re-scored. Score gaps use paired observations for the same category. Review opens its own history and past-game form. Recorded games keep their original playbook. List experiments use completed results for the matching versions. Unknown exposure cannot earn first-attempt credit. Matchup drills check both rosters and the scoring context. Quick checks count available questions and practice variants carry separate names.
+
+### 29–19 · Table, tactical decisions and navigation
+
+Age of Sigmar uses its own language and sources. Live boards are separate by game and keep the chosen rosters and scores. A proposed trade links to a delivery test. Reserve and objective diagrams show the point tested and move-and-shoot comparisons use the firing position. Sampled geometry can establish a candidate but cannot prove the whole area is blocked. Nazdreg comparisons keep the opponent and scoring assumptions fixed. Prepare starts with the current pairing. My armies switches saved versions. The URL follows coaching shortcuts and the first action on setup can resume unfinished work.
+
+### 18–9 · Lists, models and combat
+
+Results refer to the saved army ID and version. Named variants can retain their deployment notes, manual leaders and detachments. Owned-only galleries check stock for the army in question. Inventory imports distinguish models from whole units, preview removals, and keep the original when saving fails. Damage calculations refresh on equipment changes, share allowances across alternate profiles and subtract replacements from default weapons. Resolve mission and detachment conflicts at import. A shared weapon name with multiple variants requires evidence or a choice before exact calculations.
+
+### 8–1 · Setup, points and list parsing
+
+Both screens use web/army_limits.js with the 11th edition formats documented in DATA.md. This supersedes the former fixed three-enhancement builder cap. Named unit upgrades and conditional Leader limits use the selected datasheet text. Custom limits are carried in a separate points-limit line, independent of spend. Unknown format limits require checking against the relevant pack. Review both armies above Analyse matchup. The historical estimate identifies its inputs and keeps roster warnings separate from the forecast. Selected model counts, pasted prices and catalog costs share a breakdown. Missing prices leave a named subtotal. An explicit zero remains known. The reader distinguishes totals from expensive misspellings and top-level squad counts from wrapped equipment.
+
+### Verification limits
+
+Tests use synthetic catalogs and the checked-in development fixtures. No private rules, report data or saved browser state are included. The local scenarios verify software behavior. They do not establish tournament legality, calibration on new data, coaching efficacy or a hosted performance guarantee.

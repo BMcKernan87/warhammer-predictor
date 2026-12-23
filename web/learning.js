@@ -453,11 +453,15 @@
       const m=MATCH[side], field="l"+side;
       const row=e=>"matched-"+side+"-"+m.found.indexOf(e);
       if(!m.found.length && !m.missed.length)add("Import",side,"Add a list",field);
+      for(const [index,entry] of (m.ambiguous||[]).entries()){
+        add("Import",side,"Choose the profile for "+entry.line+" · line "+(entry.lineIndex+1),
+          "weapon-variant-"+side+"-"+index,entry.line);
+      }
       for(const line of m.missed){
-        const variant=m.ambiguous?.findIndex(x=>x.line===line)??-1;
+        if(m.ambiguous?.some(x=>x.line===line))continue;
         const suggestion=m.suggestions?.find(x=>x.line===line)?.suggestion;
-        add("Import",side,(variant>=0?"Choose the profile for ":"Unmatched · ")+line+
-          (suggestion?" · Did you mean "+suggestion+"?":""),variant>=0?"weapon-variants-"+side:field,line);
+        add("Import",side,"Unmatched · "+line+
+          (suggestion?" · Did you mean "+suggestion+"?":""),field,line);
       }
       for(const x of m.loose||[])add("Import",side,"Confirm "+x.line+" as "+x.unit,field,x.line);
       for(const r of info.rows){

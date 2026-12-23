@@ -511,3 +511,10 @@
   #pip-quick button,#pip-local>summary{min-height:44px}
   #pip-local>summary{line-height:44px}
 }
+#pip-roster-checks{margin:.8rem 0;overflow-wrap:anywhere}
+#pip-roster-checks details{margin:.35rem 0}
+#pip-roster-checks ul{padding-inline-start:1.25rem;margin-block:.3rem}
+#pip-roster-checks button{max-width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.units .u:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.units .unit-cost{margin-block:.3rem}
+@media(max-width:700px){#pip-roster-checks button{min-height:44px}}

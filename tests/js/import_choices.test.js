@@ -9,10 +9,10 @@ async function fixture(units=[X.gunline]){
   w.eval(read('army_limits.js'));
   w.eval(read('listparse.js'));
   w.rules={faction:'Blue',units,detachments:[{name:'First',dp:1},{name:'Second',dp:2}]};
-  w.eval(inline.slice(0,inline.lastIndexOf('window.addEventListener("hashchange", route);'))+'\nwindow.run=code=>eval(code)');
+  w.eval(read('unitreview.js')+'\n'+inline.slice(0,inline.lastIndexOf('window.addEventListener("hashchange", route);'))+'\nwindow.run=code=>eval(code)');
   const run=w.run,q=id=>w.document.getElementById(id);
   run(`GAME="40k";IDX={"40k":{factions:[rules]}};
-    rulesFor=async()=>rules;rulesExtra=async()=>null;alliesFor=async()=>[];ufwLoad=async()=>{};
+    rulesFor=async()=>rules;rulesExtra=async()=>null;alliesFor=async()=>[];ufwLoad=async()=>{};urFreqLoad=async()=>{};
     clearMatchAdvice=()=>{};render=()=>{};showMatches=()=>{};fillMissionSelects(GAME);`);
   for(const side of ['a','b']){
     q('f'+side).innerHTML='<option>Blue</option>';
