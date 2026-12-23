@@ -10,13 +10,19 @@
   const node = typeof module !== "undefined" && module.exports;
   const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const PHASES = {"40k": ["Command", "Movement", "Shooting", "Charge", "Fight"], aos: ["Hero", "Movement", "Shooting", "Charge", "Combat", "Priority roll"]};
-  let state = {round: 1, phase: "", turn: "your"};
+  // Round, phase and turn are kept for each game, so two games on one day don't share them (burndown 28).
+  const KEY = "wh-table-v1", fresh = () => ({round: 1, phase: "", turn: "your"});
+  let state = fresh(), stateId = "";
+  const kept = () => { try { return JSON.parse(root.localStorage.getItem(KEY) || "{}") || {}; } catch (_) { return {}; } };
+  function keep(change) { try { const a = kept(); change(a); root.localStorage.setItem(KEY, JSON.stringify(a)); } catch (_) { /* this visit only */ } }
+  function use(g) { const id = g ? g.id : ""; if (id === stateId) return; if (stateId || !id) state = {...fresh(), ...kept()[id]}; else state = {...state, ...kept()[id]}; stateId = id; }
+  const remember = g => { if (g) keep(a => { a[g.id] = {...state}; }); };
   const SHEET = () => root.WHScoreSheet || (node && require("./score_sheet.js"));
   // Today's game for this system: the saved next game if dated today, else the newest game dated today.
   function todaysGame(R, game) {
     const today = R.today(), next = R.record().profile.nextGame?.[game];
-    const games = R.games(game);
-    return games.find(g => g.id === next?.gameId && g.date === today) || games.find(g => g.date === today) || null;
+    const games = R.games(game), pick = kept().chosen?.[game];
+    return games.find(g => g.id === pick && g.date === today) || games.find(g => g.id === next?.gameId && g.date === today) || games.find(g => g.date === today) || null;
   }
   // The playbook for today's game (outside review 2026-12-17: the newest playbook was shown even when it
   // was for another army or opponent). Without a game, the newest playbook for the army you train.
@@ -64,13 +70,16 @@
       '<button type="button" class="lnk" data-tt-cp>' + (game === "aos" ? "New battle round: both to 4 (underdog +1)" : "Command phase: both gain 1") + '</button></section>';
   }
   function html(R, game) {
-    const g = todaysGame(R, game), {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
+    const g = todaysGame(R, game); use(g);
+    const {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
     const card = pb && P ? P.cardText(pb, P.planArmy(pb)) : "";
     const mu = g && R.matchup ? R.matchup(g.id) : null;
     const f = focusSkill(R, game, g);
     const phases = PHASES[game] || PHASES["40k"];
     if (!phases.includes(state.phase)) state.phase = phases[0];
+    const all = R.games(game).filter(x => x.date === R.today());
     return '<div class="pip-tabletop" data-tabletop><div class="tt-bar"><b>At the table · ' + (game === "aos" ? "AoS" : "40K") + '</b><a href="#today" class="lnk">Close</a></div>' +
+      (all.length > 1 ? '<section><label>Which of today\'s games?<select data-tt-game>' + all.map((x, i) => '<option value="' + esc(x.id) + '"' + (x.id === g.id ? " selected" : "") + '>' + esc((x.opponent ? "Into " + x.opponent : "Game " + (i + 1)) + (x.mission ? " · " + x.mission : "")) + '</option>').join("") + '</select></label></section>' : "") +
       '<section><h3>Focus</h3><p>' + (f.skill ? '<b>' + esc(f.skill) + '</b>' + (f.why ? ' · ' + esc(f.why) : '') : 'Choose your army in Today to get a focus.') + '</p></section>' +
       (g ? scoreHtml(g, game) : "") +
       '<section><h3>Now</h3>' + (g ?
@@ -84,8 +93,16 @@
         (mu?.notes || []).filter(n => !/^No playbook/.test(n)).map(n => '<p class="src">' + esc(n) + '</p>').join("") + '</section>' : '') +
       (g && root.WHMatchupPractice?.summaryText(root.WHMatchupPractice.summary(R, g.id)) ? '<section><h3>From your practice</h3><p>' + esc(root.WHMatchupPractice.summaryText(root.WHMatchupPractice.summary(R, g.id))) + '</p></section>' : '') +
       '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
-      '<section><h3>What should I move?</h3><p><a href="#predict" data-open-live>Put in where things stand and rank the moves</a></p></section>' +
+      '<section><h3>What should I move?</h3><p><a href="#predict" data-open-live' + (g ? ' data-live-game="' + esc(g.id) + '"' : '') + '>Put in where things stand and rank the moves</a></p></section>' +
       '<section><h3>Reminders</h3><p><a href="#reminders">All reminders, with always-on rules</a></p></section></div>';
+  }
+  // What the live board needs to open on one game: its army version, round, turn and score. side: which army is mine in setup.
+  function liveInfo(R, game, id, side) {
+    const g = R?.games(game).find(x => x.id === id); if (!g) return null; use(g);
+    const X = SHEET(), t = X ? X.totals(X.clean(g.sheet)) : null, a = armyText(R, game, g), row = a && R.armies(game).find(x => x.id === g.army?.id);
+    return {id: g.id, label: (g.opponent ? "Game into " + g.opponent : "Game") + " · " + g.date, side: side === "B" ? "B" : "A", round: state.round, turn: state.turn,
+      score: t && t.recorded ? {me: t.me, opp: t.opp} : null,
+      mine: a ? {faction: a.faction, detachments: a.detachments, text: a.text, name: (row?.name || a.faction) + (g.army?.v ? " v" + g.army.v : "")} : null};
   }
   // "What you can do now" fills in after the rules load; a newer tap wins.
   let asked = 0;
@@ -115,6 +132,7 @@
     const read = (s, path) => { if (path.startsWith("cp.")) return s.cp[path.slice(3)]; const [i, w, k] = path.split("."); return s.rounds[+i][w][k] ?? 0; };
     host.onchange = e => {
       const d = e.target.dataset;
+      if (d.ttGame !== undefined) { keep(a => { a.chosen = {...a.chosen, [game]: e.target.value}; }); mount(host, game); return; }
       if (d.ttSet) edit(s => put(s, d.ttSet, e.target.value));
       else if (d.ttWhy) edit(s => SHEET().put(s, d.ttWhy, e.target.value));
       else if (d.ttUsed) edit(s => { s.used = e.target.checked ? [...s.used, d.ttUsed] : s.used.filter(u => u !== d.ttUsed); });
@@ -136,7 +154,7 @@
         host.querySelector("[data-tt-msg]").textContent = "Bookmarked round " + state.round + ", " + state.phase + ". Add what you did in Today after the game.";
         return;
       }
-      mount(host, game);
+      remember(todaysGame(R, game)); mount(host, game);
     };
   }
   // Show the overlay on #table, hide it elsewhere.
@@ -150,7 +168,7 @@
     mount(host, typeof GAME !== "undefined" ? GAME : root.GAME || "40k");
     host.querySelector("h3")?.focus?.();
   }
-  const api = {html, mount, route, todaysGame, playbookFor, PHASES, _state: () => state};
+  const api = {html, mount, route, liveInfo, todaysGame, playbookFor, PHASES, _state: () => state};
   if (node) module.exports = api;
   else root.WHTabletop = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

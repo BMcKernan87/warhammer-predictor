@@ -54,7 +54,7 @@ test("the engine drops ranged weapons that do not reach", () => {
 test("a reply is worked out on the board the move leaves", () => {
   const A = [u("Mine", {move: 10}), u("Axe", {melee: .5, move: 8})], B = [u("Theirs", {move: 12, oc: 30})], state = {round: 2, turn: "A", score: {A: 0, B: 0}, units: {A1: at([22, 20]), A2: at([10, 40]), B1: at([22, 44])}};
   const o = {game: "40k", E, units: {A, B}, board: {...board, width: 44, height: 60}, state}, r = L.rank(o), go1 = r.moves.find(m => /Move Mine onto Centre/.test(m.label)), copy = JSON.stringify(state);
-  const s2 = L.apply(o, go1); assert.deepEqual(s2.units.A1.pos, [22, 30]); assert.equal(s2.turn, "B"); assert.equal(JSON.stringify(state), copy);
+  const s2 = L.apply(o, go1); assert.deepEqual(s2.units.A1.pos, [22, 27]); assert.equal(s2.turn, "B"); assert.equal(JSON.stringify(state), copy);
   const rep = L.reply(o, go1); assert.match(rep.moves[0].label, /Move Theirs onto Centre/); assert.equal(rep.net, Math.round((go1.score - rep.moves[0].score) * 10) / 10);
   const axe = L.rank({...o, state: {...state, units: {...state.units, A2: at([22, 40])}}}).moves.find(m => /^Charge Theirs with Axe/.test(m.label));
   const s3 = L.apply({...o, state: {...state, units: {...state.units, A2: at([22, 40])}}}, axe); assert.equal(s3.units.B1.left, 5); assert.deepEqual(s3.units.A2.pos, [22, 43]);

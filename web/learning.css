@@ -492,3 +492,16 @@
 .pip-models .overlay-sight-over{stroke:var(--muted,#888);stroke-dasharray:4 6}
 .pip-models .overlay-retreat{fill:none;stroke:var(--model-side,#3a6);stroke-width:2;stroke-dasharray:4 3}
 .overlay-toggles label{display:inline-block;margin-right:.8rem}
+
+.pip-next{border:1px solid var(--brass);border-left-width:4px;border-radius:7px;padding:14px;margin:10px 0 12px;background:var(--panel)}
+.pip-next[hidden]{display:none}.pip-next p{margin:8px 0 0}
+.next-more{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;align-items:center}.next-more .lnk{min-height:32px;display:inline-flex;align-items:center}
+#pip-start .pip-shortcuts{display:flex;flex-wrap:wrap;gap:8px}
+#pip-start .pip-shortcuts button{padding:8px 12px;border-top-width:1px;min-height:44px}
+#pip-start .pip-shortcuts b{font-size:1rem}#pip-start .pip-shortcuts span{display:none}
+.pip-pair h3{margin-top:0}.pip-other{margin-top:18px}
+#pip-setup #go{background:transparent;color:var(--brass);border:1px solid var(--brass)}
+#wi-paired{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:12px 14px;margin:10px 0}
+#tp-trade[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pt-t th,.pt-t td{white-space:normal;overflow-wrap:normal;word-break:normal;letter-spacing:normal}.pt-t td:first-child{min-width:8.5em}

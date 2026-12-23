@@ -11,8 +11,10 @@
     ["today", "Today", "today"], ["armies", "My armies", "learn"], ["prepare", "Prepare", "plans"],
     ["practice", "Practice", "practice"], ["review", "Review", "today"]
   ];
-  const HASHES = new Set([...ACTIVITIES.map(a => a[0]), "table"]);
-  const activity = hash => ACTIVITIES.find(a => "#" + a[0] === hash) || null;
+  // The matchup plan has its own address under the Prepare tab.
+  const INNER = [["matchup", "Matchup plan", "prepare", "prepare"]];
+  const HASHES = new Set([...ACTIVITIES, ...INNER].map(a => a[0]).concat("table"));
+  const activity = hash => [...ACTIVITIES, ...INNER].find(a => "#" + a[0] === hash) || null;
   function versionText(release, idx) {
     const app = release?.commit ? "App " + release.commit.slice(0, 7) + (release.dirty ? " (dirty)" : "") : "App build unverified";
     const date = g => String(idx?.[g]?.last_update || "unknown").slice(0, 10);
@@ -49,8 +51,9 @@
     return true;
   }
   function mark(nav, hash) {
+    const act = activity(hash), tab = act && (act[3] || act[0]);
     for (const a of nav.querySelectorAll("[data-activity]")) {
-      if ("#" + a.dataset.activity === hash) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.activity === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     const inMore = [...nav.querySelectorAll(".nav-more a")].some(a => a.getAttribute("aria-current") === "page" && !activity(hash));
     nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", inMore);
@@ -60,6 +63,7 @@
     const act = activity(hash), L = root.WHLearning, start = root.document?.getElementById("pip-start");
     if (!act) return;
     if (!L?.open || !start || start.hidden) { if (tries > 0) setTimeout(() => open(hash, tries - 1), 250); return; }
+    if (L.arrived?.(hash)) return; // the page is already there: a button on it set this address
     Promise.resolve(L.open(act[2])).then(() => {
       if (act[0] !== "review") return;
       const h = [...root.document.querySelectorAll(".pip-today h3")].find(x => /After a game/.test(x.textContent));

@@ -47,7 +47,7 @@ test("a shot through a block is not offered, and the page says who is out of sig
   assert.ok(!r.moves.some(m => /^Shoot/.test(m.label))); assert.deepEqual(r.unseen.map(x => x.unit + ">" + x.name), ["Gun>Theirs"]);
   assert.ok(!r.moves.some(m => m.kind === "keep"), "an enemy that can't see it is no danger");
   const side = go(A, B, {A1: at([11, 26]), B1: at([11, 38])}, board({blocks: [wall]})).moves.find(m => /^Shoot/.test(m.label));
-  assert.match(side.why, /has to move first to see it/);
+  assert.match(side.why, /can't see the target from where it stands/);
 });
 test("walking and charging go round, except for groups that pass through", () => {
   const units = {A1: at([22, 26]), B1: at([22, 34])}, B = [u("Theirs")], charge = r => r.moves.find(m => /^Charge/.test(m.label));
