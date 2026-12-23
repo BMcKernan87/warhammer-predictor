@@ -4,7 +4,7 @@ const vm = require("node:vm"), fs = require("node:fs");
 const limits = require("../../web/army_limits.js"), creator = require("../../web/list_creator.js");
 const html = fs.readFileSync(__dirname + "/../../web/index.html","utf8");
 function check(entries, rules, points=2000) {
-  const env = {WHArmyLimits:limits,GAME:"40k",RS:{a:rules},norm:x=>x.toLowerCase(),urPoints:()=>100,
+  const env = {WHArmyLimits:limits,GAME:"40k",RS:{a:rules},norm:x=>x.toLowerCase(),urCost:()=>({amount:100}),
     leadersOf:(m,b)=>m.found.filter(e=>e.leading===b)};
   vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="), html.indexOf("function listCheckHtml")),env);
   const result = env.listCheck({found:entries},"a",{la:"Points limit: "+points+"\n"+(points===1000?"Incursion":"Strike Force")});
@@ -49,7 +49,7 @@ test("Export, saved handoff, parser and Matchup preserve 975 spent at each targe
     const rules={units:[u],faction:"Testers",detachments:[]};
     const m=lp.parse(rules,text,game);
     assert.deepEqual(m.missed,[],text);
-    const env={WHArmyLimits:limits,GAME:game,RS:{a:rules},urPoints:()=>975};
+    const env={WHArmyLimits:limits,GAME:game,RS:{a:rules},urCost:()=>({amount:975})};
     vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="),html.indexOf("function listCheckHtml")),env);
     const c=env.listCheck(m,"a",{la:text});
     assert.equal(c.tot,975);

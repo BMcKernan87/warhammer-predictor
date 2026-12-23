@@ -59,14 +59,7 @@
 
   // Prices in a pasted export include upgrades. An independent size-price
   // comparison can highlight a discrepancy without declaring a list illegal.
-  function costOf(e,rules,game){
-    const n=e.models||urDefaultModels(e.unit),supplied=e.pts!=null&&Number.isFinite(+e.pts);
-    const cost=urPoints(e.unit,n,{...e,pts:null});
-    const upgrade=e.enh&&(rules?.enhancements||[]).find(x=>norm(x.name)===norm(e.enh));
-    const extra=game==="40k"&&e.enh?parseInt(upgrade?.cost,10):0;
-    const base=cost>0?cost:null,priced=base!=null&&Number.isFinite(extra)?base+extra:null;
-    return {amount:supplied?+e.pts:priced,base,priced,supplied};
-  }
+  function costOf(e,rules,game){ return urCost(e,rules,game); }
   function groupUnits(match,profile,rules,game){
     const found=match?.found||[];
     const groups=game==="40k"?WHRulesInPlay.groups(match):found.map(e=>({name:e.unit.name,members:[e]}));
@@ -96,10 +89,10 @@
     const review=rows.filter(x=>x.supplied&&(x.priced==null||x.amount!==x.priced));
     const units=groupUnits(m,null,RS[side],GAME);
     const n=units.length,upgrades=m.found.filter(e=>e.enh).map(e=>e.enh);
-    const complete=n&&rows.every(x=>x.amount!=null);
-    const tally=complete?rows.reduce((a,x)=>a+x.amount,0):null;
-    const ptLabel=tally==null?"Cost unresolved":tally+" pts"+(m.missed.length?" matched":"");
     const checks=listCheck(m,side,s);
+    const tally=checks?.tot??null;
+    const ptLabel=tally==null?"Cost unresolved":tally+" pts"+
+      (checks.missing?.length?" known · missing "+checks.missing.join(", "):m.missed.length?" matched":"");
     const warnings=[...new Set([...(checks?.issues||[]),...Object.values(m.issues||{}).flat()])];
     if(m.missed.length)warnings.push("Unmatched entries · "+m.missed.join(", "));
     if(m.loose?.length)warnings.push("Read by one word only · "+m.loose.map(x=>x.line+" as "+x.unit).join(", "));
@@ -109,7 +102,7 @@
     if(!m.importKept&&wanted.length&&(actual.length!==wanted.length||wanted.some(d=>!actual.includes(norm(detAlias(d))))))warnings.push("Selector differs from list · "+wanted.join(" + ")+". Check the active rules.");
     const date=IDX[GAME].points_update?.date||IDX[GAME].last_update||"unknown";
     const source=rows.filter(x=>x.supplied).length;
-    const html=`<b>${safe(type)}</b>${n?` · ${ptLabel} · ${n} groups · ${m.found.length-n} attached
+    const html=`<b>${safe(type)}</b>${n?` · ${safe(ptLabel)} · ${n} groups · ${m.found.length-n} attached
       <div class="src">${safe(upgrades.join(" · ")||"No upgrades read")} · ${source===rows.length?"Supplied costs":source?"Mixed costs":"Estimated costs"} · Catalog ${safe(String(date).slice(0,10))}</div>`:""}
       ${warnings.length?`<div class="miss">${safe(warnings.join(" · "))}</div>`:""}
       ${review.length?`<details><summary>Review ${review.length} supplied price${review.length===1?"":"s"}</summary>

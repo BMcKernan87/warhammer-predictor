@@ -87,12 +87,9 @@ function urCostDetail(entry,rules) {
   return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+fmt(c.amount)+'</summary>'+
     '<span class="src">'+parts.join(" · ")+'</span></details>';
 }
-function urPoints(u, n, entry) {
-  if (entry && entry.pts) return +entry.pts;
-  if (GAME === "aos") { const size = urNum(u.stats && u.stats.UnitSize) || 1; return urNum(u.stats && u.stats.Cost) * Math.max(entry && entry.reinforced ? 2 : 1, Math.ceil((n || size) / size)) || 0; } // reinforced units cost double
-  const ps = (u.points || []).filter(p => /model/i.test(p.models));
-  const hit = ps.find(p => urNum(p.models) === n) || ps.find(p => urNum(p.models) >= n) || ps[ps.length - 1];
-  return hit ? urNum(hit.cost) : 0;
+function urPoints(u,n,entry) {
+  // Review callers without a rules pack need just the unit price.
+  return urCost({...(entry||{}),unit:u,models:n,enh:null}).amount;
 }
 function urDefaultModels(u) {
   if (GAME === "aos") return urNum(u.stats && u.stats.UnitSize) || 1;
@@ -366,7 +363,7 @@ async function urReview(side, opts = {}) { // opts.ref: score against the refere
   const pool = await urPool(f, rules, targets, tkey);
   const rows = [];
   for (const [i, e] of m.found.entries()) {
-    const n = e.models || urDefaultModels(e.unit), pts = urPoints(e.unit, n, e);
+    const n = e.models || urDefaultModels(e.unit), pts = urCost(e,rules).amount;
     const lead = leadersOf(m, e).map(l => { const en = enhAbility(rules, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; });
     const me = urMeasure(e.unit, n, pts, e, targets, lead);
     if (GAME === "40k" && e.role === "bodyguard" && lead.length) targets.forEach((t, k) => { for (const ml of [false, true]) { const g = urGroupAttack(m, e, t, ml); if (g) me.perT[k][ml ? "melee" : "ranged"] = Math.max(me.perT[k][ml ? "melee" : "ranged"], g.share); } });

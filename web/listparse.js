@@ -223,8 +223,8 @@
       if (pts && pts >= 500 && !exactUnit(idx, name)) { finish(); continue; }
       let ptsAos = null;
       // AoS app lines give points in brackets with no unit: "Kragnos, the End of Empires (580)"
-      if (!pm && game === "aos") { const bm = name.match(/^(.+?)\s*\((\d{2,4})\)\s*$/); if (bm && matchName(idx, bm[1])) { name = bm[1]; ptsAos = +bm[2]; } }
-      if (!pm && !ptsAos && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
+      if (!pm && game === "aos") { const bm = name.match(/^(.+?)\s*\((\d{1,4})\)\s*$/); if (bm && matchName(idx, bm[1])) { name = bm[1]; ptsAos = +bm[2]; } }
+      if (!pm && ptsAos == null && game === "aos") { const am = name.match(/^(.*?[a-z)])(\d{2,3})$/i); if (am && matchName(idx, am[1])) { name = am[1]; ptsAos = +am[2]; } }
       let cm = name.match(/^(\d{1,2})\s*x?\s+(.+)$/i) || name.match(/^(.+?)\s+x\s?(\d{1,2})$/i);
       if (cm) { if (/^\d/.test(cm[1])) { count = +cm[1]; name = cm[2]; } else { name = cm[1]; count = +cm[2]; } }
       // "X (Enhancement: Y) leading 10 Z": split off what the character leads first, then its enhancement
@@ -271,7 +271,7 @@
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
       const dup = seen.has(u.name); if (!how.variants) seen.add(u.name);
-      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts ?? ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
       if (how.variants) cur.variants = how.variants;
       sourceLines.set(cur,lineIndex);
       for (const x of extraLeaders.splice(0)) {

@@ -1179,14 +1179,17 @@ const BATTLE_SIZES = WHArmyLimits.sizes;
 function listCheck(m, side, s = state()) {
   if (!m || !m.found.length) return null;
   const rs = RS[side], text = s["l" + side] || "";
-  const pts = e => (typeof urPoints === "function" ? urPoints(e.unit, e.models || (typeof urDefaultModels === "function" ? urDefaultModels(e.unit) : 1), e) : 0) || 0;
+  const amounts=m.found.map(e=>urCost(e,rs,GAME).amount);
+  const missing=m.found.filter((e,i)=>amounts[i]==null).map(e=>e.unit.name);
+  const subtotal=amounts.reduce((sum,x)=>sum+(x??0),0);
+  const label=tot=>tot.toLocaleString()+(missing.length?" known · missing "+missing.join(", "):m.missed?.length?" matched":"");
   const issues = [], notes = [];
   if(s["m"+side])notes.push("Mission · "+s["m"+side]);
   if(s["d"+side])notes.push((GAME==="aos"?"Formation":"Detachment")+" · "+s["d"+side]);
   if (GAME === "aos") {
     // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
     const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
-    const limit = WHArmyLimits.target(text,GAME), tot = m.found.reduce((t, e) => t + pts(e), 0) + (L ? L.surcharge : 0);
+    const limit = WHArmyLimits.target(text,GAME), tot = subtotal + (L ? L.surcharge : 0);
     if (limit !== 2000) notes.push("Custom points limit. Verify format-specific regiment limits with your event pack.");
     const heroes = m.found.filter(e => (e.unit.keywords || []).some(k => /^hero$/i.test(k))).length, others = m.found.filter(e => !(e.unit.keywords || []).some(k => /^(hero|faction terrain|manifestation)$/i.test(k))).length;
     if (tot > limit) issues.push(`${tot - limit} pts over ${limit}`);
@@ -1202,13 +1205,11 @@ function listCheck(m, side, s = state()) {
       if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
     }
     const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
-    return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
+    return {tot, missing, limit, issues, notes, summary: `${label(tot)} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
   const B = WHArmyLimits.format(WHArmyLimits.target(text,GAME),rs), size = B.size;
-  if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
-  const enhs = m.found.filter(e => e.enh);
-  const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
-  const tot = m.found.reduce((t, e) => t + pts(e), 0) + enhs.reduce((t, e) => { const c = enhCost(e); return t + (c && !e.pts ? c.cost : 0); }, 0);
+  if (m.found.some(e => e.pts != null)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
+  const tot = subtotal;
   if (tot > B.pts) issues.push(`${tot - B.pts} pts over ${B.pts.toLocaleString()}`);
   const dets = String(s["d" + side] || "").split(" + ").filter(Boolean), dobj = dets.map(n => rs && (rs.detachments || []).find(d => d.name === n)).filter(Boolean);
   const dp = dobj.reduce((t, d) => t + (parseInt(d.dp) || 0), 0);
@@ -1224,7 +1225,7 @@ function listCheck(m, side, s = state()) {
   for (const e of m.found) if ((e.unit.abilities || []).some(a => /^support$/i.test(a.name || "")) && e.group == null) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
   if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
-  return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp ?? "?"} DP · ${checked.used} / ${B.enh ?? "?"} enhancements`};
+  return {tot, missing, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${label(tot)} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp ?? "?"} DP · ${checked.used} / ${B.enh ?? "?"} enhancements`};
 }
 // One list against the eight practice opponents, and legal swaps (gauntlet.js); mounted by prep.js
 function gauntletCtx(h = {}) {

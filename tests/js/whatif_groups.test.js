@@ -42,7 +42,7 @@ test("leader-first text and both group prices survive attachment order",()=>{
 });
 test("same units with changed detachments use variant DP and matched upgrade",()=>{
   const e=context();
-  e.urPoints=(u,n,x)=>x.pts||100;e.norm=x=>x.toLowerCase();
+  run(web("unitreview.js"),e);e.norm=x=>x.toLowerCase();
   run(html.slice(html.indexOf("const BATTLE_SIZES ="),html.indexOf("function listCheckHtml")),e);
   const m={found:[{unit:X.gunline,models:5,pts:115,enh:"Tools"}],dets:["Court","Hand"]};
   e.MATCH.a=m;
