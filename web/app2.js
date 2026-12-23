@@ -908,8 +908,16 @@ async function restoreReplay(e) {
       const existing = replayRecords().find(g => WHGameRecord.identity(g).revisionId === game.revisionId);
       out.textContent = existing ? "This VTT simulation is already available." : "Imported VTT simulation. " + mapReviews.remember(game);
     } else {
-      const {message} = await mapReviews.restore(text);
-      out.textContent = "Restored. " + message;
+      const {record,message} = await mapReviews.restore(text);
+      const ref = WHGameRecord.identity(record);
+      const links = [...(window.WHRecord?.replayBookmarks?.(ref.revisionId) || []),
+        ...(window.WHRecord?.attempts?.(record.game) || []).filter(a => a.lesson && a.replay?.revisionId===ref.revisionId).map(a => a.replay)];
+      const steps = WHGameStepper.steps(record), state = mapReviews.session(record);
+      const valid = links.filter(pin => pin.gameId===ref.gameId && pin.sourceHash===ref.sourceHash &&
+        actionAtPin(steps,pin)>0 && state.pinned(pin.mapRevision)).length;
+      out.textContent = "Restored. " + message + (links.length ?
+        " · "+valid+" of "+links.length+" bookmark and lesson links ready."+
+        (valid<links.length ? " Restore the matching map backups for the remaining links." : "") : "");
     }
     renderGames();
   } catch (err) { out.textContent = "Import failed. " + err.message; }

@@ -149,7 +149,15 @@
       const g = R.revision({...record,source_hash:R.identity(record).sourceHash});
       R.validate(g,edits);
       const versions = heads(g);
-      if ((edits.board || edits.observations.length) && !versions.some(v => R.fingerprint(v.edits) === R.fingerprint(edits))) {
+      // Undoing the first edit creates an empty but addressable map. Preserve
+      // that key for lessons, even if another map has the same contents.
+      const existing = mapRevision && docs.get(mapRevision);
+      const sameEdits = row => R.fingerprint(row.edits) === R.fingerprint(edits);
+      if (existing && (existing.revisionId !== g.revisionId || existing.gameId !== g.gameId || !sameEdits(existing)))
+        throw new Error("This map ID already identifies a different replay or correction. The saved copy was kept.");
+      const needsRestore = mapRevision ? !existing :
+        (edits.board || edits.observations.length) && !versions.some(sameEdits);
+      if (needsRestore) {
         const state = session(g);
         await state.save(edits,null,"resolve",["original"],mapRevision);
       }
