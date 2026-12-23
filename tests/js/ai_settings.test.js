@@ -54,7 +54,7 @@ test("139: a note left out is missing from the preview, the automatic request an
 });
 test("139: parts are named by the prompt's own headings, and nothing is taken out unless asked", () => {
   const text = "You are Pip.\nPREGAME EVIDENCE CONTRACT v1\n{}\nARMY A LIST:\nBoyz";
-  assert.deepEqual(O.sections(text).map(x => x.title), ["Who Pip is and the task", "Pregame evidence contract", "Army a list"]);
+  assert.deepEqual(O.sections(text).map(x => x.title), ["Who Pip is and the task", "Pregame evidence contract", "Army A list"]);
   assert.equal(O.sections(text).reduce((n, x) => n + x.chars, 0), text.length + 1);
   const s = {ra: "note"}; assert.deepEqual(O.strip(s, {}, new Set()), s);
 });

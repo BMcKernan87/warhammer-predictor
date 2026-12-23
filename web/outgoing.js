@@ -44,7 +44,7 @@
     const rows = []; let now = {title: "Who Pip is and the task", chars: 0};
     for (const line of String(text).split("\n")) {
       const t = line.trim(), m = /^==\s*(.+?)\s*==$/.exec(t) || /^##\s+(.+)$/.exec(t) || /^([A-Z][A-Z0-9 ,&'’/-]{5,}[A-Z])(?=$|[\s:(.])/.exec(t);
-      if (m) { if (now.chars) rows.push(now); const s = m[1].replace(/\s+/g, " "); now = {title: s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCase().replace(/\bpip\b/g, "Pip") : s, chars: 0}; }
+      if (m) { if (now.chars) rows.push(now); const s = m[1].replace(/\s+/g, " "); now = {title: s === s.toUpperCase() ? s[0] + s.slice(1).toLowerCase().replace(/\bpip\b/g, "Pip").replace(/\barmy ([ab])\b/gi, (_, x) => "Army " + x.toUpperCase()) : s, chars: 0}; }
       now.chars += line.length + 1;
     }
     rows.push(now); return rows;

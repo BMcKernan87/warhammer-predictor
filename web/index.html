@@ -1682,7 +1682,7 @@ async function sendPreview() {
     const s = state(), key = matchKey(s), text = await coachPrompt(s, t => { st.textContent = t; });
     if (key !== matchKey(state())) throw Error("the setup changed; show it again");
     const parts = WHOutgoing.sections(text), k = n => n < 1000 ? n + " characters" : Math.round(n / 1000) + "k characters";
-    host.innerHTML = `<p class="src">${k(text.length)} in ${parts.length} parts.</p><div class="scroll"><table><thead><tr><th>Part</th><th class="num">Size</th></tr></thead><tbody>${parts.map(p => `<tr><td>${esc(p.title)}</td><td class="num">${k(p.chars)}</td></tr>`).join("")}</tbody></table></div><label>Exact text<textarea readonly rows="12" id="send-text"></textarea></label>`;
+    host.innerHTML = `<p class="src">${k(text.length)} in ${parts.length} parts.</p><div class="scroll" style="max-height:18em;overflow:auto" tabindex="0" aria-label="Parts of the request"><table><thead><tr><th>Part</th><th class="num">Size</th></tr></thead><tbody>${parts.map(p => `<tr><td>${esc(p.title)}</td><td class="num">${k(p.chars)}</td></tr>`).join("")}</tbody></table></div><label>Exact text<textarea readonly rows="12" id="send-text"></textarea></label>`;
     $("#send-text").value = text; st.textContent = "";
   } catch (e) { host.replaceChildren(); st.textContent = "Couldn't put it together (" + (e.message || e) + ")."; }
   finally { btn.disabled = false; }
