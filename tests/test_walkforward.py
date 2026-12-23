@@ -19,3 +19,10 @@ def test_report_builds(tmp_path):
     text = build(pred, games[-1].packet, games, "data/playbooks.json", None)
     assert "## Why: what moves the prediction" in text and "## How each army is expected to play" in text
     assert "pts |" in text
+
+
+def test_calibration_compares_the_same_decisive_games():
+    import numpy as np
+    bands = walkforward.favourite_bands(np.array([0.9] * 5 + [0.55]), np.array([1, 0, 1, 0, 1, np.nan]))
+    assert bands[-1] == {"band": "0.70-1.00", "n": 5, "mean_pred": 0.9, "accuracy": 0.6}
+    assert all(not b["n"] and b["accuracy"] is None and b["mean_pred"] is None for b in bands[:-1])

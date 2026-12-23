@@ -797,7 +797,9 @@ fieldset.ot-pick{display:block}
   <div class="stat" id="mstats"></div>
   <div class="grid2">
     <div class="card"><h3>Accuracy by model</h3><div class="scroll"><table><thead><tr><th>Model</th><th class="num">Winner accuracy</th><th class="num">Brier</th></tr></thead><tbody id="mtable"></tbody></table></div><p class="note">Brier score: lower is better; 0.52 is about a coin flip with draws.</p></div>
-    <div class="card"><h3>When the army model is confident</h3><table><thead><tr><th>Predicted favourite's chance</th><th class="num">Games</th><th class="num">Right</th></tr></thead><tbody id="btable"></tbody></table><p class="note" id="bnote"></p></div>
+    <div class="card"><h3>Calibration on later games</h3>
+      <p class="src">Compare the favourite’s forecast with its win rate in decisive games. A large positive gap means overconfidence in this sample. Picking more winners alone cannot establish calibration.</p>
+      <div class="scroll"><table><thead><tr><th>Forecast band</th><th class="num">Games</th><th class="num">Mean forecast</th><th class="num">Won</th><th>Gap</th></tr></thead><tbody id="btable"></tbody></table></div><p class="note" id="bnote"></p></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Player skill</h3>
     <p>Choosing each player's skill (40K) shifts the forecast. The levels are rating percentiles of the 874 German Tabletop Herald players with five or more games (typical = median). The size of the shift was fitted on earlier games only and tested on 2,207 games from 1 October it never saw: worldwide matchup plus skill picked 63% of winners, against 58% on armies alone, and its accuracy score improved from 0.512 to 0.475 (lower is better). Two typical players leave the forecast unchanged; strong against typical moves an even game to about 61%.</p>
@@ -1341,10 +1343,28 @@ function renderDets() {
   $("#dtable").innerHTML = rows.length ? rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${pct(v.wr)}</td></tr>`).join("")
     : `<tr><td colspan="3" class="empty">No detachment for this faction has 15+ games yet.</td></tr>`;
 }
+// Bands belong to a specific model and evaluation set. Never infer a mean from a bin midpoint.
+function calibrationRows(label, bands) {
+  const pc = p => (p * 100).toFixed(1) + "%";
+  const header = '<tr><th colspan="5" scope="rowgroup">' + esc(label) + '</th></tr>';
+  if (!bands?.length) return header + '<tr><td colspan="5">No probability bands available. Calibration unknown.</td></tr>';
+  return header + bands.map(({band, n, accuracy, mean_pred}) => {
+    const [lo, hi] = String(band).split("-").map(Number);
+    const range = [lo, hi].every(Number.isFinite) ? pct(lo) + "–" + pct(hi) : "Unspecified";
+    const present = Number.isInteger(n) && n > 0 && Number.isFinite(accuracy);
+    const measured = present && Number.isFinite(mean_pred);
+    const gap = measured ? (mean_pred - accuracy) * 100 : null;
+    const note = !present ? "No observation" : !measured ? "Mean unavailable" :
+      Math.abs(gap) < .05 ? "0.0 pts" : Math.abs(gap).toFixed(1) + (gap > 0 ? " pts overconfident" : " pts underconfident");
+    return '<tr><th scope="row">' + range + '</th><td class="num">' + (present ? n : 0) +
+      '</td><td class="num">' + (measured ? pc(mean_pred) : "—") + '</td><td class="num">' +
+      (present ? pc(accuracy) : "—") + '</td><td>' + note + (present && n < 20 ? " · small sample" : "") + '</td></tr>';
+  }).join("");
+}
 function renderMethod() {
   const w = D.walk;
   ["#armyacc", "#baseacc", "#eloacc"].forEach((id, i) => $(id).textContent = w ? pct(w.models[["army_only", "base_rate", "elo_only"][i]].accuracy) : "—");
-  if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; return; }
+  if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; $("#bnote").textContent = "Calibration unknown."; return; }
   const names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"German army model"};
   $("#mstats").innerHTML = `<div>${w.n}<small>Games predicted</small></div><div>${pct(w.models.army_only.accuracy)}<small>Army model accuracy</small></div><div>${D.meta.games}<small>Games in data</small></div>`;
   $("#mtable").innerHTML = Object.entries(w.models).map(([k, v]) => `<tr><td>${names[k] || k}</td><td class="num">${pct(v.accuracy)}</td><td class="num">${v.brier.toFixed(3)}</td></tr>`).join("");
@@ -1352,8 +1372,10 @@ function renderMethod() {
   if (WC) $("#mtable").innerHTML += `<tr><td><b>Worldwide head-to-head (used on this page)</b><div class="src">tested on ${WC.n.toLocaleString()} German games since Oct 1 that the worldwide data doesn't include</div></td><td class="num"><b>${pct(WC.acc)}</b><div class="src">German army model on the same games: ${pct(WC.acc_army)}</div></td><td class="num"><b>${WC.brier.toFixed(3)}</b><div class="src">vs ${WC.brier_army.toFixed(3)}</div></td></tr>`;
   const FC = FRESH_CHECK[GAME];
   if (FC) $("#mtable").innerHTML += `<tr><td><b>Since then</b><div class="src">German games of ${esc(FC.dates)}, played after the forecast was made. Not refitted, and not a preregistered test. ${esc(FC.note)}</div></td><td class="num"><b>${pct(FC.world.right / FC.world.of)}</b> worldwide<div class="src">${FC.world.right} of ${FC.world.of}, range ${pct(FC.world.lo)}–${pct(FC.world.hi)}</div><div class="src">German army model: ${FC.german.right} of ${FC.german.of} (${pct(FC.german.right / FC.german.of)})</div></td><td class="num"><b>${FC.brier.toFixed(3)}</b><div class="src">vs ${FC.brier_even.toFixed(3)} for an even guess</div></td></tr>`;
-  $("#bnote").textContent = armyHasSkill() ? "Higher-confidence calls are right more often, and the percentages are well calibrated." : "The army model is almost never confident here, and its confident calls are not reliably right: army choice alone does not predict winners in this game's data.";
-  $("#btable").innerHTML = w.bands.map(b => `<tr><td>${b.band.replace("-", "–").replace(/0\.(\d\d)/g, (m, d) => +d + "%").replace("1.00", "100%")}</td><td class="num">${b.n}</td><td class="num">${pct(b.accuracy)}</td></tr>`).join("");
+  $("#bnote").textContent = "Gaps are descriptive. Fewer than 20 games in a band warrants extra caution. Without an average forecast or observed outcomes we cannot measure the gap.";
+  $("#btable").innerHTML = calibrationRows("German army model · walk-forward through " + (D.meta.model_through || D.meta.through || "unknown date"), w.bands)
+    + (WC ? calibrationRows("Worldwide model · later German games", FC?.world?.bands) : "")
+    + (typeof SKILL !== "undefined" && SKILL[GAME] ? calibrationRows("Worldwide with player skill · held-out games", SKILL[GAME].check?.bands) : "");
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
@@ -1367,7 +1389,7 @@ function pipSay(html, label = "Pip") { return `<div class="pipsay">${PIP_SVG}<di
 const PIP_PERSONA = `Pip is this page's coaching assistant: an original character, a small, cheerful six-sided die who has watched thousands of competitive games. Pip is plain-spoken, confident and kind, explains the why in one breath, and allows itself at most one light dice pun per reply. Pip never quotes, imitates or attributes opinions to real people; it cites source games only by their IDs.`;
 function armyHasSkill() { const m = D.walk && D.walk.models; return !!m && m.army_only.accuracy > m.base_rate.accuracy + 0.005; }
 function band(conf) {
-  for (const b of D.walk.bands) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
+  for (const b of D.walk?.bands || []) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
 }
 function predict(x) {
   const m = D.model, z = m.coef.map((row, c) => m.intercept[c] + row.reduce((t, w, j) => t + w * x[m.features[j]], 0));
