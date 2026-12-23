@@ -102,36 +102,68 @@ function llmExtractJson(t) {
 }
 function llmModal(prompt, wantJson, reason, signal) {
   return new Promise((resolve, reject) => {
+    const previous = document.activeElement;
     const wrap = document.createElement("div");
     wrap.className = "llm-wrap";
     wrap.innerHTML = `<div class="llm-box card" role="dialog" aria-modal="true" aria-labelledby="llm-h">
       <h3 id="llm-h">Ask ChatGPT for this step</h3>
       <p class="note">${esc(reason)} Copy the prompt below, which holds Pip's full instructions, facts and rules for this step, into a new ChatGPT chat (or any assistant), then paste its whole answer here.${wantJson ? " This step needs the answer as JSON: if the assistant adds text around it, that's fine; the page picks out the JSON." : ""}</p>
-      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy for ChatGPT</button><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" data-cs></span></div>
+      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy for ChatGPT</button><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" data-cs role="status" aria-live="polite"></span></div>
       <textarea class="llm-p" readonly aria-label="Prompt to copy"></textarea>
-      <label>Paste the answer<textarea class="llm-a" placeholder="Paste the other assistant's full answer"></textarea></label>
-      <p class="miss" data-err hidden></p>
+      <label>Paste the answer<textarea class="llm-a" aria-describedby="llm-error" placeholder="Paste the other assistant's full answer"></textarea></label>
+      <p class="miss" data-err id="llm-error" role="alert"></p>
       <div class="coach-bar"><button type="button" class="go sm" data-ok>Use this answer</button><button type="button" class="lnk" data-x>Cancel</button></div></div>`;
+    const background = [...document.body.children].filter(node =>
+      !node.matches("script,style,link,[inert]"));
+    background.forEach(node => node.setAttribute("inert", ""));
     document.body.appendChild(wrap);
     const P = wrap.querySelector(".llm-p"), A = wrap.querySelector(".llm-a"), err = wrap.querySelector("[data-err]");
     P.value = prompt; A.focus();
-    const done = () => { wrap.remove(); signal && signal.removeEventListener("abort", onAbort); };
+    function invalid(message) {
+      err.textContent = message;
+      A.setAttribute("aria-invalid", "true");
+      A.focus();
+    }
+    A.addEventListener("input", () => {
+      A.removeAttribute("aria-invalid");
+      err.textContent = "";
+    });
+    const done = () => {
+      wrap.remove();
+      signal?.removeEventListener("abort", onAbort);
+      background.forEach(node => node.removeAttribute("inert"));
+      if (previous?.isConnected) previous.focus();
+    };
     const onAbort = () => { done(); reject({code: "aborted", name: "AbortError"}); };
-    signal && signal.addEventListener("abort", onAbort);
+    if (signal?.aborted) return onAbort();
+    signal?.addEventListener("abort", onAbort);
     wrap.querySelector("[data-c]").addEventListener("click", () => {
       const cs = wrap.querySelector("[data-cs]");
-      const manual = () => { P.focus(); P.select(); P.setSelectionRange(0, P.value.length);
+      const manual = () => { if (!wrap.isConnected) return; P.focus(); P.select(); P.setSelectionRange(0, P.value.length);
         let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
         cs.textContent = ok ? "Copied." : "The prompt is selected: press Ctrl+C (Cmd+C) to copy it."; };
       try { navigator.clipboard.writeText(prompt).then(() => cs.textContent = "Copied.").catch(manual); } catch (e) { manual(); }
     });
     wrap.querySelector("[data-x]").addEventListener("click", () => { done(); reject({code: "cancelled", message: "cancelled"}); });
     wrap.querySelector("[data-ok]").addEventListener("click", () => {
-      const t = A.value.trim(); if (!t) { err.hidden = false; err.textContent = "Paste the answer first."; return; }
-      if (wantJson) { try { const j = llmExtractJson(t); LLM.last = "pasted"; LLM.pasted++; done(); resolve(j); } catch (e) { err.hidden = false; err.textContent = "That answer doesn't contain valid JSON. Ask the assistant to reply with only the JSON object, then paste again."; } return; }
+      const t = A.value.trim(); if (!t) { invalid("Paste the answer first."); return; }
+      if (wantJson) { try { const j = llmExtractJson(t); LLM.last = "pasted"; LLM.pasted++; done(); resolve(j); } catch (e) { invalid("That answer doesn't contain valid JSON. Ask the assistant to reply with only the JSON object, then paste again."); } return; }
       LLM.last = "pasted"; LLM.pasted++; done(); resolve({text: t, truncated: false});
     });
-    wrap.addEventListener("keydown", e => { if (e.key === "Escape") { done(); reject({code: "cancelled", message: "cancelled"}); } });
+    wrap.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        wrap.querySelector("[data-x]").click();
+      } else if (e.key === "Tab") {
+        const controls = wrap.querySelectorAll("button:enabled, a[href], textarea:enabled");
+        const first = controls[0], last = controls[controls.length - 1];
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
+    });
   });
 }
 async function askFor() {
