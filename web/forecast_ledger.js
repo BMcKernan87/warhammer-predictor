@@ -53,7 +53,7 @@
   }
   // The forecast's outcome according to a record, only when its final result is verified.
   function resultFrom(g, reversed) {
-    const w = (node ? require("./game_record.js") : root.WHGameRecord).verifiedWinner(g?.final);
+    const w = (node ? require("./game_record.js") : root.WHGameRecord)?.verifiedWinner?.(g?.final) ?? null;
     return w && (reversed ? swap(w) : w);
   }
   const api = {OUTCOMES, probs, pick, score, swap, outcomes, tally, mapping, candidates, gameLabel, resultFrom};

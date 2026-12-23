@@ -925,7 +925,7 @@ function renderGames() {
     const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
     const byR = Object.create(null); (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
     return `<details class="card game" data-archive-game="${esc(g.id)}"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · Show results</span></summary>
-      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${WHGameRecord.verifiedWinner(fin) ? "" : " (unverified)"}</p>
+      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${window.WHGameRecord?.verifiedWinner?.(fin) ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
