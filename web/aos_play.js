@@ -208,7 +208,7 @@
     {key:"ward",label:"Ward",type:"pick",opts:[["","none"],["6","6+"],["5","5+"],["4","4+"]]}];
   const SCOPE_NOTE="Hit and wound modifiers are capped at +1/−1 in total, after adding them up, so a ticked +1 matters only if nothing else already gives +1. Save modifiers: Rend counts against the save and the net modifier is never better than +1. A ward is rolled for every damage point, mortal damage included; wards do not stack, so the better one is used. Damage points carry over from one model to the next. A CHAMPION's weapons get +1 Attack (its Companion weapons only on a BEAST); Companion weapons ignore friendly abilities that modify hit rolls. Cover gives −1 to hit unless the target charged this turn or has FLY. Crit (Mortal) works on an unmodified hit roll of 6 (or 5+ with critical hits on 5+): mortal damage equal to the weapon's Damage, with no wound or save roll.";
   function profiles(U,mode){
-    return U.weapons.filter(w=>w.melee===(mode==="melee")).map((w,i)=>({key:(w.melee?"m:":"r:")+w.name,name:w.name,base:w.base,melee:w.melee,max:w.firers,weapon:w.weapon,w}));
+    return U.weapons.filter(w=>w.melee===(mode==="melee")).map((w,i)=>({key:(w.melee?"m:":"r:")+w.name,name:w.name,base:w.base,melee:w.melee,max:w.firers,range:w.range,weapon:w.weapon,w}));
   }
   /* CHAMPION (core rules glossary): the champion model's weapons have +1 to their Attacks characteristic; its
    * Companion weapons only on a BEAST. Each selected weapon is split into the other models and the champion. */
@@ -343,24 +343,38 @@
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
     const F=opts.formation||null,buffs=opts.buffs||{},debuffs=opts.debuffs||{},tgt=T.defence.target;
     // ticked spells, prayers, auras and traits: the attacking army's under "With buffs", the defender's under "debuffs"
-    const mg=opts.magic||[],side=U.side||"A",own=mg.filter(x=>x.side===side);
+    const chosen=opts.magic||[],plan=chosen.some(x=>x.cast)?MAGIC(deps).plan(chosen,opts.assignments):null;
+    if(plan?.errors.length)return {status:"error",invalid:true,reason:plan.errors.join(" "),plan};
+    const mg=plan?.effects||chosen,side=U.side||"A",own=mg.filter(x=>x.side===side);
     try{
       const base=scenario(volley,tgt,{},null,melee,C,null,U);
       const withBuffs=scenario(volley,tgt,buffs,null,melee,C,F,U,own,side);
       const full=scenario(volley,tgt,buffs,debuffs,melee,C,F,U,mg,side);
       const companion=volley.filter(v=>v.weapon.companion).map(v=>v.weapon.name);
-      // weighted by the chance each ticked spell or prayer goes off (independent rolls; auras and traits always on)
+      // Keep the conditional columns even when the complete mixture would exceed the browser's limit.
       let weighted=null;
-      const chance=mg.filter(x=>x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation");
+      const chance=mg.filter(x=>x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation"||x.onRoll);
       if(chance.length){
         const missing=chance.filter(x=>x.p==null).map(x=>x.name);
         if(missing.length)weighted={status:"missing",missing:[...new Set(missing)]};
-        else{const M=MAGIC(deps);let e=0,pd=0;const sc=M.scenarios(mg);
-          for(const z of sc){const r=scenario(volley,tgt,buffs,debuffs,melee,C,F,U,z.on,side);e+=z.p*r.expectedDamage;pd+=z.p*r.pDestroy;}
-          weighted={status:"ok",expectedDamage:e,pDestroy:pd,spells:chance.map(x=>({name:x.name,kind:x.kind,p:x.p,side:x.side}))};}
+        else{
+          const M=MAGIC(deps),groups=M.rolls(mg);
+          let sc;
+          try{sc=M.scenarios(mg,groups);}
+          catch(e){if(!(e instanceof RangeError))throw e;weighted={status:"unavailable",reason:e.message};}
+          if(sc){
+            let expectedDamage=0,pDestroy=0,all=0;
+            for(const z of sc){
+              const r=z.on.length===mg.length?full:scenario(volley,tgt,buffs,debuffs,melee,C,F,U,z.on,side);
+              expectedDamage+=z.p*r.expectedDamage;pDestroy+=z.p*r.pDestroy;
+              if(z.on.length===mg.length)all+=z.p;
+            }
+            weighted={status:"ok",expectedDamage,pDestroy,all,spells:groups.map(({name,kind,p,side})=>({name,kind,p,side}))};
+          }
+        }
       }
       return {status:"ok",version:VERSION,mode,attacker:U.name,target:T.name,volley:volley.map(v=>({key:v.key,name:v.weapon.name,firers:v.firers})),
-        buffs,debuffs,base,withBuffs,full,companion,weighted,magic:mg.map(x=>({name:x.name,label:x.label,kind:x.kind,side:x.side,cond:x.cond,range:x.range})),
+        buffs,debuffs,base,withBuffs,full,companion,weighted,plan,magic:mg.map(x=>({name:x.name,label:x.label,kind:x.kind,side:x.side,cond:x.cond||[],range:x.range})),
         formation:F?{name:F.name,applied:withBuffs.formation,unquantified:F.unquantified}:null,
         targetRead:T.defence.read||[],notModelled:{target:T.defence.notModelled||[],attacker:(U.unit.abilities||[]).filter(a=>/offensive/i.test(a.type||"")).map(a=>a.name)}};
     }catch(e){return {status:"error",reason:String(e.message||e)};}
@@ -368,7 +382,7 @@
   const pf=p=>p>=.9995&&p<1?">99.9%":p>0&&p<.0005?"<0.1%":Math.round(p*100)+"%";
   const fx=(v,d=1)=>(Math.round(v*10**d)/10**d).toFixed(d);
   function attackHtml(R,esc=ESC){
-    if(R.status!=="ok")return `<p class="miss">${esc(R.reason)}</p>`;
+    if(R.status!=="ok")return `<p role="alert" class="miss">${esc(R.reason)}</p>`;
     const cols=[["Base attack",R.base],["With buffs",R.withBuffs],["With buffs and enemy debuffs",R.full]];
     const row=(label,f)=>`<tr><th scope="row">${label}</th>${cols.map(([,s])=>`<td class="num">${f(s)}</td>`).join("")}</tr>`;
     const weaponRows=R.base.steps.map((s,i)=>row(esc(s.weapon)+" ×"+s.firers+' <span class="src">damaging hits</span>',x=>fx(x.steps[i].unsaved,2)));
@@ -380,7 +394,8 @@ ${row("Chance the unit is destroyed",s=>"<b>"+pf(s.pDestroy)+"</b>")}
 ${weaponRows.join("")}
 </tbody></table></div>
 <ul class="plan">${cols.map(([l,s])=>`<li><b>${l}:</b> ${esc(s.applied.join(", ")||"nothing beyond the warscrolls")}</li>`).join("")}</ul>
-${R.weighted&&R.weighted.status==="ok"?`<p><b>Weighted by the chance the ticked spells and prayers go off:</b> expected damage ${fx(R.weighted.expectedDamage)}, chance the unit is destroyed ${pf(R.weighted.pDestroy)} <span class="src">(${esc(R.weighted.spells.map(x=>x.name+" "+pf(x.p)).join(", "))}; each cast or chant is an independent roll${R.weighted.spells.some(x=>x.kind==="prayer")?"; a prayer starts with no banked ritual points":""})</span>.</p>`:""}
+${R.weighted&&R.weighted.status==="ok"?`<p><b>${R.weighted.spells.some(x=>["spell","prayer","manifestation"].includes(x.kind))?"Weighted by the chance the ticked spells and prayers go off":"Weighted by the selected rolls"}${R.plan?.rows.some(r=>r.conditional)?" (conditional on unbinds being in range)":""}:</b> expected damage ${fx(R.weighted.expectedDamage)}, chance the unit is destroyed ${pf(R.weighted.pDestroy)}. All selected effects apply together ${+(100*R.weighted.all).toFixed(5)}% of the time. <span class="src">When attempted, ${esc(R.weighted.spells.map(x=>x.name+" "+pf(x.p)).join(", "))}. Effects from the same cast share its roll. Follow-up dice are rolled separately.${R.weighted.spells.some(x=>x.kind==="prayer")?" A prayer starts with no banked ritual points.":""}</span></p>`:""}
+${R.weighted?.status==="unavailable"?`<p class="miss" role="status">${esc(R.weighted.reason)}</p>`:""}
 ${R.weighted&&R.weighted.status==="missing"?`<p class="src">No weighted figure: the casting value of ${esc(R.weighted.missing.join(", "))} is not in the rules data. Type it in the box next to the spell.</p>`:""}
 ${(R.magic||[]).some(x=>x.cond.length||x.range)?`<p class="src">Ticked effects that need a condition or a range you check on the table: ${esc(R.magic.filter(x=>x.cond.length||x.range).map(x=>x.name+(x.range?" (within "+x.range+"\")":"")+(x.cond.length?" ["+x.cond.join("; ")+"]":"")).join("; "))}.</p>`:""}
 ${R.formation&&R.formation.applied.length?`<p class="src">Battle formation ${esc(R.formation.name)}: applied under "With buffs": ${esc(R.formation.applied.join("; "))}.</p>`:""}
@@ -392,21 +407,47 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
 <p class="src">${SCOPE_NOTE}</p>`;
   }
   const KIND={spell:"Spell",prayer:"Prayer",aura:"Aura",trait:"Battle trait",manifestation:"Manifestation aura",damaged:"Battle damaged"};
-  function magicField(opts,ticked,key,st,c,esc){
+  function assignmentFields(plan,settings,esc){
+    if(!plan?.rows.length)return "";
+    const select=(type,r,choices,auto)=>`<select data-plan="${type}" data-ref="${esc(r.key)}">
+      <option value="">Auto${auto?" · "+esc(auto.label):""}</option>
+      ${choices.map(c=>`<option value="${esc(c.id)}"${settings[type]?.[r.key]===c.id?" selected":""}>${esc(c.label)}</option>`).join("")}</select>`;
+    const amount=(type,ref,value,max)=>`<input type="number" min="0" ${max==null?'step="0.5" placeholder="?"':`max="${max}" step="1"`} data-plan="${type}" data-ref="${esc(ref)}" value="${esc(value??"")}">`;
+    const pc=v=>v==null?"unknown":pf(v);
+    const requests=plan.rows.map(r=>{
+      const reply=r.responders.length?`<label>Unbinding wizard${select("unbinder",r,[...r.responders,{id:"none",label:"No attempt"}],r.unbinder)}</label>`:"";
+      const range=r.pair?`<label>Inches between ${esc(r.caster.label)} and ${esc(r.unbinder.label)}${amount("distance",r.pair,r.distance,null)}</label>`:"";
+      const odds=r.kind==="prayer"?"Answered "+pc(r.p):r.conditional?
+        `Conditional on ${esc(r.unbinder.label)} being within 30" and attempting an unbind, ${pc(r.p)}. Without the attempt, ${pc(r.unopposed)}. Position unknown.`:
+        (r.unbind?"One unbind reserved for "+esc(r.unbinder.label):esc(r.reason||"No unbind"))+". Goes off "+pc(r.p)+".";
+      return `<fieldset class="whatif mg"><legend>Army ${r.side} · ${esc(r.name)}</legend>
+        <div class="grid2"><label>${r.kind==="prayer"?"Priest":"Caster"}${select("caster",r,r.eligible,r.caster)}</label>${reply}${range}</div>
+        ${r.caster?`<p class="src">${odds}</p>`:""}</fieldset>`;
+    }).join("");
+    const people=plan.people.map(c=>{
+      const casts=plan.rows.some(r=>r.eligible.includes(c)),answers=plan.rows.some(r=>r.responders.includes(c));
+      return `<li><b>Army ${c.side} · ${esc(c.label)}</b> · power ${c.power}${c.assumed?" (assumed, missing from data)":""}
+        <div class="grid2">${casts?`<label>Casts or chants already used${amount("castUsed",c.id,c.castUsed,c.power)} ${c.castsLeft} of ${c.power} left after assignments</label>`:""}
+        ${answers?`<label>Unbinds already used${amount("unbindUsed",c.id,c.unbindUsed,c.power)} ${c.unbindsLeft} of ${c.power} unbinds left after reservations</label>`:""}</div></li>`;
+    }).join("");
+    return `<p><b>Casting plan for this phase</b></p><p class="src">Use the listed order. A miscast stops that wizard’s later spells. An unbind is reserved for the selected spell only. Measure between the two wizards or leave the distance blank to see conditional odds.</p>
+      ${requests}<ul class="plan">${people}</ul>`;
+  }
+  function magicField(opts,ticked,key,st,c,esc,plan){
     if(!c.magic)return "";
     const army=x=>"Army "+x.side+(x.side===st.side?" (attacker)":" (defender)");
-    const odds=x=>x.kind==="spell"?(x.cv==null?"casting value not in the data":"casting value "+x.cv+": goes off "+pf(x.p)+(x.unbind?" (one unbind attempt)":"")):
+    const odds=x=>x.kind==="spell"?(x.cv==null?"casting value not in the data":"casting value "+x.cv+": goes off "+pf(x.p)+(x.unbind?" if an enemy wizard within 30\" attempts an unbind":"")):
       x.kind==="prayer"?(x.cv==null?"chanting value not in the data":"chanting value "+x.cv+": answered "+pf(x.p)+" this turn with no banked points"):x.kind==="aura"?"from "+x.from+(x.range?", within "+x.range+"\"":""):
-      x.kind==="manifestation"?"summoned by "+x.from+(x.cv==null?" (casting value not in the data)":": set up "+pf(x.p)+(x.unbind?" (one unbind attempt)":""))+(x.range?"; within "+x.range+"\" of it":"")+"; banishing it ends the aura":x.from+(x.always?", always on":"");
+      x.kind==="manifestation"?"summoned by "+x.from+(x.cv==null?" (casting value not in the data)":": set up "+pf(x.p)+(x.unbind?" if an enemy wizard within 30\" attempts an unbind":""))+(x.range?"; within "+x.range+"\" of it":"")+"; banishing it ends the aura":x.from+(x.always?", always on":"");
     const rows=opts.map(x=>{const k=key(x),on=ticked.includes(x);
-      const cvIn=(x.kind==="spell"||x.kind==="prayer")&&x.source==="warscroll"?` <input type="number" min="2" max="12" data-cv="${esc(x.src)}" value="${st.cv[x.src]??""}" placeholder="value" aria-label="${esc(x.name)} ${x.kind==="spell"?"casting":"chanting"} value">`:"";
-      return `<label class="chk"><input type="checkbox" data-m="${esc(k)}"${on?" checked":""}><span class="mg-t"><b>${esc(x.name)}</b>: ${esc(x.label)}<span class="src">${esc(army(x)+" "+(KIND[x.kind]||x.kind).toLowerCase()+"; "+odds(x))}</span>${cvIn}</span></label>`;});
+      const cvIn=(x.kind==="spell"||x.kind==="prayer")&&x.source==="warscroll"?` <input type="number" min="2" max="12" data-cv="${esc(x.cast.key)}" value="${st.cv[x.cast.key]??""}" placeholder="value" aria-label="${esc(x.name)} ${x.kind==="spell"?"casting":"chanting"} value">`:"";
+      return `<label class="chk"><input type="checkbox" data-m="${esc(k)}"${on?" checked":""}><span class="mg-t"><b>${esc(x.name)}</b>: ${esc(x.label)}<span class="src">${esc(army(x)+" "+(KIND[x.kind]||x.kind).toLowerCase()+" · "+(on&&x.cast?"See casting plan below":odds(x)))}</span>${cvIn}</span></label>`;});
     return `<fieldset class="whatif mg"><legend>Spells, prayers, manifestations, auras, battle traits and enhancements</legend>${rows.length?rows.join(""):'<p class="src">None of the two armies\' spells, prayers, auras or battle traits that the page can read changes this attack.</p>'}
-<p class="src">Read from the warscrolls, the lores named in each list and the battle traits. Tick one only when it applies on the table (range, target, condition). The attacking army's ticks go under "With buffs", the defender's under "debuffs". A spell's chance includes the 1-in-36 miscast and, when the other army has a WIZARD, one unbind attempt. Spells and prayers the page can't read are listed under Rules in play.</p></fieldset>`;
+<p class="src">Read from the warscrolls, the lores named in each list and the battle traits. Tick one only when it applies on the table (range, target, condition). The attacking army's ticks go under "With buffs", the defender's under "debuffs". A spell’s chance includes the 1-in-36 miscast. Tick it to set the caster and check whether an unbind is available. Spells and prayers the page can't read are listed under Rules in play.</p>${assignmentFields(plan,st.assignments,esc)}</fieldset>`;
   }
   // Panel controller (browser). ctx(): {match:{A,B}, names:{A,B}, formation:{A,B} (formationEffects results), deps}
   function attackMount(el,ctx,esc=ESC){
-    const st={side:"A",att:0,tgt:0,mode:"melee",sel:null,selKey:"",buffs:{},debuffs:{},key:"",pinMsg:"",mg:{},cv:{}};
+    const st={side:"A",att:0,tgt:0,mode:"melee",sel:null,selKey:"",buffs:{},debuffs:{},key:"",pinMsg:"",mg:{},cv:{},assignments:{}};
     let U=null;
     // buffs shared with the odds table, and saved pins (when the page has them)
     const SB=()=>{const c=ctx();return c.store||(root.WHSharedBuffs&&root.WHSharedBuffs.shared)||null;},SVm=()=>root.WHSaved||near("./saved_units.js","WHSaved"),
@@ -416,7 +457,7 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       :`<label>${esc(f.label)}<select data-${prefix}="${f.key}">${f.opts.map(([v,l])=>`<option value="${v}"${String(val??"")===v?" selected":""}>${l}</option>`).join("")}</select></label>`;
     function facts(){
       const c=ctx(),key=(SVm()?.rosterKey(c.match)??JSON.stringify([c.match.A?.found,c.match.B?.found]));
-      if(key!==st.key||!U){st.key=key;U={A:unitFacts(c.match.A,"A",c.deps),B:unitFacts(c.match.B,"B",c.deps)};st.sel=null;}
+      if(key!==st.key||!U){st.key=key;st.mg={};st.cv={};st.assignments={};U={A:unitFacts(c.match.A,"A",c.deps),B:unitFacts(c.match.B,"B",c.deps)};st.sel=null;}
       return c;
     }
     function draw(){
@@ -431,11 +472,12 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       const sb=SB();if(sb){const v=sb.view("aos");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();
       // spells, prayers, auras and battle traits that can change this attack (aos_magic.js)
-      const MG=MAGIC(c.deps),sides=c.magic&&c.magic.sides,mopts=MG&&sides?MG.options(A.unit,T.unit,st.side,sides,{cv:st.cv,att:A.e,tgt:T.e}):[];
-      const mkey=x=>x.src+"|"+x.label,ticked=mopts.filter(x=>st.mg[mkey(x)]??!!x.always);
-      const R=attackCompute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs,formation:(c.formation||{})[st.side]||null,magic:ticked},c.deps);
-      const other=st.side==="A"?"B":"A",used=ps.filter(p=>+st.sel[p.key]>0).map(p=>A.weapons.find(w=>w.name===p.name&&!!w.melee===(st.mode==="melee"))?.range||0);
-      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"aos",move:A.move??null,range:Math.max(0,...used),result:R,cover:!!st.debuffs.cover};
+      const MG=MAGIC(c.deps),sides=c.magic&&c.magic.sides,mopts=MG&&sides?MG.options(A.unit,T.unit,st.side,sides,{cv:st.cv,att:A.e,tgt:T.e,attId:A.id,tgtId:T.id}):[];
+      const mkey=x=>x.side+"|"+x.src+"|"+x.label,ticked=mopts.filter(x=>st.mg[mkey(x)]??!!x.always);
+      const shot=c.trade&&near("./trade_test.js","WHTradeTest")?.shot(c.trade,A,T,st.mode,ps,st.sel);
+      const R=attackCompute(A,T,{mode:st.mode,sel:shot?.sel||st.sel,buffs:st.buffs,debuffs:st.debuffs,formation:(c.formation||{})[st.side]||null,magic:ticked,assignments:st.assignments},c.deps);
+      const other=st.side==="A"?"B":"A",used=ps.filter(p=>+st.sel[p.key]>0).map(p=>p.range||0);
+      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"aos",move:A.move??null,range:Math.max(0,...used),shot,result:R,cover:!!st.debuffs.cover};
       el.innerHTML=`${sv&&M?M.pinBar(sv,"aos",U,esc,st.pinMsg):""}<div class="grid2">
 <label>Attacking army<select data-k="side"><option value="A"${st.side==="A"?" selected":""}>Army A${c.names.A?": "+esc(c.names.A):""}</option><option value="B"${st.side==="B"?" selected":""}>Army B${c.names.B?": "+esc(c.names.B):""}</option></select></label>
 <label>Attack<select data-k="mode"><option value="melee"${st.mode==="melee"?" selected":""}>Fight (combat attacks)</option><option value="ranged"${st.mode==="ranged"?" selected":""}>Shoot</option></select></label>
@@ -445,12 +487,19 @@ ${ps.length?`<div class="scroll"><table><thead><tr><th>Weapon</th><th class="num
 <div aria-live="polite">${allowance.messages.map(t=>`<p class="src">${esc(t)}</p>`).join("")}${allowance.error?`<p class="miss" role="alert">${esc(allowance.error)}</p>`:""}</div>
 <fieldset class="whatif"><legend>Buffs (battle traits, formation, commands, spells, prayers, auras)</legend>${BUFFS.map(f=>field("b",f,st.buffs[f.key])).join("")}</fieldset>
 <fieldset class="whatif"><legend>Enemy debuffs</legend>${DEBUFFS.map(f=>field("d",f,st.debuffs[f.key])).join("")}</fieldset>
-${magicField(mopts,ticked,mkey,st,c,esc)}
+${magicField(mopts,ticked,mkey,st,c,esc,R.plan||MG?.plan(ticked,st.assignments))}
 ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: one ticked there is ticked here, and back.</p>`:""}
 <div class="ac-out">${ps.length&&!allowance.error?attackHtml(R,esc):""}</div>`;
       el.querySelectorAll("[data-k]").forEach(s=>s.addEventListener("change",()=>{const k=s.dataset.k;st[k]=k==="att"||k==="tgt"?+s.value:s.value;if(k==="side"){st.att=0;st.tgt=0;}st.pinMsg="";draw();}));
       el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,Math.min(+s.max,Math.floor(+s.value||0)));draw();}));
       el.querySelectorAll("[data-m]").forEach(s=>s.addEventListener("change",()=>{st.mg[s.dataset.m]=s.checked;draw();}));
+      el.querySelectorAll("[data-plan]").forEach(s=>s.addEventListener("change",()=>{
+        const {plan,ref}=s.dataset,values=st.assignments[plan]??={};
+        if(s.value==="")delete values[ref];
+        else values[ref]=s.type==="number"?Math.max(0,s.max?Math.min(+s.max,Math.floor(+s.value)):+s.value):s.value;
+        draw();
+        Array.from(el.querySelectorAll("[data-plan]")).find(v=>v.dataset.plan===plan&&v.dataset.ref===ref)?.focus({preventScroll:true});
+      }));
       el.querySelectorAll("[data-cv]").forEach(s=>s.addEventListener("change",()=>{const v=parseInt(s.value);if(v>=2&&v<=12)st.cv[s.dataset.cv]=v;else delete st.cv[s.dataset.cv];draw();}));
       el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;
         if(sb)sb.setCalc("aos",side,k,v);else into[k]=v;draw();}));

@@ -1947,7 +1947,7 @@ A 50-item review of the page (build cab8db7). Each item's acceptance test is a c
   Community, Apr 2026, read again 2026-12-22: Incursion 1,000/2 DP/2 enhancements/2 per unit, Strike Force 2,000/3/4/3, Battleline doubled, an
   Upgrade enhancement on up to three non-Character units counts as one choice. Other points limits, and Dedicated Transports above the normal
   limit, are reported as not checked. A printed 0 is free; a missing price is unknown and named, and the total reads "at least". The datasheet's
-  higher price for further copies and its per-weapon prices are shown, not added.
+  price for further copies and its per-weapon prices are added since 2026-12-23 (see "Website burndown, items 51 to 100").
 - **Points limit** is its own field and its own line in built lists ("Points limit: 1000", "Points used: 975").
 - **Check both lists** (`web/roster_review.js`) sits above Analyse matchup: unread lines, unsettled weapons, broken limits and pasted values that disagree
   with the setup first, then prices, then checks the page cannot make, then optional attachment advice.
@@ -2075,3 +2075,23 @@ wording, so the version stays `pip-tactical-24`; what is left out of it is the p
   On the 162 real lists at hand (87 for 40K, 75 for Age of Sigmar) nothing is read differently.
 
 Not tried: a real long report, a real video, a real move from Claude to ChatGPT, and a paper print.
+
+## Website burndown, items 51 to 100 (2026-12-23)
+
+Built by ChatGPT (Codex) on `codex/pip-51-to-100` and merged with items 101 to 150. What each item does is in the table in `docs/ROADMAP.md`. Items 51 to 54
+existed on both sides: Codex's version is kept, with ours where it read more. Decided in the merge:
+
+- **Prices for further copies** (`rules_build.unit_points`, `army_rules.js`). The export prices a size twice, under headings such as "YOUR 1ST TO 2ND UNITS COST" and "YOUR 3RD+ UNIT COSTS",
+  and prices Agents of the Imperium by the army that takes them. The compiler used to drop those headings. A price row now has `copies` ("1", "1-2", "3+") or `when`, and repeated rows are kept once.
+  Each copy is charged its own price, in the list check, the List creator and the Gauntlet's swaps. **Rules compiled before 2026-12-23 lack the headings**: for a unit with two prices the page then asks, unless the list has a price.
+  A pasted price always stands. Among pasted squads of one size the cheapest counts as the earliest copy.
+- **Per-weapon prices** are added when the list says how many. A written loadout without the paid weapon has none of it. With no loadout, the page says the number is unknown instead of comparing.
+- **Leaders.** A leader whose possible squads differ stays unattached until the player picks one. Squads written the same way are interchangeable, so nothing is asked. "leading the 20 Boyz" is still read.
+- **Two units on one line.** A price at the end covers both, so the split drops it.
+- **Squad sizes in real exports.** Special models on their own lines are counted, which closes the Kabalite Warriors gap. If some model rows have no number, or a name the datasheet lacks, the header's count or the datasheet's size is used.
+  An option at "0x" is ignored. A second priced squad of the same datasheet is a second squad. A first line such as "Pyregheists (2000 points)" is a title.
+- **Backups** check every section before anything is written, the answers about running scores included.
+- **Battle card.** "Facts verified" is a tick on the plan. The printed card shows it, or what is still unchecked.
+
+Compared on 160 real tournament lists: 141 read as before (same units, sizes and total), and the changes in the other 19 are the squad sizes, second squads, titles and further-copy prices above.
+Merged as it came, Codex's price step left most units of a 40K list without a price, because the compiled rules had no headings; its tests use made-up units that do.

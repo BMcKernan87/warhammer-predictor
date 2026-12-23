@@ -36,6 +36,11 @@ test("shooting uses range, charging uses its odds", () => {
 test("the score changes the weight of markers late in the game, and reserves wait for round 2", () => {
   const units = {A1: at([22, 22]), A2: {where: "reserve"}, B1: at([40, 58])}, A = [u("Mine"), u("Reserve", {move: 6})], B = [u("Theirs")];
   const level = go(A, B, units, {round: 5}), behind = go(A, B, units, {round: 5, score: {A: 10, B: 30}});
+  const partial = go(A,B,units,{round:5,score:{A:12,B:null}});
+  assert.equal(partial.lead,null);
+  assert.deepEqual(partial.mood,[]);
+  assert.equal(partial.moves[0].score,level.moves[0].score);
+  assert.equal(go(A,B,units,{round:5,score:{A:12,B:0}}).lead,12);
   assert.ok(behind.moves[0].score > level.moves[0].score); assert.match(behind.mood[0], /20 VP behind/);
   assert.ok(level.moves.some(m => /Bring Reserve in/.test(m.label)));
   assert.ok(!go(A, B, units, {round: 1}).moves.some(m => /Bring/.test(m.label)));

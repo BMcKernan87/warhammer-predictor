@@ -31,20 +31,46 @@
     {name:aos?"Reach a flank":"Flank action",where:"Flank",ok:u=>aos?holder(u):has(u,"actionDoer"),score:u=>(fast(u)?12:0)+(u.move||0)-(u.points??200)/35},
     {name:"Counterattack",where:"Centre",ok:punch,score:u=>u.outputShare||0}
   ];
+  // One state for each subset of jobs (at most 32). Maximise staffed jobs first,
+  // then prefer earlier jobs and their existing scores. A group enters only once.
+  function assign(units,jobs){
+    const states=new Map([[0,Array(jobs.length).fill(null)]]);
+    const better=(a,b)=>{
+      if(!b)return true;
+      const more=a.filter(Boolean).length-b.filter(Boolean).length;
+      if(more)return more>0;
+      for(let i=0;i<jobs.length;i++){
+        if(!a[i]&&!b[i])continue;
+        if(!a[i]||!b[i])return !!a[i];
+        const diff=jobs[i].score(a[i])-jobs[i].score(b[i]);
+        if(diff)return diff>0;
+      }
+      return false;
+    };
+    for(const u of units.filter(available)){
+      for(const [mask,selection] of [...states]){
+        jobs.forEach((r,i)=>{
+          if(selection[i]||!r.ok(u))return;
+          const target=mask|(1<<i), next=selection.slice();
+          next[i]=u;
+          if(better(next,states.get(target)))states.set(target,next);
+        });
+      }
+    }
+    return [...states.values()].reduce((best,row)=>better(row,best)?row:best);
+  }
   function arrange(units,aos){
-    const used=new Set();
-    const slots=roles(aos).map(r=>{
-      const primary=best(units.filter(u=>r.ok(u)&&available(u)&&!used.has(u.id)),r.score);
-      if(primary)used.add(primary.id);
-      return {id:primary?.id||"",place:r.where};
-    });
-    return {slots,out:new Set()};
+    const jobs=roles(aos), chosen=assign(units,jobs);
+    return {slots:jobs.map((r,i)=>({id:chosen[i]?.id||"",place:r.where})),out:new Set()};
   }
   function assess(units,plan,aos){
     const taken=new Set(plan.slots.map(x=>x.id)),jobs=roles(aos);
+    const free=units.filter(v=>available(v)&&!taken.has(v.id)&&!plan.out.has(v.id));
+    const gaps=jobs.filter((_,i)=>plan.out.has(plan.slots[i].id));
+    const replacements=assign(free,gaps);
     return plan.slots.map(({id,place},index)=>{
       const u=units.find(x=>x.id===id),r=jobs[index];
-      const backup=best(units.filter(v=>available(v)&&!taken.has(v.id)&&!plan.out.has(v.id)&&r.ok(v)),r.score);
+      const backup=gaps.length?replacements[gaps.indexOf(r)]:best(free.filter(r.ok),r.score);
       let status="",problem=true;
       if(!u)status="Unfilled";
       else if(plan.out.has(id))status="Unavailable";
@@ -55,6 +81,37 @@
       else {status="Assigned";problem=false;}
       return {name:r.name,status,problem,backup};
     });
+  }
+
+  function lossPlan(units,plan,issues){
+    const lost=units.filter(u=>plan.out.has(u.id)).map(u=>u.name);
+    const gaps=issues.filter(r=>r.status==="Unavailable");
+    if(!gaps.length)return "";
+    return "If unavailable ("+lost.join(", ")+") · "+gaps.map(r=>r.name+" → "+(r.backup?.name||"exposed")).join(" · ");
+  }
+  function contingency(host,c,plan,issues){
+    const S=root.WHRecord,line=lossPlan(c.own,plan,issues);
+    host.replaceChildren();
+    if(!line)return;
+    host.innerHTML=`<p>${safe(line)}</p>`;
+    if(c.benchmark||!S?.savePlaybook)return;
+    const cards=S.playbooks(c.game).filter(b=>!b.army||b.army.id===c.army?.id&&b.army.v===c.army.v);
+    host.insertAdjacentHTML("beforeend",`<div class="tools"><label>Battle card<select data-loss-card>
+      <option value="">New draft · ${safe(c.enemyName||"Next opponent")}</option>
+      ${cards.map(b=>opt(b.id,b.opponent+" · "+b.plan.slice(0,50))).join("")}</select></label>
+      <button type="button" class="lnk" data-save-loss>Save contingency to battle card</button></div>
+      <p class="src" role="status" data-loss-msg></p>`);
+    host.querySelector("[data-save-loss]").onclick=()=>{
+      const id=host.querySelector("[data-loss-card]").value,msg=host.querySelector("[data-loss-msg]");
+      const b=id?S.playbooks(c.game).find(x=>x.id===id):{game:c.game,army:c.army,opponent:c.enemyName||"Next opponent",
+        plan:issues.map((r,i)=>r.name+" → "+(c.own.find(u=>u.id===plan.slots[i].id)?.name||"unfilled")).join(" · ")};
+      if(!b){msg.textContent="The selected card is no longer saved.";return;}
+      const failure=[b.failure,line].filter(Boolean).join("\n");
+      if(failure.length>600){msg.textContent="This contingency would exceed the card’s 600-character limit. Choose a new draft or shorten the existing plan.";return;}
+      const saved=S.savePlaybook({...b,failure});
+      msg.textContent=saved?"Contingency saved. Open the battle card for "+b.opponent+" in Prepare.":"Could not save this card.";
+      if(saved)host.querySelector("[data-save-loss]").disabled=true;
+    };
   }
 
   // One price reading for the whole page (army_rules.js): a printed 0 is free, a missing price stays unknown.
@@ -208,7 +265,8 @@
       el.innerHTML=`<p class="pip-note">${c.own.length?"No opponent on the table yet.":"No list for your side yet."} Pick a practice opponent below, or <button type="button" class="lnk" data-pip="close">add a list in setup</button>.</p>`;return;}
     const threat=rankedThreat(c.enemy),anchor=best(c.own.filter(available),u=>u.oc||0),name=c.game==="aos"?aosPlan(c.setup.lay):primaryFor(c.setup["m"+c.k],c.setup["m"+c.opp]);
     el.innerHTML=`<div class="pip-card pip-pair"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3>
-      <p>${name?`<b>${safe(name)}</b> · `:""}${threat?`biggest threat ${safe(threat.name)}`:"threat unresolved"}${anchor?` · your marker holder ${safe(anchor.name)}`:""}${c.setup.ft?` · Army ${safe(c.setup.ft)} goes first`:""}</p>
+      <p>${name?`<b>${safe(name)}</b> · `:""}${threat?`on-board threat ${safe(threat.name)}`:"threat unresolved"}${anchor?` · your marker holder ${safe(anchor.name)}`:""}${c.setup.ft?` · Army ${safe(c.setup.ft)} goes first`:""}</p>
+      ${threatTiming(c.enemy,c.game)}
       <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button></div></div>
       <h3 class="pip-other">Practice opponents and saved plans</h3>`;
   }
@@ -225,16 +283,43 @@
       army:act?{name:act.name,v:act.current}:null,drill:N.drill.get(store(),GAME),
       games:S?.games?.(GAME)||[],followUps:(S?.assignments?.(GAME)||[]).filter(x=>!x.done),today:S?.today?.()||""});
     const html=N.html(pick);
-    if(el.dataset.last!==html){el.innerHTML=html;el.dataset.last=html;el.dataset.id=pick.open?.id||"";}
+    if(el.dataset.last!==html){el.innerHTML=html;el.dataset.last=html;}
+    el.dataset.id=pick.open?.id||"";
   }
   const store=()=>{try{return root.localStorage;}catch(_){return null;}};
-  function takeStep(key){
+  let requestedGame=null;
+  async function takeStep(key){
     const side=q("pip-side").value.toLowerCase();
     if(key==="paste"||key==="opponent"){const k=key==="paste"?side:side==="a"?"b":"a";root.WHCompact?.open?.(k);const box=q("l"+k);box.scrollIntoView?.({block:"center"});box.focus({preventScroll:true});box.select?.();}
     else if(key==="ask"){q("go").scrollIntoView?.({block:"center"});q("go").focus({preventScroll:true});}
     else if(key==="issues"){const r=q("roster-review"),d=r.querySelector("details");if(d)d.open=true;r.scrollIntoView?.({block:"start"});(r.querySelector("button")||r).focus?.({preventScroll:true});}
     else if(key==="drill"){const x=root.WHNextStep.drill.get(store(),GAME);if(x&&["A","B"].includes(x.side))q("pip-side").value=x.side;start(q("pip-next").dataset.id);}
-    else if(key==="game")location.hash="#review";
+    else if(key==="game"||key==="follow"){
+      const id=q("pip-next").dataset.id,S=root.WHRecord;
+      const fresh=async message=>{
+        await open("today");
+        q("pip-session").insertAdjacentHTML("afterbegin",'<p class="note" role="status">'+safe(message)+' Choose a new exercise below.</p>');
+      };
+      if(key==="game"){
+        if(!S.games(GAME).some(g=>g.id===id&&!g.result))return fresh("That unfinished game is no longer available.");
+        requestedGame=id;rendered="";await open("review");
+        const h=q("pip-session").querySelector("[data-review-game] h3");
+        h?.focus({preventScroll:true});h?.scrollIntoView?.({block:"start"});return;
+      }
+      const task=S.assignments(GAME).find(a=>a.id===id&&!a.done);
+      const g=task&&S.games(GAME).find(x=>x.id===task.gameId);
+      if(!g)return fresh("That follow-up is no longer open.");
+      if(g.army){
+        const a=S.armies(GAME).find(a=>a.id===g.army.id), v=a?.versions.find(v=>v.v===g.army.v);
+        if(!v)return fresh("The saved army version for that game is unavailable.");
+        await loadArmy(side,{...a,current:v.v,versions:[v]});
+      }
+      const c=context(state()), exercises=root.WHPractice.cases(c).filter(x=>x.skill.toLowerCase()===task.skill.toLowerCase()&&!x.focus);
+      const seen=new Set(S.attempts(GAME).map(a=>a.id));
+      const choice=exercises.find(x=>!seen.has(x.id))||exercises[0];
+      if(!choice || g.army && (c.army?.id!==g.army.id || c.army.v!==g.army.v))return fresh("No matching drill for the saved setup.");
+      start(choice.id);
+    }
     else open(key==="sample"||key==="matchup"?"prepare":"today");
   }
   function learn(el,c){
@@ -252,6 +337,7 @@
     <p class="note">These are suggested jobs. Move a job, assign a different group or mark a loss to see who can take over. Only units free from other assignments count as backups. Check positioning, timing and actual eligibility at the table.</p>
     <div class="pip-grid" id="pip-jobs"></div>
     <div class="pip-note" role="status" id="pip-assessment"></div>
+    <div data-contingency></div>
     <div class="pip-heading"><h3>Unit jobs and timing</h3><button type="button" id="pip-reset" class="lnk">Reset assignments</button></div>
     <p class="src">Each attached group includes its characters. Open a rule to check a trigger. Select “Unavailable” to test a loss or a commitment elsewhere.</p>
     <div class="pip-grid">${units.map((u,i)=>`<div class="pip-card">
@@ -270,17 +356,20 @@
       const issues=assess(units,plan,aos);
       const count=issues.filter(r=>r.problem).length;
       const taken=new Set(plan.slots.map(x=>x.id));
+      const testing=issues.some(r=>r.status==="Unavailable");
       const backups=issues.map(r=>r.backup?.id).filter(Boolean);
       const repeated=units.filter(u=>backups.filter(id=>id===u.id).length>1);
       const free=units.filter(u=>available(u)&&!taken.has(u.id)&&!plan.out.has(u.id));
       issues.forEach((r,i)=>{
         const row=container.querySelector(`[data-status="${i}"]`);
         row.classList.toggle("miss",r.problem);
-        row.textContent=r.status+" · "+(r.backup?"Backup candidate · "+r.backup.name:"No free backup identified");
+        row.textContent=r.status+(testing?(r.status==="Unavailable"?(r.backup?" · Replacement · "+r.backup.name:" · Exposed job"):""):
+          (r.backup?" · Backup candidate · "+r.backup.name:" · No free backup identified"));
       });
-      q("pip-assessment").textContent=`${count?count+" assignments to check":"All five jobs assigned"} · ${free.length} free groups. ${repeated.length?"Shared backups need a second plan for simultaneous losses · "+repeated.map(r=>r.name).join(", "):"Remove a key group to see where you need cover."}`;
+      contingency(el.querySelector("[data-contingency]"),c,plan,issues);
+      q("pip-assessment").textContent=`${count?count+" assignments to check":"All five jobs assigned"} · ${free.length-(testing?backups.length:0)} free groups. ${testing?"Each replacement covers one job.":repeated.length?"Shared backups need a second plan for simultaneous losses · "+repeated.map(r=>r.name).join(", "):"Remove a key group to see where you need cover."}`;
       units.forEach((u,i)=>{
-        const replacement=free.find(x=>x.id!==u.id&&job(x)===job(u));
+        const replacement=free.find(x=>x.id!==u.id&&(!testing||!backups.includes(x.id))&&job(x)===job(u));
         const assigned=jobs.filter((_,j)=>plan.slots[j].id===u.id).map(j=>j.name);
         el.querySelector(`[data-substitute="${i}"]`).textContent=assigned.length?"Assigned · "+assigned.join(", "):
           replacement?"Similar free group · "+replacement.name:"No other free group with this suggested job";
@@ -288,12 +377,21 @@
     }
     el.onchange=e=>{
       const t=e.target,d=t.dataset;
+      if(d.duty==null&&d.place==null&&d.out==null)return;
       if(d.duty!=null)plan.slots[d.duty].id=t.value;
       if(d.place!=null)plan.slots[d.place].place=t.value;
       if(d.out!=null)plan.out[t.checked?"add":"delete"](units[d.out].id);
       update();
     };
-    q("pip-reset").onclick=()=>{plans.delete(planKey);learn(el,c);};
+    q("pip-reset").onclick=()=>{
+      Object.assign(plan,arrange(units,aos));
+      plan.slots.forEach((s,i)=>{
+        el.querySelector(`[data-duty="${i}"]`).value=s.id;
+        el.querySelector(`[data-place="${i}"]`).value=s.place;
+      });
+      el.querySelectorAll("[data-out]").forEach(t=>t.checked=false);
+      update();
+    };
     update();
     root.WHArmyBook?.render(q("pip-book"),c,{start,job});
   }
@@ -306,13 +404,23 @@
     return `<b>${safe(name)}</b>${aos?" · "+safe(s["m"+k]||"No tactic cards selected"):""}
       <ul class="plan">${lines.map(l=>`<li>${safe(l.when)} · ${safe(l.what)} · ${safe(l.vp)} VP</li>`).join("")}</ul>`;
   }
-  const rankedThreat=units=>best(units.filter(u=>!u.static),u=>(u.outputShare||0)*100+(fast(u)?8:0));
+  const rankedThreat=units=>best(units.filter(available),u=>(u.outputShare||0)*100+(fast(u)?8:0));
+  function threatTiming(units,game){
+    const aos=game==="aos";
+    const deny=best(units.filter(u=>available(u)&&u.oc>0),u=>u.oc);
+    const hit=best(units.filter(u=>available(u)&&u.outputShare>0),u=>u.outputShare);
+    const pct=u=>u.outputShare>0?` · ${Math.round(100*u.outputShare)}% of reference damage`:"";
+    const later=units.filter(u=>["reserves","embarked"].includes(u.deploy)).sort((a,b)=>(b.outputShare||0)-(a.outputShare||0));
+    return `<div data-threat-timing><p><b>Next score</b> · ${deny?`${safe(deny.name)} could deny it with ${deny.oc} ${aos?"Control":"OC"}${pct(deny)}. Measure its route and compare control at the scoring check.`:"No on-board mobile group has known positive control."}</p>
+      <p><b>Damage on board</b> · ${hit?safe(hit.name)+pct(hit):"No measured mobile threat yet."}</p>
+      ${later.map(u=>`<p><b>${u.deploy==="reserves"?"In reserve":"Embarked"}</b> · ${safe(u.name)}${pct(u)}. ${u.deploy==="embarked"?"Needs a legal disembarkation and space to deploy.":aos?"Check the warscroll’s set-up ability and its arrival window.":`Ordinary initial reserves need a legal landing zone in rounds 2–3. Check ${u.deepStrike?"Deep Strike spacing":"edge access"}, enemy screens and any timing exceptions.`}</p>`).join("")}</div>`;
+  }
   function prepare(el,c){
     const {own,enemy,setup:s}=c,aos=c.game==="aos";
     if(!enemy.length){el.innerHTML='<p class="note">Choose and match an opponent in setup. You can still learn your own army or practise decisions.</p>';return;}
     const threat=rankedThreat(enemy),answer=rankedThreat(own);
-    if(!threat||!answer){el.textContent="A mobile unit on each side is needed to propose an opening.";return;}
-    const anchor=best(own.filter(available),u=>u.oc||0),sweep=best(enemy.filter(u=>!u.static),u=>u.move||0);
+    if(!threat||!answer){el.innerHTML=threatTiming(enemy,c.game)+"<p>A mobile group on the board for each side is needed to propose an opening.</p>";return;}
+    const anchor=best(own.filter(available),u=>u.oc||0),sweep=best(enemy.filter(available),u=>u.move||0);
     const screen=best(own.filter(u=>u!==anchor&&available(u)&&has(u,"screen")),u=>-(u.points??999));
     const strong=best(enemy.filter(available),u=>u.oc||0);
     const fastEnemy=fast(sweep),gun=(c.opProfile?.rangedShare??0)>.55;
@@ -324,6 +432,7 @@
       `What can ${safe(threat.name)} do if you commit to the centre first?`;
     const branch=(first,title,body)=>`<div class="pip-card"><b>${title}${s.ft&&first===(s.ft===c.side)?" · selected":""}</b><p>${body}</p></div>`;
     el.innerHTML=`<div class="pip-heading"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3><button type="button" class="lnk" data-pip="flip">Play the other side</button></div>
+      ${threatTiming(enemy,c.game)}
       <p class="pip-note"><b>Ask before deployment</b> · ${danger}</p>
       <div class="pip-grid">${primary(c.k,anchor)}${primary(c.opp,strong)}</div>
       <p class="src">${aos?"Check the battleplan twist, tactic conditions and priority separately.":"Use the deck’s caps. Round five moves end-of-Command scoring to your turn end."} ${s.lay?"Setup · "+safe(s.lay):"No layout supplied."}</p>
@@ -418,7 +527,7 @@
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy,now:()=>context(state())});
-    else if(mode==="review")root.WHToday?.renderReview(el,c,{start});
+    else if(mode==="review"){root.WHToday?.renderReview(el,c,{start,gameId:requestedGame});requestedGame=null;}
     else if(mode==="plans"){
       const pair=document.createElement("div"),library=document.createElement("div");
       pair.id="pip-pair";el.append(pair,library);
@@ -498,7 +607,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,useArmy,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,arrived,loadPreset};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,context,open,openTable,arrived,loadPreset};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

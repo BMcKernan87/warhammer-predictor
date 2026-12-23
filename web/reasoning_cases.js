@@ -483,11 +483,28 @@
     ];
   }
 
+  function construction({v}) {
+    return [
+      check(v?"What makes a flank screen worth its cost?":"What makes a home holder worth its cost?",
+        "The scoring checks it protects","Compare the score with and without that group.",
+        "Only its damage per point","Preventing a loss of control can change the score by itself."),
+      check("How do you price a change that frees an expensive group?",
+        "Subtract the removed cost before adding both purchases","The total must include the new unit and its repair.",
+        "Count the damage upgrade alone","The replacement also takes points from the budget."),
+      check("Where can the opponent exploit a missing role?",
+        "At the objective or lane the group vacated","Check their fastest approach to the gap.",
+        "Only in the fight against the new unit","They may avoid the strongest unit entirely."),
+      check("If the new unit cannot reach the centre, what still needs a plan?",
+        "Who can cover the central scoring check","Check the remaining groups and their other commitments.",
+        "How to claim both jobs with the same group","The positions are separate and the jobs overlap in time.")
+    ];
+  }
+
   function forDrill(q,c={}) {
     if(!q || !c || !["40k","aos"].includes(c.game) || c.benchmark || c.setup?.benchmark ||
       (typeof benchmarkMode==="function" && benchmarkMode()))return [];
     const aos=c.game==="aos";
-    const families={Scoring:aos?battleplan:primary,Delivery:delivery,Roles:roles,Timing:timing,
+    const families={Construction:construction,Scoring:aos?battleplan:primary,Delivery:delivery,Roles:roles,Timing:timing,
       Priority:aos?priority:null,Denial:aos?null:denial,Counterplay:aos?null:intervention,
       Resources:aos?null:resources,Trading:aos?trading:null,
       "Battle-shock":aos?null:shockChecks,Reserves:aos?null:reserveChecks,Precision:aos?null:precisionChecks,Endgame:aos?null:endgameChecks,

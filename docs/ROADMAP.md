@@ -346,3 +346,21 @@ deployment card.
 
 See [Games map contract and usage](GAME_MAP.md) for evidence rules, bounds and
 the pinned VTT references.
+
+## Website burndown 51–100 · 23 December 2026
+
+| Items | Where to check | What changed |
+|---|---|---|
+| 51–57 | Check both lists | Read bulleted and long priced rows, preview splits, handle zero and conflicting model counts, count specialists and pin a leader to a specific squad. |
+| 58–60 | Check both lists and Attack calculator | Resolve tier, equipment quantity and reinforcement conflicts before using affected totals or attacks. Roster annotations carry confirmed choices through reloads. |
+| 61–62, 84 | List creator | Keep or exclude units across builds. The shared 40-list limit asks for an explicit replacement. Undo restores a deleted row in place. |
+| 63–67 | Games and Today → Backup | Keep the full map history. Validate local sections and report unreadable storage. Select all numbered parts of one export together. Review shared, new and conflicting lists before merging. |
+| 68–70 | Table, Live and Ledger | Leave unentered scores blank, retain the opening saved with the game and require consistent verified results or a documented concession. |
+| 71–76 | AoS spell planning and regiment check | Resolve correlated effects and separate follow-ups, enforce caster and unbind budgets, and check mandatory slots and auxiliary placement. Exact mixtures stop with an explanation beyond 256 outcomes. Unknown caster power uses a labeled default of 1. |
+| 77–80, 85 | Attack calculator, trades and Gauntlet | Limit participating fighters and weapons, release outgoing models and refresh comparisons after roster or collection changes. Trade distance assumes a clear approach. Readable opponents carry equal weight, with losses shown separately. |
+| 81–83, 87–88 | Armies and Practice | Allocate jobs across groups, rehearse two losses, try a hypothetical capped swap, open the chosen group's lesson and compare threats by arrival and scoring window. |
+| 86, 91–94 | Prepare | Compare finished table games by list version. Pin a returning opponent, carry key units through preparation, use one readiness check and rehearse an opponent's reply under stated scoring assumptions. |
+| 89–90 | Today → Rules changes | Compare AoS stats with acknowledged values. Link every affected saved version, including units in attached groups. Older baselines gain detailed values when refreshed. |
+| 95–100 | Home, Today and Practice | Preserve unfinished answers when changing the clock. Suspend disputed credit, resume a local session for the same setup, open the named review or follow-up and separate current-version patterns and first-answer confidence from history. |
+
+The roster and replay tests use synthetic examples. A saved table observation records a player's account of one game. Simulations, hypothetical exercises and incomplete results cannot establish a real-game win rate.

@@ -134,3 +134,72 @@ test("Today offers Practice this matchup on the planned game and opens the sessi
     assert.equal(MP.tagFor("40k", calls[0]), null, "this game requires the gunline roster");
   } finally { MP.clear(); Object.assign(g0, keep); for (const k of Object.keys(keep)) if (keep[k] === undefined) delete g0[k]; }
 });
+
+test("96: an open challenge suspends matchup, assignment and progress credit exactly once",()=>{
+  const {s,g,nec}=setup();
+  s.saveGame({...s.games("40k")[0],date:s.today()}); // a game that has not been played takes no bookmarks
+  s.bookmark(g.id,{did:"Held back",skill:"Timing"});
+  const a=s.addAttempt({game:"40k",id:"Timing0",source:"drill",skill:"Timing",ok:true,matchup:g.id},
+    {title:"Screen or score?",army:{id:nec.id,v:1}});
+  const counts=()=>[Number(!!s.assignments("40k")[0].done),MP.summary(s,g.id).ok,s.progress("40k").followUpsDone];
+  assert.deepEqual(counts(),[1,1,1]);
+  s.dispute(a.attemptId,{reason:"rules"});assert.deepEqual(counts(),[0,0,0]);
+  s.withdraw(a.attemptId);s.withdraw(a.attemptId);assert.deepEqual(counts(),[1,1,1]);
+});
+function rematch() {
+  const s=W.create({storage:mem()}); s.init();
+  const game="40k", own=s.saveArmy({game, faction:"Orks", text:"10 Boyz"});
+  const first=s.saveOpponent({game, faction:"Necrons", name:"League", text:"10 Warriors\n5 Immortals", detachments:"Awakened Dynasty"});
+  const pb=s.savePlaybook({game, army:{id:own.id,v:1}, opponent:"League v1", opponentVersion:first.id, plan:"Stage"});
+  const g=s.saveGame({game, playbookId:pb.id, next:true});
+  const c={game,k:"a",opp:"b",setup:{fa:"Orks",la:"10 Boyz",fb:"Necrons",lb:first.text,db:first.detachments},
+    own:[{name:"Boyz",id:"B",oc:10}], enemy:[{name:"Warriors",id:"W",oc:20},{name:"Immortals",id:"I",oc:10}]};
+  return {s, game, own, first, pb, g, c};
+}
+
+test("91 · the game pins the exact opposing list independently of training and later rematches", () => {
+  const {s,game,own,first,pb,g,c}=rematch();
+  s.saveGame({game,id:g.id,result:"draw"});
+  const second=s.saveOpponent({...first,detachments:"Canoptek Court"});
+  assert.equal(second.v,2);
+  assert.equal(s.active(game).id,own.id);
+  const p2=s.savePlaybook({game, army:{id:own.id,v:1},opponent:"League v2",opponentVersion:second.id,plan:"Change"});
+  const g2=s.saveGame({game,playbookId:p2.id,next:true});
+  assert.ok(MP.readiness(s.matchup(g.id),c).ok);
+  assert.equal(MP.readiness(s.matchup(g2.id),c).ok,false);
+  c.setup.db=second.detachments;
+  assert.ok(MP.readiness(s.matchup(g2.id),c).ok);
+  s.removePlaybook(pb.id);
+  const copy=W.create({storage:mem()}); copy.init();
+  assert.ok(copy.importText(s.exportText()).ok);
+  assert.deepEqual(copy.matchup(g.id).opponentVersion,first);
+  const host=new JSDOM("<div></div>").window.document.querySelector("div");
+  let loaded;
+  MP.mount(host,copy,g.id,[],c,{loadArmy:(k,o)=>{loaded=o;}});
+  host.querySelector("[data-mp-load-opp]").click();
+  assert.equal(loaded.versions[0].detachments,first.detachments);
+});
+
+test("94 · commit to staging before responding with a group available in the pinned roster", () => {
+  const {s,g,c}=rematch();
+  const host=new JSDOM("<div></div>").window.document.querySelector("div");
+  const q=k=>host.querySelector("[data-"+k+"]");
+  MP.mount(host,s,g.id,[],c);
+  assert.equal(q("respond"),null);
+  q("stage").click();
+  assert.match(q("mp-reply").textContent,/stage Boyz.*Warriors.*Immortals/s);
+  q("respond").click();
+  assert.equal(MP.summary(s,g.id).ok,1);
+  c.enemy[0].deploy="reserves";
+  MP.mount(host,s,g.id,[],c);
+  q("stage").click();
+  assert.doesNotMatch(q("mp-reply").textContent,/Warriors/);
+  assert.match(q("mp-reply").textContent,/Immortals/);
+  c.setup.lb="5 Immortals";
+  q("respond").click();
+  assert.equal(MP.summary(s,g.id).n,1);
+  assert.match(q("mp-reply").textContent,/Setup changed/);
+  MP.mount(host,s,g.id,[],c);
+  assert.equal(q("stage"),null);
+  assert.match(host.textContent,/match both lists/);
+});

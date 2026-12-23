@@ -14,15 +14,20 @@
   const FIELDS = ["firstOpen", "firstReply", "firstRevise", "secondOpen", "secondReply", "secondRevise", "failure", "endgame", "unverified"];
   let ui = {open: null, timer: null, left: 0, expOpen: null};
 
-  // What a complete playbook needs (WC-045): both branches, a failure plan and named unverified facts.
+  // Guided setup, the saved form and the printed card use the same readiness test.
   function missing(b) {
     const m = [];
-    if (!b?.plan) m.push("your plan");
-    if (!b?.firstOpen || !b?.secondOpen) m.push("both turn-order openings");
-    if (!b?.firstReply || !b?.secondReply) m.push("their reply in each branch");
-    if (!b?.failure) m.push("a failure plan");
-    if (!b?.unverified) m.push("the facts you have not checked");
+    if (!b?.opponent?.trim()) m.push("an opponent");
+    if (!b?.plan?.trim()) m.push("your plan");
+    if (!b?.firstOpen?.trim() || !b?.secondOpen?.trim()) m.push("both turn-order openings");
+    if (!b?.firstReply?.trim() || !b?.secondReply?.trim()) m.push("their reply in each branch");
+    if (!b?.failure?.trim()) m.push("a failure plan");
+    if (!b?.factsVerified || b.unverified?.trim()) m.push("verification of the facts");
     return m;
+  }
+  function readiness(b) {
+    const m = missing(b);
+    return m.length ? "Draft · Still missing: " + m.join(", ") + "." : "Ready · Complete plan with both replies and verified facts.";
   }
   // Line-level change between two lists; lines outside the target package are flagged (WC-042).
   function diff(before, after, target = "") {
@@ -42,12 +47,12 @@
     const ver = army?.missing ? "army no longer saved" : army?.unrecorded ? "army not recorded" : army ? army.name || army.faction : "army not saved";
     const v = army?.pinV ? " v" + army.pinV : army?.versions?.length ? " v" + army.versions[army.versions.length - 1].v : "";
     const rules = b.bundle?.date ? "rules data " + b.bundle.date : "rules data date unknown";
-    return [`PIP BATTLE CARD · ${sys(b.game)} · vs ${b.opponent}`, `${ver}${v} · ${rules}`, "",
+    return [`PIP BATTLE CARD · ${sys(b.game)} · vs ${b.opponent}`, `${ver}${v} · ${rules}`, readiness(b), "",
       ...(b.mission ? ["MISSION: " + b.mission] : []), ...(b.keyUnits ? ["KEY UNITS: " + b.keyUnits] : []), ...(b.threats ? ["THEY THREATEN: " + b.threats] : []),
       "PLAN: " + b.plan, "",
       f.toUpperCase() + ": " + (b.firstOpen || "—"), "  Their reply: " + (b.firstReply || "—"), "  Then: " + (b.firstRevise || "—"), "",
       s.toUpperCase() + ": " + (b.secondOpen || "—"), "  Their reply: " + (b.secondReply || "—"), "  Then: " + (b.secondRevise || "—"), "",
-      "IF IT FAILS: " + (b.failure || "—"), "ENDGAME: " + (b.endgame || "—"), "NOT YET CHECKED: " + (b.unverified || "—"),
+      "IF IT FAILS: " + (b.failure || "—"), "ENDGAME: " + (b.endgame || "—"), b.factsVerified && !b.unverified ? "FACTS VERIFIED" : "NOT YET CHECKED: " + (b.unverified || "Verification pending"),
       "PRACTICE FOCUS: " + (b.focus || "—")].join("\n");
   }
   /* The card for paper (burndown 149): the same saved words as cardText, laid out for one sheet. notes: false leaves out the
@@ -60,7 +65,7 @@
       <p><b>Plan</b> ${t(b.plan)}</p>${row("Key units", b.keyUnits)}${row("They threaten", b.threats)}
       <div class="two">${open(f, "first")}${open(s, "second")}</div>
       <p class="cue"><b>Scoring</b> ${t(cue)}</p><p class="cue"><b>If it fails</b> ${t(b.failure)}</p>
-      ${notes ? `<footer>${row("Not checked yet", b.unverified)}${row("Practice focus", b.focus)}</footer>` : ""}`;
+      ${notes ? `<footer>${b.factsVerified && !b.unverified ? "<p><b>Facts verified</b></p>" : row("Not checked yet", b.unverified || "Verification pending")}${row("Practice focus", b.focus)}</footer>` : ""}`;
   }
   const PAPER = {letter: {label: "Letter", css: "letter", w: 215.9, h: 279.4}, a4: {label: "A4", css: "A4", w: 210, h: 297}}, MARGIN = 12;
   const paper = () => { try { const v = root.localStorage.getItem("wh-card-paper"); if (PAPER[v]) return v; } catch (_) {} return /^en-(US|CA)|^es-MX/i.test(root.navigator?.language || "") ? "letter" : "a4"; };
@@ -96,9 +101,23 @@
     } catch (_) { msg.textContent = "The download was declined or blocked."; }
   }
 
+  function rematches(c) {
+    if (!R().opponents) return "";
+    const rows = R().opponents(c.game), s = c.setup || {}, side = c.opp;
+    const faction = s["f" + side], det = s["d" + side];
+    return `<details class="pip-plan-opp" data-rematches${ui.rematches ? " open" : ""}><summary>Returning opponents · ${rows.length} saved versions</summary>
+      ${faction && s["l" + side]?.trim() ? `<p>Save the list in setup for ${esc(faction)}${det ? " · " + esc(det) : ""}. Use the same nickname for a new version. Leave out personal information.</p>
+        <label>Roster nickname<input data-opp-name maxlength="80" placeholder="Friday league"></label>
+        <button type="button" class="lnk" data-opp-save>Save opposing list</button>` : "<p>Add their roster in setup to save it here.</p>"}
+      <p class="src" data-opp-msg role="status"></p>
+      ${rows.map(o => `<details><summary>${esc(PF().label(o))}</summary><pre>${esc(o.text)}</pre>
+        <div class="tools"><button type="button" class="lnk" data-opp-load="${esc(o.id)}">Load this version</button>
+        <button type="button" class="go sm" data-opp-prep="${esc(o.id)}">Prepare against this version</button></div></details>`).join("")}</details>`;
+  }
   function portfolioHTML(c) {
     return `<div class="pip-card"><h3>Opponents to prepare for · ${sys(c.game)}</h3>
       <div class="tools"><button type="button" class="go sm" data-prep-session>Prepare for a game</button></div>
+      ${rematches(c)}
       <p class="src">Eight different ways an opponent tries to win. Practise against all of them, not only mirror matches. ${esc(PF().NOTE)}</p>
       <details class="pip-plan-opp" data-gauntlet-card${ui.gauntlet ? " open" : ""}><summary><b>Check your list against all eight</b> · and find a swap</summary><div data-gauntlet></div></details>
       ${PF().list(c.game).map(p => `<details class="pip-plan-opp"><summary><b>${esc(p.plan)}</b> · ${esc(p.faction)}${p.detachment ? " · " + esc(p.detachment) : ""}</summary>
@@ -113,7 +132,7 @@
     if (first) return `<div class="pip-card" data-pb-form><h3>Playbook · vs ${esc(opp)}</h3>
       <p>Write your plan first, before Pip shows anything else: how do you win this matchup?</p>${area("plan", "My plan", "Two or three sentences: what you score, what you deny, which units do it.")}
       <div class="tools"><button type="button" class="go sm" data-prep-plan>Save my plan</button><button type="button" class="lnk" data-prep-cancel>Cancel</button></div></div>`;
-    const p = PF().byId(b.opponentId), miss = missing(b);
+    const p = PF().byId(b.opponentId);
     return `<div class="pip-card" data-pb-form><h3>Playbook · vs ${esc(b.opponent)}</h3>
       <p><b>Your plan</b> · ${esc(b.plan)}</p>
       ${p ? `<p class="src">Now compare: it tries to ${esc(p.goals[0].toLowerCase())}; a likely reply: ${esc(p.replies[0].charAt(0).toLowerCase() + p.replies[0].slice(1))}. It punishes: ${esc(p.punishes.toLowerCase())}</p>` : ""}
@@ -121,8 +140,9 @@
       <fieldset><legend>${esc(s)}</legend>${area("secondOpen", "Opening", "Deployment and first moves")}${area("secondReply", "Their likely reply", "What they do next")}${area("secondRevise", "Then I", "The trigger and your change")}</fieldset></div>
       ${area("failure", "If the plan fails", "Which unit or score takes over")}${area("endgame", "Endgame task", "What you need on the board in the last round")}
       ${area("unverified", "Facts I have not checked", "Their wargear, a rule, a distance, the mission")}
+      <label><input type="checkbox" data-pb="factsVerified"${b.factsVerified ? " checked" : ""}> I verified the facts and cleared any unchecked items above.</label>
       <label>Practice focus<select data-pb="focus"><option value="">Choose a skill</option>${SKILLS[c.game].map(k => `<option${b.focus === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
-      <p class="src" data-pb-check>${miss.length ? "Still missing: " + esc(miss.join(", ")) + "." : "Complete: both branches, their replies, a failure plan and unchecked facts."}</p>
+      <p class="src" data-pb-check>${esc(readiness(b))}</p>
       <div class="tools"><button type="button" class="go sm" data-prep-savepb>Save playbook</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-cancel>Close</button></div><div data-pb-counterplay></div></div>`;
   }
   function playbooksHTML(c) {
@@ -131,7 +151,7 @@
       const m = missing(b), a = planArmy(b);
       const latest = a.versions?.[a.versions.length - 1]?.v;
       const who = a.missing ? "army no longer saved" : a.unrecorded ? "army not recorded" : esc(a.name || a.faction) + (a.pinV ? " v" + a.pinV : "") + (a.pinV && latest > a.pinV ? " · made for an older version (now v" + latest + ")" : "");
-      return `<li><b>vs ${esc(b.opponent)}</b> <span class="src">${who} · ${m.length ? "missing " + esc(m.join(", ")) : "complete"}</span>
+      return `<li><b>vs ${esc(b.opponent)}</b> <span class="src">${who} · ${m.length ? "Draft · missing " + esc(m.join(", ")) : "Ready"}</span>
         <span class="tools"><button type="button" class="lnk" data-prep-edit="${esc(b.id)}">Open</button><button type="button" class="lnk" data-prep-card="${esc(b.id)}">Battle card</button><button type="button" class="lnk" data-prep-delpb="${esc(b.id)}">Delete</button></span></li>`;
     }).join("")}</ul>` : `<p class="note">No playbooks yet. Choose an opponent above, or write one for your next opponent:</p>`}
       <div class="tools"><label>Opponent<input data-prep-custom maxlength="120" placeholder="Faction or player-free description"></label><button type="button" class="lnk" data-prep-customgo>New playbook</button></div></div>`;
@@ -171,6 +191,18 @@
         <p class="src">Reference profiles from the delivery tool (twin killsaws, Riled up, fights after charging). Contact chance is separate: check the charge you need in the delivery tool. Points come from the loaded rules export only.</p></div>`;
     } catch (_) { return ""; }
   }
+  function fieldTests(x, groups) {
+    const select = (r,key,label,options = ["yes","no"]) => `<label>${label}<select data-field="${key}"><option value="">Unknown</option>${options.map(v=>
+      `<option value="${v}"${r[key] === v ? " selected" : ""}>${v}</option>`).join("")}</select></label>`;
+    const count = (label,v) => `${label} ${v.yes} yes, ${v.no} no, ${v.unknown} unknown`;
+    return groups.map(g=>`<h4>${g.side === "before" ? "Before" : "After"} · ${esc(g.name)} v${g.v}</h4>
+      <p class="src">${g.rows.length} finished at the table · ${g.simulated} simulations excluded. Turn order · ${g.order.first} first, ${g.order.second} second, ${g.order.unknown} unknown.
+      ${count("Reached combat",g.combat)} · ${count("Job done",g.job)} · ${count("Lost a scoring option",g.lost)}.</p>
+      ${g.rows.map(r=>`<details data-field-game="${esc(r.id)}"><summary>${esc(r.date)} · ${esc(r.opponent || "Game")} · ${esc(r.order || "order unknown")}</summary>
+        <div class="pip-fields">${select(r,"order","Turn order",["first","second"])}${select(r,"combat","Reached combat?")}${select(r,"job","Completed its job?")}${select(r,"lost","Lost a scoring option?")}
+        <label>Which scorer or objective did you give up?<input data-field="note" maxlength="200" value="${esc(r.note)}"></label></div>
+        <button class="lnk" type="button" data-field-save="${esc(x.id)}">Save table observations</button><p role="status"></p></details>`).join("")}`).join("");
+  }
   function tracking(c, x) {
     const answers = R().attempts?.(c.game).filter(a => a.at >= x.created).length || 0;
     const T = R().experimentRecord?.(x.id);
@@ -182,6 +214,7 @@
     const t = r => `${r.n} finished game${r.n === 1 ? "" : "s"}${r.n ? " · " + r.win + "-" + r.loss + "-" + r.draw + " (win-loss-draw)" : ""}${r.played > r.n ? ` · ${r.played - r.n} played without a result` : ""}${r.scheduled ? ` · ${r.scheduled} still to play` : ""}`;
     return `${T.version != null ? `<p data-exp-games><b>With the new list (v${T.version})</b> · ${t(T.withList)}${T.withList.graded ? ` · goal rated in ${T.withList.graded}` : ""}.</p>` : `<p class="src">The new list is not a saved army version yet. Save it as your army to see the games played with it.</p>`}
       <p class="src">Wider context, not evidence for this change${T.army ? " · any " + esc(T.army.faction) + " list" : ""} since it started · ${t(T.since)} · ${answers} practice answer${answers === 1 ? "" : "s"}.</p>
+      ${fieldTests(x,T.comparisons || [])}
       ${T.lessons.length ? `<p class="src">Lessons since: ${T.lessons.map(l => esc(l.date + ": " + l.lesson)).join(" · ")}</p>` : ""}
       <p class="src">${T.enough ? "Results are what happened in these games; turn order, opponents and dice differ from game to game." : "Too few finished games with the new list to tell whether the change helps (" + (T.withList?.n || 0) + " of at least " + T.need + "). Add an observation after each game."}</p>`;
   }
@@ -221,7 +254,7 @@
     if (!el) return;
     if (!R() || !PF()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
     if (c.benchmark) { el.innerHTML = '<p class="src">Personal plans are off in benchmark mode.</p>'; return; }
-    if (ui.game !== c.game) { ui.open = null; ui.expOpen = null; clearInterval(ui.timer); ui.timer = null; ui.game = c.game; }
+    if (ui.game !== c.game) { ui.open = null; ui.expOpen = null; clearInterval(ui.timer); ui.timer = null; ui.game = c.game; ui.session = null; ui.rematches = false; }
     const draw = () => {
       let top = "";
       if (ui.open?.kind === "session") top = '<div data-prep-sessionhost></div>';
@@ -245,19 +278,22 @@
     function mountSession(host) {
       const P = root.WHPractice, items = P?.cases ? P.cases(c) : [];
       const seen = new Set((P?.history ? P.history(c.game) : []).map(r => r.id));
-      ui.session = root.WHPrepSession.mount(host, {game: c.game, branches: BRANCH[c.game], items, seen, canLoad: !!h.loadArmy}, {
+      ui.session = root.WHPrepSession.mount(host, {game: c.game, branches: BRANCH[c.game], opponents: R().opponents?.(c.game) || [], items, seen, canLoad: !!h.loadArmy}, {
         save(d) {
           const saved = R().savePlaybook(root.WHPrepSession.toPlaybook(d, c.game, c.army));
           if (!saved) return null;
           ui.session = null; ui.open = {kind: "card", id: saved.id}; draw();
           return saved.id;
         },
-        async load(id) { const p = PF().byId(id); if (p) await h.loadArmy?.(c.opp, PF().asArmy(p, c.game)); },
+        async load(id) {
+          const o = R().opponents?.(c.game).find(x => x.id === id), p = PF().byId(id);
+          if (o || p) await h.loadArmy?.(c.opp, o ? PF().savedArmy(o) : PF().asArmy(p, c.game));
+        },
         practise(id) { h.start?.(id); },
         close() { ui.session = null; ui.open = null; draw(); }
       }, ui.session || undefined);
     }
-    const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.value]));
+    const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.type === "checkbox" ? x.checked : x.value]));
     // Lay the open card out for the chosen paper and say whether it fits. The words are never cut.
     function fit() {
       const box = el.querySelector("[data-prep-paper]"), b = R().playbooks(c.game).find(x => x.id === ui.open?.id); if (!box || !b) return null;
@@ -266,10 +302,39 @@
       return x;
     }
     const checkFit = () => { const x = fit(); if (x) x.el.remove(); };
+    el.oninput = e => {
+      const check = el.querySelector("[data-pb-check]");
+      if (!check || !e.target.matches("[data-pb]")) return;
+      if (e.target.dataset.pb === "unverified") el.querySelector('[data-pb="factsVerified"]').checked = false;
+      check.textContent = readiness({...ui.open.b, ...read()});
+    };
     const stopTimer = () => { clearInterval(ui.timer); ui.timer = null; };
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b || !el.contains(b)) return;
       const d = b.dataset;
+      if (d.fieldSave) {
+        const box = b.closest("[data-field-game]");
+        const facts = Object.fromEntries([...box.querySelectorAll("[data-field]")].map(f=>[f.dataset.field,f.value]));
+        if (R().saveFieldTest(d.fieldSave,box.dataset.fieldGame,facts)) { ui.expOpen=d.fieldSave; draw(); }
+        else box.querySelector("[role=status]").textContent = "Check the game result and linked version before saving.";
+        return;
+      }
+      if (d.oppSave !== undefined) {
+        const s = c.setup, k = c.opp;
+        const o = R().saveOpponent({game: c.game, name: el.querySelector("[data-opp-name]").value, faction: s["f"+k], text: s["l"+k], detachments: s["d"+k]});
+        if (o) { ui.rematches = true; draw(); }
+        el.querySelector("[data-opp-msg]").textContent = o ? "Saved · " + PF().label(o) : "Enter a nickname and a roster up to 20,000 characters. You can keep 100 opposing lists.";
+        return;
+      }
+      if (d.oppLoad || d.oppPrep) {
+        const o = R().opponents(c.game).find(x => x.id === (d.oppLoad || d.oppPrep));
+        if (!o) return;
+        if (d.oppPrep) {
+          ui.open = {kind: "session"}; ui.session = {i: 0, d: {opponentVersion: o.id, opponentLabel: PF().label(o)}};
+          draw(); el.querySelector("[data-ps]")?.focus();
+        } else await h.loadArmy?.(c.opp, PF().savedArmy(o));
+        return;
+      }
       if (d.prepSession !== undefined) { ui.open = {kind: "session"}; ui.session = null; draw(); return; }
       if (d.prepPlay) { const p = PF().byId(d.prepPlay); ui.open = {kind: "form", b: {opponentId: p.id}, opp: p.plan + " · " + p.faction}; draw(); }
       else if (d.prepCustomgo !== undefined) { const v = el.querySelector("[data-prep-custom]").value.trim(); if (v) { ui.open = {kind: "form", b: null, opp: v}; draw(); } }
@@ -323,7 +388,7 @@
     };
     draw();
   }
-  const api = {render, missing, diff, cardText, printCard, planArmy, refFight, BRANCH, NAZ};
+  const api = {render, missing, readiness, diff, cardText, printCard, planArmy, refFight, BRANCH, NAZ};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPrep = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

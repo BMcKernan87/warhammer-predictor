@@ -44,6 +44,30 @@ def group(rows, key):
     return g
 
 
+COPIES = re.compile(r"^YOUR (\d+)(?:ST|ND|RD|TH)(\+| TO (\d+)(?:ST|ND|RD|TH))? UNITS? COSTS?$", re.I)
+
+
+def unit_points(rows: list[dict]) -> list[dict]:
+    """A 40K datasheet's price rows, each with the heading it stands under. The export repeats a size at a second price for
+    further copies ("YOUR 1ST TO 2ND UNITS COST", "YOUR 3RD+ UNIT COSTS") and for Agents of the Imperium taken by another
+    army ("Assigned Agent"). copies is "1", "1-2" or "3+"; when is the Agents heading. Repeated rows are kept once."""
+    out, copies, when = [], "", ""
+    for c in rows:
+        text, price = clean(c.get("description")), c.get("cost", "")
+        if price:
+            gear = text.lower().startswith("per ")
+            row = {"models": text, "cost": price, **({"copies": copies} if copies and not gear else {}), **({"when": when} if when else {})}
+            if row not in out:
+                out.append(row)
+        elif m := COPIES.match(text):
+            copies = m[1] + ("+" if m[2] == "+" else f"-{m[3]}" if m[3] else "")
+        elif "dsHeaderAoI" in (c.get("description") or ""):
+            when, copies = text, ""
+        elif text.upper() == "YOUR UNIT COSTS":
+            copies = ""
+    return out
+
+
 def build_40k(src: Path) -> dict[str, dict]:
     R = lambda n: read(src / f"{n}.csv")
     factions = {f["id"]: f["name"] for f in R("Factions")}
@@ -73,7 +97,7 @@ def build_40k(src: Path) -> dict[str, dict]:
             "composition": [clean(c.get("description")) for c in comp.get(d["id"], []) if c.get("description")],
             "loadout": clean(d.get("loadout")),
             "options": [clean(o.get("description")) for o in opts.get(d["id"], []) if o.get("description")],
-            "points": [{"models": clean(c.get("description")), "cost": c.get("cost", "")} for c in costs.get(d["id"], []) if c.get("cost")],
+            "points": unit_points(costs.get(d["id"], [])),
             "leads": sorted({names.get(l["attached_id"], "") for l in leads.get(d["id"], [])} - {""}),
             "damaged": clean(d.get("damaged_description")) if d.get("damaged_w") else "",
             "transport": clean(d.get("transport")),

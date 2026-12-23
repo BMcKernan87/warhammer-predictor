@@ -57,3 +57,70 @@ test("it runs on the real 40K breakdown and says what it leaves out", async () =
   const src = require("fs").readFileSync(require("path").join(__dirname, "../../web/gauntlet.js"), "utf8");
   assert.match(src, /it is not a chance to win/); assert.match(src, /points are not checked/);
 });
+
+test("an average improvement discloses the worst decline and the paired sample", async () => {
+  const text = "5 Weak", m = parse(text);
+  const polar = {...engine, volleyDamage: (u, _, t) => ({share: u.name === "Strong" ? (t.soft > .5 ? 1 : 0) : .2})};
+  const result = await G.run({game: "40k", match: m, deps: {engine: polar}, opponents: opponents.map(p => p.id === "hard" ? {...p, match: match(["Dear","Dear"])} : p)});
+  const s = await G.swaps({game:"40k", rules:RULES, text, match:m, result, target:"all", limit:110, total:100, parse, check:()=>[]});
+  const [x] = s.swaps;
+  assert.equal(x.in, "Strong");
+  assert.deepEqual(x.matchups.map(r => r.id), ["soft","hard"]);
+  assert.ok(x.gain > 0 && x.worst.delta < 0);
+  assert.equal(x.worst.id, "hard");
+  assert.ok(Math.abs(x.matchups.reduce((sum,r) => sum + r.after - r.before, 0)/2 - x.gain) < 1e-9);
+  const html = G.swapsHtml(s, "40k", String);
+  assert.match(html, /across 2 opponents/);
+  assert.match(html, /Worst drop against Hard/);
+  assert.match(html, /<th>Before<\/th><th>After/);
+  assert.doesNotMatch(html, /Unread/);
+});
+
+test("changes invalidate displayed and in-flight swaps even with identical roster text", async () => {
+  const {JSDOM} = require("jsdom"), dom = new JSDOM("<main></main>"), host = dom.window.document.querySelector("main");
+  const text = "5 Weak", m = parse(text), stock = {Weak: 5};
+  let limit = 110;
+  const ctx = {game:()=>"40k", text:()=>text, faction:()=>"Test", match:()=>m, deps:()=>({engine}), rules:()=>RULES,
+    opponents:async()=>opponents, limit:()=>limit, total:()=>100, owned:()=>stock, parse:(_,t)=>parse(t), check:()=>[], esc:String};
+  const panel = G.mount(host, ctx), query = k => host.querySelector("[data-gl-"+k+"]");
+  await panel.go("run");
+  await panel.go("swaps");
+  assert.ok(query("try"));
+  query("owned").click();
+  assert.ok(!query("try"));
+  await panel.go("swaps");
+  assert.ok(!query("try"));
+  stock.Strong = 5;
+  G.refresh(); await panel.go("swaps");
+  assert.ok(query("try"));
+  stock.Strong = 0; G.refresh();
+  assert.ok(!query("try"));
+  stock.Strong = 5;
+  for (const change of [()=>limit--, ()=>stock.Strong++, ()=>query("owned").click(), ()=>m.found[0].group=1]) {
+    const pending = panel.go("swaps");
+    change();
+    await pending;
+    assert.ok(!query("try"));
+    assert.ok(!query("run").disabled);
+  }
+  assert.ok(!query("swaps"), "leader changes invalidate the original unit facts too");
+  dom.window.close();
+});
+
+test("same-unit upgrades release exactly the outgoing copy and never mutate stock", async () => {
+  const u = unit("Immortals",100,.1,.5,{points:[{models:"5 models",cost:100},{models:"10 models",cost:200}]});
+  const parse = text => ({found: text.split("\n").map(line=>({line, unit:u, models:parseInt(line)}))});
+  const owned = Object.freeze({Immortals:10});
+  const preview = async text => {
+    const match = parse(text), count = match.found.length;
+    const E = {units:m=>m.found.map(entry=>({name:u.name, models:entry.models, entry, single:true, points:entry.models*20})),
+      share:a=>a.models/10, tags:()=>({})};
+    const result = await G.run({E, match, opponents:[{id:"other",plan:"Enemy",match:parse("5 Immortals")}]});
+    return G.swaps({result,game:"40k",rules:{units:[u]},text,match,parse,check:()=>[],owned,total:100*count,limit:100*(count+1)});
+  };
+  const single = await preview("5 Immortals");
+  assert.equal(single.swaps[0].text,"10 Immortals");
+  const pair = await preview("5 Immortals\n5 Immortals");
+  assert.deepEqual(pair.swaps,[]);
+  assert.deepEqual(owned,{Immortals:10});
+});

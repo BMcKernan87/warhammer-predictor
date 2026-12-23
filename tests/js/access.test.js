@@ -62,10 +62,10 @@ test("51 to 54: a priced bullet is a squad, two on a line are split when confirm
   const points = (...a) => a.map(([n, c]) => ({models: n + " models", cost: String(c)})), units = {...UNITS, ORK: [{...UNITS.ORK[0], composition: ["1 Boss Nob", "9-19 Boyz"], points: points([10, 85], [20, 170])}, {...UNITS.ORK[1], name: "Warboss", leads: ["Boyz"], points: points([1, 100])}, ...UNITS.ORK.slice(3)]};
   const p = await open({units}); await p.change("#fa", "Orks"); const found = () => JSON.parse(JSON.stringify(p.run("MATCH.a.found.map(e => [e.unit.name, e.models, e.role])"))), total = () => p.run("listCheck(MATCH.a, 'a').tot"), press = async s => { p.q("#roster-review " + s).click(); await p.wait(30); };
   await p.list("a", "Warboss\n• 10x Boyz (85 points)\n  ◦ 10x Slugga"); assert.equal(total(), 185); assert.deepEqual(found().map(x => x[0]), ["Warboss", "Boyz"]);
-  await p.list("a", "10 Boyz and 11 Gretchin"); assert.deepEqual(found(), []); assert.match(p.q("#roster-review").textContent, /Two units on line 1.*“10 Boyz” and “11 Gretchin”/); await press("[data-rr-split]");
+  await p.list("a", "10 Boyz and 11 Gretchin"); assert.deepEqual(found(), []); assert.match(p.q("#roster-review").textContent, /Line 1 may contain two units/); assert.deepEqual([...p.d.querySelectorAll("#roster-review ol li")].map(x => x.textContent), ["10 Boyz", "11 Gretchin"]); await press("[data-rr-action]");
   assert.equal(p.q("#la").value, "10 Boyz\n11 Gretchin"); assert.deepEqual(found().map(x => x[1]), [10, 11]);
-  await p.list("a", "Warboss\n0 Boyz"); assert.equal(total(), 100); assert.match(p.q("#roster-review").textContent, /count of 0 on line 2/); await p.list("a", "Boyz"); assert.match(p.q("#ua").textContent, /Size assumed: 10/);
-  await p.list("a", "Warboss leading Boyz\n10 Boyz\n20 Boyz"); assert.match(p.q("#roster-review").textContent, /Which Boyz does Warboss lead.*The 10 on line 2.*The 20 on line 3/); await press('[data-rr-lead$="|20"]');
-  const led = () => found().filter(x => x[2] === "bodyguard").map(x => x[1]); assert.deepEqual(led(), [20]); assert.equal(p.q("[data-rr-lead]"), null);
+  await p.list("a", "Warboss\n0 Boyz"); assert.equal(total(), 100); assert.match(p.q("#roster-review").textContent, /Line 2 “0 Boyz” · Boyz has 0 models/); await p.list("a", "Boyz"); assert.match(p.q("#ua").textContent, /Size assumed: 10/);
+  await p.list("a", "Warboss leading Boyz\n10 Boyz\n20 Boyz"); assert.match(p.q("#roster-review").textContent, /Which squad does Warboss lead.*10 Boyz · line 2.*20 Boyz · line 3/); await press('[data-rr-action$="|1"]');
+  const led = () => found().filter(x => x[2] === "bodyguard").map(x => x[1]); assert.deepEqual(led(), [20]); assert.equal(p.q("[data-rr-action]"), null);
   await p.list("a", p.q("#la").value.split("\n").toSorted().join("\n")); assert.deepEqual(led(), [20]); assert.equal(found().length, 3); p.close();
 });

@@ -26,6 +26,9 @@ test("40K example has no duplicated bodyguards and preserves twin killsaws",()=>
   assert.deepEqual(a.missed,[]);assert.deepEqual(b.missed,[]);
   assert.equal(a.found.length,17);assert.equal(b.found.length,15);
   assert.equal(R.groups(a).length,14); assert.equal(R.groups(b).length,11);
+  const boss = R.groups(a).find(g=>g.name.includes("Warboss"));
+  assert.equal(boss.bodyguard.models,20,"the demo explicitly pins its Warboss to the 20 Boyz");
+  assert.equal(a.found.some(e=>e.leadChoices),false);
   const g = R.groups(a).find(g=>g.name.includes("Nazdreg"));
   assert.equal(g.bodyguard.models,3);assert.deepEqual(g.bodyguard.wargear,["3x Twin Killsaws"]);
   assert.equal(R.groups(b).find(g=>g.name.includes("Immortals")).characters.length,2);

@@ -24,7 +24,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, counterplay: {}, branches: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, opponents: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, counterplay: {}, branches: {},
       detours: {}, profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -329,8 +329,9 @@
       for (const v of x.versions || []) if (!versions.has(v.v)) versions.set(v.v, clone(v));
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
+    out.opponents = out.opponents || {};
     out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {}; out.counterplay = out.counterplay || {};
-    for (const kind of ["assignments", "notes", "experiments", "playbooks", "counterplay"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    for (const kind of ["assignments", "notes", "experiments", "playbooks", "counterplay", "opponents"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
     // A newer result or bookmark from another device cannot erase a review,
     // or silently move it to a different attempt.
@@ -372,6 +373,10 @@
         return {ok: false, error: "A saved army is damaged."};
     for (const x of Object.values(rec.exposure)) if (!isObj(x) || !Number.isFinite(x.first)) return {ok: false, error: "The seen-positions list is damaged."};
     if (rec.notes !== undefined && (!isObj(rec.notes) || Object.values(rec.notes).some(n => !isObj(n) || typeof n.text !== "string"))) return {ok: false, error: "The unit notes are damaged."};
+    if (rec.opponents !== undefined && (!isObj(rec.opponents) || Object.entries(rec.opponents).some(([id, o]) =>
+      !isObj(o) || o.id !== id || !GAMES.includes(o.game) || !str(o.faction, 80) || !str(o.name, 80) ||
+      !Number.isSafeInteger(o.v) || o.v < 1 || !str(o.text, 20000) || typeof o.detachments !== "string")))
+      return {ok: false, error: "A saved opponent version is damaged."};
     for (const k of ["experiments", "playbooks"])
       if (rec[k] !== undefined && (!isObj(rec[k]) || Object.entries(rec[k]).some(([id, x]) => !isObj(x) || x.id !== id || !GAMES.includes(x.game))))
         return {ok: false, error: "The saved " + (k === "experiments" ? "list experiments are" : "playbooks are") + " damaged."};
@@ -404,25 +409,39 @@
   // An open challenge takes an answer out of progress, evidence and recommendations.
   const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
   // Only a first answer on a position the record knows was new settles a miss or a follow-up.
+  // A dispute suspends the original evidence. Withdrawal can reveal it once, without
+  // duplicating history or displacing another answer that settled the assignment.
+  const credit = (rec,a) => a.done && !disputed(rec.attempts[a.done.attemptId]) ? a.done : null;
   const confirmedNew = a => a.seen === "new" && !a.retry && !a.legacy;
   function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
-    const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
+    const army = opts.army, version = army?.versions?.find(v => v.v === army.current);
+    const current = a => !version || a?.army?.id === army.id && a.army.v === version.v;
+    const here = new Set((version?.units || []).map(u => u.name));
+    const removed = version ? new Set(army.versions.flatMap(v => v.units || []).map(u => u.name).filter(n => n && !here.has(n))) : new Set();
+    const words = s => " " + norm(s).replace(/[^\p{L}\p{N}]+/gu," ") + " ";
+    const available = q => {
+      if (!removed.size) return true;
+      const text = words([q.title,q.scene,q.question,q.unit,q.requiresUnit].join(" "));
+      return ![...removed].some(n => text.includes(words(n)));
+    };
+    const rows = Object.values(rec.attempts).filter(a => current(a) && a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
     const fam = items.map(q => family(q));
     const out = [], taken = new Set();
-    const push = (i, kind, reason) => { if (i >= 0 && !taken.has(i) && out.length < limit) { taken.add(i); out.push({index: i, kind, reason}); } };
+    const push = (i, kind, reason) => { if (i >= 0 && available(items[i]) && !taken.has(i) && out.length < limit) { taken.add(i); out.push({index: i, kind, reason}); } };
     const bySkill = (skill, avoidId) => {
       const s = lc(skill), alt = NEAR[s];
-      const pick = test => items.findIndex((q, i) => !taken.has(i) && !q.focus && test(lc(q.skill)) && q.id !== avoidId && !seenId.has(q.id));
+      const pick = test => items.findIndex((q, i) => !taken.has(i) && available(q) && !q.focus && test(lc(q.skill)) && q.id !== avoidId && !seenId.has(q.id));
       let i = pick(x => x === s);
-      if (i < 0) i = items.findIndex((q, j) => !taken.has(j) && !q.focus && lc(q.skill) === s && q.id !== avoidId);
+      if (i < 0) i = items.findIndex((q, j) => !taken.has(j) && available(q) && !q.focus && lc(q.skill) === s && q.id !== avoidId);
       if (i < 0 && alt && !items.some(q => lc(q.skill) === s)) i = pick(x => x === alt);
       return i;
     };
     const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && confirmedNew(x) && lc(x.skill) === lc(r.skill));
     // 1. Follow-ups from a recorded game come first.
-    for (const a of Object.values(rec.assignments).filter(a => a.game === game && !a.done).sort((a, b) => a.created - b.created)) {
+    for (const a of Object.values(rec.assignments).filter(a => a.game === game && !credit(rec,a)).sort((a, b) => a.created - b.created)) {
       const g = rec.games[a.gameId];
+      if (g?.army && !current(g)) continue;
       push(bySkill(a.skill), "game", "Follow-up from your game" + (g?.date ? " on " + g.date : "") + ": " + (str(a.note, 120) || a.skill) + ".");
     }
     // A self-reported gap can suggest an exercise, without creating a game
@@ -433,7 +452,7 @@
     const reports = new Map();
     for (const g of Object.values(rec.games)) {
       const cue = g.tableLesson;
-      if (g.game !== game || !["used","missed"].includes(cue?.outcome) || g.date > day(now)) continue;
+      if (g.game !== game || !current(g) || !["used","missed"].includes(cue?.outcome) || g.date > day(now)) continue;
       const previous = reports.get(cue.attemptId);
       if (!previous || g.date > previous.date || (g.date === previous.date && g.created > previous.created))
         reports.set(cue.attemptId, g);
@@ -445,7 +464,7 @@
       .find(g => needsPractice(rec.attempts[g.tableLesson.attemptId], g.tableLesson.updated));
     const follow = missed && rec.attempts[missed.tableLesson.attemptId];
     if (follow) push(bySkill(skills[follow.gap]), "table", "You marked this cue missed on " + missed.date + " · " + str(follow.lesson, 160));
-    const replay = Object.values(rec.attempts).filter(a => a.game === game && a.replay && Object.hasOwn(skills, a.gap))
+    const replay = Object.values(rec.attempts).filter(a => current(a) && a.game === game && a.replay && Object.hasOwn(skills, a.gap))
       .sort((a,b) => b.at - a.at).find(a => a.gap !== follow?.gap && needsPractice(a,a.at));
     if (replay) push(bySkill(skills[replay.gap]), "replay", "Your replay lesson · " + str(replay.lesson, 160));
     // 1b. Skills your evidence points to (web/skill_profile.js), each with its rule.
@@ -503,7 +522,7 @@
       goalsMet: games.filter(g => g.goalMet === "yes").length, goalsRated: games.filter(g => g.goalMet && g.goalMet !== "unsure").length,
       bookmarks: games.reduce((n, g) => n + (g.bookmarks?.length || 0), 0),
       followUps: Object.values(rec.assignments).filter(a => a.game === game).length,
-      followUpsDone: Object.values(rec.assignments).filter(a => a.game === game && a.done).length};
+      followUpsDone: Object.values(rec.assignments).filter(a => a.game === game && credit(rec,a)).length};
   }
 
   // ---------- the store ----------
@@ -756,10 +775,15 @@
     // system, or written for a different saved army once the game has started, is refused.
     function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet || g.tableLesson?.outcome || g.tableLesson?.note); }
     function applyPlaybook(g, playbookId) {
-      if (!playbookId) { delete g.playbookId; return true; }
+      if (!playbookId) { delete g.playbookId; if (!started(g) && !g.plan) delete g.opponentVersion; return true; }
       const pb = rec.playbooks?.[playbookId];
       if (!pb || pb.game !== g.game) return false;
       if (pb.army?.id && g.army?.id && pb.army.id !== g.army.id && started(g)) return false;
+      // An opponent version survives unlinking, deleting or replacing the plan after the game.
+      if (!g.plan && (!started(g) || !g.playbookId)) {
+        if (pb.opponentVersion) g.opponentVersion = pb.opponentVersion;
+        else delete g.opponentVersion;
+      }
       g.playbookId = pb.id;
       if (!g.opponent) g.opponent = str(pb.opponent, 80);
       if (!g.mission && pb.mission) g.mission = str(pb.mission, 80);
@@ -773,7 +797,7 @@
     function keepPlan(g, late = false) {
       const pb = g.playbookId && rec.playbooks?.[g.playbookId];
       if (g.plan || !pb) return;
-      g.plan = {playbookId: pb.id, at: now(), late: !!late, ...Object.fromEntries(PLAN_KEYS.map(k => [k, pb[k] || ""]))};
+      g.plan = {playbookId: pb.id, at: now(), late: !!late, focus:pb.focus || "", bundle:pb.bundle, ...Object.fromEntries(PLAN_KEYS.map(k => [k, pb[k] || ""]))};
       if (g.mission) g.plan.mission = g.mission;
     }
     const begin = g => { if (!started(g)) keepPlan(g); };
@@ -804,7 +828,9 @@
       if (army && version && army.versions.at(-1).v > version.v) notes.push(`Played with ${army.name || army.faction} v${version.v}; your latest is v${army.versions.at(-1).v}.`);
       if (pb?.army?.id && g.army?.id && (pb.army.id !== g.army.id || (pb.army.v != null && pb.army.v !== g.army.v)))
         notes.push(pb.army.id !== g.army.id ? "The playbook was written for a different army." : `The playbook was written for v${pb.army.v}; this game uses v${g.army.v}.`);
-      return clone({game: g, playbook: pb, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
+      const opponentVersion = rec.opponents?.[g.opponentVersion];
+      if (g.opponentVersion && !opponentVersion) notes.push("The saved opposing roster is missing.");
+      return clone({game: g, playbook: pb, opponentVersion: opponentVersion || null, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
         plan: planOf(g), opponent: g.opponent || pb?.opponent || "", mission: g.mission || pb?.mission || "", notes});
     }
     function plannedGame(id) {
@@ -994,7 +1020,7 @@
             // the drill's list is not a saved army: compare factions instead
             return !meta.faction || !rec.armies[g] || norm(rec.armies[g].faction) === norm(meta.faction);
           };
-          const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
+          const open = Object.values(rec.assignments).filter(x => x.game === game && !credit(rec,x) && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
           if (open) {
             if (entry.ok === true && seen === "new") open.done = {attemptId, at: a.at, ok: true};
             else open.tries = {count: (open.tries?.count || 0) + 1, last: {attemptId, at: a.at, ok: entry.ok ?? null, seen}};
@@ -1068,8 +1094,10 @@
         if (!GAMES.includes(game) || !str(faction, 80) || !isObj(snap) || !isObj(snap.units) || Object.keys(snap.units).length > 200) return false;
         const units = {};
         for (const [k, v] of Object.entries(snap.units)) if (str(k, 120) && /^[0-9a-f]{1,16}$/.test(String(v))) units[str(k, 120)] = String(v);
+        const stats = Object.fromEntries(Object.entries(snap.stats || {}).filter(([k,v]) =>
+          Object.hasOwn(units,k) && isObj(v) && JSON.stringify(v).length < 4096).map(([k,v]) => [k,clone(v)]));
         const all = {...(rec.profile.rulesSeen || {})};
-        all[game] = {...(all[game] || {}), [norm(faction)]: {sha: str(snap.sha, 64), date: str(snap.date, 30), units, at: now()}};
+        all[game] = {...(all[game] || {}), [norm(faction)]: {sha: str(snap.sha, 160), date: str(snap.date, 30), units, stats, at: now()}};
         rec.profile.rulesSeen = all; rec.profile.updated = now(); dirty.add("profile"); save();
         return true;
       },
@@ -1139,7 +1167,8 @@
         if (x.id && prior?.game !== x.game) return null;
         const id = prior ? x.id : newId("game"), old = prior || {bookmarks: [], created: t, bundle: bundle(x.game)};
         const active = rec.profile.active?.[x.game];
-        const g = {...old, id, game: x.game, date: str(x.date ?? old.date, 10) || day(t),
+        const simulation = !prior && (x.simulated === true || x.source === "simulation");
+        const g = {...old, ...(simulation ? {simulated:true} : {}), id, game: x.game, date: str(x.date ?? old.date, 10) || day(t),
           opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
           goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
@@ -1281,7 +1310,22 @@
         const tested = a => a.versions.filter(v => flat(v.text) === flat(x.after) && (!x.detachments || !v.detachments || detKey(v.detachments) === detKey(x.detachments)));
         const army = armies.find(a => tested(a).length) || armies[0], same = army ? tested(army) : [], version = same.at(-1) || null;
         const start = day(x.created), today = day(now());
-        const games = Object.values(rec.games).filter(g => g.game === x.game && (g.date || day(g.created || 0)) >= start &&
+        const real = g => !g.simulated && g.source !== "simulation";
+        const comparisons = [];
+        const eligible = Object.values(rec.games).filter(g => g.game === x.game && g.date >= start && g.date <= today && ["win","loss","draw"].includes(g.result));
+        for (const a of armies) for (const v of a.versions) {
+          const side = flat(v.text) === flat(x.before) ? "before" : tested(a).includes(v) ? "after" : null;
+          if (!side) continue;
+          const matched = eligible.filter(g => g.army?.id === a.id && g.army.v === v.v);
+          const rows = matched.filter(real).map(g => {
+            const entry = g.fieldTests?.[id], facts = entry?.army === a.id && entry.v === v.v ? entry : {};
+            return {id:g.id,date:g.date,opponent:g.opponent,order:facts.order || "",combat:facts.combat || "",job:facts.job || "",lost:facts.lost || "",note:facts.note || ""};
+          });
+          const counts = (field,values) => Object.fromEntries([...values,""].map(value=>[value || "unknown",rows.filter(r=>r[field]===value).length]));
+          comparisons.push({side,army:a.id,name:a.name,v:v.v,rows,simulated:matched.length-rows.length,order:counts("order",["first","second"]),
+            combat:counts("combat",["yes","no"]),job:counts("job",["yes","no"]),lost:counts("lost",["yes","no"])});
+        }
+        const games = Object.values(rec.games).filter(g => real(g) && g.game === x.game && (g.date || day(g.created || 0)) >= start &&
           (!army || g.army?.id === army.id || !g.army)).sort((a, b) => a.date.localeCompare(b.date));
         const withList = version ? games.filter(g => g.army?.id === army.id && same.some(v => v.v === g.army.v)) : [];
         // n: finished games with a result. played: also those whose date has come or that have notes. graded: goal rated.
@@ -1292,8 +1336,19 @@
             graded: gs.filter(g => g.goalMet && g.goalMet !== "unsure").length};
         };
         const mine = version ? tally(withList) : null;
-        return {army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: mine,
+        return {comparisons, army: army ? {id: army.id, faction: army.faction} : null, version: version ? version.v : null, since: tally(games), withList: mine,
           lessons: (version ? withList : games).filter(g => g.review?.lesson).map(g => ({date: g.date, lesson: g.review.lesson})).slice(-3), need: 5, enough: !!mine && mine.n >= 5};
+      },
+      saveFieldTest(id, gameId, facts) {
+        if (!refreshLocal() || !isObj(facts)) return false;
+        const match = this.experimentRecord(id)?.comparisons.find(c=>c.rows.some(r=>r.id===gameId));
+        const g = rec.games[gameId];
+        if (!g || !match) return false;
+        const pick = (v,options = ["yes","no"]) => options.includes(v) ? v : "";
+        g.fieldTests = {...g.fieldTests,[id]:{army:match.army,v:match.v,order:pick(facts.order,["first","second"]),
+          combat:pick(facts.combat),job:pick(facts.job),lost:pick(facts.lost),note:str(facts.note,200)}};
+        g.updated = Math.max(now(),g.updated+1);
+        dirty.add("profile"); save(); return true;
       },
       experiments(game) { return Object.values(rec.experiments || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
       saveExperiment(x) {
@@ -1316,6 +1371,24 @@
         return true;
       },
       removeExperiment(id) { if (!rec.experiments?.[id]) return false; delete rec.experiments[id]; dirty.add("profile"); save(); return true; },
+      // Opposing lists have their own immutable version IDs. Saving one never changes the training army.
+      opponents(game) {
+        return Object.values(rec.opponents || {}).filter(o => !game || o.game === game)
+          .sort((a, b) => b.updated - a.updated || b.v - a.v).map(clone);
+      },
+      saveOpponent({game, name, faction, text, detachments = ""}) {
+        name = str(name, 80); faction = str(faction, 80); detachments = str(detachments, 200);
+        if (!GAMES.includes(game) || !name || !faction || !str(text, 20000) || text.length > 20000 || !refreshLocal()) return null;
+        rec.opponents ||= {};
+        const series = this.opponents(game).filter(o => norm(o.name) === norm(name) && norm(o.faction) === norm(faction));
+        const same = series.find(o => o.text === text.trim() && o.detachments === detachments);
+        if (same) return same;
+        if (Object.keys(rec.opponents).length >= 100) return null;
+        const v = 1 + Math.max(0, ...series.map(o => o.v));
+        const o = {id: newId("opp"), game, name, faction, text: text.trim(), detachments, v, updated: now()};
+        rec.opponents[o.id] = o; dirty.add("profile"); save();
+        return clone(o);
+      },
       // Matchup playbooks (R5): your plan first, then both turn-order branches,
       // a failure plan, the endgame task and the facts you have not checked.
       playbooks(game) { return Object.values(rec.playbooks || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
@@ -1328,8 +1401,14 @@
         const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,
           plan: f("plan"), firstOpen: f("firstOpen"), firstReply: f("firstReply"), firstRevise: f("firstRevise"),
           secondOpen: f("secondOpen"), secondReply: f("secondReply"), secondRevise: f("secondRevise"),
-          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40),
+          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), factsVerified: x.factsVerified === true && !f("unverified"), focus: str(x.focus, 40),
           mission: str(x.mission, 120), keyUnits: str(x.keyUnits, 300), threats: f("threats"), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
+        const version = old ? old.opponentVersion : x.opponentVersion;
+        if (version) {
+          if (rec.opponents?.[version]?.game !== x.game) return null;
+          b.opponentVersion = version;
+          b.opponentId = "";
+        }
         if (old) beforePlaybookChange(old.id);
         rec.playbooks[b.id] = b; dirty.add("profile"); save();
         return clone(b);
@@ -1351,7 +1430,7 @@
         return clone(row);
       },
       removePlaybook(id) { if (!rec.playbooks?.[id]) return false; beforePlaybookChange(id); delete rec.playbooks[id]; dirty.add("profile"); save(); return true; },
-      assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(clone); },
+      assignments(game) { return Object.values(rec.assignments).filter(a => !game || a.game === game).sort((a, b) => a.created - b.created).map(a=>clone({...a,done:credit(rec,a)})); },
       recommend(game, items, limit, opts) { return recommend(rec, game, items, now(), limit, opts); },
       progress(game) { return progress(rec, game); },
       // Backup
@@ -1391,7 +1470,7 @@
         deleted.add("profile");
         rec = empty(); rec.migrated = {at: now(), count: 0, erased: true, resetId: newId("reset")};
         dirty.clear();
-        if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) storage.removeItem("pip-practice-v1-" + g); } catch (_) {} }
+        if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) { storage.removeItem("pip-practice-v1-" + g); storage.removeItem("pip-session-v1-" + g); } storage.removeItem("wh-open-drill-v1"); } catch (_) {} }
         writeLocal(true); flush(); notify();
         return {ok: true, copy};
       }

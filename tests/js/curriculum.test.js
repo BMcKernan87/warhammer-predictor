@@ -64,7 +64,7 @@ test("evidence states: introduced, practised, needs more, independent, table, ru
 test("the quick check offers one first position per module and only routes", () => {
   const items = P.cases(ctx(armies["Orruk Warclans"]));
   const q = K.quickCheck("aos", items, []);
-  assert.equal(q.length, 7, "the list-change module has no drill");
+  assert.equal(q.length, 8, "the list-change module includes its swap drill");
   assert.ok(q.every(x => x.result === "open" && !items[x.index].variant));
   const first = items[q[0].index];
   const r = K.quickCheck("aos", items, [{id: first.id, source: "drill", ok: false, at: 1}]);
@@ -102,4 +102,34 @@ test("new family numbers", () => {
   assert.equal(get(a, "Damage", 0).answer, 1);
   assert.match(get(a, "Damage", 1).why, /option one 0\.370 damage, option two 0\.333/);
   assert.equal(get(a, "Damage", 1).answer, 0);
+});
+
+test("83 · both courses let players compare two swaps, lose and repair a job under the cap", () => {
+  const {JSDOM}=require("jsdom");
+  for(const army of [armies.Orks, armies["Soulblight Gravelords"]]){
+    const c=ctx(army), items=P.cases(c), mod=K.COURSES[c.game].find(m=>m.c==="construction");
+    const first=items[K.pickFor(mod,items)];
+    assert.equal(first.skill,"Construction");
+    const dom=new JSDOM('<div></div>'), host=dom.window.document.querySelector("div");
+    const q=s=>host.querySelector(s);
+    const change=(key,value)=>{
+      const select=q('[data-swap="'+key+'"]');
+      select.value=String(value);
+      select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));
+    };
+    for(const v of [0,1]){
+      P.render(host,c,"id:"+first.id);
+      if(v)change("change",1);
+      assert.match(host.textContent,/1930 of 2000/);
+      assert.equal(q('[data-swap="change"]').options.length,2);
+      change("lost",v);
+      change("repair",0);
+      if(!v)assert.match(q("[data-budget]").textContent,/10 points over/);
+      change("repair",1-v);
+      assert.match(q("[data-budget]").textContent,/5 points left/);
+      q('button[type="submit"]').click();
+      assert.match(q(".pip-feedback").textContent,/Score 2\/2.*1995.*5 points/);
+    }
+    dom.window.close();
+  }
 });

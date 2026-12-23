@@ -96,10 +96,11 @@
     return (rules && rules.units || []).filter(u => !EXCLUDE.some(k => kw(u, k)) && !/faction terrain|manifestation|endless spell|regiment of renown|legends/i.test(u.role || "")
       && !(u.abilities || []).some(a => /^support$/i.test(a.name || "")));
   }
-  // sizes a unit can be bought at, with their price
-  function sizes(u, game) {
+  const rules = () => typeof module !== "undefined" && module.exports ? require("./army_rules.js") : root.WHArmyRules;
+  // sizes a unit can be bought at, with the price of that copy
+  function sizes(u, game, copy = 1) {
     if (game === "aos") { const c = num(u.stats && u.stats.Cost); return c > 0 ? [{models: num(u.stats.UnitSize) || 1, cost: c}] : []; }
-    return (u.points || []).filter(p => /^\s*\d+ models?\s*$/i.test(p.models)).map(p => ({models: num(p.models) || 1, cost: num(p.cost)})).filter(p => p.cost > 0);
+    return (u.points || []).filter(p => /^\s*\d+ models?\s*$/i.test(p.models) && rules().rowApplies(p, copy) !== false).map(p => ({models: num(p.models) || 1, cost: num(p.cost)})).filter(p => p.cost > 0);
   }
   const lineFor = (c, game) => (game === "aos" || c.models === 1 ? "" : c.models + " ") + c.unit.name;
   // the list text with one unit's lines replaced; the nth identical line is the nth identical entry
@@ -125,11 +126,13 @@
     const out = own.filter(x => x.single && !kw(x.entry && x.entry.unit, "TRANSPORT") && x.points > 0 && x.entry && !x.entry.enh && !x.entry.warlord && x.entry.group == null && !x.entry.ally && x.entry.regiment !== "ror"
       && !(x.entry.unit.abilities || []).some(a => /^support$/i.test(a.name || "")));
     const dearest = Math.max(0, ...out.map(x => x.points)) + spare, cheapest = Math.min(...out.map(x => x.points));
-    const cands = [], inList = name => found.reduce((t, e) => t + (e.unit.name === name ? e.models || 1 : 0), 0);
-    for (const u of pool(o.rules, game)) for (const s of sizes(u, game)) {
+    const cands = [];
+    // Stock is shared by copies of the same unit. Only release the entry actually being replaced.
+    const available = (u, models, outgoing) => !o.owned || (o.owned[u.name] || 0) >= models +
+      found.reduce((n, e) => n + (e !== outgoing && e.unit.name === u.name ? e.models || 1 : 0), 0);
+    for (const u of pool(o.rules, game)) for (const s of sizes(u, game, 1 + found.filter(e => e.unit.name === u.name).length)) {
       if (s.cost > dearest || s.cost < cheapest * .6) continue;
-      // o.owned ({unit name: models}, the List creator's collection): enough models beyond those already in the list
-      if (o.owned && (o.owned[u.name] || 0) < inList(u.name) + s.models) continue;
+      if (o.owned && !out.some(x => available(u, s.models, x.entry))) continue;
       const m = o.parse(lineFor({unit: u, models: s.models}, game));
       if (!m || m.found.length !== 1 || m.found[0].unit.name !== u.name) continue;
       const x = E.units(m)[0]; if (!x) continue;
@@ -141,13 +144,24 @@
       E.share(cands[i].x, T); E.share(T, cands[i].x);
       if (Date.now() - last > 40) { if (h.progress) h.progress(i / cands.length); await tick(); last = Date.now(); if (h.stop && h.stop()) return null; }
     }
-    const score = list => { let a = 0, e = 0; for (const p of opp) { a += average(p.units, T => mean2(list.map(U => E.share(U, T)))); e += average(list, U => mean2(p.units.map(T => E.share(T, U)))); } return {answer: a / opp.length, exposed: e / opp.length}; };
-    const base = score(own), seenOut = new Set(), tries = [];
+    function score(list, rows = null) {
+      let a = 0, e = 0;
+      for (const p of opp) {
+        const answer = average(p.units, T => mean2(list.map(U => E.share(U, T))));
+        const exposed = average(list, U => mean2(p.units.map(T => E.share(T, U))));
+        if (rows) rows.push({id: p.id, plan: p.plan, faction: p.faction, units: p.units.length, answer, exposed, gap: answer - exposed});
+        a += answer; e += exposed;
+      }
+      return {answer: a / opp.length, exposed: e / opp.length};
+    }
+    const baseline = [];
+    const base = score(own, baseline), seenOut = new Set(), tries = [];
     for (const x of out) {
       const id = x.name + "|" + x.models; if (seenOut.has(id)) continue; seenOut.add(id);
       const rest = own.filter(y => y !== x);
       for (const c of cands) {
         if (c.cost > x.points + spare || c.cost < x.points * .6 || (c.unit.name === x.name && c.models === x.models)) continue;
+        if (!available(c.unit, c.models, x.entry)) continue;
         const s = score([...rest, c.x]); tries.push({x, c, answer: s.answer - base.answer, exposed: s.exposed - base.exposed, gain: s.answer - base.answer - (s.exposed - base.exposed)});
       }
       await tick(); if (h.stop && h.stop()) return null;
@@ -162,17 +176,30 @@
       const i = found.indexOf(t.x.entry), text = replaceUnit(o.text, found, i, lineFor(t.c, game)); if (text == null) continue;
       const m = o.parse(text);
       // the edited text must read back as exactly this swap
-      const want = found.map((e, k) => k === i ? t.c.unit.name : e.unit.name).sort().join("|");
-      if (!m || m.found.map(e => e.unit.name).sort().join("|") !== want) continue;
+      const fingerprint = e => e.unit.name + ":" + e.models;
+      const want = found.map((e, k) => fingerprint(k === i ? t.c : e)).sort().join("|");
+      if (!m || m.found.map(fingerprint).sort().join("|") !== want) continue;
       if (o.check(m, text).some(s => !before.has(s))) continue;
       perOut.set(t.x.name, 1); perIn.set(t.c.unit.name, (perIn.get(t.c.unit.name) || 0) + 1);
-      kept.push({out: t.x.name, outModels: t.x.models, outPoints: t.x.points, in: t.c.unit.name, inModels: t.c.x.models, inPoints: t.c.cost, answer: t.answer, exposed: t.exposed, gain: t.gain,
+      // Only keep a full breakdown for the shortlist. Both columns use exactly the same sample.
+      const after = [];
+      score([...own.filter(y => y !== t.x), t.c.x], after);
+      const matchups = baseline.map((b, j) => ({...b, before: b.gap, after: after[j].gap, delta: after[j].gap - b.gap}));
+      const worst = matchups.reduce((w, r) => r.delta < (w ? w.delta : -1e-10) ? r : w, null);
+      kept.push({matchups, worst, out: t.x.name, outModels: t.x.models, outPoints: t.x.points, in: t.c.unit.name, inModels: t.c.x.models, inPoints: t.c.cost, answer: t.answer, exposed: t.exposed, gain: t.gain,
         holds: t.x.holds != null && t.c.x.holds != null ? t.c.x.holds - t.x.holds : null, move: t.x.move != null && t.c.x.move != null ? [t.x.move, t.c.x.move] : null, text});
     }
     return {swaps: kept, tried: tries.length, base};
   }
 
   // ---------- the card ----------
+  // Prepare remounts this single card when the page changes. Keep only its current refresh callback.
+  let mounted = null;
+  function refresh() {
+    if (mounted?.host.isConnected) mounted.refresh();
+    else mounted = null;
+  }
+  root.addEventListener?.("storage", e => { if (!e.key || e.key === "wh-collection-v1") refresh(); });
   const store = {}; // per game+side, so that a redraw of Prepare keeps the last result
   const pc = v => Math.round(v * 100) + "%";
   const pc1 = v => (v * 100).toFixed(1) + "%";
@@ -188,9 +215,17 @@
   function swapsHtml(s, game, esc) {
     if (!s.swaps.length) return `<p class="src">None of the ${s.tried} swaps tried improves this measure, stays legal and keeps every role covered.</p>`;
     const unit = game === "aos" ? "Control" : "OC";
+    const change = v => (v > 0 ? "+" : "") + (100 * v).toFixed(1) + " pp";
+    const breakdown = x => `<p>Average change ${change(x.gain)} across ${x.matchups.length} opponent${x.matchups.length === 1 ? "" : "s"}.
+      ${x.worst ? `Worst drop against ${esc(x.worst.plan)} · ${esc(x.worst.faction)} (${change(x.worst.delta)}).` : "No matchup gets worse."}</p>
+      <details><summary>Before and after by opponent</summary>
+      <p class="src">Share you remove minus share they remove. Each opponent counts equally. Changes are in percentage points (pp).</p>
+      <div class="scroll"><table class="pipe"><thead><tr><th>Opponent</th><th>Units</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+      <tbody>${x.matchups.map(r => `<tr><th scope="row">${esc(r.plan)} · ${esc(r.faction)}</th><td>${r.units}</td><td>${pc1(r.before)}</td><td>${pc1(r.after)}</td><td>${change(r.delta)}</td></tr>`).join("")}</tbody></table></div></details>`;
     return `<ol class="gl-rows">${s.swaps.map((x, i) => `<li><b>${esc(nm(x.out, x.outModels))}</b> to <b>${esc(nm(x.in, x.inModels))}</b> · ${x.outPoints} to ${x.inPoints} pts
       <div>You remove ${pc1(s.base.answer)} to ${pc1(s.base.answer + x.answer)}; they remove ${pc1(s.base.exposed)} to ${pc1(s.base.exposed + x.exposed)}.</div>
       <div class="src">${[x.holds != null ? `${unit} ${x.holds >= 0 ? "+" : "−"}${Math.abs(x.holds)}` : "", x.move ? `Move ${x.move[0]}" to ${x.move[1]}"` : ""].filter(Boolean).join(" · ")}</div>
+      ${breakdown(x)}
       <button type="button" class="lnk" data-gl-try="${i}">Compare it in What if</button></li>`).join("")}</ol>`;
   }
   /* ctx(): {game, esc, side, text, faction, opponents: async () => [...], match, rules, deps, check, parse, limit, total,
@@ -198,7 +233,16 @@
   function mount(host, ctx, side = "a") {
     const doc = host.ownerDocument, esc = ctx.esc; let runNo = 0;
     const key = () => ctx.game() + side;
-    const fresh = () => { const s = store[key()]; return s && s.text === ctx.text(side) && s.faction === ctx.faction(side) ? s : null; };
+    const roster = () => JSON.stringify([key(), ctx.text(side), ctx.faction(side),
+      ctx.match(side)?.found.map(e => [e.unit.name, e.models, e.group, e.role, e.regiment, e.warlord, e.wargear, e.enh])]);
+    const constraints = () => JSON.stringify([ctx.limit(side), ctx.total(side), ctx.owned?.(side)]);
+    const fresh = () => {
+      const s = store[key()];
+      if (!s) return null;
+      if (s.roster !== roster()) { delete store[key()]; return null; }
+      if (s.constraints !== constraints()) { s.swaps = null; s.constraints = constraints(); }
+      return s;
+    };
     const q = k => host.querySelector("[data-gl-" + k + "]");
     function draw() {
       const s = fresh();
@@ -207,51 +251,70 @@
         <p class="src" role="status" data-gl-msg></p>
         ${s ? `<p>${esc(s.faction)}, hardest opponent first.</p>${rowsHtml(s.result, esc)}
           <div class="tools"><label>Swaps for<select data-gl-target><option value="all">all eight opponents</option>${s.result.rows.map(r => `<option value="${esc(r.id)}"${s.target === r.id ? " selected" : ""}>${esc(r.plan)}</option>`).join("")}</select></label>
-          ${ctx.owned && ctx.owned(side) ? `<label class="chk"><input type="checkbox" data-gl-owned${s.owned ? " checked" : ""}> Only models I own</label>` : ""}
+          ${ctx.owned && (s.owned || ctx.owned(side)) ? `<label class="chk"><input type="checkbox" data-gl-owned${s.owned ? " checked" : ""}> Only models I own</label>` : ""}
           <button type="button" class="go sm" data-gl-swaps>Suggest swaps</button></div>
           ${s.swaps ? swapsHtml(s.swaps, ctx.game(), esc) + '<p class="src">Same army, points and list rules, one unit at a time, never a character, an attached unit or a transport. Upgrades and special abilities are not weighed, so read the datasheet first.</p>' : ""}` : ""}
         <details><summary>How this is worked out</summary><p class="src">${esc(HOW)} The eight lists are practice lists whose points are not checked.</p></details>`;
     }
     const say = t => { const m = q("msg"); if (m) m.textContent = t; };
     async function go(kind) {
-      const no = ++runNo, stop = () => no !== runNo || !doc.contains(host), game = ctx.game(), k = key();
+      const no = ++runNo, game = ctx.game(), k = key();
+      if (!ctx.match(side)?.found.length) { draw(); say("Add a list for this army first."); return; }
+      const identity = roster(), limits = constraints();
+      // Check again after each async boundary, including short runs that never need a progress tick.
+      const stop = () => no !== runNo || !doc.contains(host) || identity !== roster() || limits !== constraints();
       host.querySelectorAll("button").forEach(b => { b.disabled = true; });
       say("Working…");
       try {
         if (kind === "run") {
           const text = ctx.text(side), faction = ctx.faction(side), match = ctx.match(side);
-          if (!match || !match.found.length) { say("Add a list for this army first."); return; }
           const opponents = await ctx.opponents();
+          if (stop()) return;
           const result = await run({game, match, deps: ctx.deps(), opponents}, {stop, progress: p => say("Working: " + Math.round(p * 100) + "%")});
-          if (!result) return;
-          store[k] = {text, faction, match, result, target: "all"};
+          if (!result || stop()) return;
+          store[k] = {text, faction, match, result, roster: identity, constraints: limits, target: "all", owned: !!store[k]?.owned};
         } else {
           const s = fresh(); if (!s) { draw(); say("The list changed. Check it again first."); return; }
           s.target = q("target").value; s.owned = !!(q("owned") && q("owned").checked);
-          const sw = await swaps({game, rules: ctx.rules(side), text: s.text, match: s.match, result: s.result, target: s.target, limit: ctx.limit(side), total: ctx.total(side), owned: s.owned ? ctx.owned(side) : null,
+          const sw = await swaps({game, rules: ctx.rules(side), text: s.text, match: s.match, result: s.result, target: s.target, limit: ctx.limit(side), total: ctx.total(side), owned: s.owned ? {...ctx.owned(side)} : null,
             parse: t => ctx.parse(side, t), check: (m, t) => ctx.check(side, m, t)}, {stop, progress: p => say("Trying units: " + Math.round(p * 100) + "%")});
-          if (!sw) return;
+          if (!sw || stop()) return;
           s.swaps = sw;
         }
         if (!stop()) draw();
-      } catch (e) { say("This could not be worked out for this list."); if (root.console) root.console.warn("gauntlet", e); }
-      finally { host.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+      } catch (e) { if (stop()) return; say("This could not be worked out for this list."); if (root.console) root.console.warn("gauntlet", e); }
+      finally {
+        if (no === runNo && doc.contains(host)) {
+          if (stop()) { draw(); say("The list or constraints changed. Run the check again."); }
+          else host.querySelectorAll("button").forEach(b => { b.disabled = false; });
+        }
+      }
     }
     host.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
       if (d.glRun !== undefined) go("run");
       else if (d.glSwaps !== undefined) go("swaps");
       else if (d.glLoad) ctx.load(d.glLoad, side);
-      else if (d.glTry !== undefined) { const s = fresh(); if (s && s.swaps) ctx.tryText(side, s.swaps.swaps[+d.glTry].text); }
+      else if (d.glTry !== undefined) { const s = fresh(); if (s?.swaps) ctx.tryText(side, s.swaps.swaps[+d.glTry].text); else draw(); }
     });
     host.addEventListener("change", e => {
       if (e.target.matches("[data-gl-side]")) { runNo++; side = e.target.value; draw(); }
-      else if (e.target.matches("[data-gl-target]")) { const s = fresh(); if (s) { s.target = e.target.value; s.swaps = null; } }
+      else if (e.target.matches("[data-gl-target],[data-gl-owned]")) {
+        runNo++;
+        const s = fresh();
+        if (s) { s.target = q("target").value; s.owned = !!q("owned")?.checked; s.swaps = null; }
+        draw();
+        q(e.target.matches("[data-gl-target]") ? "target" : "owned")?.focus();
+      }
     });
     draw();
+    mounted = {host, refresh() {
+      const s = store[key()];
+      if (s && (s.roster !== roster() || s.constraints !== constraints())) { runNo++; draw(); }
+    }};
     return {draw, go};
   }
-  const api = {VERSION, engine, run, swaps, replaceUnit, pool, sizes, summary, mean2, mount};
+  const api = {VERSION, engine, run, swaps, replaceUnit, pool, sizes, summary, mean2, swapsHtml, refresh, mount};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGauntlet = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

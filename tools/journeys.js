@@ -46,9 +46,9 @@ const JOURNEYS = {
   async "the four list cases"(page, wrong) {
     await page.locator('#pip-next [data-next="paste"]').click(); await page.selectOption("#fa", "Orks");
     await list(page, "a", "Warboss\n• 10x Boyz (85 points)\n  ◦ 10x Slugga"); await total(page, wrong ? 100 : 185);
-    await list(page, "a", "10 Boyz and 11 Gretchin"); assert.match(await review(page), /Two units on line 1/); await press(page, "[data-rr-split]"); assert.equal(await page.inputValue("#la"), "10 Boyz\n11 Gretchin");
-    await list(page, "a", "Warboss\n0 Boyz"); assert.match(await review(page), /count of 0 on line 2/); await total(page, 100);
-    await list(page, "a", "Warboss leading Boyz\n10 Boyz\n20 Boyz"); await press(page, '[data-rr-lead$="|20"]'); await total(page, 355);
+    await list(page, "a", "10 Boyz and 11 Gretchin"); assert.match(await review(page), /Line 1 may contain two units/); await press(page, "[data-rr-action]"); assert.equal(await page.inputValue("#la"), "10 Boyz\n11 Gretchin");
+    await list(page, "a", "Warboss\n0 Boyz"); assert.match(await review(page), /Line 2 “0 Boyz” · Boyz has 0 models/); await total(page, 100);
+    await list(page, "a", "Warboss leading Boyz\n10 Boyz\n20 Boyz"); await press(page, '[data-rr-action$="|1"]'); await total(page, 355);
     assert.deepEqual(await page.evaluate(() => MATCH.a.found.filter(e => e.role === "bodyguard").map(e => e.models)), [20]);
   },
   async "moving around by keyboard"(page, _, width) {

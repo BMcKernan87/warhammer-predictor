@@ -42,6 +42,12 @@ test("confidence and weekly new-position answers", () => {
   assert.equal(w.length, 6);
   assert.deepEqual(w.at(-1), {start: now - 7 * DAY, n: 1, ok: 1});
   assert.equal(w.reduce((n, x) => n + x.n, 0), 5);
-  assert.match(RT.html(rows, now), /90% said: 1 of 2 right/);
+  assert.match(RT.html(rows, now), /New positions.*90% said: 1 of 1 right.*Unknown exposure.*90% said: 0 of 1 right/);
   assert.equal(RT.html([]), "");
+});
+
+test("100: one first miss stays separate from three correct retries, unknowns and challenges",()=>{
+  const data=["new","retry","retry","retry","unknown","new"].map((seen,i)=>a("p",6-i,!!i,{confidence:90,seen,...(i===5?{dispute:{status:"open"}}:{})}));
+  assert.deepEqual(["new","repeat","unknown"].map(group=>RT.calibration(data,group)[2]).map(x=>[x.ok,x.n]),[[0,1],[3,3],[1,1]]);
+  assert.match(RT.html(data),/New positions.*0 of 1 right.*Repeats and retries.*3 of 3 right/);
 });

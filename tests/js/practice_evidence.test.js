@@ -32,15 +32,15 @@ test("31: the quick check counts only what these lists offer and keeps earlier a
   const mods = K.COURSES["40k"].filter(m => m.skills.length), items = mods.filter(m => m.id !== "m40-resources").map(m => ({id: m.id, skill: m.skills[0], title: m.title}));
   const ans = q => ({id: q.id, source: "drill", ok: true, at: 1}), tally = (its, at) => K.quickTally(K.quickCheck("40k", its, at));
   let t = tally(items, []);
-  assert.deepEqual([t.answered, t.available, t.unavailable, t.done], [0, 6, 1, false]);
+  assert.deepEqual([t.answered, t.available, t.unavailable, t.done], [0, 7, 1, false]);
   assert.match(t.locked[0].how, /Load Necrons/);
   t = tally(items, items.map(ans));
-  assert.deepEqual([t.answered, t.available, t.done], [6, 6, true]);
+  assert.deepEqual([t.answered, t.available, t.done], [7, 7, true]);
   const necrons = [...items, {id: "res", skill: "Resources", title: "Beam"}];
   t = tally(necrons, items.map(ans));
-  assert.deepEqual([t.answered, t.available, t.unavailable], [6, 7, 0]);
+  assert.deepEqual([t.answered, t.available, t.unavailable], [7, 8, 0]);
   t = tally(items, necrons.map(ans));
-  assert.deepEqual([t.answered, t.available], [6, 6], "the seventh answer is kept but not counted here");
+  assert.deepEqual([t.answered, t.available], [7, 7], "the eighth answer is kept but not counted here");
 });
 
 test("32: a planned game is credited only while both armies, the detachment and the mission match", () => {

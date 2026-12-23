@@ -25,7 +25,7 @@
       {id: "m40-combat", c: "trading", title: "Combat for a task", objective: "Estimate the chance to reach combat and finish the job, and what follows if it fails.", skills: ["Delivery"], pre: "m40-roles", cue: "Measure the approach before buying more damage.", tool: ["Attack calculator", "#tactics"]},
       {id: "m40-timing", c: "rules", title: "Timing and reactions", objective: "Recognise who supplies a rule, when it applies, and whether a reaction is legal.", skills: ["Timing", "Counterplay", "Precision"], pre: "m40-combat", cue: "Track which unit charged and which Character is visible.", tool: ["Reminders", "#reminders"]},
       {id: "m40-resources", c: "sequencing", title: "Resources", objective: "Spend a limited resource where it changes control, not where it adds a margin.", skills: ["Resources"], pre: "m40-timing", cue: "Count what a resource changes before you spend it.", tool: ["Practice decisions", "practice"]},
-      {id: "m40-match", c: "construction", title: "Matchups and list changes", objective: "Compare whole lists and name the jobs a change adds and loses.", skills: [], pre: "m40-roles", cue: "Change one thing at a time and write down what should improve.", tool: ["Improve my list", "build"]}
+      {id: "m40-match", c: "construction", title: "Matchups and list changes", objective: "Compare whole lists and name the jobs a change adds and loses.", skills: ["Construction"], pre: "m40-roles", cue: "Change one thing at a time and write down what should improve.", tool: ["Improve my list", "build"]}
     ],
     aos: [
       {id: "mA-battleplan", c: "mission", title: "Battleplan literacy", objective: "Rank plans by this turn's score, including unknown battle tactics.", skills: ["Scoring"], pre: null, cue: "Never count a battle tactic you have not confirmed.", tool: ["Compare scoring", "#tactics"]},
@@ -35,9 +35,30 @@
       {id: "mA-combat", c: "trading", title: "Combat for a task", objective: "Choose weapons and targets by the chance to finish the job.", skills: ["Delivery", "Damage"], pre: "mA-commit", cue: "Look at the save before choosing Rend or accuracy.", tool: ["Attack calculator", "#tactics"]},
       {id: "mA-magic", c: "sequencing", title: "Magic and manifestations", objective: "Cast, unbind and banish with the odds in mind, counting power levels on both sides.", skills: ["Magic", "Banish"], pre: "mA-roles", cue: "Count your casts and their unbinds against power levels, and remember a slain summoner takes its manifestation with it. Drill level 4 trains the odds.", tool: ["Practice decisions", "practice"]},
       {id: "mA-rules", c: "rules", title: "Movement, commands and timing", objective: "Know what running stops, what a command costs and which unit supplies a rule.", skills: ["Movement", "Commands", "Timing"], pre: "mA-commit", cue: "Decide before running whether the unit must charge. At the Double (1 CP) makes the run a 6 instead of a roll; Rule checks give the run odds.", tool: ["Reminders", "#reminders"]},
-      {id: "mA-match", c: "construction", title: "Matchups and list changes", objective: "Plan against different armies and name what a list change adds and loses.", skills: [], pre: "mA-roles", cue: "Change one thing at a time and write down what should improve.", tool: ["Improve my list", "build"]}
+      {id: "mA-match", c: "construction", title: "Matchups and list changes", objective: "Plan against different armies and name what a list change adds and loses.", skills: ["Construction"], pre: "mA-roles", cue: "Change one thing at a time and write down what should improve.", tool: ["Improve my list", "build"]}
     ]
   };
+  // Teaching budgets only. A pair of swaps offers the same damage boost but removes different jobs.
+  function construction(game, add) {
+    const aos = game === "aos", cap = 2000, start = 1930;
+    const swaps = aos ? ["Trade the sentries for heavy cavalry", "Trade the outriders for a monster"]
+      : ["Trade the sentries for artillery", "Trade the outriders for a tank"];
+    const jobs = ["Hold home", "Screen the flank"];
+    const repairs = [{name:"A fast patrol for the exposed lane", cost:55}, {name:"A small garrison for the rear marker", cost:40}];
+    const choices = jobs.flatMap(j => repairs.map(r => j + " · " + r.name));
+    for (const v of [0,1]) {
+      const remove = v ? 110 : 90, buy = v ? 120 : 115, left = cap-start+remove-buy;
+      const repair = repairs[1-v], after = left-repair.cost;
+      const scene = `Practice budget · ${start} of ${cap} points. Only the sentries can stay on the rear objective. Only the outriders can block the flank. Other groups are committed. Either new unit adds damage but must fight in the centre. ${swaps[v]} (remove ${remove}, spend ${buy}). ${left} points remain before the repair.`;
+      add("Construction","Repair a list after a swap",scene,
+        "Which job is lost and how can you restore it within the cap?",
+        choices,v ? 2 : 1,
+        `${jobs[v]} is the job at risk. ${repair.name} restores it for ${repair.cost} points. ${start} − ${remove} + ${buy} + ${repair.cost} = ${cap-after}, leaving ${after} points.`,
+        "Keep one group per simultaneous job. Price the replacement as part of the damage upgrade.", v,
+        "Stated exercise costs and roles. Check your actual roster prices separately.",
+        {swap:{swaps,jobs,repairs,left}});
+    }
+  }
   const STATES = {
     none: "Not started", introduced: "Introduced", practised: "Practised", more: "Needs more evidence",
     independent: "Independent", table: "Supported at the table", changed: "Rules changed"
@@ -116,7 +137,7 @@
     ["Changed fact", "The same position with one fact altered, to check that you know why the answer was right."],
     ["Fallback", "What you will do if the plan fails, decided before you start."]
   ];
-  const api = {COMPETENCIES, COURSES, STATES, evidence, course, pickFor, quickCheck, quickTally, GLOSSARY};
+  const api = {COMPETENCIES, COURSES, construction, STATES, evidence, course, pickFor, quickCheck, quickTally, GLOSSARY};
   if (node) module.exports = api;
   else root.WHCurriculum = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

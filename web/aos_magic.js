@@ -93,7 +93,7 @@
     if(m)target={side:m[1],not:m[2]?up(m[2]).trim():null,kw:m[3]?[up(m[3]).trim(),...(m[4]?[up(m[4]).trim()]:[])]:null,range:m[6]?+m[6]:null,wholly:/wholly/.test(m[5]||"")};
     else if((m=dec.match(/pick a (?:visible )?unit (?:wholly )?within (\d+)"/i)))target={side:"any",kw:null,range:+m[1]};
     else if((m=dec.match(new RegExp(`[Pp]ick (?:a |an )?(?:visible )?(friendly|enemy)(?: visible)? (${KW}) (?:wholly )?within (\\d+)"`))))target={side:m[1],kw:[up(m[2]).trim()],range:+m[3]};
-    const caster=(dec.match(new RegExp(`pick a friendly (${KW}) to (?:cast|chant)`))||[])[1]||null;
+    const caster=(dec.match(new RegExp(`[Pp]ick a friendly (${KW}) to (?:cast|chant)`))||[])[1]||null;
     const summon=/set up an? |summon/i.test(eff)&&/manifestation|set up an? [A-Z]/i.test(eff)&&!target;
     return {kind,target,caster:caster?up(caster).trim():null,declare:dec,effect:eff,summon,
       limits:[...(/once per battle/i.test(t)?["once per battle"]:[]),...(/not in combat/i.test(dec)?["target not in combat"]:[]),...(/more than once per phase/i.test(dec)?["can be cast more than once per phase"]:[])]};
@@ -364,7 +364,9 @@
   }
   function known(rules,match,lores={},renown=null){
     const units=((match&&match.found)||[]).filter(e=>e&&e.unit).map(e=>e.unit);
-    const casters=units.filter(u=>isWizard(u)||isPriest(u)).map(u=>({name:u.name,wizard:isWizard(u),priest:isPriest(u),power:power(u)}));
+    const casters=units.flatMap((u,i)=>isWizard(u)||isPriest(u)?[{
+      index:i,name:u.name,wizard:isWizard(u),priest:isPriest(u),power:power(u),bonus:selfBonus(u)
+    }]:[]);
     const out=[],seen=new Set();
     for(const u of units)for(const a of u.abilities||[]){
       const D=readDeclare(a.text);if(!D.kind||seen.has(u.name+"|"+a.name))continue;seen.add(u.name+"|"+a.name);
@@ -376,8 +378,8 @@
       if(!aor&&(!LORES.includes(r.kind)||lores[r.kind]!==r.group))continue;
       const D=readDeclare(r.text),kind=D.kind||(lk==="Prayer Lore"?"prayer":"spell"),
         typed=casters.filter(c=>kind==="prayer"?c.priest:c.wizard),
-        fit=typed.filter(c=>!D.caster||kwPhrase(units.find(u=>u.name===c.name),D.caster.replace(/ (WIZARD|PRIEST)$/,""))),
-        can=(fit.length?fit:typed).map(c=>c.name); // a keyword the army gains (an Army of Renown's) is not on the warscrolls
+        fit=typed.filter(c=>!D.caster||kwPhrase(units[c.index],D.caster.replace(/ (WIZARD|PRIEST)$/,""))),
+        can=(!fit.length&&aor?typed:fit).map(c=>c.name); // a keyword the army gains (an Army of Renown's) is not on the warscrolls
       out.push(entry(r.name,kind,lk,aor?renown+" "+lk.toLowerCase():r.group,num(r.points),r.text,can,lk==="Manifestation Lore"));
     }
     // the best of its casters' own bonuses (the odds shown are for that caster)
@@ -465,7 +467,21 @@
    * sides: {A:{known, auras, traits}, B:{...}}; returns [{id, label, side, role, kind, p, mods, scope, ...}] */
   function options(U,T,s,sides,opts={}){
     const o=s==="A"?"B":"A",S=sides[s]||{},O=sides[o]||{},out=[];
-    const unbinders=x=>(x.known&&x.known.casters||[]).filter(c=>c.wizard).length;
+    const pool=side=>{
+      const all=sides[side]?.known?.casters||[];
+      return all.map((c,i)=>({...c,id:side+((c.index??i)+1),side,
+        label:c.name+(all.filter(x=>x.name===c.name).length>1?" #"+(1+all.slice(0,i).filter(x=>x.name===c.name).length):"")}));
+    };
+    const casters={A:pool("A"),B:pool("B")};
+    const source=(sp,side)=>{
+      const key=side+"|"+sp.id, cv=opts.cv?.[key]??opts.cv?.[sp.id]??sp.cv, prayer=sp.kind==="prayer";
+      const eligible=casters[side].filter(c=>(prayer?c.priest:c.wizard)&&sp.casters.includes(c.name));
+      const responders=prayer?[]:casters[side==="A"?"B":"A"].filter(c=>c.wizard);
+      const cast={key,name:sp.name,kind:sp.kind,eligible,responders};
+      const unbind=responders.some(c=>c.power!==0);
+      const p=prayer?chantOdds(cv,sp.mod||0,0,1)?.thisTurn:castOdds(cv,sp.mod||0,unbind?{mod:0}:null)?.goesOff;
+      return {kind:sp.kind,source:sp.source,from:sp.from,cv,cast,castP:p??null,p:p??null,unbind};
+    };
     const add=(src,c,affectsAttacker,castSide,extra)=>{
       if(c.kind!=="attack"&&c.kind!=="defence")return;
       if((c.kind==="attack")!==affectsAttacker)return;
@@ -482,12 +498,9 @@
           label:c.weapon+" Attacks "+c.attacks+" while "+U.name+" has "+c.damagedAt+" or more damage points",cond:["this unit has "+c.damagedAt+" or more damage points"],range:null,kind:"damaged",p:1,always:false,from:U.name});
     }
     for(const [side,X,own] of [[s,S,true],[o,O,false]]){
-      const otherX=side===s?O:S;
       for(const sp of (X.known&&X.known.spells)||[]){
         if(sp.summon)continue;
-        const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=unbinders(otherX)>0;
-        const p=sp.kind==="prayer"?chantOdds(cv,sp.mod||0,0,1):castOdds(cv,sp.mod||0,unb?{mod:0}:null);
-        const pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
+        const meta=source(sp,side);
         for(const c of sp.clauses){
           // the unit the spell lands on: a friendly target is on the caster's side, an enemy target on the other
           const tSide=c.side||(sp.target&&sp.target.side)||(c.who&&c.who.ref==="self"?"friendly":null);
@@ -495,20 +508,19 @@
           const onAtt=own?tSide==="friendly"||tSide==="any":tSide==="enemy"||tSide==="any",onTgt=own?tSide==="enemy"||tSide==="any":tSide==="friendly"||tSide==="any";
           const kwOk=u=>(!sp.target||fitsKw(u,sp.target.kw,sp.target.not))&&(!c.kw||fitsKw(u,c.kw));
           const self=c.who&&c.who.ref==="self";
-          if(c.kind==="attack"&&onAtt&&kwOk(U)&&(!self||sp.casters.includes(U.name)))add(sp,c,true,side,{kind:sp.kind,p:pr,cv,unbind:sp.kind==="spell"&&unb,source:sp.source,from:sp.from});
-          if(c.kind==="defence"&&onTgt&&kwOk(T)&&(!self||sp.casters.includes(T.name)))add(sp,c,false,side,{kind:sp.kind,p:pr,cv,unbind:sp.kind==="spell"&&unb,source:sp.source,from:sp.from});
+          if(c.kind==="attack"&&onAtt&&kwOk(U)&&(!self||sp.casters.includes(U.name)))add(sp,c,true,side,{...meta,self:self?opts.attId:null});
+          if(c.kind==="defence"&&onTgt&&kwOk(T)&&(!self||sp.casters.includes(T.name)))add(sp,c,false,side,{...meta,self:self?opts.tgtId:null});
         }
       }
       // M12: auras of the manifestations this army can summon, weighted by the chance the SUMMON spell goes off
       for(const sp of (X.known&&X.known.spells)||[]){
         const m=sp.summon&&sp.manifest;if(!m||!m.found||!(m.auras||[]).length)continue;
-        const cv=opts.cv&&opts.cv[sp.id]!=null?opts.cv[sp.id]:sp.cv,unb=sp.kind==="spell"&&unbinders(otherX)>0;
-        const p=sp.kind==="prayer"?chantOdds(cv,sp.mod||0,0,1):castOdds(cv,sp.mod||0,unb?{mod:0}:null),pr=p?(sp.kind==="prayer"?p.thisTurn:p.goesOff):null;
+        const meta=source(sp,side);
         for(const a of m.auras){
           const onAtt=a.kind==="attack",u=onAtt?U:T,applies=(a.side==="friendly")===(onAtt?own:!own);
           if(!applies||!fitsKw(u,a.kw,a.not))continue;
           out.push({id:sp.id+"#m"+out.length,src:sp.id,name:m.name+" ("+a.name+")",side,role:a.kind,scope:a.scope,companionOnly:false,mods:a.mods,label:a.label,cond:[],range:a.range,
-            kind:"manifestation",p:pr,cv,unbind:unb,source:sp.source,from:sp.name});
+            ...meta,kind:"manifestation",from:sp.name});
         }
       }
       for(const a of X.auras||[])for(const c of a.clauses){
@@ -529,6 +541,70 @@
     }
     return out;
   }
+  // One reservation per spell, prayer or summon in the selected window, even for a multi-clause effect.
+  // An assigned unbind is reserved for that spell only. It is never silently spent a second time.
+  function plan(list, settings={}){
+    const rows=new Map(),people=new Map(),errors=[];
+    const count=v=>Math.max(0,Math.floor(+v||0));
+    function register(c){
+      if(!people.has(c.id)){
+        const power=c.power??1,castUsed=count(settings.castUsed?.[c.id]),unbindUsed=count(settings.unbindUsed?.[c.id]);
+        people.set(c.id,{...c,power,assumed:c.power==null,castUsed,unbindUsed,
+          castsLeft:Math.max(0,power-castUsed),unbindsLeft:Math.max(0,power-unbindUsed)});
+      }
+      return people.get(c.id);
+    }
+    for(const x of list)if(x.cast){
+      const {key,kind,name,eligible,responders}=x.cast;
+      if(!rows.has(key))rows.set(key,{key,kind,name,cv:x.cv,side:x.side,
+        eligible:eligible.map(register),responders:responders.map(register)});
+      const r=rows.get(key);
+      if(x.self)r.eligible=r.eligible.filter(c=>c.id===x.self);
+    }
+    // Respect explicit choices first, then place spells with fewer alternatives.
+    const sequence=[...rows.values()].sort((a,b)=>a.key.localeCompare(b.key));
+    const ordered=sequence.slice().sort((a,b)=>Number(!!settings.caster?.[b.key])-Number(!!settings.caster?.[a.key])
+      ||a.eligible.length-b.eligible.length||a.key.localeCompare(b.key));
+    for(const r of ordered){
+      const picked=settings.caster?.[r.key];
+      const byBonus=r.eligible.slice().sort((a,b)=>(b.bonus?.[r.kind]||0)-(a.bonus?.[r.kind]||0));
+      const c=r.caster=picked?r.eligible.find(c=>c.id===picked):byBonus.find(c=>c.castsLeft)||byBonus[0];
+      if(!c){errors.push(r.name+" needs an eligible "+(r.kind==="spell"?"wizard":"priest")+".");continue;}
+      if(!c.castsLeft)errors.push(c.label+" has no attempts left for "+r.name+". Choose another caster or untick the spell or prayer.");
+      else c.castsLeft--;
+    }
+    for(const r of sequence){
+      if(!r.caster)continue;
+      const mod=r.caster.bonus?.[r.kind]||0;
+      if(r.kind==="prayer"){r.p=chantOdds(r.cv,mod,0,1)?.thisTurn??null;continue;}
+      const chosen=settings.unbinder?.[r.key];
+      const distance=c=>{
+        const value=settings.distance?.[r.caster.id+"|"+c.id];
+        return value!=null&&value!==""&&Number.isFinite(+value)&&+value>=0?+value:null;
+      };
+      const available=r.responders.filter(c=>c.unbindsLeft>0);
+      const u=r.unbinder=chosen?r.responders.find(c=>c.id===chosen):
+        available.find(c=>distance(c)!=null&&distance(c)<=30)||available.find(c=>distance(c)==null)||r.responders[0];
+      if(!u)r.reason=chosen==="none"?"No attempt selected":"No enemy wizard";
+      else{
+        r.pair=r.caster.id+"|"+u.id;
+        r.distance=distance(u);
+        if(!u.unbindsLeft)r.reason=u.label+" has no unbind attempts left";
+        else if(r.distance>30)r.reason=u.label+' is beyond 30"';
+        else{u.unbindsLeft--;r.unbind=true;r.conditional=r.distance==null;}
+      }
+      const odds=castOdds(r.cv,mod,r.unbind?{mod:0}:null);
+      r.unopposed=odds?.cast??null;r.p=odds?.goesOff??null;
+    }
+    const effects=list.map(x=>{
+      if(!x.cast)return x;
+      const r=rows.get(x.cast.key);
+      return {...x,castP:r.p??null,p:r.p==null?null:r.p*(x.onRoll?.p??1),
+        caster:r.caster?.id,unbind:!!r.unbind,conditional:!!r.conditional};
+    });
+    return {rows:sequence,people:[...people.values()],effects,errors};
+  }
+
   /* Turn ticked options into calculator inputs. melee: the attack's type; companion: weapon is Companion. */
   function modsFor(list,melee){
     const att={},def={};let ward=null;const used=[];
@@ -549,17 +625,56 @@
     }
     return {att,def,ward,used};
   }
-  /* Exact mixture over whether each ticked spell or prayer goes off (independent rolls): returns the scenarios
-   * [{p, on:[ids]}]; auras and traits are always on. At most 6 chance-based options. */
-  function scenarios(list){
-    const ch=list.filter(x=>x.p!=null&&x.p<1&&(x.kind==="spell"||x.kind==="prayer"||x.kind==="manifestation"||x.onRoll)).slice(0,6),fixed=list.filter(x=>!ch.includes(x));
-    const out=[];
-    for(let mask=0;mask<1<<ch.length;mask++){
-      let p=1;const on=[...fixed];
-      ch.forEach((x,i)=>{if(mask>>i&1){p*=x.p;on.push(x);}else p*=1-x.p;});
-      if(p>0)out.push({p,on});
+  // Options carry a marginal probability p. A spell's castP is the shared roll BEFORE
+  // any separate follow-up dice. A trait that needs a roll has no casting step.
+  function rolls(list){
+    const groups=new Map();
+    for(const [i,x] of list.entries()){
+      const cast=["spell","prayer","manifestation"].includes(x.kind);
+      if(!cast&&!x.onRoll)continue;
+      const id=x.cast?.key??JSON.stringify([x.side,cast?"cast":"roll",cast?(x.src??x.id??i):i]);
+      if(!groups.has(id))groups.set(id,{id,cast,kind:x.cast?.kind||x.kind,name:x.cast?.name||x.name,side:x.side,caster:x.caster,effects:[]});
+      groups.get(id).effects.push(x);
     }
-    return out;
+    for(const g of groups.values()){
+      const plain=g.effects.find(x=>!x.onRoll),known=g.effects.find(x=>x.castP!=null);
+      g.p=g.cast?(known?.castP??plain?.p??g.effects[0].p):g.effects[0].onRoll.p;
+    }
+    return [...groups.values()].sort((a,b)=>a.id.localeCompare(b.id));
+  }
+  const MAX_SCENARIOS=256;
+  function scenarios(list,groups=rolls(list)){
+    const uncertain=new Set(groups.flatMap(g=>g.effects));
+    let states=[{p:1,on:list.filter(x=>!uncertain.has(x)),halted:[]}];
+    for(const [i,g] of groups.entries()){
+      const next=[];
+      function emit(z){
+        if(z.p<=0)return;
+        if(next.length>=MAX_SCENARIOS)throw new RangeError("Exact weighted odds are unavailable for more than "+MAX_SCENARIOS+" outcomes. Untick an uncertain effect to reduce the number of rolls.");
+        next.push(z);
+      }
+      if(!Number.isFinite(g.p)||g.p<0||g.p>1)throw new RangeError("A roll probability is missing or invalid.");
+      const later=g.caster&&g.kind!=="prayer"&&groups.slice(i+1).some(h=>h.caster===g.caster&&h.kind!=="prayer");
+      const miscast=later?Math.min(1-g.p,1/36):0;
+      const plain=g.effects.filter(x=>!g.cast||!x.onRoll),follow=g.effects.filter(x=>g.cast&&x.onRoll);
+      for(const z of states){
+        if(g.kind!=="prayer"&&z.halted.includes(g.caster)){emit(z);continue;}
+        // A miscast ends this wizard's later casts in the displayed order.
+        if(miscast)emit({...z,p:z.p*miscast,halted:[...z.halted,g.caster]});
+        emit({...z,p:z.p*(1-g.p-miscast)});
+        if(!g.p)continue;
+        let success=[{...z,p:z.p*g.p,on:z.on.concat(plain)}];
+        for(const x of follow){
+          const p=x.onRoll.p;
+          if(!Number.isFinite(p)||p<0||p>1)throw new RangeError("A follow-up probability is missing or invalid.");
+          success=success.flatMap(a=>[{...a,p:a.p*(1-p)},{...a,p:a.p*p,on:a.on.concat(x)}]).filter(a=>a.p>0);
+          if(success.length>MAX_SCENARIOS)throw new RangeError("Exact weighted odds are unavailable for more than "+MAX_SCENARIOS+" outcomes. Untick a follow-up effect.");
+        }
+        for(const a of success)emit(a);
+      }
+      states=next;
+    }
+    return states.map(({p,on})=>({p,on}));
   }
 
   // ---------------------------------------------------------------- mortal-damage spells
@@ -687,6 +802,6 @@ ${R.banish.map(r=>`<tr><th scope="row">${r.bv}+</th>${td(r.one)}${td(r.two)}${td
     return `Cast: ${pct(r.cast)} (miscast 1 in 36)${r.unbind?"; goes off after the unbind attempt: "+pct(r.goesOff)+" (unbound "+pct(r.unbound)+")":""}.`;
   }
 
-  const api={VERSION,selfBonus,fitsKw,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,modsFor,scenarios,mortalFor,compute,lines,power};
+  const api={VERSION,selfBonus,fitsKw,enhancementsOf,unreadKinds,mortalExpected,oddsRows,oddsHtml,checkText,castOdds,chantOdds,banishOdds,atLeast,readDeclare,readEffect,clauseText,loresOf,loresInList,known,auras,traitEffects,options,plan,modsFor,rolls,scenarios,mortalFor,compute,lines,power};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHMagic=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
