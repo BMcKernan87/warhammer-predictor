@@ -131,10 +131,12 @@
     }
     return result;
   }
-  function exportText(g, edits = empty(),mapRevision) {
+  function exportText(g, edits = empty(),mapRevision,maps = []) {
     validate(g,edits);
-    return JSON.stringify({format:"pip-reviewed-game",version:1,...identity(g),record:g,edits,mapRevision});
+    return JSON.stringify({format:"pip-reviewed-game",version:1,...identity(g),record:g,edits,mapRevision,
+      ...(maps.length ? {maps:maps.map(({id,edits,parents,at,archived}) => ({id,edits,parents,at,...(archived ? {archived} : {})}))} : {})});
   }
+  const mapId = id => typeof id === "string" && /^map-[a-zA-Z0-9-]{1,90}$/.test(id);
   function restore(text) {
     check(typeof text === "string" && text.length <= 16000000, "Backup too large.");
     const v = JSON.parse(text);
@@ -144,8 +146,19 @@
     validate(v.record,v.edits);
     const result = {record:v.record,edits:v.edits};
     if (v.mapRevision != null && v.mapRevision !== "original") {
-      check(typeof v.mapRevision === "string" && /^map-[a-zA-Z0-9-]{1,90}$/.test(v.mapRevision), "Invalid map revision.");
+      check(mapId(v.mapRevision), "Invalid map revision.");
       result.mapRevision = v.mapRevision;
+    }
+    // Every saved map of this replay, so bookmarks made on an earlier one still open.
+    if (v.maps !== undefined) {
+      check(Array.isArray(v.maps) && v.maps.length <= 500, "Invalid saved maps.");
+      const seen = new Set();
+      result.maps = v.maps.map(m => {
+        check(obj(m) && mapId(m.id) && !seen.has(m.id) && obj(m.edits) && Array.isArray(m.parents) &&
+          m.parents.every(p => p === "original" || mapId(p)), "Invalid saved map.");
+        seen.add(m.id); validate(v.record,m.edits);
+        return {id:m.id,edits:m.edits,parents:m.parents,at:Number.isFinite(m.at) ? m.at : 0,...(m.archived === true ? {archived:true} : {})};
+      });
     }
     return result;
   }

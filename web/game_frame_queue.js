@@ -13,7 +13,7 @@
     return pad(Math.floor(ms/60000))+":"+pad(Math.floor(ms/1000)%60)+fraction;
   };
 
-  function mount(host,{reader,reference,board,limit=null,active=()=>true,onBusy=()=>{},onChange=()=>{},use}) {
+  function mount(host,{reader,reference,board,limit=null,clipStart=0,active=()=>true,onBusy=()=>{},onChange=()=>{},use}) {
     const doc = host.ownerDocument;
     const details = doc.createElement("details");
     details.dataset.frameScan = "";
@@ -56,7 +56,7 @@
     q("start").value = timestamp(Math.max(0,max-600));
     q("end").value = timestamp(max);
     q("guide").textContent = "Reference at " + timestamp(reference.seconds) + ". Scan 4 seconds to 10 minutes locally. Enter seconds or MM:SS up to " +
-      timestamp(max) + "." + (use ? " Choose only times known at this step. Nothing is saved automatically." : "");
+      timestamp(max) + "." + (clipStart ? " These are clip times: " + timestamp(max) + " here is " + timestamp(max+clipStart) + " in the recording." : "") + (use ? " Choose only times known at this step. Nothing is saved automatically." : "");
 
     function controls() {
       const busy = !!task;

@@ -32,7 +32,14 @@
     const unit = frame.units.find(u => u.id === id);
     return unit && frame.units.filter(u => u.side === unit.side && normalize(u.name) === normalize(unit.name)).length === 1 ? unit.id : "";
   }
-  const sourceRef = image => (image.seconds == null ? "Still" : "Video " + image.seconds + "s") + " · SHA-256 " + image.hash;
+  const clock = n => {
+    const t = Math.floor(n), two = v => String(v).padStart(2,"0"), h = Math.floor(t/3600);
+    return (h ? h + ":" + two(Math.floor(t/60)%60) : Math.floor(t/60)) + ":" + two(t%60);
+  };
+  // Clip time for a time in the full recording. Below zero, the moment came before the clip starts.
+  const clipTime = (broadcast, start = 0) => broadcast == null ? null : +(broadcast-start).toFixed(3);
+  const sourceRef = (image, start = 0) => (image.seconds == null ? "Still" : "Video " + image.seconds + "s" +
+    (start ? " (recording " + clock(image.seconds+start) + ")" : "")) + " · SHA-256 " + image.hash;
   const percent = n => +(100*n).toFixed(1) + "%";
 
   // A reference is one reviewed, hand-marked patch from the preceding step.
@@ -52,7 +59,9 @@
       cursor = index;
       if (frame.simulation || !frame.units.length || !["40k","aos"].includes(frame.system)) return;
       let previous = anchor?.index === index-1 ? anchor : null;
-      const limit = seconds(step.ts);
+      // The step's transcript time counts from the start of the full recording; a trimmed clip has its own clock.
+      const broadcast = seconds(step.ts);
+      let start = previous?.video?.clipStart || 0, limit = clipTime(broadcast,start);
       const doc = host.ownerDocument;
       const panel = doc.createElement("details");
       panel.className = "pip-frame";
@@ -62,6 +71,8 @@
         <p class="src">Use a local file you have permission to study. Check that the image belongs to this step. A hand-marked frame stays available for the next step in Study. Your saved map contains the reviewed change and reference only.</p>
         <label>Screenshot or video<input type="file" data-frame-file accept="image/png,image/jpeg,video/mp4,video/webm"></label>
         <div data-frame-video hidden>
+          <label>Clip starts at, in the full recording<input type="text" data-frame-start inputmode="numeric" placeholder="0 if it isn't trimmed"></label>
+          <p class="src" role="status" data-frame-sync></p>
           <label>Video time at this step<input type="text" data-frame-time inputmode="decimal" placeholder="Seconds or MM:SS"></label>
           <button type="button" class="lnk" data-frame-read>Show this frame</button>
         </div>
@@ -139,7 +150,7 @@
         // Reuse only the selected time. Explicitly bypass all automatic
         // identity and point suggestions for a queue selection.
         queue = root.WHGameFrameQueue.mount(q("queue"),{
-          reader,reference:image,board,limit,
+          reader,reference:image,board,limit,clipStart:start,
           active:() => live() && panel.open && editor?.open !== false && !picking && !busy && !tracking,
           onBusy(value) {
             scanning = value;
@@ -157,9 +168,28 @@
         });
         if (open) q("scan").open = true;
       }
+      function syncNote() {
+        const t = seconds(q("time").value), end = reader?.duration;
+        q("sync").textContent = limit != null && limit < 0 ? "This step is at " + clock(broadcast) + ", before the clip starts, so the clip can't show it yet." :
+          (broadcast == null ? "" : "This step is at " + clock(broadcast) + (start ? " in the recording and " + clock(limit) + " in this clip. " : ". ") +
+            (Number.isFinite(end) && limit >= end ? "The clip ends at " + clock(end) + ", before this step. Choose an earlier frame or another clip. " : "")) +
+          (start && t != null ? "Chosen frame · " + clock(t) + " in the clip, " + clock(t+start) + " in the recording." : "");
+      }
+      function setStart() {
+        const raw = q("start").value.trim(), next = raw ? seconds(raw) : 0;
+        if (next == null) { say("Enter the clip's start as HH:MM:SS, MM:SS or seconds."); return; }
+        resetImage();
+        start = next;
+        if (reader) reader.clipStart = start;
+        limit = clipTime(broadcast,start);
+        videoControls();
+        say("Clip start set. Show a frame to continue.");
+      }
       function videoControls() {
         q("video").hidden = reader?.kind !== "video";
-        q("time").value = limit == null ? "" : String(limit);
+        q("time").value = limit == null || limit < 0 ? "" : String(limit);
+        q("start").value = start ? clock(start) : "";
+        syncNote();
         q("clear").hidden = !anchor && !reader;
       }
       videoControls();
@@ -546,7 +576,7 @@
       q("identity").onclick = () => inspect(true);
       function working(value) {
         busy = value;
-        for (const key of ["file","time","read","clear"]) q(key).disabled = value;
+        for (const key of ["file","time","start","read","clear"]) q(key).disabled = value;
         enable();
       }
       async function load(replace,manualBoard) {
@@ -564,11 +594,13 @@
             reader = opened;
             videoControls();
             if (reader.kind === "video") {
+              start = 0; limit = broadcast; videoControls();
               say(limit == null ? "Choose a time known at this step." : "Use the replay time or an earlier frame from the same timeline.");
               return;
             }
           }
           if (!reader) return;
+          if (reader.kind === "video" && limit != null && limit < 0) { say("This clip starts after the current step, so none of it can be shown yet."); return; }
           const time = reader.kind === "video" ? seconds(q("time").value) : null;
           if (reader.kind === "video" && (time == null || time >= reader.duration || (limit != null && time > limit))) {
             say("Choose a valid time within the video" + (limit == null ? "." : " up to " + limit + "s."));
@@ -613,7 +645,8 @@
       editor?.addEventListener("toggle",editorToggle);
       q("file").onchange = () => load(true);
       q("read").onclick = () => load(false);
-      q("time").oninput = () => { resetImage(); say("Show the new frame before accepting an estimate."); };
+      q("start").onchange = setStart;
+      q("time").oninput = () => { resetImage(); syncNote(); say("Show the new frame before accepting an estimate."); };
       q("unit").onchange = () => {
         cancelScan();
         if (tracking || unit()?.id !== previous?.unitId) cancelTrack();
@@ -636,7 +669,7 @@
       q("save").onclick = () => {
         if (!canSave()) return;
         const u = unit(), value = q("region").value, orientation = q("orientation").value;
-        const ref = sourceRef(image);
+        const ref = sourceRef(image,start);
         const comparison = matched && identityResult ? anchor.other : other;
         const evidence = [matched ? "Reviewed visual match to " + anchor.hash : "Hand-marked frame",
           ...(matched && checkedSamples ?
@@ -676,7 +709,7 @@
     }
     return {mount,clear};
   }
-  const api = {session,region,seconds,validBoard};
+  const api = {session,region,seconds,validBoard,clipTime,clock,sourceRef};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameFrameReview = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

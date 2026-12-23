@@ -1991,3 +1991,22 @@ Batch 4 (items 30 to 39):
 - **Why this forecast** (`web/forecast_explain.js`) lists the steps of the model behind the headline and ends on its number. The German army model is a separate comparison.
 - **Calibration.** Each band of the German army model sits next to its win rate on unseen games with a 95% range; under 30 games gets no verdict. The AoS 55 to 60% band is overconfident (46% of 134).
   The worldwide forecast has no band counts, so the page makes no calibration claim for it.
+
+Batch 5 (items 40 to 50):
+
+- **Winner forecasts** (`web/forecast_ledger.js`). The result of a game is recorded as A, draw or B on the grade (`outcome`). The pick is the likeliest of the three and the Brier score sums all three (0 to 2),
+  so swapping sides changes nothing. Older grades that only say whether a pick was right are left out and counted.
+- **Which game grades a forecast.** Only records of the same system and pairing are offered, labelled with event date, mission and revision. Sides are mapped or, in a mirror match, asked for. The grade keeps
+  `record` (game, revision, source hash, reversed), and says when another revision exists. The outcome is filled from a record only when its final result is verified, and never replaces one you set.
+- **Round scores.** `WHGameStepper.roundScores` gives one row per round: repeats collapse, a missing side stays unknown on its own, and two different totals count for neither side and ask for review.
+- **Guess mode.** Next, End, round, phase, slider and decision jumps all pass one check. An unseen move is asked for first; cancel keeps the draft, a skip is never graded.
+- **Grading a guess** compares unit ids where the record has them, otherwise whole names (plurals, counts and the record's `aliases` allowed). Squads with one name are listed by map number. A name the
+  record leaves unclear is not graded.
+- **Replay backups** hold every saved map of the replay, so bookmarks on an undone map open after a restore. Importing reports bookmarks whose map is missing.
+- **Trimmed clips.** "Clip starts at" converts the transcript time to clip time for the frame picker and the scanner. A clip that starts after the current step shows nothing.
+- **Batch import** previews every file. Names with vs, v or versus are ticked, unclear names are yours to tick, private and duplicate files can't be. Each file ends as new, unchanged, skipped or failed; failures retry alone.
+- **Finding a replay.** Filters for system, army, mission and source; revisions of one game share a card. The last move shown is kept per revision on this device (`wh-replay-progress-v1`, in the full backup).
+- **Paste dialog.** Tab stays inside, errors and copy messages are announced, and focus returns to the control that opened it, once that control is enabled again.
+- **Late loading** (`web/replay_loader.js`). The replay viewer (18 files) loads with the Games tab or a replay, the video tools (7 files) only when a transcript is studied. Records, plan checks and course replays
+  still load with the page, because the coaching record needs them to read saved plans. Measured 2026-12-23 in headless Chromium at 400 px, no cache, 10 Mbit/s, 100 ms latency, CPU slowed 4 times, gzip,
+  five alternating cold loads each: median time to the first usable drill on `#practice` went from 6.44 s to 6.15 s (151 to 128 scripts, 2,902 to 2,630 KB uncompressed). The saving is small; most of the wait is elsewhere.

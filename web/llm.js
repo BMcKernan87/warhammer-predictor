@@ -100,6 +100,18 @@ function llmExtractJson(t) {
   if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e) {} }
   throw {code: "invalid_json", message: "the pasted answer isn't valid JSON"};
 }
+// The control the person last used, so focus can go back to it when a dialog closes. It is often disabled while it works.
+let llmLauncher = null;
+if (typeof document !== "undefined") document.addEventListener("click", e => { const b = e.target.closest?.("button,a[href],summary,[role=button]"); if (b && !b.closest(".llm-wrap")) llmLauncher = b; }, true);
+function llmReturnFocus(el) {
+  if (el && !el.isConnected && el.id) el = document.getElementById(el.id);
+  if (!el || !el.isConnected) return;
+  const lost = () => !document.activeElement || document.activeElement === document.body || document.activeElement === el;
+  if (!el.disabled) { if (lost()) el.focus({preventScroll: true}); return; }
+  // still working: wait until it can take focus, unless the person has moved on by then
+  const watch = new MutationObserver(() => { if (el.disabled) return; watch.disconnect(); if (el.isConnected && lost()) el.focus({preventScroll: true}); });
+  watch.observe(el, {attributes: true, attributeFilter: ["disabled"]});
+}
 function llmModal(prompt, wantJson, reason, signal) {
   return new Promise((resolve, reject) => {
     const wrap = document.createElement("div");
@@ -107,15 +119,18 @@ function llmModal(prompt, wantJson, reason, signal) {
     wrap.innerHTML = `<div class="llm-box card" role="dialog" aria-modal="true" aria-labelledby="llm-h">
       <h3 id="llm-h">Ask ChatGPT for this step</h3>
       <p class="note">${esc(reason)} Copy the prompt below, which holds Pip's full instructions, facts and rules for this step, into a new ChatGPT chat (or any assistant), then paste its whole answer here.${wantJson ? " This step needs the answer as JSON: if the assistant adds text around it, that's fine; the page picks out the JSON." : ""}</p>
-      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy for ChatGPT</button><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" data-cs></span></div>
+      <div class="coach-bar"><button type="button" class="go sm" data-c>Copy for ChatGPT</button><a class="lnk" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT</a><span class="src">${Math.round(prompt.length / 1000)}k characters</span><span class="src" role="status" data-cs></span></div>
       <textarea class="llm-p" readonly aria-label="Prompt to copy"></textarea>
       <label>Paste the answer<textarea class="llm-a" placeholder="Paste the other assistant's full answer"></textarea></label>
-      <p class="miss" data-err hidden></p>
+      <p class="miss" id="llm-err" role="alert" data-err></p>
       <div class="coach-bar"><button type="button" class="go sm" data-ok>Use this answer</button><button type="button" class="lnk" data-x>Cancel</button></div></div>`;
+    const active = document.activeElement, launcher = active && active !== document.body && !active.closest(".llm-wrap") ? active : llmLauncher;
     document.body.appendChild(wrap);
     const P = wrap.querySelector(".llm-p"), A = wrap.querySelector(".llm-a"), err = wrap.querySelector("[data-err]");
     P.value = prompt; A.focus();
-    const done = () => { wrap.remove(); signal && signal.removeEventListener("abort", onAbort); };
+    const fail = t => { err.textContent = t; A.setAttribute("aria-invalid", "true"); A.setAttribute("aria-describedby", "llm-err"); A.focus(); };
+    A.addEventListener("input", () => { err.textContent = ""; A.removeAttribute("aria-invalid"); });
+    const done = () => { wrap.remove(); llmReturnFocus(launcher); signal && signal.removeEventListener("abort", onAbort); };
     const onAbort = () => { done(); reject({code: "aborted", name: "AbortError"}); };
     signal && signal.addEventListener("abort", onAbort);
     wrap.querySelector("[data-c]").addEventListener("click", () => {
@@ -127,11 +142,18 @@ function llmModal(prompt, wantJson, reason, signal) {
     });
     wrap.querySelector("[data-x]").addEventListener("click", () => { done(); reject({code: "cancelled", message: "cancelled"}); });
     wrap.querySelector("[data-ok]").addEventListener("click", () => {
-      const t = A.value.trim(); if (!t) { err.hidden = false; err.textContent = "Paste the answer first."; return; }
-      if (wantJson) { try { const j = llmExtractJson(t); LLM.last = "pasted"; LLM.pasted++; done(); resolve(j); } catch (e) { err.hidden = false; err.textContent = "That answer doesn't contain valid JSON. Ask the assistant to reply with only the JSON object, then paste again."; } return; }
+      const t = A.value.trim(); if (!t) { fail("Paste the answer first."); return; }
+      if (wantJson) { try { const j = llmExtractJson(t); LLM.last = "pasted"; LLM.pasted++; done(); resolve(j); } catch (e) { fail("That answer doesn't contain valid JSON. Ask the assistant to reply with only the JSON object, then paste again."); } return; }
       LLM.last = "pasted"; LLM.pasted++; done(); resolve({text: t, truncated: false});
     });
-    wrap.addEventListener("keydown", e => { if (e.key === "Escape") { done(); reject({code: "cancelled", message: "cancelled"}); } });
+    wrap.addEventListener("keydown", e => {
+      if (e.key === "Escape") { done(); reject({code: "cancelled", message: "cancelled"}); }
+      if (e.key !== "Tab") return;
+      const stops = [...wrap.querySelectorAll("button,a[href],textarea")].filter(x => !x.disabled), first = stops[0], last = stops.at(-1);
+      if (e.shiftKey ? document.activeElement === first : document.activeElement === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    });
+    // Clicking the dialog's background would drop focus onto the page behind it.
+    wrap.addEventListener("mousedown", e => { if (!e.target.closest("button,a,textarea,label")) e.preventDefault(); });
   });
 }
 async function askFor() {

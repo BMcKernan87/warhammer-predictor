@@ -415,8 +415,9 @@ function extractPrompt(text, title) {
   return `Extract a structured game record from this Warhammer battle-report transcript (machine speech recognition: unit names may be misheard; correct them only when obvious). Report only what the speakers say happened. Never guess missing values: use null. Do not include player names or any personal details.
 
 Reply with only one JSON object:
-{"title":"<short title, e.g. 'Custodes vs Orks'>","game":"40k"|"aos",
+{"title":"<short title, e.g. 'Custodes vs Orks'>","game":"40k"|"aos","date":"<date of the game as YYYY-MM-DD, only if stated, else null>",
  "armies":{"A":{"faction":"","detachment":"","list":["<unit, with count>"]},"B":{...}},
+ "aliases":{"<unit name as listed>":["<shorter name the events use for it, only if it can mean no other listed unit>"]},
  "missions":{"A":"","B":""},"layout":"","first_turn":"A"|"B"|null,
  "deployment":"<2-4 sentences on how each side deployed and what was held in reserve>",
  "reserves":[{"side":"A","unit":"","arrived_round":2}],
@@ -443,10 +444,9 @@ Allowed regions are "a-deployment", "left", "centre", "right", "b-deployment", o
 ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
-const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = () => (window.WHGameImport ? window.WHGameImport.HELD_OUT : new Set());
-const videoId = name => (String(name || "").match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1];
+const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = name => !!window.WHGameImport?.isHeldOut(name);
 let extractStop = false;
-// One extraction: returns a status sentence. Shared by the single and multi-file paths.
+// One extraction: returns {status: "new" or "unchanged", text}. Shared by the single and multi-file paths.
 async function extractOne(sample, db, text, title, source, selected) {
   const g = await sample.json(extractPrompt(text, title), {modelTier: "complex", cache: false});
   if (!g || !g.armies) throw {message: "the record came back in the wrong shape"};
@@ -455,7 +455,7 @@ async function extractOne(sample, db, text, title, source, selected) {
   const record = WHGameRecord.revision(g, previous), id = record.id;
   WHGameRecord.validate(record);
   const same = replayRecords().find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
-  if (same) return "This extraction already exists. The saved replay is unchanged.";
+  if (same) return {status: "unchanged", text: "This extraction already exists. The saved replay is unchanged."};
   let msg;
   if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
   else { msg = mapReviews.remember(record); renderGames(); }
@@ -463,27 +463,55 @@ async function extractOne(sample, db, text, title, source, selected) {
     try { msg += " " + await mapReviews.carry(previous, record); }
     catch { msg += " The original corrections are preserved. Check the new map separately."; }
   }
-  return msg;
+  return {status: "new", text: msg};
 }
-async function runMany(sample, db, files, cap, btn, out) {
-  const plan = planImports(files, replayRecords()), todo = plan.filter(x => !x.skip);
-  const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
-  out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
-  $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
-  btn.disabled = true; extractStop = false;
-  const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
-  let done = 0;
-  for (const x of todo) {
-    if (extractStop) { mark(x.name, "not started"); continue; }
-    mark(x.name, "reading…");
-    try {
-      const text = await x.file.text();
-      if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
-      mark(x.name, await extractOne(sample, db, text, "", "file: " + x.name)); done++;
-    } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
+// Many files: say what will happen to each, let the player settle the unclear ones, then import and count every file once.
+function runMany(sample, db, files, cap, btn, out) {
+  const rows = planImports(files, replayRecords()), I = window.WHGameImport;
+  out.innerHTML = `<b>Check the files before importing</b><ul class="src gx-files">${rows.map((x, n) => `<li>${x.skip && !x.ask ? `<span>${esc(x.name)} · ${x.unchanged ? "unchanged" : "skipped"}: ${esc(x.skip)}</span>` :
+      `<label class="pip-out"><input type="checkbox" data-gx-pick="${n}"${x.skip ? "" : " checked"}> <span>${esc(x.name)}${x.skip ? " · unticked: " + esc(x.skip) : ""}</span></label>`}</li>`).join("")}</ul>
+    <button type="button" class="go sm" data-gx-start>Import</button> <span class="src">Each takes a minute or two.</span>`;
+  const start = out.querySelector("[data-gx-start]"), picks = [...out.querySelectorAll("[data-gx-pick]")];
+  const label = () => { const n = picks.filter(p => p.checked).length; start.textContent = `Import ${n} file${n === 1 ? "" : "s"}`; start.disabled = !n; };
+  out.onchange = label; label();
+  start.onclick = () => {
+    for (const x of rows) { x.outcome = x.unchanged ? "unchanged" : "skipped"; x.note = x.skip; }
+    const todo = picks.filter(p => p.checked).map(p => rows[p.dataset.gxPick]);
+    for (const p of picks) if (!p.checked) rows[p.dataset.gxPick].note ||= "you left it out";
+    importRows(todo);
+  };
+  async function importRows(todo) {
+    btn.disabled = true; extractStop = false;
+    for (const x of todo) { x.outcome = null; x.note = "waiting"; }
+    const draw = done => {
+      out.innerHTML = `<span data-gx-summary role="status">${done ? I.summary(rows) + "." : `Importing ${todo.length} file${todo.length === 1 ? "" : "s"}.`}</span> ${done ? "" : `<button type="button" class="lnk" id="gx-stop">${extractStop ? "Stopping after this file…" : "Stop after this file"}</button>`}
+        <ul class="src gx-files">${rows.map(x => `<li data-gx-outcome="${x.outcome || ""}">${esc(x.name)} · ${x.outcome ? x.outcome + (x.note ? ": " + esc(x.note) : "") : esc(x.note)}</li>`).join("")}</ul>`;
+      if (!done) $("#gx-stop").onclick = () => { extractStop = true; draw(false); };
+    };
+    draw(false);
+    const end = (x, outcome, note) => { x.outcome = outcome; x.note = note; draw(false); };
+    for (const x of todo) {
+      if (extractStop) { end(x, "skipped", "stopped before this file"); continue; }
+      x.note = "reading…"; draw(false);
+      try {
+        const text = await x.file.text();
+        const hash = await sha256(text);
+        if (replayRecords().some(g => g.source_hash === hash)) { end(x, "unchanged", "this transcript is already imported"); continue; }
+        if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { end(x, "skipped", "above the size limit for one request; split it in two"); continue; }
+        const done = await extractOne(sample, db, text, "", "file: " + x.name);
+        end(x, done.status, done.text);
+      } catch (e) { end(x, "failed", String(e.code || e.message || "unknown")); }
+    }
+    draw(true); btn.disabled = false; $("#gx-file").value = "";
+    const failed = rows.filter(x => x.outcome === "failed");
+    if (failed.length) {
+      const again = document.createElement("button");
+      again.type = "button"; again.className = "go sm"; again.dataset.gxRetry = "";
+      again.textContent = `Retry ${failed.length} failed file${failed.length === 1 ? "" : "s"}`;
+      again.onclick = () => importRows(failed);
+      out.append(again);
+    }
   }
-  out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
-  $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
 }
 async function runExtract(options = {}) {
   const selected = options.record, btn = options.button || $("#gx-go"), out = options.out || $("#gx-status");
@@ -495,7 +523,7 @@ async function runExtract(options = {}) {
   let text = $("#gx-text").value.trim();
   const f = files[0];
   if (f) text = await f.text();
-  if (f && !selected && heldOut().has(videoId(f.name))) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  if (f && !selected && heldOut(f.name)) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
   if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   if (selected && await sha256(text) !== selected.source_hash) {
     out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
@@ -504,7 +532,7 @@ async function runExtract(options = {}) {
   if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    out.textContent = await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected);
+    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected)).text;
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
@@ -551,6 +579,7 @@ window.retryTableLesson = function(game, attemptId) {
   });
   const target = source && actionAtPin(WHGameStepper.steps(source),pin);
   if (!source || target < 1) return "Restore the original replay backup in Games to retry this decision.";
+  if (!replayTools(source,true,() => window.retryTableLesson(game,attemptId))) return "Opening the replay…";
   if (!openReplay(source,true,target,pin.mapRevision))
     return "Restore the saved map revision in Games to retry this decision.";
   if ($("#v-predict") && location.hash !== "#games") {
@@ -606,6 +635,7 @@ window.courseReplay = function(game,faction,skill) {
       if (!source) return false;
       const state = mapReviews.session(source);
       if (state.versions().length > 1 || state.current.id !== pin || !state.pinned(pin)) return false;
+      if (!replayTools(source,true,open)) return true; // opens by itself once the viewer is here
       return !!openReplay(source,true,undefined,pin,undefined,true,side,skill);
     };
     if (!seen) return open;
@@ -632,7 +662,39 @@ function missingPracticeBoards(games) {
     for (const b of WHRecord.branches?.(game) || []) check(b.ref);
     for (const a of WHRecord.attempts?.(game) || []) if (a.replay?.guide) check(a.replay);
   }
+  for (const g of games) for (const pin of WHRecord.replayBookmarks?.(WHGameRecord.identity(g).revisionId) || []) check({...WHGameRecord.identity(g), ...pin});
   return missing;
+}
+// Where each replay was left, by revision, on this device. The page shows the move number only.
+const PLACE_KEY = "wh-replay-progress-v1";
+function replayPlaces() { try { const v = JSON.parse(localStorage.getItem(PLACE_KEY)); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } }
+function savePlace(revisionId, place) {
+  const all = Object.entries({...replayPlaces(), [revisionId]: {...place, at: Date.now()}}).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0)).slice(0, 200);
+  try { localStorage.setItem(PLACE_KEY, JSON.stringify(Object.fromEntries(all))); } catch (e) { /* this visit only */ }
+}
+// The step to resume at, or why it can't be reached any more. Never says how the game went.
+function resumeAt(g, list) {
+  const p = replayPlaces()[WHGameRecord.identity(g).revisionId];
+  if (!p || typeof p.eventId !== "string") return null;
+  const step = list.findIndex(s => s.eventId === p.eventId);
+  if (step < 1 || !mapReviews.has(WHGameRecord.identity(g), p.mapRevision)) return {missing: true};
+  return {step, mapRevision: p.mapRevision, done: step === list.length - 1};
+}
+// Opening a replay needs its viewer, and studying a transcript needs the video tools. True when both are here;
+// otherwise they load and `again` runs afterwards.
+const replayTools = (g, practice, again) => typeof WHReplayTools === "undefined" ||
+  WHReplayTools.need(practice || g?.simulation ? ["viewer"] : ["viewer", "frames"], again);
+const REPLAY_FILTER = {game: "", army: "", mission: "", source: ""};
+const replayMissions = g => [...new Set([g.missions?.A, g.missions?.B].filter(Boolean))].join(" / ");
+function filterReplays(el, facts) {
+  let shown = 0;
+  for (const card of el.querySelectorAll("[data-replay-card]")) {
+    const d = facts[card.dataset.replayCard];
+    card.hidden = Object.entries(REPLAY_FILTER).some(([k, v]) => v && ![].concat(d[k]).includes(v));
+    if (!card.hidden) shown++;
+  }
+  const none = el.querySelector("[data-replay-none]");
+  if (none) none.hidden = shown > 0;
 }
 function replayMenu() {
   const el = $("#replay-menu");
@@ -653,10 +715,27 @@ function replayMenu() {
     const at = actionAtPin(steps[n],b.ref);
     return at > 0 ? "before action "+at : "missing step";
   }
-  el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
-    `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
-      <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
-      <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
+  const facts = games.map(g => ({game: g.game === "aos" ? "Age of Sigmar" : "40K", army: [g.armies?.A?.faction || "A", g.armies?.B?.faction || "B"],
+    mission: replayMissions(g) || "Not stated", source: g.simulation ? "VTT simulation" : "Transcript"}));
+  // Revisions of one game sit together, newest first; a game's place in the list is that of its newest revision.
+  const groups = new Map();
+  games.forEach((g,n) => { const id = WHGameRecord.identity(g).gameId; groups.set(id,[...(groups.get(id) || []),n]); });
+  const picker = (key,label) => {
+    const all = [...new Set(facts.flatMap(f => f[key]))].sort((a,b) => a.localeCompare(b));
+    if (REPLAY_FILTER[key] && !all.includes(REPLAY_FILTER[key])) REPLAY_FILTER[key] = "";
+    return `<label>${label}<select data-replay-filter="${key}"><option value="">All</option>${all.map(v => `<option${v === REPLAY_FILTER[key] ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
+  };
+  const place = (g,n) => {
+    const r = resumeAt(g,steps[n]);
+    if (!r) return "";
+    if (r.missing) return `<p class="src" data-resume-missing>The place you left off belongs to a map or move that isn't here any more. Study on the map starts again from deployment.</p>`;
+    return r.done ? '<p class="src">You reached the end of this one.</p>' : `<button type="button" class="go sm" data-resume data-study-game="${n}">Resume at move ${r.step+1}</button>`;
+  };
+  const when = g => /^\d{4}-\d\d-\d\d$/.test(g.date || "") ? "played " + g.date : g.extracted ? "imported " + String(g.extracted).slice(0,10) : "date not stated";
+  const card = (g,n) =>
+    `<b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
+      <p class="src">${[facts[n].game,facts[n].source,replayMissions(g),g.layout,when(g),"version " + WHGameRecord.identity(g).revisionId.replace(/^rev-/,"").replace(/-/g,"").slice(0,8)].filter(Boolean).map(esc).join(" · ")}</p>
+      <div class="coach-bar">${place(g,n)}<button type="button" class="${/data-resume /.test(place(g,n)) ? "lnk" : "go sm"}" data-study-game="${n}">Study on the map</button>
       ${window.WHGameGuide && steps[n].length > 1 ? `<button type="button" class="lnk" data-guide-game="${n}">Guided practice</button>` : ""}
       ${steps[n].length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}${typeof WHSavedItems !== "undefined" && !GAMES.includes(g) ? WHSavedItems.button("local", WHGameRecord.identity(g).revisionId, `${g.armies?.A?.faction || "A"} vs ${g.armies?.B?.faction || "B"}`) : ""}</div>
       ${sessions[n].length ? `<details><summary>Session reviews (${sessions[n].length})</summary>
@@ -682,7 +761,17 @@ function replayMenu() {
           const destination = to?.pos?.map(value => value + "″").join(", ") || to?.region?.replace("-", " ");
           const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
-        }).join("")}</details>` : ""}</div>`).join("") : "";
+        }).join("")}</details>` : ""}`;
+  el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' +
+    (groups.size > 1 ? `<div class="replay-filters">${picker("game","System")}${picker("army","Army")}${picker("mission","Mission")}${picker("source","Source")}</div><p class="empty" data-replay-none hidden>No replay matches these filters.</p>` : "") +
+    [...groups.values()].map(([n,...older]) => `<div class="card" data-replay-card="${n}">${card(games[n],n)}
+      ${older.length ? `<details><summary>Earlier versions of this game (${older.length})</summary>${older.map(m => `<div class="replay-older">${card(games[m],m)}</div>`).join("")}</details>` : ""}</div>`).join("") : "";
+  if (groups.size < 2) for (const k of Object.keys(REPLAY_FILTER)) REPLAY_FILTER[k] = "";
+  filterReplays(el, facts);
+  el.onchange = e => {
+    const key = e.target.dataset?.replayFilter;
+    if (key) { REPLAY_FILTER[key] = e.target.value; filterReplays(el, facts); }
+  };
   const missing = missingPracticeBoards(games);
   if (missing) {
     const notice = document.createElement("p");
@@ -702,6 +791,11 @@ function replayMenu() {
     el.prepend(notice);
   }
   el.onclick = e => {
+    const opener = e.target.closest("[data-guide-game],[data-study-game],[data-try-game]");
+    if (opener && !opener.hasAttribute("data-detour-remove")) {
+      const d = opener.dataset, g = games[d.guideGame ?? d.studyGame ?? d.tryGame];
+      if (!replayTools(g,d.studyGame === undefined,() => el.onclick({target:e.target}))) return;
+    }
     const guided = e.target.closest("[data-guide-game]");
     if (guided) {
       const n = guided.dataset.guideGame;
@@ -712,6 +806,12 @@ function replayMenu() {
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
     const n = b.dataset.studyGame ?? b.dataset.tryGame;
+    if (b.hasAttribute("data-resume")) {
+      const r = resumeAt(games[n],steps[n]);
+      if (r && !r.missing && openReplay(games[n],false,undefined,r.mapRevision)) activeReplay.go(r.step);
+      else openReplay(games[n]);
+      return;
+    }
     const sequence = sequences[n][b.dataset.retrySequence];
     const comparison = sequence || comparisons[n][b.dataset.retryMove];
     if (comparison) {
@@ -752,6 +852,7 @@ function closeReplay() {
 }
 function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide,guideSkill) {
   if (!g || !mapReviews || benchmarkMode()) return;
+  if (!replayTools(g,practice,() => openReplay(g,practice,target,mapRevision,branch,guide,guideSide,guideSkill))) return;
   const host = $("#replay-open"), review = mapReviews.session(g);
   if (mapRevision && !review.pinned(mapRevision)) {
     $("#gx-restore-status").textContent = "That saved map is missing. Restore the backup for this revision."; return;
@@ -787,7 +888,8 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
     practice,target,review,branch,guide,guideSide,guideSkill,
-    study:(step,pin) => { if (openReplay(g,false,undefined,pin)) activeReplay.go(step); },
+    progress:p => savePlace(WHGameRecord.identity(g).revisionId,p),
+    study:function study(step,pin) { if (replayTools(g,false,() => study(step,pin)) && openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });
   if (!practice) host.querySelector(".pip-stepper")?.focus({preventScroll:true});
@@ -806,8 +908,11 @@ async function restoreReplay(e) {
       const existing = replayRecords().find(g => WHGameRecord.identity(g).revisionId === game.revisionId);
       out.textContent = existing ? "This VTT simulation is already available." : "Imported VTT simulation. " + mapReviews.remember(game);
     } else {
-      const {message} = await mapReviews.restore(text);
-      out.textContent = "Restored. " + message;
+      const {record,message} = await mapReviews.restore(text), ref = WHGameRecord.identity(record), list = WHGameStepper.steps(record);
+      const pins = window.WHRecord?.replayBookmarks?.(ref.revisionId) || [];
+      const lost = pins.filter(p => !mapReviews.has(ref,p.mapRevision) || actionAtPin(list,p) < 1).length;
+      out.textContent = "Restored. " + message + (pins.length ? lost ? ` ${lost} of ${pins.length} bookmarks need a map this backup doesn't hold. Export the replay again from the device where they were made.` :
+        ` All ${pins.length} bookmark${pins.length === 1 ? " opens" : "s open"} on the right map.` : "");
     }
     renderGames();
   } catch (err) { out.textContent = "Import failed. " + err.message; }
@@ -826,7 +931,7 @@ function renderGames() {
       <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
-      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${g.round_vp.map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${Object.entries(byR).map(([r, es]) => `<h3>${r === "0" ? "Deployment" : "Round " + esc(r)}</h3><ul class="ev">${es.map(e => `<li class="${e.side === "B" ? "b" : "a"}"><span class="src">${esc(e.phase || "")}${e.ts ? " · " + esc(e.ts) : ""}</span> <b>${esc(e.unit || "")}</b> ${esc(e.event || "")}${e.result ? ` — ${esc(e.result)}` : ""}</li>`).join("")}</ul>`).join("")}
       ${(g.destroyed || []).length ? `<b>Units destroyed</b><ul class="plan">${g.destroyed.map(d => `<li>R${esc(d.round ?? "?")}: ${esc(d.unit)} (${esc(d.side === "B" ? B.faction || "B" : A.faction || "A")})${d.by ? " by " + esc(d.by) : ""}</li>`).join("")}</ul>` : ""}
       <p class="src">Source: ${esc(g.source || "—")} · result: ${esc(fin.note || "—")}</p></details>
@@ -869,14 +974,20 @@ function renderLedger() {
   $("#lcal").innerHTML = st.bins.map(b => `<tr><td>${Math.round(b.lo * 100)}–${Math.min(100, Math.round(b.hi * 100))}%</td><td class="num">${b.n}</td><td class="num">${b.pred != null ? pct(b.pred) : "—"}</td><td class="num">${b.obs != null ? pct(b.obs) : "—"}</td></tr>`).join("");
   $("#lsmall").hidden = n >= 30;
   renderWinnerCompare();
-  const gopts = `<option value="">Choose a game record…</option>` + GAMES.map(g => `<option value="${esc(g.id)}">${esc(g.title || g.id)}</option>`).join("");
+  const FL = WHForecastLedger, recorded = replayRecords();
+  // only records of this pairing in this system can grade a forecast
+  const gopts = f => { const c = FL.candidates(f, recorded); return `<option value="">${c.length ? "Choose a game record…" : "No record of this pairing yet"}</option>` + c.map(({g, map}) => { const ref = WHGameRecord.identity(g); return `<option value="${esc(ref.revisionId)}" data-map="${map}">${esc(FL.gameLabel(g, ref) + (map === "reversed" ? " · sides reversed" : ""))}</option>`; }).join(""); };
+  const outcomeOpts = f => [["", "not recorded"], ["A", (f.setup?.fa || "Army A") + " (A) won"], ["draw", "draw"], ["B", (f.setup?.fb || "Army B") + " (B) won"]].map(([v, t]) => `<option value="${v}"${(GRADES[f.id]?.outcome?.result || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const gradedBy = f => { const r = GRADES[f.id]?.record; if (!r) return ""; const now = recorded.filter(g => WHGameRecord.identity(g).gameId === r.gameId), here = now.some(g => WHGameRecord.identity(g).revisionId === r.revisionId);
+    return `<p class="src" data-graded-by>Graded against ${esc(r.label || r.revisionId)}${r.reversed ? " · sides reversed" : ""}.${now.length > (here ? 1 : 0) ? " Another revision of this game exists; these grades still belong to the one named here." : here ? "" : " That record is no longer in Games."}</p>`; };
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
     const s = f.setup || {}, fc = f.forecast || {};
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
       <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}${typeof WHSavedItems !== "undefined" && WHSavedItems.canRemove("forecasts", f.id) ? WHSavedItems.button("forecasts", f.id, f.id) : ""}
-      <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts}</select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
+      <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts(f)}</select><select data-gm="${esc(f.id)}" aria-label="Which side of the record is Army A" hidden><option value="">Mirror match: which side is Army A?</option><option value="same">Army A is the record's side A</option><option value="reversed">Army A is the record's side B</option></select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
+      <label style="margin-top:10px">Result of the game<select data-outcome="${esc(f.id)}">${outcomeOpts(f)}</select></label>${GRADES[f.id]?.outcome?.by ? `<span class="src">set by ${esc(GRADES[f.id].outcome.by)}</span>` : ""}${gradedBy(f)}
       <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
       ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
         return `<tr><td>${esc(p.id)}</td><td>${esc(p.statement)}${p.calc_note ? `<div class="src">${esc(p.calc_note)}</div>` : ""}</td>
@@ -885,49 +996,47 @@ function renderLedger() {
         <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
   }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
   document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
+  document.querySelectorAll("[data-outcome]").forEach(sel => sel.addEventListener("change", () => saveGrade(sel.dataset.outcome, {}, {outcome: sel.value ? {result: sel.value, by: "you", at: new Date().toISOString()} : null})));
+  document.querySelectorAll("[data-g]").forEach(sel => sel.addEventListener("change", () => { document.querySelector(`[data-gm="${sel.dataset.g}"]`).hidden = sel.selectedOptions[0]?.dataset.map !== "mirror"; }));
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
   document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", () => openForecast(b.dataset.open)));
   if (typeof renderSimChecks === "function") renderSimChecks();
 }
-function winnerOutcomes() { // actual result of each locked forecast whose winner prediction has been graded
-  const out = [];
-  for (const f of FORECASTS) {
-    const fc = f.forecast || {}; if (fc.p_a == null || !fc.winner) continue;
-    const wp = (f.predictions || []).find(p => p.type === "winner") || (f.predictions || []).find(p => /\bwin(s|ner)?\b/i.test(p.statement || ""));
-    const g = wp && gradeOf(f.id, wp.id); if (!g || !["hit", "miss"].includes(g.outcome)) continue;
-    const aWon = (fc.winner === "A") === (g.outcome === "hit") ? 1 : 0;
-    out.push({f, aWon, pip: fc.source === "Pip, list-adjusted" ? fc.p_a : null, data: f.forecast_data ? f.forecast_data.p_a : (fc.source === "data model" ? fc.p_a : null), list: f.forecast_list ? f.forecast_list.p_a : null});
-  }
-  return out;
-}
+// Winner forecasts compared on the games whose outcome (A, draw or B) is recorded: forecast_ledger.js
 function renderWinnerCompare() {
   const el = $("#lwin"); if (!el) return;
-  const rows = winnerOutcomes(), both = rows.filter(r => r.pip != null && r.data != null);
-  const br = (a, k) => a.length ? (a.reduce((t, r) => t + (r[k] - r.aWon) ** 2, 0) / a.length) : null;
-  const right = (a, k) => a.filter(r => (r[k] >= 0.5) === !!r.aWon).length;
-  el.innerHTML = both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked winner</th><th class="num">Brier</th></tr></thead><tbody>
-    <tr><td>Tournament data only</td><td class="num">${both.length}</td><td class="num">${right(both, "data")} / ${both.length}</td><td class="num">${br(both, "data").toFixed(3)}</td></tr>
-    <tr><td>Pip, adjusted for the lists</td><td class="num">${both.length}</td><td class="num">${right(both, "pip")} / ${both.length}</td><td class="num">${br(both, "pip").toFixed(3)}</td></tr>
-    ${both.filter(r => r.list != null).length ? (() => { const L = both.filter(r => r.list != null); return `<tr><td>Page list estimate</td><td class="num">${L.length}</td><td class="num">${right(L, "list")} / ${L.length}</td><td class="num">${br(L, "list").toFixed(3)}</td></tr>`; })() : ""}</tbody></table>
-    <p class="src">Lower Brier is better. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
-    : `<p class="empty">No graded games with both forecasts yet. Each new locked forecast stores both; once its winner prediction is graded it shows up here.</p>`;
+  const L = WHForecastLedger, {rows, old} = L.outcomes(FORECASTS, GRADES), both = rows.filter(r => r.pip && r.data);
+  const row = (label, key) => { const t = L.tally(both, key); return `<tr><td>${label}</td><td class="num">${t.n}</td><td class="num">${t.right} / ${t.n}</td><td class="num">${t.score.toFixed(2)}</td></tr>`; };
+  const left = old.length ? `<p class="src">${old.length} older grade${old.length === 1 ? "" : "s"} left out: ${old.length === 1 ? "it says" : "they say"} only whether the pick was right, which can't tell a draw from a loss. Set the game's result on the forecast to include ${old.length === 1 ? "it" : "them"}.</p>` : "";
+  el.innerHTML = (both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked result</th><th class="num">Brier</th></tr></thead><tbody>
+    ${row("Tournament data only", "data")}${row("Pip, adjusted for the lists", "pip")}</tbody></table>
+    <p class="src">The pick is the likeliest of win, draw and loss. This Brier score covers all three: 0 is perfect, 0.67 is a third each, 2 is certain and wrong. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
+    : `<p class="empty">No game with both forecasts has its result recorded yet. Set "Result of the game" on a locked forecast and it shows up here.</p>`) + left;
 }
-async function saveGrade(fid, items) {
+// extra: {outcome, record} fields kept beside the graded items
+async function saveGrade(fid, items, extra = {}) {
   const db = await DBP; if (!db) return;
   const cur = GRADES[fid] || {forecast: fid, items: {}};
-  const next = {forecast: fid, items: {...cur.items}, updated: new Date().toISOString()};
+  const next = {...cur, ...extra, forecast: fid, items: {...cur.items}, updated: new Date().toISOString()};
+  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
   for (const [k, v] of Object.entries(items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at: new Date().toISOString()}; }
   GRADES[fid] = next; renderLedger();
   try { await db.doc("grades/" + fid).set(next); } catch (e) { const el = document.querySelector(`[data-gs="${fid}"]`); if (el) el.textContent = "Couldn't save grade (" + (e.code || e.message) + ")."; }
 }
 async function gradeWithClaude(fid) {
-  const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value, g = GAMES.find(x => x.id === gid);
+  const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value;
+  const g = gid && replayRecords().find(x => WHGameRecord.identity(x).revisionId === gid), map = g && WHForecastLedger.mapping(f, g);
   const msg = document.querySelector(`[data-gs="${fid}"]`);
   if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
+  if (!map) { msg.textContent = "That record is a different system or pairing, so it can't grade this forecast."; return; }
+  const side = map === "mirror" ? document.querySelector(`[data-gm="${fid}"]`).value : map;
+  if (!side) { msg.textContent = "Both armies are " + (f.setup?.fa || "the same") + ". Say which side of the record is Army A first."; return; }
+  const reversed = side === "reversed", ref = WHGameRecord.identity(g), mark = {};
+  gradeWithClaude.run = {...gradeWithClaude.run, [fid]: mark};
   const sample = await askFor(); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
   msg.textContent = "Grading each prediction against the game record…";
   const rec = {...g}; delete rec.id;
-  const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}; in the record, sides are named by faction, so match by faction.
+  const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}, which is side ${reversed ? "B" : "A"} of the record. Army B in the forecast is ${f.setup?.fb}, which is side ${reversed ? "A" : "B"} of the record.
 
 PREDICTIONS:
 ${JSON.stringify((f.predictions || []).map(p => ({id: p.id, statement: p.statement, success: p.success, failure: p.failure, deadline: p.deadline})))}
@@ -939,8 +1048,11 @@ Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untes
   try {
     const j = await sample.json(prompt, {modelTier: "complex", cache: false});
     const items = {};
-    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by: "Claude vs " + (g.title || gid)}; }
-    await saveGrade(fid, items);
+    for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by: "Claude vs " + (g.title || gid), revisionId: ref.revisionId}; }
+    if (gradeWithClaude.run[fid] !== mark) return; // a newer run replaced this one
+    const result = WHForecastLedger.resultFrom(g, reversed), keep = GRADES[fid]?.outcome?.by === "you";
+    await saveGrade(fid, items, {record: {...ref, id: g.id || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
+      ...(result && !keep ? {outcome: {result, by: "the record's verified result", revisionId: ref.revisionId, at: new Date().toISOString()}} : {})});
     msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
 }
@@ -1065,4 +1177,6 @@ function initApp2() {
   $("#gx-go").addEventListener("click", () => runExtract());
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();
+  // Someone with saved replays will probably open one: fetch the viewer once the page is quiet, but never the video tools.
+  setTimeout(() => { if (typeof WHReplayTools !== "undefined" && mapReviews && replayRecords().length) WHReplayTools.ahead(); }, 6000);
 }

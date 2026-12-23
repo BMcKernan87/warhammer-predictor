@@ -175,7 +175,16 @@ function viewer(t) {
     "game_camera","game_decision","game_stepper","coach_record","practice","replay_practice","reasoning","decision_critique"])
     w.eval(fs.readFileSync(path.join(__dirname,"../../web",name+".js"),"utf8"));
   return {w,$,select:id => $('button[data-game-map-unit="'+id+'"]').click(),
-    render:(g,options) => w.WHGameStepper.render($("main"),g,options)};
+    // Jumping to a step while guessing asks for the unseen moves first, so skip them the way a player would.
+    render:(g,options) => {
+      const s = w.WHGameStepper.render($("main"),g,options), go = s.go;
+      return Object.assign(s,{go(to) {
+        go(to);
+        if (["next","prev"].includes(to) || s.pending() === null) return;
+        const leap = $("[data-step-leap-go]");
+        (leap.hidden ? $("[data-step-skip]") : leap).click();
+      }});
+    }};
 }
 
 for (const game of ["40k","aos"]) {

@@ -39,7 +39,7 @@ async function test(width) {
     refreshMatches:async()=>{},render:()=>w.syncReplayPractice(),matchKey:s=>JSON.stringify(s),missionStatus:()=>missionCalls++,
     WHMarkdown:{html:x=>x},DOMPurify:{sanitize:x=>x},marked:{parse:x=>x}
   });
-  for(const f of ["move_candidates.js","engagement.js","replay_practice.js","practice.js"])w.eval(read(f));
+  for(const f of ["game_stepper.js","forecast_ledger.js","move_candidates.js","engagement.js","replay_practice.js","practice.js"])w.eval(read(f));
   w.eval(read("app2.js")+`
     window.testHooks={openForecast,lockForecast,initApp2,syncReplayPractice,
       getPlan:()=>PLAN, initPlan:p=>{PLAN=p;buildItems();}, forecasts:rows=>FORECASTS=rows,

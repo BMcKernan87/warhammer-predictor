@@ -46,6 +46,8 @@ async function open(o = {}) {
     if (src?.startsWith("https:")) continue;
     const s = d.createElement("script"); s.textContent = src ? web(src) : inline.replace("boot().catch(", "window.ready = boot().catch("); d.body.appendChild(s);
   }
+  // jsdom fetches no scripts, so files the page loads later are read from disk. o.tools can stand in for the network.
+  if (w.WHReplayTools) w.WHReplayTools.insert = async src => { await o.tools?.(src); const s = d.createElement("script"); s.textContent = web(src); d.head.appendChild(s); };
   for (const p of PANELS) if (!(o.keep || []).includes(p)) w[p] = () => {};
   await w.ready;
   const wait = (ms = 0) => new Promise(ok => w.setTimeout(ok, ms));
