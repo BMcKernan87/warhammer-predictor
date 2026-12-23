@@ -201,3 +201,21 @@ test("forward jumps protect the next answer, preserve drafts on cancel and skip 
   assert.equal(ui.at(),5);assert.equal(ui.tally().tried,0);
   assert.match(q("main").textContent,/fight back/);
 });
+
+test("duplicate, disputed and partial round scores stay scoped to the revealed rounds",t=>{
+  const row={round:1,a:5,b:1};
+  const record={...g,round_vp:[row,row,{round:2,a:6,b:1},{round:2,a:9,b:1}]};
+  const steps=S.steps(record);
+  const {vp}=S.known(record,steps,4);
+  assert.deepEqual(vp,{a:5,b:1,rounds:1,partial:false});
+  assert.deepEqual(S.known(record,steps,5).vp,{a:5,b:2,rounds:2,partial:true,conflicts:[2]});
+  const {window:w}=new JSDOM("<main></main>",{runScripts:"outside-only"});
+  t.after(()=>w.close());
+  w.eval(fs.readFileSync(path.join(__dirname,"../../web/game_stepper.js"),"utf8"));
+  const el=w.document.querySelector("main");
+  const ui=w.WHGameStepper.render(el,{...record,round_vp:[{round:1,a:5,b:null},...record.round_vp.slice(2)]});
+  ui.go(4);
+  assert.match(el.textContent,/Necrons 5 · Orks — after 1 round/);
+  assert.doesNotMatch(el.textContent,/conflicting scores/);
+  ui.go("last");assert.match(el.textContent,/Review conflicting scores for round 2/);
+});

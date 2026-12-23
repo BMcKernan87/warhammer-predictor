@@ -44,19 +44,39 @@
         spatial: e.spatial && typeof e.spatial === "object" ? e.spatial : null,...resourceSnapshot(e)});
     return out;
   }
+  // Keep the original evidence intact. Two mentions of the same round
+  // are corroboration, never extra points. A dispute affects only that side.
+  function roundScores(g, through = () => true) {
+    const rows = new Map();
+    for (const raw of Array.isArray(g?.round_vp) ? g.round_vp : []) {
+      const n = int(raw?.round);
+      if (!Number.isSafeInteger(n) || n < 1 || !through(n)) continue;
+      if (!rows.has(n)) rows.set(n,{a:new Set(),b:new Set()});
+      for (const side of ["a","b"]) {
+        const value = raw[side];
+        if ((typeof value === "number" || (typeof value === "string" && value.trim())) &&
+            Number.isFinite(+value)) rows.get(n)[side].add(+value);
+      }
+    }
+    const unique = values => values.size===1 ? [...values][0] : null;
+    return [...rows].sort(([x],[y]) => x-y).map(([round,{a,b}]) => ({
+      round,a:unique(a),b:unique(b),conflict:a.size>1 || b.size>1
+    }));
+  }
   // What is known when step i is on screen: scores of completed rounds and units
   // destroyed in completed rounds. The final result only at the last step.
   function known(g, list, i) {
     const s = list[i], last = i === list.length - 1, round = s.round;
     const done = r => last || (Number.isInteger(r) && r >= 0 && r < round);
-    const vp = {a: 0, b: 0, rounds: 0, partial: false};
-    for (const r of Array.isArray(g?.round_vp) ? g.round_vp : []) {
-      const n = int(r?.round);
-      if (!done(n)) continue;
-      const a = num(r.a), b = num(r.b);
-      if (a === null || b === null) { vp.partial = true; continue; }
-      vp.a += a; vp.b += b; vp.rounds++;
+    const totals = roundScores(g,done);
+    const vp = {a:0,b:0,rounds:totals.length,partial:false};
+    for (const side of ["a","b"]) {
+      const values = totals.map(row => row[side]).filter(v => v!==null);
+      if (values.length < totals.length) vp.partial = true;
+      vp[side] = totals.length && !values.length ? null : values.reduce((a,b)=>a+b,0);
     }
+    const conflicts = totals.filter(row => row.conflict).map(row => row.round);
+    if (conflicts.length) vp.conflicts = conflicts;
     const destroyed = (Array.isArray(g?.destroyed) ? g.destroyed : []).filter(d => d && side(d.side) && str(d.unit) && done(int(d.round)))
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
     if (s.score) Object.assign(vp,{...s.score,snapshot:true,partial:false});
@@ -258,11 +278,12 @@
     }
     function knownHTML(k) {
       const s = list[i];
-      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} at this step` : k.vp.rounds ? `${esc(names.A)} ${k.vp.a} · ${esc(names.B)} ${k.vp.b} after ${k.vp.rounds} round${k.vp.rounds === 1 ? "" : "s"}${k.vp.partial ? " (some rounds not stated)" : ""}` : "No completed round scores yet";
+      const vp = k.vp.snapshot ? `Simulation · ${esc(names.A)} ${k.vp.a ?? "—"} · ${esc(names.B)} ${k.vp.b ?? "—"} at this step` : k.vp.rounds ? `${esc(names.A)} ${k.vp.a ?? "—"} · ${esc(names.B)} ${k.vp.b ?? "—"} after ${k.vp.rounds} round${k.vp.rounds === 1 ? "" : "s"}${k.vp.partial ? " (partial totals · — means unknown)" : ""}` : "No completed round scores yet";
+      const review = k.vp.conflicts ? " · Review conflicting scores for round "+k.vp.conflicts.join(", ")+". Disputed points excluded." : "";
       const lost = k.destroyed.length ? k.destroyed.map(d => `${esc(d.unit)} (${who(d.side)}, round ${d.round ?? "?"})`).join(" · ") : "None yet";
       const fin = k.final ? `<p><b>Result</b> · ${k.final.a !== null ? esc(names.A) + " " + k.final.a + " · " + esc(names.B) + " " + k.final.b : "Final score not stated"}${k.final.winner ? " · winner " + (k.final.winner === "draw" ? "draw" : who(k.final.winner)) : ""}${k.final.verified ? "" : " (unverified)"}${k.final.note ? " · " + esc(k.final.note) : ""}</p>` : "";
       const t = tally.tried ? `<p class="src">Your guesses · unit right ${tally.unit} of ${tally.tried}. The players' move is not always the best one.</p>` : "";
-      return `<p class="src">Move ${i + 1}${guide && practice ? "" : " of "+list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
+      return `<p class="src">Move ${i + 1}${guide && practice ? "" : " of "+list.length}${s.round ? " · round " + s.round : ""}</p><p><b>Score</b> · ${vp}${review}</p>${k.vp.snapshot ? "" : `<p><b>Destroyed in earlier rounds</b> · ${lost}</p>`}${fin}${t}`;
     }
     function openInspector() {
       stop();
@@ -663,7 +684,7 @@
     return {steps:list, stop, retryMove, retrySequence, retryDetour, destroy() { destroyed = true; stop(); camera?.destroy(); editorUI?.destroy(); frameReview?.clear(); },
       refresh() { if (!practice && !destroyed) drawMap(); }, go, at: () => i, pending: () => pending, tally: () => ({...tally})};
   }
-  const api = {steps, known, units, matches, view, reference, decisions, render};
+  const api = {steps, roundScores, known, units, matches, view, reference, decisions, render};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHGameStepper = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
