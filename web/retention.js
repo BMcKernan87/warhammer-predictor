@@ -53,9 +53,11 @@
     }
     return out.sort((a, b) => (a.wasOk - b.wasOk) || (b.overdue - a.overdue) || (a.first - b.first)).slice(0, limit);
   }
-  function calibration(attempts) {
+  const exposure = a => a.retry || ["retry","familiar","viewed"].includes(a.seen) ? "repeat"
+    : a.seen === "new" && !a.legacy ? "new" : "unknown";
+  function calibration(attempts, group = "all") {
     return [50, 75, 90].map(level => {
-      const rows = attempts.filter(a => usable(a) && a.confidence === level);
+      const rows = attempts.filter(a => usable(a) && a.confidence === level && (group === "all" || exposure(a) === group));
       return {level, n: rows.length, ok: rows.filter(a => a.ok).length};
     });
   }
@@ -70,12 +72,14 @@
   }
   const pct = (k, n) => (n ? Math.round(k / n * 100) + "%" : "–");
   function html(attempts, now = Date.now()) {
-    const r = revisits(attempts), cal = calibration(attempts), wk = weekly(attempts, now);
+    const r = revisits(attempts), cal = [["new","New positions"],["repeat","Repeats and retries"],["unknown","Unknown exposure"]], wk = weekly(attempts, now);
     if (!attempts.some(usable)) return "";
     return '<details class="pip-retention" data-retention><summary>Retention</summary>' +
       '<table class="pip-table"><thead><tr><th scope="col">Came back after</th><th scope="col">Positions</th><th scope="col">First answer right</th><th scope="col">Answer after the gap right</th></tr></thead><tbody>' +
       r.map(x => '<tr><th scope="row">' + x.days + ' days</th><td>' + x.n + '</td><td>' + pct(x.firstOk, x.n) + '</td><td>' + pct(x.laterOk, x.n) + '</td></tr>').join("") +
-      '</tbody></table><p><b>Confidence against correctness</b> · ' + cal.map(c => c.level + '% said: ' + (c.n ? c.ok + ' of ' + c.n + ' right (' + pct(c.ok, c.n) + ')' : 'none')).join(' · ') + '</p>' +
+      '</tbody></table><p><b>Confidence against correctness</b></p>' +
+      cal.map(([group,label])=>'<p data-confidence-group="'+group+'"><b>'+label+'</b> · ' +
+        calibration(attempts,group).map(c => c.level + '% said: ' + (c.n ? c.ok + ' of ' + c.n + ' right (' + pct(c.ok, c.n) + ')' : 'none')).join(' · ') + '</p>').join("") +
       '<p><b>First answers on positions new to you, by week</b> · ' + wk.map(w => pct(w.ok, w.n) + ' of ' + w.n).join(' → ') + '</p>' +
       '<p class="src">Counts from your own record. Small numbers move a lot; these describe your answers, not your play.</p></details>';
   }

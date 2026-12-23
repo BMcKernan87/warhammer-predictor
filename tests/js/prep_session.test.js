@@ -22,9 +22,9 @@ test("practice picks three in the plan's skills, one per skill, unseen first", (
 test("a finished session becomes a complete playbook and battle card", () => {
   const d = {opponentId: "p40-reserves", mission: "Take and Hold", keyUnits: ["Paladin Squad", "Nemesis Dreadknight"],
     theirPlan: "Teleport onto my back marker", threats: "Dreadknight threatens my Immortals", firstOpen: "Screen wide", secondOpen: "Hide deep",
-    contingency: "Wraiths take the centre", plan: "Hold two, deny one"};
+    contingency: "Wraiths take the centre", factsVerified: true, plan: "Hold two, deny one"};
   assert.deepEqual(PS.missing(d), []);
-  assert.deepEqual(PS.missing({}), ["an opponent", "your plan", "both deployments", "a contingency"]);
+  assert.deepEqual(PS.missing({}), ["an opponent", "your plan", "both turn-order openings", "their reply in each branch", "a failure plan", "verification of the facts"]);
   const pb = PS.toPlaybook(d, "40k", {id: "army-1", v: 2});
   assert.equal(pb.opponent, "Reserves and deep strike · Grey Knights");
   assert.equal(pb.firstReply, "Teleport onto my back marker");
@@ -41,7 +41,7 @@ test("a finished session becomes a complete playbook and battle card", () => {
   assert.match(card, /THEY THREATEN: Dreadknight threatens my Immortals/);
 });
 
-test("the flow walks eight steps and saves only when complete", () => {
+test("the flow walks eight steps and requires a plan before saving a draft", () => {
   const dom = new JSDOM('<div id="h"></div>'), doc = dom.window.document;
   global.WHPortfolio = PF;
   try {
@@ -73,4 +73,37 @@ test("the flow walks eight steps and saves only when complete", () => {
     assert.equal(saved[0].keyUnits.length, 3, "at most three key units");
     assert.equal(saved[0].plan, "Hold two");
   } finally { delete global.WHPortfolio; }
+});
+
+test("92 · a preset owns its selected units after leaving manual input and going back", () => {
+  const host = new JSDOM('<div></div>').window.document.querySelector("div");
+  const state = PS.mount(host, {game:"40k", branches: PR.BRANCH["40k"], items, seen:new Set()}, {});
+  const click = key => host.querySelector("[data-ps-" + key + "]").click();
+  click("next"); click("next");
+  host.querySelector('[data-ps="keyText"]').value = "Manual, Old";
+  click("back"); click("back");
+  host.querySelector('[data-ps="opponentId"]').value = "p40-reserves";
+  click("next"); click("next");
+  const chosen = [...host.querySelectorAll("[data-ps-key]")].slice(0,2);
+  for (const b of chosen) b.checked = true;
+  click("next"); click("next"); click("back"); click("back");
+  assert.deepEqual([...host.querySelectorAll("[data-ps-key]:checked")].map(x=>x.value), chosen.map(x=>x.value));
+  for(let i=0;i<5;i++) click("next");
+  assert.equal(PS.toPlaybook(state.d, "40k").keyUnits, chosen.map(x=>x.value).join(", "));
+});
+
+test("93 · the guided check, saved draft and ready card agree on replies and verification", () => {
+  const host = new JSDOM('<div></div>').window.document.querySelector("div");
+  const s = W.create({storage:null}); s.init();
+  const d = {opponent:"Necrons", plan:"Stage", firstOpen:"Hide", secondOpen:"Wait", theirPlan:"Advance", contingency:"Retreat", unverified:"Reach"};
+  PS.mount(host, {game:"40k"}, {save:x=>s.savePlaybook(PS.toPlaybook(x,"40k")).id}, {i:7,d});
+  host.querySelector("[data-ps-finish]").click();
+  const draft=s.playbooks()[0];
+  assert.deepEqual(PS.missing(d), ["their reply in each branch", "verification of the facts"]);
+  assert.equal(host.querySelector("[data-ps-check]").textContent, PR.readiness(draft));
+  assert.ok(PR.cardText(draft).includes(PR.readiness(draft)));
+  Object.assign(d, {secondReply:"Hide", factsVerified:true, unverified:""});
+  const ready = s.savePlaybook({...PS.toPlaybook(d,"40k"),id:draft.id});
+  assert.deepEqual(PS.missing(d), []);
+  assert.match(PR.cardText(ready), /Ready · Complete/);
 });

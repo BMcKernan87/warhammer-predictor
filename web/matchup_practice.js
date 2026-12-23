@@ -59,15 +59,19 @@
       else if (dets(mu.army.detachments) && dets(c?.setup?.["d" + k]) !== dets(mu.army.detachments)) why.push(`Your detachment in setup is ${c?.setup?.["d" + k] || "not chosen"}, not ${mu.army.detachments}.`);
     } else why.push("This game has no saved army version; the exercises use the list in setup.");
     const pid = mu.playbook?.opponentId, plan = pid && PF()?.byId(pid);
-    const want = plan ? plan.faction : mu.opponent;
+    const saved = mu.opponentVersion;
+    if (mu.game.opponentVersion && !saved) why.push("The saved opposing roster is missing.");
+    const want = saved?.faction || (plan ? plan.faction : mu.opponent);
     const enemyFaction = c?.setup?.["f" + opp] || "";
     // the whole faction name, so Chaos Space Marines never pass for Space Marines
     const fits = faction(enemyFaction) && [want, ...String(want || "").split(/ · |[(),/]/)].some(x => faction(x) === faction(enemyFaction));
     if (!want) why.push("This game doesn't name the opponent's army.");
     else if (!fits) why.push(`The opponent in setup is ${enemyFaction || "empty"}, not ${want}.`);
     else if (!String(c?.setup?.["l" + opp] || "").trim()) why.push(`There is no opponent list in setup for ${want}.`);
-    else if (plan?.list && roster(c.setup["l" + opp]) !== roster(plan.list)) why.push(`The opponent list in setup is not the practice list for ${plan.plan || plan.faction}.`);
-    else if (plan?.detachment && dets(c.setup["d" + opp]) !== dets(plan.detachment)) why.push(`The opponent's detachment in setup is ${c.setup["d" + opp] || "not chosen"}, not ${plan.detachment}.`);
+    else if (saved && (roster(c.setup["l" + opp]) !== roster(saved.text) || dets(c.setup["d" + opp]) !== dets(saved.detachments)))
+      why.push("Load the exact opposing roster and detachment for " + PF().label(saved) + ".");
+    else if (!saved && plan?.list && roster(c.setup["l" + opp]) !== roster(plan.list)) why.push(`The opponent list in setup is not the practice list for ${plan.plan || plan.faction}.`);
+    else if (!saved && plan?.detachment && dets(c.setup["d" + opp]) !== dets(plan.detachment)) why.push(`The opponent's detachment in setup is ${c.setup["d" + opp] || "not chosen"}, not ${plan.detachment}.`);
     for (const x of c?.match ? [k, opp] : []) {
       const m = c.match[x.toUpperCase()], n = (m?.missed?.length || 0) + (m?.loose?.length || 0);
       if (n) why.push(`${n} line${n === 1 ? "" : "s"} of Army ${x.toUpperCase()}'s list ${n === 1 ? "is" : "are"} not read for certain. Settle ${n === 1 ? "it" : "them"} in setup first.`);
@@ -89,7 +93,7 @@
     const queue = [];
     const want = (skill, reason) => { if (skill && skills.has(lc(skill)) && !queue.some(x => lc(x.skill) === lc(skill))) queue.push({skill, reason}); };
     // 1. Decisions you missed in earlier practice for this game, not yet answered right since.
-    const mine = attempts.filter(a => a.matchup === gameId && typeof a.ok === "boolean").sort((a, b) => a.at - b.at);
+    const mine = attempts.filter(a => a.dispute?.status !== "open" && a.matchup === gameId && typeof a.ok === "boolean").sort((a, b) => a.at - b.at);
     for (const a of mine.filter(a => !a.ok && !mine.some(b => b.at > a.at && b.ok && lc(b.skill) === lc(a.skill))))
       want(a.skill, `You missed “${a.title || a.skill}” in practice for this game. Try it on a new position.`);
     // 2. Open follow-ups from earlier games with this army.
@@ -122,7 +126,7 @@
   function summary(S, gameId) {
     const g = S.matchup(gameId)?.game;
     if (!g) return null;
-    const rows = S.attempts(g.game).filter(a => a.matchup === gameId && typeof a.ok === "boolean");
+    const rows = S.attempts(g.game).filter(a => a.dispute?.status !== "open" && a.matchup === gameId && typeof a.ok === "boolean");
     const last = new Map();
     for (const a of rows.sort((x, y) => x.at - y.at)) last.set(lc(a.skill), a);
     const missed = [...last.values()].filter(a => !a.ok);
@@ -133,16 +137,38 @@
     return `Practice for this game · ${s.ok} of ${s.n} answers right.` + (s.missed.length ? ` Still to settle: ${s.missed.map(m => m.skill).join(", ")}.` : "");
   }
 
+  // Stated scoring exercise. Setup supplies the actual groups and control, not the distances or score.
+  function replyDrill(mu, c) {
+    const live = u => !u.static && u.deploy !== "reserves" && u.deploy !== "embarked";
+    const stage = (c.own || []).filter(live);
+    const choices = (c.enemy || []).filter(u => live(u) && Number.isFinite(u.oc));
+    const high = Math.max(0, ...choices.map(u => u.oc));
+    if (!stage.length || high <= 0) return null;
+    const label = c.game === "aos" ? "Control" : "OC", margin = high - 1;
+    return {stage, choices, high, margin, label, opponent: mu.opponentVersion.id};
+  }
+  function opening(mu, c, ready) {
+    if (!mu.opponentVersion || c.benchmark) return "";
+    const drill = ready.ok && replyDrill(mu, c);
+    if (!drill) return `<p class="src">To rehearse their reply, ${ready.ok ? "load an on-board group to stage and an opposing group with positive known control." : "match both lists and the mission first."}</p>`;
+    return `<section data-mp-reply><h4>Rehearse their reply</h4>
+      <p>Stage a group behind cover. It will threaten a counterattack next turn, leaving the centre open to a move now.</p>
+      <label>Which group will you stage?<select data-stage-unit>${drill.stage.map((u,i) => `<option value="${i}">${esc(u.name)}</option>`).join("")}</select></label>
+      <button type="button" class="lnk" data-stage>Commit to staging</button></section>`;
+  }
+
   function html(S, gameId, items, c, opts = {}) {
     const {mu, picks} = plan(S, gameId, items, opts);
     if (!mu) return "";
     const ready = readiness(mu, c), sum = summary(S, gameId);
     const head = [mu.opponent ? "into " + mu.opponent : "", mu.mission, mu.army ? (mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : ""].filter(Boolean).join(" · ");
     return `<div class="pip-card" data-mp="${esc(gameId)}"><h3>Practice this matchup${head ? " · " + esc(head) : ""}</h3>
+      ${mu.opponentVersion ? `<p>Opponent · ${esc(PF().label(mu.opponentVersion))}</p>` : ""}
       ${mu.playbook ? `<p><b>Your plan</b> · ${esc(mu.playbook.plan)}</p>` : `<p class="src">No playbook is linked to this game, so the session leans on your record and this army's emphasis.</p>`}
       ${ready.ok ? "" : `<div class="note" data-mp-ready>${ready.why.map(w => `<p>${esc(w)}</p>`).join("")}
-        <div class="tools">${ready.canLoadOwn ? `<button type="button" class="lnk" data-mp-load-own>Load my army v${esc(mu.army.v)}</button>` : ""}${ready.opponentPlan ? `<button type="button" class="lnk" data-mp-load-opp>Load the practice opponent (${esc(ready.opponentPlan.faction)})</button>` : ""}</div>
+        <div class="tools">${ready.canLoadOwn ? `<button type="button" class="lnk" data-mp-load-own>Load my army v${esc(mu.army.v)}</button>` : ""}${mu.opponentVersion ? `<button type="button" class="lnk" data-mp-load-opp>Load ${esc(PF().label(mu.opponentVersion))}</button>` : ready.opponentPlan ? `<button type="button" class="lnk" data-mp-load-opp>Load the practice opponent (${esc(ready.opponentPlan.faction)})</button>` : ""}</div>
         <p class="src">You can still practise. The decisions below are built from the lists in setup, and until setup matches this game your answers count as general practice, not toward this game.</p></div>`}
+      ${opening(mu, c, ready)}
       ${picks.length ? `<ol class="plan">${picks.map((p, i) => `<li><b>${esc(p.area)}</b> · ${esc(p.q.skill)} · ${esc(p.q.title)}${p.seen ? ' <span class="src">seen before</span>' : ""}
         <div class="src">${esc(p.reason)}</div><button type="button" class="${i ? "lnk" : "go sm"}" data-mp-start="${esc(p.q.id)}">${ready.ok ? i ? "Start this one" : "Start" : i ? "Start as general practice" : "Start general practice"}</button></li>`).join("")}</ol>`
         : '<p class="note">No practice decisions are available for the lists loaded now.</p>'}
@@ -155,8 +181,38 @@
     host.innerHTML = html(S, gameId, items, c, opts);
     const {mu, picks} = plan(S, gameId, items, opts);
     if (!mu) return [];
+    const reply = host.querySelector("[data-mp-reply]"), drill = reply && replyDrill(mu, c);
+    let unit, scene;
     host.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
+      if (reply?.contains(b)) {
+        const now = h.now?.() || c, current = S.matchup(gameId);
+        if (!current?.opponentVersion || !readiness(current, now).ok || now.benchmark ||
+            JSON.stringify(replyDrill(current, now)) !== JSON.stringify(drill)) {
+          reply.textContent = "Setup changed. Reopen the matchup to rehearse the current lists."; return;
+        }
+        const {stage, choices, label, margin, high} = drill;
+        if (b.hasAttribute("data-stage")) {
+          unit = stage[Number(reply.querySelector("[data-stage-unit]").value)];
+          scene = `You stage ${unit.name} behind cover. In this exercise the centre has ${margin} friendly ${label}. One opposing group can move there in full, with no attacks or reactions. Taking it outright is worth 3 VP before you can respond. Other moves score zero.`;
+          reply.innerHTML = `<h4>Answer as ${esc(mu.opponentVersion.faction)}</h4>
+            <p>${esc(scene)} Which reply scores most?</p>
+            <div class="tools">${choices.map((u,i) => `<button type="button" class="lnk" data-respond="${i}">Move ${esc(u.name)} · ${u.oc} ${label}</button>`).join("")}
+            <button type="button" class="lnk" data-respond="-1">Keep everyone in cover</button></div>`;
+          reply.querySelector("button").focus(); return;
+        }
+        if (b.hasAttribute("data-respond") && unit) {
+          const selected = choices[Number(b.dataset.respond)], ok = selected?.oc === high;
+          const best = choices.filter(u => u.oc === high).map(u => u.name).join(" or ");
+          const lesson = `${best} brings ${high} ${label} against ${margin}, enough for 3 VP. You score ${ok ? 3 : 0} VP as the opponent. Before staging, measure whether a screen can block that move.`;
+          const attempt = S.addAttempt({game:c.game, id:"reply-" + drill.opponent + "-" + unit.id, matchup:gameId, source:"drill",
+            skill:"Counterplay", position:scene, choice:selected?.name || "Keep everyone in cover", ok, lesson, grade:"conditional"},
+            {title:"Reply to staging", army:{id:mu.army.id, v:mu.army.v}});
+          reply.innerHTML = `<p role="status">${esc(lesson)} ${attempt ? esc(summaryText(summary(S, gameId))) : "Could not record this answer."}</p>`;
+          host.querySelector("[data-mp-summary]")?.remove();
+        }
+        return;
+      }
       if (b.dataset.mpStart) { activate(mu.game.game, gameId, picks.map(p => p.q.id), () => readiness(S.matchup(gameId), h.now?.() || c).ok); h.start?.(b.dataset.mpStart); }
       else if (b.dataset.mpLoadOwn !== undefined && mu.army?.text) {
         // load the pinned version, not the latest
@@ -164,7 +220,8 @@
         await h.loadArmy?.(c?.k || "a", {...a, versions: a.versions.filter(v => v.v === mu.army.v)});
       } else if (b.dataset.mpLoadOpp !== undefined) {
         const p = PF()?.byId(mu.playbook?.opponentId);
-        if (p) await h.loadArmy?.(c?.opp || "b", PF().asArmy(p, mu.game.game));
+        if (mu.opponentVersion) await h.loadArmy?.(c?.opp || "b", PF().savedArmy(mu.opponentVersion));
+        else if (p) await h.loadArmy?.(c?.opp || "b", PF().asArmy(p, mu.game.game));
       }
     };
     return picks;

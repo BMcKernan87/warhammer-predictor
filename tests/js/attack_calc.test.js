@@ -71,6 +71,14 @@ assert.ok(gun&&boyz,"attached unit and target found");
   assert.equal(sel[k("Bite")],1,"Extra Attacks on top");
   const r=AC.compute(U,boyz,{mode:"melee",sel:{[k("Big axe")]:1,[k("Knife")]:1,[k("Bite")]:1}},deps);
   assert.deepEqual(r.overMelee,["Hero"],"two weapons on one model is flagged");
+  assert.equal(r.status,"error");
+  assert.equal(r.full,undefined);
+  assert.match(r.reason,/Extra Attacks/);
+  const valid=AC.compute(U,boyz,{mode:"melee",sel},deps);
+  assert.equal(valid.full.expectedDamage.toFixed(2),"2.41");
+  const D=require("../../web/delivery.js"), roster={attack:AC,deps};
+  close(D.engage(roster,U,boyz,sel,1).damage,valid.full.expectedDamage,"same delivery and calculator damage");
+  assert.throws(()=>D.engage(roster,U,boyz,{...sel,[k("Knife")]:1},1),/More fighters/);
   // a squad: 4 models with knives and a sergeant with an axe, as the loadout gives them
   const squad=X.unit("Squad",{n:5,weapons:[X.wpn("Big axe",{melee:true,A:4,BS:2,S:8,AP:2,D:2}),X.wpn("Knife",{melee:true,A:2,BS:2,S:4,D:1})]});
   const lo=(u,n)=>new Map([["Big axe",1],["Knife",5]]);

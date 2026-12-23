@@ -116,3 +116,14 @@ test("Two saves inside a single clock tick still produce distinct playbook revis
   const after=s.savePlaybook({...before,plan:"Move"});
   assert.ok(after.updated>before.updated);
 });
+
+test("69: Table opens the frozen game plan and presents a later edit separately",()=>{
+  const {s,pb}=setup(), T=require("../../web/tabletop.js");
+  const g=s.saveGame({game:"40k",playbookId:pb.id,next:true});
+  s.saveSheet(g.id,{rounds:[{me:{p:1}}]});
+  s.savePlaybook({...pb,plan:"Later plan"});
+  const t=W.create({storage:mem()}); t.init(); assert.ok(t.importText(s.exportText()).ok);
+  const plan=T.playbookFor(t,"40k",t.games("40k")[0]);
+  assert.equal(plan.pb.plan,pb.plan); assert.equal(plan.edit.plan,"Later plan");
+  assert.equal(T.playbookFor(t,"40k",t.saveGame({game:"40k",playbookId:pb.id})).pb.plan,"Later plan");
+});

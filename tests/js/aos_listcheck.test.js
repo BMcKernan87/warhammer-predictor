@@ -48,3 +48,38 @@ assert.deepEqual(L.options(lord),[{min:0,max:1,label:"Cavalry"},{min:0,max:Infin
   assert.equal(c.marked,false);assert.ok(c.notes.some(x=>/Regiments are not marked/.test(x)));
 }
 console.log("aos_listcheck ok");
+
+// Headerless units cannot bypass placement when the rest of the army has named regiments.
+{
+  const line="• 5 Night Knights", general="General's Regiment\n• Blood Lord (General)";
+  const {m,c}=run(line+"\n"+general);
+  assert.ok(c.issues.some(x=>/5 Night Knights.*regiment header.*Auxiliary Units/.test(x)),c.issues.join(" | "));
+  assert.equal(c.auxiliary,0);
+  const joined=run(general+"\n"+line).c;
+  assert.deepEqual(joined.issues,[]);
+  assert.deepEqual(joined.regiments[0].units,["Night Knights"]);
+  const aux=run(general+"\nAuxiliary Units\n"+line+"\n"+line).c;
+  assert.deepEqual(aux.issues,[]);
+  assert.equal(aux.auxiliary,2);
+  assert.equal(aux.surcharge,20);
+  const terrain={unit:{name:"Keep",role:"Faction Terrain",keywords:["FACTION TERRAIN"]}};
+  const checked=L.check([terrain,m.found[1],{...terrain,regiment:"aux"}],rules);
+  assert.deepEqual(checked.issues,[]);
+  assert.equal(checked.auxiliary,0);
+}
+
+// Lower and upper bounds both apply to final rosters. Each slot consumes a distinct unit.
+{
+  const chief=hero("Commander","1-2 %000006Night Knights%"), options=L.options(chief);
+  for(let n=0;n<=3;n++){
+    const entries=Array.from({length:n},()=>({unit:knights,models:5,regiment:1}));
+    const c=L.check([{unit:chief,regiment:1,warlord:true},...entries],rules);
+    assert.equal(c.issues.length===0,n===1||n===2,c.issues.join(" | "));
+    if(!n)assert.match(c.issues[0],/at least 1 Night Knights/);
+  }
+  const any={label:"Testers",min:0,max:Infinity}, mixed=[any,...options];
+  assert.equal(L.assign([archers],mixed,"Testers").ok,false);
+  assert.equal(L.assign([archers],mixed,"Testers",{partial:true}).ok,true);
+  assert.deepEqual(L.assign([knights,archers],mixed,"Testers").pick,[1,0]);
+  assert.equal(L.assign([knights],[...mixed,{label:"Cavalry",min:1,max:2}],"Testers").ok,false);
+}

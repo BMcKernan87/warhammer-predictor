@@ -82,14 +82,18 @@
     if (!P2) return {rows: [], focus: [], act};
     const em = A && act ? A.emphasis(act, S.record().profile).skills : [];
     const skills = [...new Set([...items.filter(q => !q.focus).map(q => q.skill), ...em])];
-    const rows = P2.profile(S.attempts(c.game), {army: act, games: S.games(c.game), skills, identify: root.WHGameCourse?.identify,
-      bundle: S.lib?.bundle?.(c.game) || null});
-    return {rows, focus: P2.focus(rows, em), act, em};
+    const options = {army:act,games:S.games(c.game),skills,identify:root.WHGameCourse?.identify,bundle:S.lib?.bundle?.(c.game) || null};
+    const history = P2.profile(S.attempts(c.game),options);
+    const rows = act ? P2.profile(S.attempts(c.game),{...options,version:act.current}) : history;
+    return {rows,history,focus:P2.focus(rows,em),act,em};
   }
   function evidenceHTML(ev) {
     const shown = ev.rows.filter(r => r.answers && r.patterns.some(p => p.id !== "unfamiliar")).slice(0, 6);
     if (!ev.act) return "";
     return `<details class="pip-evidence" data-today-evidence><summary>Your evidence · ${esc(ev.act.name)}</summary>
+      <table class="pip-table"><thead><tr><th>Answers</th><th>Current v${esc(ev.act.current)}</th><th>All versions</th></tr></thead>
+        <tbody>${ev.history.filter(r=>r.answers).map(r=>`<tr><th scope="row">${esc(r.skill)}</th><td>${ev.rows.find(x=>x.skill===r.skill)?.answers || 0}</td><td>${r.answers}</td></tr>`).join("")}
+        <tr><th scope="row">Total</th><td>${ev.rows.reduce((n,r)=>n+r.answers,0)}</td><td>${ev.history.reduce((n,r)=>n+r.answers,0)}</td></tr></tbody></table>
       ${shown.length ? `<ul>${shown.map(r => `<li><b>${esc(r.skill)}</b> · ${r.patterns.filter(p => p.id !== "unfamiliar").map(p => `<span title="${esc(p.rule)}">${esc(p.label)}</span>`).join(", ")}
         <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar}${r.unknown ? ` · no record of whether it was new ${r.unknown}` : ""} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
         <div class="src">${r.patterns.filter(p => p.id !== "unfamiliar").map(p => esc(p.label) + ": " + esc(p.rule)).join(" ")}</div></li>`).join("")}</ul>`
@@ -103,28 +107,36 @@
     if (!RT) return "";
     const ids = new Set(items.map(q => q.id));
     // filter to positions in today's exercises before limiting, so revisits for other lists cannot crowd them out
-    const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id)).slice(0, 2);
+    const a = R().active(c.game);
+    const rows = RT.due(R().attempts(c.game), Date.now(), Infinity).filter(d => ids.has(d.id))
+      .filter(d=> !a || R().attempts(c.game).some(r => r.id === d.id && r.army?.id === a.id && r.army?.v === a.current && r.at === d.last)).slice(0, 2);
     return rows.length ? `<p data-today-revisit><b>Revisit</b> · ${rows.map(d => {
       const q = items.find(x => x.id === d.id);
       return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.wasOk ? d.days + "-day revisit" : "retry after a miss"}</span>`;
     }).join(" · ")}</p>` : "";
   }
-  function recsCard(c, items) {
+  function recsCard(c, items, onPlan) {
     const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
     const ev = evidence(c, items);
-    const recs = S.recommend(c.game, items, count, {focus: ev.focus});
+    const recs = S.recommend(c.game, items, count, {focus:ev.focus,army:ev.act});
+    onPlan(recs);
+    const queue = P()?.session?.read(c,items), pending = queue?.steps[queue.answers.length];
+    const session = queue ? `<div class="pip-note">${pending ?
+      `<button class="go sm" type="button" data-session-resume="${esc(pending.id)}">Resume decision ${queue.answers.length+1} of ${queue.steps.length} · ${esc(pending.title)}</button> <p>${esc(pending.reason)}</p>` :
+      P().session.recap(c,queue,items)}
+      <button class="lnk" type="button" data-session-clear>${pending ? "End session" : "Dismiss recap"}</button></div>` : "";
     const top = ev.focus[0], replay = top && ev.act && typeof root.courseReplay === "function" ? root.courseReplay(c.game, ev.act.faction, top.skill) : null;
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when
     // that is not the army you are training.
     const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k], c.armyUse?.(k)), on = loaded?.id === ev.act?.id && loaded?.v === ev.act?.current;
     const mismatch = ev.act && !on ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)} v${ev.act.current}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
-    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
+    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}${session}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
       ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
         const q = items[r.index];
         return `<li><b>${esc(q.skill)} · ${esc(q.title)}</b>${q.variant ? " · changed fact" : ""}<div class="src">${esc(r.reason)}</div>
-          <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}">${i ? "Start this one" : "Start"}</button></li>`;
+          <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}"${!i && recs.length>1 ? " data-session-start" : ""}>${i ? "Start this one" : recs.length>1 ? "Start session" : "Start"}</button></li>`;
       }).join("")}</ol>` : `<p class="note">Load the mission and tactic tools before practising.</p>`}
       ${revisitHTML(c, items)}
       ${replayOpen ? `<p><button type="button" class="lnk" data-today-replay>Guided replay · a recorded position for ${esc(top.skill)}</button></p>` : ""}
@@ -143,6 +155,7 @@
     const army = mu.army ? esc(mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : "";
     const notes = mu.notes.filter(n => !(withPicker && /^No playbook/.test(n)));
     return `<div class="pip-matchup" data-today-matchup="${esc(g.id)}"><p>${army ? "<b>Army</b> · " + army + " · " : ""}<b>Plan</b> · ${mu.plan?.kept ? esc(mu.plan.kept.plan) : pb ? esc(pb.plan) : "none linked"}</p>
+      ${mu.opponentVersion ? `<details><summary>Opponent · ${esc(mu.opponentVersion.name)} v${mu.opponentVersion.v} · ${esc(mu.opponentVersion.faction)} ${esc(mu.opponentVersion.detachments)}</summary><pre>${esc(mu.opponentVersion.text)}</pre></details>` : ""}
       ${withPicker && pbs.length ? `<label>Playbook for this game<select data-today-pb="${esc(g.id)}">${opt("", "No playbook")}${pbs.map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), g.playbookId || "")).join("")}</select></label>` : ""}
       ${notes.map(n => `<p class="src">${esc(n)}</p>`).join("")}</div>`;
   }
@@ -354,8 +367,8 @@
     const date = String(idx[c.game].last_update || "");
     const ids = c.game === "aos" && act.faction === "Orruk Warclans" ? ["IJ", "KB"] : null;
     const sha = (idx[c.game].factions || []).filter(f => ids ? ids.includes(f.id) : f.faction === act.faction).map(f => f.sha256).join("+") || date;
-    const texts = R().armies(c.game).filter(a => a.faction === act.faction).map(a => a.versions.at(-1)?.text || "");
-    const names = RW.namesIn(texts, data), old = R().rulesSeen(c.game, act.faction);
+    const texts = R().armies(c.game).filter(a => a.faction === act.faction).flatMap(a => a.versions.map(v => v.text || ""));
+    const names = RW.namesIn(texts, {...data, game:c.game}), old = R().rulesSeen(c.game, act.faction);
     const snap = RW.snapshot(data, names, sha, date);
     const olderCount = RW.older([...R().playbooks(c.game), ...R().attempts(c.game)], date);
     const tail = olderCount ? `<p class="src">${olderCount} saved answer${olderCount === 1 ? "" : "s"} or playbook${olderCount === 1 ? "" : "s"} used an older rules export and keep that date.</p>` : "";
@@ -365,18 +378,19 @@
       return;
     }
     if (old.sha === sha) {
-      if (names.some(n => !(n in old.units))) R().setRulesSeen(c.game, act.faction, {...snap, units: {...old.units, ...snap.units}});
+      if (!old.stats || names.some(n => !(n in old.units))) R().setRulesSeen(c.game, act.faction, {...snap, units: {...old.units, ...snap.units},stats:{...old.stats,...snap.stats}});
       host.innerHTML = tail ? `<div class="pip-card" data-rules-watch="same"><h3>Rules changes · ${esc(act.faction)}</h3><p class="src">No change since rules data ${esc(old.date || date)}.</p>${tail}</div>` : "";
       return;
     }
     const d = RW.diff(old, data, Object.keys(old.units));
     const units = [...d.changed, ...d.removed];
     const notes = Object.fromEntries(Object.entries(R().record().notes || {}).filter(([k]) => k.startsWith(c.game + "|" + act.faction.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim() + "|")));
-    const hits = RW.affected(units, {armies: R().armies(c.game).filter(a => a.faction === act.faction), playbooks: R().playbooks(c.game), experiments: R().experiments(c.game), notes});
+    const hits = RW.affected(units, {data,armies: R().armies(c.game).filter(a => a.faction === act.faction), playbooks: R().playbooks(c.game), experiments: R().experiments(c.game), notes});
     host.innerHTML = `<div class="pip-card" data-rules-watch="changed"><h3>Rules changes · ${esc(act.faction)}</h3>
       <p>New rules data ${esc(date)} (last acknowledged ${esc(old.date || "unknown")}). ${units.length ? `${d.changed.length} of your units changed${d.removed.length ? `, ${d.removed.length} no longer in the export` : ""}.` : "None of your units changed."}</p>
       ${units.length ? `<p>${d.changed.map(esc).join(", ")}${d.removed.length ? ` · removed: ${d.removed.map(esc).join(", ")}` : ""}</p>` : ""}
-      ${hits.length ? `<p><b>Check these</b></p><ul>${hits.map(h => `<li>${esc(h.kind)} · ${esc(h.label)} <span class="src">${h.units.map(esc).join(", ")}</span></li>`).join("")}</ul>` : ""}
+      ${(d.details || []).map(x => `<p>${esc(x.name)} · ${esc(x.field)} · ${esc(x.from ?? "—")} → ${esc(x.to ?? "—")}</p>`).join("")}
+      ${hits.length ? `<p><b>Check these</b></p><ul>${hits.map(h => `<li>${esc(h.kind)} · ${h.id ? `<button type="button" class="lnk" data-today-loadv="${esc(h.v)}" data-watch-army="${esc(h.id)}">${esc(h.label)}</button>` : esc(h.label)} <span class="src">${h.units.map(esc).join(", ")}</span></li>`).join("")}</ul>` : ""}
       <p class="src">A change means the datasheet text, points or profile differs; open the unit to see what. Nothing here was rewritten.</p>${tail}
       <div class="tools"><button type="button" class="lnk" data-rules-ack>Mark as checked</button></div></div>`;
     host.querySelector("[data-rules-ack]").onclick = () => { R().setRulesSeen(c.game, act.faction, snap); host.innerHTML = `<p class="src">Marked as checked for rules data ${esc(date)}.</p>`; };
@@ -386,7 +400,7 @@
     const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${unknown ? `<td>${pct(s.unknownOk, s.unknownN)}</td>` : ""}${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     const retention = root.WHRetention ? root.WHRetention.html(R().attempts(c.game)) : "";
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
-      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${unknown ? "<th>Not known if new</th>" : ""}${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table" data-today-progress><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${unknown ? "<th>Not known if new</th>" : ""}${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p>${retention}</div>`;
@@ -440,29 +454,44 @@
       <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy. It also carries this device's replays, map revisions, saved attackers and reminder settings; an entry that differs from this device is reported and kept as it is here.</p>
       ${copiesHTML()}
       <div class="tools"><button type="button" class="go sm" data-today-export>Export backup</button>
-        <label class="lnk" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-today-import hidden></label>
+        <label class="lnk" style="cursor:pointer">Import backup (select all parts)<input type="file" accept="application/json,.json" data-today-import multiple hidden></label>
         <button type="button" class="lnk" data-today-erase>Erase all coaching records</button></div>
       <div data-today-msg role="status" class="src"></div></div>`;
   }
 
   async function exportBackup(el) {
-    // One file (phase 2 R5): the record plus this device's replays, maps and tool settings.
-    const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
-    const release = typeof RELEASE !== "undefined" ? RELEASE : root.RELEASE;
-    const text = FB ? FB.build(R().exportText(), store, release) : R().exportText();
-    const name = (FB ? "pip-backup-" : "pip-coaching-backup-") + new Date().toISOString().slice(0, 10) + ".json";
-    const msg = el.querySelector("[data-today-msg]");
-    let downloads = null;
-    try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
+    const FB = root.WHFullBackup, msg = el.querySelector("[data-today-msg]");
     try {
-      if (downloads) { await downloads.save({filename: name, data: text}); R().markExported?.(); msg.textContent = "Backup offered as " + name + "."; return; }
-      const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
-      const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      R().markExported?.(); msg.textContent = "Backup saved as " + name + ".";
-    } catch (e) {
-      msg.textContent = "The download was declined or blocked. Nothing was changed.";
-    }
+      const release = typeof RELEASE !== "undefined" ? RELEASE : root.RELEASE;
+      const text = FB.build(R().exportText(), root.localStorage, release);
+      const check = FB.plan(text, root.localStorage);
+      if (!check.ok) throw Error(check.error);
+      msg.textContent = await FB.download(text, "pip-backup-" + new Date().toISOString().slice(0,10) + ".json");
+      R().markExported?.();
+    } catch (e) { msg.textContent = "Export incomplete. " + e.message + " Retry with Export backup."; }
+  }
+  async function previewBackup(el, files, redraw) {
+    const FB = root.WHFullBackup, msg = el.querySelector("[data-today-msg]");
+    msg.textContent = "Checking backup…";
+    try {
+      if (files.some(f => f.size > FB.MAX_BYTES)) throw Error("Each backup part must be at most 8 MB.");
+      const text = FB.combine(await Promise.all(files.map(f=>f.text())));
+      const p = FB.plan(text,root.localStorage);
+      if (!p.ok) { msg.textContent=p.error; return; }
+      msg.innerHTML = `<h4>Review restore</h4><p>Merge the coaching record and ${p.writes.length} new device entries. Keep ${p.conflicts.length} different entries here. ${esc(p.conflicts.join(", "))}</p>
+        ${p.lists.map(({status,item,other},i) => `<details><summary>${esc(item.title || item.army)} · ${esc(item.game)} · ${status}</summary>
+          ${status === "conflict" ? `<b>Here</b><pre>${esc(other.text)}</pre><label><input type="checkbox" data-keep-list="${i}"> Keep both versions</label>` : ""}
+          <b>Incoming</b><pre>${esc(item.text)}</pre></details>`).join("")}
+        <p>Shared lists stay as they are. New lists will be added. Open a conflict to keep both.</p>
+        <button type="button" class="go sm" data-merge-backup>Merge backup</button>
+        <button type="button" class="lnk" data-cancel-backup>Cancel</button>`;
+      msg.querySelector("[data-cancel-backup]").onclick = () => { msg.textContent = "Cancelled. Nothing was changed."; };
+      msg.querySelector("[data-merge-backup]").onclick = () => {
+        const keep = [...msg.querySelectorAll("[data-keep-list]:checked")].map(x=>+x.dataset.keepList);
+        const r = FB.apply(p,root.localStorage,t=>R().importText(t),keep);
+        redraw(); el.querySelector("[data-today-msg]").textContent = FB.message(r);
+      };
+    } catch (e) { msg.textContent = "Could not import. " + e.message + " Nothing was changed."; }
   }
 
   function mountPostgame(el, game, items) {
@@ -480,6 +509,12 @@
     if (!el) return;
     if (!S || c.benchmark) { el.innerHTML = `<p class="${S ? "src" : "note"}">${S ? "Practice and personal history are off in benchmark mode." : "The coaching record did not load."}</p>`; return; }
     const ui = reviewing[game] ||= {query: "", open: "", all: false, message: ""};
+    if (h.gameId) {
+      ui.open = S.games(game).some(g=>g.id===h.gameId) ? h.gameId : "";
+      ui.query = ""; ui.all = true;
+      if (!ui.open) ui.message = "That game is no longer saved. Choose another game.";
+      h.gameId = null;
+    }
     const items = P()?.cases(c) || [], skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
     const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
     el.innerHTML = V.html(S, game, ui, {loss: lossCard(c, items), review: g => gameReview(S, g, game, skills, S.today(), attempts, true)});
@@ -523,7 +558,8 @@
     if (!R()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
-    el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
+    let plan;
+    el.innerHTML = `<div class="pip-today">${recsCard(c, items,recs=>{plan=recs;})}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
       ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
     // M7: the open matchup session, for the planned game
@@ -538,6 +574,13 @@
       const d = b.dataset;
       if (d.todayMp) { mpOpen = d.todayMp; redraw(); const m = el.querySelector("[data-mp] h3"); if (m) { m.tabIndex = -1; m.focus({preventScroll: true}); m.scrollIntoView?.({block: "start"}); } return; }
       if (b.closest("[data-mp]")) return; // handled by the matchup session
+      if (d.sessionResume) { h.start?.(d.sessionResume); return; }
+      if (d.sessionClear!==undefined || d.sessionNext) {
+        P().session.clear(c);
+        if (d.sessionNext) h.start?.(d.sessionNext); else redraw();
+        return;
+      }
+      if (d.sessionStart!==undefined) P()?.session?.start(c,items,plan);
       if (d.todayLength) { length = +d.todayLength; redraw(); }
       else if (d.todayStart) h.start?.(d.todayStart);
       else if (d.todayReplay !== undefined) { if (!replayOpen?.()) el.querySelector("[data-today-msg]").textContent = "Replay unavailable. Check the original replay and map in Games."; }
@@ -555,7 +598,7 @@
         if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
-      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); redraw(); }
+      else if (d.todayLoadv) { const a = d.watchArmy ? R().armies(c.game).find(x=>x.id === d.watchArmy) : R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); redraw(); }
       else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? (r.attempts || r.armies || r.games ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." : "Copy merged back in · nothing in it was missing here.") + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
       else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
       else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }
@@ -570,16 +613,8 @@
       if (t.dataset.todayWhich !== undefined && t.value) { const [id, v] = t.value.split("|"); h.useArmy?.(c.k || "a", id, +v); return; }
 
       if (t.dataset.todayImport !== undefined && t.files?.[0]) {
-        const f = t.files[0];
-        if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }
-        f.text().then(text => {
-          const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
-          let r;
-          if (FB) { const p = FB.plan(text, store); r = p.ok ? FB.apply(p, store, t => R().importText(t)) : p; }
-          else r = R().importText(text);
-          redraw();
-          el.querySelector("[data-today-msg]").textContent = FB ? FB.message(r) : r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.${r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : ""}` : r.error;
-        });
+        previewBackup(el,Array.from(t.files),redraw);
+        t.value = "";
       }
     };
     bindTable(el, c.game, redraw);

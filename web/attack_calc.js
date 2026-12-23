@@ -49,7 +49,7 @@
     const out=[];
     // a model fights with one melee weapon, so a melee profile is never used by more models than the unit has
     U.weapons.forEach(({e,list},mi)=>list.forEach(w=>out.push({key:mi+":"+w.name+(w.melee?":m":":r"),member:mi,models:e.models||1,unit:e.unit?.name||"",name:w.name,base:w.base,melee:w.melee,
-      max:w.melee?Math.min(w.firers,e.models||1):w.firers,extra:!!w.extra,weapon:w.weapon})));
+      max:w.melee?Math.min(w.firers,e.models||1):w.firers,range:w.range,extra:!!w.extra,weapon:w.weapon})));
     return out;
   }
   /* Profiles that are ways of using the same weapon ("– standard" / "– supercharge", "– strike" / "– sweep") share its uses:
@@ -177,6 +177,15 @@
       if(n)volley.push({weapon:p.weapon,firers:n,key:p.key});
     }
     if(!volley.length)return {status:"error",reason:`No ${melee?"melee":"ranged"} weapons selected.`};
+    // Ordinary melee profiles compete for fighters within each member of an attached unit.
+    // Extra Attacks still use their own profile limits, but never consume an ordinary fighter.
+    const over=[];
+    if(melee)for(const mi of new Set(ps.map(p=>p.member))){
+      const ordinary=ps.filter(p=>p.member===mi&&!p.extra);
+      if(ordinary.length&&ordinary.reduce((n,p)=>n+allocation.counts[p.key],0)>ordinary[0].models)over.push(ordinary[0].unit);
+    }
+    if(over.length)return {status:"error",invalid:true,overMelee:over,
+      reason:`More fighters selected than models available for ${over.join(", ")}. Choose one ordinary melee weapon per model. Extra Attacks can be added separately.`};
     // Epic Challenge (core stratagem, 2026-12-22): one CHARACTER model's melee weapons gain Precision for the phase.
     // The first selected CHARACTER entry is that model.
     // The unbuffed column keeps the weapons as they are; "With buffs" and the last column use the Precision copy.
@@ -186,7 +195,6 @@
       const first=volley.find(isChar);
       if(first){const mi=first.key.split(":")[0];epicVolley=volley.map(v=>v.key.split(":")[0]===mi&&!v.weapon.precision?{...v,weapon:{...v.weapon,precision:true}}:v);epic=U.weapons[+mi].e.unit.name;}
     }
-    const over=melee?[...new Set(profiles(U).map(p=>p.member))].filter(mi=>{const ps=profiles(U).filter(p=>p.melee&&p.member===mi&&!p.extra);return ps.length&&ps.reduce((t,p)=>t+Math.max(0,Math.min(p.max,Math.floor(+sel[p.key]||0))),0)>ps[0].models;}).map(mi=>U.weapons[mi].e.unit?.name):[];
     const lb=(U.leader||[]),leaderMods=mergeBuffs(...lb.map(b=>b[mode]));
     const usesBodyguard=U.G.bodyguard&&volley.some(v=>U.weapons[+v.key.split(":")[0]].e===U.G.bodyguard);
     const leaderApplied=usesBodyguard?leaderMods:{};
@@ -212,7 +220,7 @@
   const fx=(v,d=1)=>(Math.round(v*10**d)/10**d).toFixed(d);
   const pf=p=>p>=.9995&&p<1?">99.9%":p>0&&p<.0005?"<0.1%":Math.round(p*100)+"%";
   function html(R,esc){
-    if(R.status!=="ok")return `<p class="miss">${esc(R.reason)}</p>`;
+    if(R.status!=="ok")return `<p role="alert" class="miss">${esc(R.reason)}</p>`;
     const cols=[["Base attack",R.base],["With buffs",R.withBuffs],["With buffs and enemy debuffs",R.full]];
     const row=(label,f)=>`<tr><th scope="row">${label}</th>${cols.map(([,s])=>`<td class="num">${f(s)}</td>`).join("")}</tr>`;
     const weaponRows=R.base.steps.map((_,i)=>row(esc(R.base.steps[i].weapon)+" ×"+R.base.steps[i].firers+" <span class=\"src\">unsaved wounds</span>",s=>fx(s.steps[i].unsaved,2)));
@@ -228,7 +236,6 @@ ${weaponRows.join("")}
 ${R.leader.applied.length?`<p class="src">Leader buffs read from the datasheets and included under "With buffs": ${esc(R.leader.applied.join("; "))}.</p>`:""}
 ${R.leader.idle?`<p class="src">The leader's buffs apply only to attacks by models in the unit it leads; none of the selected weapons belong to that unit.</p>`:""}
 ${R.leader.unquantified.length?`<p class="src">Leader abilities not modelled (conditions the page can't check; tick the matching buff if it applies): ${esc(R.leader.unquantified.join("; "))}.</p>`:""}
-${R.overMelee&&R.overMelee.length?`<p class="warn">More melee weapons are selected than ${esc(R.overMelee.join(", "))} has models. Each model fights with one melee weapon, unless the weapon has Extra Attacks.</p>`:""}
 ${R.full.allocation?`<p class="src">Allocation groups (core rules 05.03), in the order used: ${esc(R.full.allocation.order.join(" → "))}. Order: ${esc(R.full.allocation.chosen)}. Saves are rolled together and applied lowest first, each to the current group; wound rolls use the highest Toughness among the bodyguard models still on the table.</p>`:""}
 ${R.precision&&R.precisionApplied!==false?`<p class="src">Precision is applied: those weapons are resolved first, with their attacks allocated to the CHARACTER first (assumed visible), then the other weapons in the defender's order.${R.full.precisionCharacter!=null?" Chance the CHARACTER is destroyed: "+fx(100*R.full.precisionCharacter,0)+"%.":""}</p>`:""}
 ${R.notModelled.target.length?`<p class="src">Target abilities not included (a condition, a choice, an aura or wargear the page can't check; tick the matching debuff if it applies): ${esc(R.notModelled.target.join("; "))}.</p>`:""}
@@ -287,10 +294,10 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       };
       const sb=SB();if(sb){const v=sb.view("40k");st.buffs=v.buffs;st.debuffs=v.debuffs;}
       const sv=SV(),M=SVm();
-      const R=compute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs},c.deps);
-      const other=st.side==="A"?"B":"A";
-      const used=ps.filter(p=>+st.sel[p.key]>0).map(p=>(A.weapons[p.member]?.list||[]).find(w=>w.name===p.name&&!!w.melee===p.melee)?.range||0);
-      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"40k",move:A.move??null,range:Math.max(0,...used),result:R,cover:!!st.debuffs.cover};
+      const shot=c.trade&&near("./trade_test.js","WHTradeTest")?.shot(c.trade,A,T,st.mode,ps,st.sel);
+      const R=compute(A,T,{mode:st.mode,sel:shot?.sel||st.sel,buffs:st.buffs,debuffs:st.debuffs},c.deps);
+      const other=st.side==="A"?"B":"A",used=ps.filter(p=>+st.sel[p.key]>0).map(p=>p.range||0);
+      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"40k",move:A.move??null,range:Math.max(0,...used),shot,result:R,cover:!!st.debuffs.cover};
       el.innerHTML=`${sv&&M?M.pinBar(sv,"40k",U,esc,st.pinMsg):""}<div class="grid2">
 <label>Attacking army<select data-k="side"><option value="A"${st.side==="A"?" selected":""}>Army A${c.names.A?": "+esc(c.names.A):""}</option><option value="B"${st.side==="B"?" selected":""}>Army B${c.names.B?": "+esc(c.names.B):""}</option></select></label>
 <label>Attack<select data-k="mode"><option value="ranged"${st.mode==="ranged"?" selected":""}>Shooting</option><option value="melee"${st.mode==="melee"?" selected":""}>Melee</option></select></label>

@@ -48,7 +48,7 @@ function check(ctx){
 for(const ma of deck.force_dispositions)for(const mb of deck.force_dispositions)check({...base,setup:{ma,mb}});
 for(const battleplan of Object.keys(aosDeck.battleplans))check({...aos,battleplan});
 check(ork);check({game:"40k"});check({game:"aos"});check({...base,ownName:"Necrons"});
-assert.deepEqual([...summaries].sort(),["Banish","Battle-shock","Commands","Counterplay","Damage","Delivery","Denial","Deployment","Endgame","Magic","Measuring","Movement","Precision","Priority","Reserves","Resources","Roles","Scoring","Timing","Trading"]);
+assert.deepEqual([...summaries].sort(),["Banish","Battle-shock","Commands","Construction","Counterplay","Damage","Delivery","Denial","Deployment","Endgame","Magic","Measuring","Movement","Precision","Priority","Reserves","Resources","Roles","Scoring","Timing","Trading"]);
 for(const p of positions)assert.ok(p.has(0)&&p.has(1));
 const get=(ctx,skill)=>coach.forDrill(drills.cases(ctx).find(q=>q.skill===skill),ctx);
 assert.match(JSON.stringify(get(ork,"Delivery")),/Meganobz/);

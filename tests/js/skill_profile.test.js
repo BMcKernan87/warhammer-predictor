@@ -90,3 +90,12 @@ test("unknown exposure stays visible without producing new-position evidence or 
   assert.equal(K.evidence(K.COURSES["40k"][0],rows.map(a=>({...a,seen:"familiar"}))).types,0);
   assert.ok(ids(P.profile(rows.map(a=>({...a,seen:"new"})))[0]).includes("holding"));
 });
+
+test("99: recommendations and evidence follow the training version, historical attempts remain",()=>{
+  const a={...orks,current:2,versions:[{v:1,units:[{name:"trukk"}]},{v:2,units:[{name:"boyz"}]}]};
+  const data=[at("Delivery",false,{army:{id:a.id,v:1}}),at("Roles",true,{army:{id:a.id,v:2}})];
+  assert.equal(P.profile(data,{army:a}).reduce((n,r)=>n+r.answers,0),2);
+  assert.deepEqual(P.profile(data,{army:a,version:2}).map(r=>r.skill),["Roles"]);
+  const items=[{id:"t",skill:"Delivery",title:"Stage your Trukk"},{id:"b",skill:"Roles",title:"Screen with Boyz"}];
+  assert.deepEqual(W.recommend(W.empty(),"40k",items,t0,2,{army:a}).map(r=>r.index),[1]);
+});

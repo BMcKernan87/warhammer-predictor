@@ -103,7 +103,12 @@ test("28 two games on one day keep their own side, round, score, lists and board
     let setup = {fa: "Orks", fb: "Necrons", la: "Boyz", lb: "N list"}; const B = [u("B")], A = [u("A")];
     const P = L.mount(w.document.getElementById("b"), () => ({game: "40k", key: setup.lb, esc: String, names: {A: setup.fa, B: setup.fb}, match: {A: {found: [1], units: A}, B: {found: [1], units: B}}, layouts: ["One", "Two"], layout: "One", board: () => ({...board(), zones: {A: {poly: [[0, 0]]}, B: {poly: [[0, 0]]}}}), inside: () => true, setup: () => ({...setup}), loadSetup: async x => { setup = {...x}; }}));
     const info = (g, side) => TT.liveInfo(R, "40k", g.id, side), b = w.document.getElementById("b");
-    P.game(info(g1, "A")); assert.equal(P.state().round, 3); assert.equal(P.state().turn, "B"); assert.equal(P.state().score.A, 12); P.state().units.A1 = at(5, 5); b.querySelector("[data-lv-set=lay]").value = "Two"; b.querySelector("[data-lv-set=lay]").dispatchEvent(new w.Event("change", {bubbles: true})); P.state().units.A1 = at(5, 5); b.querySelector("[data-lv-set=A]").dispatchEvent(new w.Event("change", {bubbles: true}));
+    P.game(info(g1, "A")); assert.equal(P.state().round, 3); assert.equal(P.state().turn, "B"); assert.equal(P.state().score.A, 12);
+    assert.equal(P.state().score.B,null); assert.equal(b.querySelector("[data-lv-set=B]").value,"");
+    assert.deepEqual(plain(info(g1,"A").score),{me:12,opp:null});
+    R.saveSheet(g1.id,X.put(R.games("40k").find(g=>g.id===g1.id).sheet,"0.opp.p",0));
+    P.game(info(g1,"A")); assert.deepEqual(plain(P.state().score),{A:12,B:0});
+    P.state().units.A1 = at(5, 5); b.querySelector("[data-lv-set=lay]").value = "Two"; b.querySelector("[data-lv-set=lay]").dispatchEvent(new w.Event("change", {bubbles: true})); P.state().units.A1 = at(5, 5); b.querySelector("[data-lv-set=A]").dispatchEvent(new w.Event("change", {bubbles: true}));
     setup = {...setup, fb: "Tau", lb: "T list"}; P.game(info(g2, "A")); assert.equal(P.state().round, 1); assert.ok(!P.state().units.A1?.pos); assert.equal(P.state().score.B, 7); assert.equal(P.state().lay, "One");
     P.game(info(g1, "A")); assert.match(b.textContent, /not the ones in setup now/, "it asks before replacing the setup"); assert.equal(setup.fb, "Tau");
     b.querySelector('[data-lv-ask="load"]').click(); await new Promise(r => setTimeout(r, 5)); assert.equal(setup.fb, "Necrons"); assert.deepEqual([P.state().round, P.state().turn, P.state().lay, P.state().score.A], [3, "B", "Two", 12]); assert.deepEqual(plain(P.state().units.A1), at(5, 5));

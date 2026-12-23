@@ -28,8 +28,8 @@ test("eight distinct opposing plans per system, each with goals, replies and a l
 
 test("playbook completeness, card text and list diffs", () => {
   const b = {game: "aos", opponent: "Sylvaneth", plan: "Hold two, kill one", firstOpen: "x", secondOpen: "y", firstReply: "a", secondReply: "b"};
-  assert.deepEqual(PR.missing(b), ["a failure plan", "the facts you have not checked"]);
-  assert.deepEqual(PR.missing({...b, failure: "f", unverified: "u"}), []);
+  assert.deepEqual(PR.missing(b), ["a failure plan", "verification of the facts"]);
+  assert.deepEqual(PR.missing({...b, failure: "f", factsVerified: true}), []);
   const t = PR.cardText({...b, failure: "f", unverified: "u", focus: "Priority", bundle: {date: "2026-12-11"}}, {name: "Big Waaagh", versions: [{v: 3}]});
   assert.match(t, /IF THEY TAKE THE FIRST TURN/);
   assert.match(t, /Big Waaagh v3 · rules data 2026-12-11/);
@@ -82,7 +82,11 @@ test("the plans page asks for your plan before showing the opponent, then builds
   assert.match(q("[data-pb-check]").textContent, /Still missing: both turn-order openings/);
   for (const [k, v] of [["firstOpen", "Hide"], ["secondOpen", "Screen"], ["firstReply", "Shoot"], ["secondReply", "Advance"], ["failure", "Hold home"], ["unverified", "Their wargear"]]) q(`[data-pb="${k}"]`).value = v;
   q("[data-prep-savepb]").click();
-  assert.match(q("[data-pb-check]").textContent, /Complete/);
+  assert.match(q("[data-pb-check]").textContent, /Draft.*verification/);
+  q('[data-pb="unverified"]').value = "";
+  q('[data-pb="factsVerified"]').checked = true;
+  q("[data-prep-savepb]").click();
+  assert.match(q("[data-pb-check]").textContent, /Ready/);
   q(`[data-prep-card="${w.WHRecord.playbooks("40k")[0].id}"]`).click();
   assert.match(q("[data-prep-cardview] pre").textContent, /IF YOU GO SECOND: Screen/);
   // Experiment with a change outside the target.
@@ -110,4 +114,35 @@ test("a battle card names the army and version it was written for, not the army 
     assert.match(line({...pb, army: null}), /^army not recorded · /);
     assert.match(line({...pb, army: {id: "army-gone", v: 1}}), /^army no longer saved · /);
   } finally { global.WHRecord = old; }
+});
+
+test("91 · prepare from either saved version and carry the selected roster to the battle card", () => {
+  const dom = new JSDOM('<div id="h"></div>', {url: "https://pip.invalid/", runScripts: "outside-only"});
+  const w=dom.window;
+  try {
+    for(const f of ["coach_record","portfolio","prep_session","prep"]) w.eval(fs.readFileSync(path.join(__dirname,"../../web",f+".js"),"utf8"));
+    w.WHRecord.init();
+    const el=w.document.getElementById("h"),q=s=>el.querySelector(s);
+    const c={game:"40k",k:"a",opp:"b",setup:{fb:"Necrons",lb:"10 Warriors\n5 Immortals",db:"Awakened Dynasty"}};
+    function save(){
+      w.WHPrep.render(el,c);
+      q("[data-opp-name]").value="League";
+      q("[data-opp-save]").click();
+    }
+    save(); c.setup.db="Canoptek Court"; save();
+    assert.equal(el.querySelectorAll("[data-opp-prep]").length,2);
+    for(const o of w.WHRecord.opponents("40k")){
+      q('[data-opp-prep="'+o.id+'"]').click();
+      assert.equal(q('[data-ps="opponentId"]').value,o.id);
+      for(let i=0;i<7;i++){
+        if(i===2)q("[data-ps-key]").checked=true;
+        q("[data-ps-next]").click();
+      }
+      q('[data-ps="plan"]').value="Hold two";
+      q("[data-ps-finish]").click();
+      assert.ok(q("[data-prep-cardview]").textContent.includes(o.detachments));
+      assert.match(q("[data-prep-cardview]").textContent,/KEY UNITS: Warriors/);
+      assert.ok(w.WHRecord.playbooks("40k").some(p=>p.opponentVersion===o.id));
+    }
+  } finally { dom.window.close(); }
 });

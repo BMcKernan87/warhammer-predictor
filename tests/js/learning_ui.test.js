@@ -140,6 +140,12 @@ async function run(late){
       assert.doesNotMatch(jobs.textContent,/two places/);
       q("[data-out='0']").click();
       assert.match(jobs.textContent,/Unavailable/);
+      q("[data-save-loss]").click();
+      const savedCard=w.WHRecord.playbooks("40k")[0];
+      assert.match(w.WHPrep.cardText(savedCard),/IF IT FAILS: If unavailable.*Hold home/);
+      q("#pip-reset").click();
+      assert.equal(d.querySelectorAll("#pip-jobs").length,1);
+      assert.equal(q("[data-save-loss]"),null);
       await w.WHLearning.open("prepare");
       assert.match(q("#pip-session").textContent,/match an opponent/);
       await w.WHLearning.open("practice");

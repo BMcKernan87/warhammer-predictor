@@ -32,6 +32,9 @@
   const SHARE=0.25; // a unit counts as a kill piece when one activation removes 25%+ of the target's wounds on average
 
   function entryPoints(e){
+    const ar=near("./army_rules.js","WHArmyRules");
+    if(ar)return ar.priceOf(e,null,"40k").amount;
+    // Standalone views may load only the combat scripts.
     if(e&&e.pts!=null&&Number.isFinite(+e.pts))return +e.pts;
     const pts=e?.unit?.points||[];if(!pts.length)return null;
     const exact=pts.find(p=>parseInt(p.models)===e.models);

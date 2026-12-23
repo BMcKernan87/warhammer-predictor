@@ -444,7 +444,7 @@ Reply with only one JSON object:
  "round_vp":[{"round":1,"a":null,"b":null}],
  "final":{"a":null,"b":null,"winner":"A"|"B"|"draw"|null,"verified":true|false,"note":"<how the result is known: stated final score, concession, projected>"},
  "decisive":["<the 2-4 decisions players said mattered most>"]}
-Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends. "vp_basis" says what round_vp holds: "round" when the speakers give the points earned in that round, "running" when they read out the total so far; null when that isn't clear. Never convert one into the other. Scores are whole numbers. Copy "ts" exactly as the transcript shows it.
+Side A is the first army introduced. 30 to 150 events, in game order: one event per unit action the speakers describe (moves onto or off objectives, shooting, charges, fights, abilities, stratagems, reserve arrivals and scoring), covering every unit destroyed, every reserve arrival, objective swings and key stratagems. Use the game’s own phases (40K Command and Fight, AoS Hero and Combat). Include an optional turn field only if the active turn is identified. Keep each event in the round and phase it happened, so the record can be stepped through move by move. "verified" is true only when the final score is stated after the game ends or a player explicitly concedes. For a concession include "method":"concession", identify the conceding side in the note, and name the other side as winner. "vp_basis" says what round_vp holds: "round" when the speakers give the points earned in that round, "running" when they read out the total so far; null when that isn't clear. Never convert one into the other. Scores are whole numbers. Copy "ts" exactly as the transcript shows it.
 
 Optional map evidence: add a top-level "spatial" object only when the transcript supports it. It has version:1 and may have width, height, evidence, units, objectives, terrain and zones. Use these row shapes; omit unsupported fields or use null for unknown positions/regions:
 units: [{"id":"A1","side":"A","name":"<unit>","pos":null,"region":null,"evidence":"<short exact transcript quote>","status":"active|reserve"}]
@@ -599,14 +599,7 @@ function replayRecords() {
 async function backupMap(state,out) {
   try {
     const text = state.backup(), filename = "pip-" + state.ref.revisionId + ".json";
-    const downloads = await Promise.resolve().then(() => window.claude?.use?.("downloads")).catch(() => null);
-    if (downloads) await downloads.save({filename,data:text});
-    else {
-      const url = URL.createObjectURL(new Blob([text],{type:"application/json"}));
-      const a = document.createElement("a"); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url),5000);
-    }
-    out.textContent = "Backup offered. Keep the file private.";
+    out.textContent = await window.WHFullBackup.download(text, filename, WHGameInterchange.MAX_BYTES) + " Keep the files private.";
   } catch (e) { out.textContent = "Could not export this replay. " + e.message; }
 }
 const actionAtPin = (list, pin) => list.findIndex((event, i) =>
@@ -984,10 +977,11 @@ async function restoreReplay(e) {
   const file = e.target.files[0], out = $("#gx-restore-status");
   if (!file || !mapReviews) return;
   try {
-    if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
-    const text = await file.text();
-    if (["srt","webvtt"].includes(WHCaptions.kind(text))) throw new Error("This is a caption file, not a VTT simulation. Add it under Transcript import instead.");
-    const data = JSON.parse(text);
+    const files = Array.from(e.target.files);
+    if (files.some(f => f.size > WHGameInterchange.MAX_BYTES)) throw new Error("Replay exceeds 16 MB.");
+    const texts = await Promise.all(files.map(f => f.text()));
+    if (texts.some(t => ["srt","webvtt"].includes(WHCaptions.kind(t)))) throw new Error("This is a caption file, not a VTT simulation. Add it under Transcript import instead.");
+    const text = window.WHFullBackup.combine(texts, WHGameInterchange.MAX_BYTES), data = JSON.parse(text);
     if (heldOut(file.name,data?.record,data)) throw new Error(HELD_TEXT);
     if (data?.format === "coach-replay") {
       const game = WHGameRecord.revision(WHGameInterchange.convert(text));
@@ -1015,7 +1009,7 @@ function renderGames() {
     const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
     const byR = Object.create(null); (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
     return `<details class="card game" data-archive-game="${esc(g.id)}"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · Show results</span></summary>
-      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
+      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${window.WHGameRecord?.verifiedWinner?.(fin) ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       ${(g.round_vp || []).length ? `<p class="src">${({round: "Points from each round", running: "Running score after each round"})[WHGameStepper.scoreBasis(g)] || "Scores as recorded; the record doesn't say whether they are per round or running totals"}</p><div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}${r.invalid ? ' <span class="miss">a value here is not a score; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -1173,6 +1167,7 @@ async function gradeWithClaude(fid) {
   const msg = document.querySelector(`[data-gs="${fid}"]`);
   if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
   if (!map) { msg.textContent = "That record is a different system or pairing, so it can't grade this forecast."; return; }
+  if (!WHGameRecord.verifiedWinner(g.final)) { msg.textContent = "Unresolved result. Verify the score and winner or document a concession before grading."; return; }
   const side = map === "mirror" ? document.querySelector(`[data-gm="${fid}"]`).value : map;
   if (!side) { msg.textContent = "Both armies are " + (f.setup?.fa || "the same") + ". Say which side of the record is Army A first."; return; }
   const reversed = side === "reversed", ref = WHGameRecord.identity(g), mark = {};
@@ -1326,6 +1321,5 @@ function initApp2() {
   $("#gx-go").addEventListener("click", () => runExtract());
   $("#gx-file").addEventListener("change", () => { const f = $("#gx-file").files[0]; if (f && !$("#gx-title").value) $("#gx-title").value = f.name.replace(/\.(md|txt|srt|vtt)$/i, "").replace(/[_-]+/g, " "); });
   renderGames(); renderLedger(); initData();
-  // Someone with saved replays will probably open one: fetch the viewer once the page is quiet, but never the video tools.
-  setTimeout(() => { if (typeof WHReplayTools !== "undefined" && mapReviews && replayRecords().length) WHReplayTools.ahead(); }, 6000);
+  // The Games route preloads the viewer on entry. A slow boot on another tab must not start it.
 }

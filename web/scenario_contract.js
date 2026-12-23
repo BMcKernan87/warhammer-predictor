@@ -13,7 +13,7 @@
     judgment: "Pip's judgment · open to challenge"
   };
   const BY_SKILL = {
-    Scoring: "exact", Denial: "judgment", Priority: "conditional", Delivery: "exact", Roles: "judgment",
+    Construction: "exact", Scoring: "exact", Denial: "judgment", Priority: "conditional", Delivery: "exact", Roles: "judgment",
     Counterplay: "judgment", Resources: "exact", Trading: "conditional", Timing: "exact",
     "Battle-shock": "exact", Reserves: "exact", Precision: "exact", Endgame: "exact",
     Magic: "exact", Banish: "exact", Deployment: "conditional", Commands: "conditional", Movement: "exact", Damage: "exact", Measuring: "exact"

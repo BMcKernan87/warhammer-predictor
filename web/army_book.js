@@ -39,13 +39,21 @@
     const items = P?.cases(c) || [];
     const faction = c.ownName || "";
     const themes = THEMES[faction.toLowerCase()] || GENERIC;
-    const pick = skill => items.find(q => !q.focus && q.skill === skill && !(R?.seen?.(q))) || items.find(q => !q.focus && q.skill === skill);
+    function pick(skill, name) {
+      const pool = items.filter(q => !q.focus && q.skill === skill);
+      const matches = pool.filter(q => q.groupNames?.includes(name));
+      const candidates = matches.length ? matches : pool;
+      const q = candidates.find(q => !R?.seen?.(q)) || candidates[0];
+      return q && {q, general: !matches.length};
+    }
     const rows = (c.own || []).map((u, i) => {
-      const ls = lessons(u, c.game, faction).filter(s => pick(s));
+      const copies = c.own.filter(x => x.name === u.name);
+      const name = copies.length > 1 ? u.name + " #" + (copies.indexOf(u) + 1) : u.name;
+      const ls = lessons(u, c.game, faction).map(s => pick(s, name)).filter(Boolean).sort((a,b) => a.general - b.general);
       const note = R?.note?.(c.game, faction, u.name) || "";
-      return `<div class="pip-card"><b>${esc(u.name)}</b>${u.points != null ? " · " + esc(u.points) + " pts" : ""}
+      return `<div class="pip-card"><b>${esc(name)}</b>${u.points != null ? " · " + esc(u.points) + " pts" : ""}
         <div class="src">${esc(job(u))} · ${c.game === "aos" ? "Control" : "OC"} ${esc(u.oc ?? "?")} · Move ${esc(u.move ?? "?")}″</div>
-        ${ls.length ? `<div class="tools">${ls.map(s => `<button type="button" class="lnk" data-book-start="${esc(pick(s).id)}">Practise ${esc(s)}</button>`).join("")}</div>` : ""}
+        ${ls.length ? `<div class="tools">${ls.map(({q,general}) => `<button type="button" class="lnk" data-book-start="${esc(q.id)}">${general ? "General exercise · " : ""}Practise ${esc(q.skill)}</button>`).join("")}</div>` : ""}
         ${R ? `<label>My note<textarea rows="2" maxlength="600" data-book-note="${i}" placeholder="Its job in my plan, what exposes it, who replaces it">${esc(note)}</textarea></label>` : ""}
       </div>`;
     }).join("");

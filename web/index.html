@@ -781,7 +781,7 @@ fieldset.ot-pick{display:block}
     <div id="replay-menu"></div>
     <details class="card"><summary>Import a VTT replay or restore a backup</summary>
       <p class="src">In the VTT, use Export for Pip in the full AI match spectator. Choose that simulation or a private replay backup here (JSON, up to 16 MB). Coaching attempts use the separate Today backup.</p>
-      <label>Replay JSON<input type="file" id="gx-restore" accept=".json,application/json"></label>
+      <label>Replay JSON (select all parts)<input type="file" multiple id="gx-restore" accept=".json,application/json"></label>
     </details>
     <p id="gx-restore-status" class="src" role="status"></p>
   </div>
@@ -1138,7 +1138,9 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
   const keys = unitKeys(res.found); res.found.forEach((e, i) => e.key = keys[i]);
   if (side) for (const [lk, bk] of Object.entries(overrides || ATTACH[side])) {
     const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
-    if (!L) continue; delete L.askLead; // chosen by hand in the unit's own menu
+    if (!L) continue;
+    if (L.leadChoices && bk !== "none") continue;
+    if (bk === "none") delete L.leadChoices;
     const oldG = L.group; L.group = null; L.role = null;
     // a bodyguard left with no leaders goes back to being a plain unit
     if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
@@ -1146,7 +1148,7 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
     if (B.group == null) B.group = 1000 + res.found.indexOf(B);
     L.group=B.group; L.role=isSupport(L.unit)?"support":"leader"; B.role="bodyguard";
   }
-  if (GAME === "40k") for (const e of res.found) if (e.enh) e.enhRule = enhAbility(rules, e);
+  if (GAME === "40k") for (const e of res.found) if (e.enh) { e.enhRule = enhAbility(rules, e); e.enhCost = WHArmyRules.enhRule(rules, e.enh)?.cost; }
   applyCommonLoadouts(res, side);
   res.issues = attachIssues(res, side, rules);
   return res;
@@ -1194,7 +1196,7 @@ function attachIssues(m, side = null, rules = null) {
     if (!upgrade && !named && (e.unit.keywords || []).some(z => /^epic hero$/i.test(z))) note(e, `${e.unit.name} is an Epic Hero and can't take an enhancement`);
     if (x && dets.length && x.detachment && !dets.includes(x.detachment)) note(e, `${x.name} belongs to ${x.detachment}, which this army isn't using`);
   }
-  for (const L of m.found.filter(e => e.group == null && (e.unit.leads || []).length)) {
+  for (const L of m.found.filter(e => !e.leadChoices && e.group == null && (e.unit.leads || []).length)) {
     const can = m.found.filter(b => b !== L && b.role !== "leader" && canLead(L, b));
     note(L, can.length ? `not attached; can lead ${[...new Set(can.map(b => b.unit.name))].join(" or ")}` : `not attached; nothing in this list it can lead`);
   }
@@ -1234,14 +1236,24 @@ function showRosterRow(side, kind, at, key) {
 }
 function reviewRows() {
   return ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
-    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, at: r.e.at, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
+    const prices = (check ? check.cost.rows : []).filter(r => r.supplied && !r.tiers && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, at: r.e.at, name: r.e.unit.name, supplied: r.amount, priced: r.priced, why: r.equipment?.missing.length ? "the list does not say how many it has of " + r.equipment.missing.join(", ") : ""}));
     return Object.assign(WHRosterReview.build({side, faction: s["f" + side], match: m, check, prices, entryIssues: Object.entries(m.issues || {}).flatMap(([key, ts]) => ts.map(text => ({key, text}))), conflicts: pastedConflicts(side)}), {n: m.found.length}); });
 }
 function renderRosterReview() {
   const host = $("#roster-review"); if (["a", "b"].some(listPending)) return; // the next reading draws it
   if (!host || typeof WHRosterReview === "undefined") return;
   WHRosterReview.render(host, reviewRows(), {go: showRosterRow, pasted: usePasted,
-    edit: async (side, f) => { const box = $("#l" + side); box.value = f(box.value); clearTimeout(mt); await refreshMatches(); render(); }});
+    edit: async (side, f, question) => {
+      const box = $("#l" + side);
+      clearTimeout(mt);
+      // The editor debounces input. Never apply an old line number to new text.
+      if (LASTLIST[side] === box.value) {
+        if (question?.kind === "squad") delete ATTACH[side][question.key];
+        box.value = f(box.value);
+        clearMatchAdvice();
+      }
+      await refreshMatches(); render();
+    }});
 }
 function rosterSummary(m) { return m && m.found && m.found.length ? (GAME === "aos" ? ListParse.summary(m).replace(/ \(Warlord\)/g, " (General)") : ListParse.summary(m)) : "(no list)"; }
 function leadersOf(m, entry) { return entry.group == null ? [] : m.found.filter(e => e !== entry && e.group === entry.group && e.role !== "bodyguard"); }
@@ -1325,6 +1337,7 @@ function gauntletCtx(h = {}) {
 function listCheckHtml(m, side) {
   let c = null; try { c = listCheck(m, side); } catch (e) { c = null; } if (!c) return "";
   const gaps = [m.missed.length ? `${m.missed.length} line${m.missed.length === 1 ? "" : "s"} not read` : "", c.cost.missing.length ? `no price for ${[...new Set(c.cost.missing)].join(", ")}` : "", m.found.some(e => e.choose) ? "a unit's weapons not settled" : ""].filter(Boolean);
+  if (m.found.some(e => e.leadChoices)) gaps.push("choose a squad for a leader");
   return `<div class="lcheck ${c.issues.length || gaps.length ? "bad" : "ok"}"><b>${c.issues.length ? "List check: " + c.issues.length + " problem" + (c.issues.length > 1 ? "s" : "") + (gaps.length ? ", and the list is not complete (" + esc(gaps.join("; ")) + ")" : "") : gaps.length ? "List check: not complete (" + esc(gaps.join("; ")) + ")" : "List check: no issues detected in the checks performed"}</b> <span class="src">${esc(c.summary)}</span>${c.issues.length ? `<ul>${c.issues.map(i => `<li>${esc(i)}</li>`).join("")}</ul>` : ""}${c.open.length ? `<div class="src">Not checked: ${esc(c.open.join("; "))}</div>` : ""}${c.notes.length ? `<div class="src">${esc(c.notes.join("; "))}</div>` : ""}</div>`;
 }
 // how often real tournament lists for this army include the unit (Tabletop Herald, 11th edition; unitfreq_<game>.json).
@@ -1359,13 +1372,14 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.sizeAssumed && e.models > 1 ? `Size assumed: ${e.models}` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.defaultedModels && e.models > 1 ? `Size assumed: ${e.models}` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
     if (!bgs.length) return "";
     const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
-    return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
+    const placeholder = e.leadChoices ? '<option disabled selected value="">choose a squad</option>' : "";
+    return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}">${placeholder}<option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)} (${b.models}) · line ${b.at + 1}</option>`).join("")}</select></label>`;
   };
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
@@ -1920,7 +1934,7 @@ let TRADE=null;
 function trRender(){
   const h=$("#tp-trade"),v=AC?.view?.();if(!h)return;if(!TRADE||!v||TRADE.game!==GAME){h.hidden=true;return;}
   const pair=v.names.att+"|"+v.names.tgt+"|"+v.mode;if(TRADE.pair&&TRADE.pair!==pair){TRADE.dist="";TRADE.sees="";}TRADE.pair=pair;
-  WHTradeTest.render(h,v,TRADE,(k,x)=>{if(k==="close"){TRADE=null;h.hidden=true;return;}if(k==="cover"){AC.cover(x);return;}TRADE[k]=x;trRender();h.querySelector(`[data-tr=${k}]`)?.focus({preventScroll:true});});
+  WHTradeTest.render(h,v,TRADE,(k,x)=>{if(k==="close"){TRADE=null;h.hidden=true;AC.draw();return;}if(k==="cover"){AC.cover(x);return;}TRADE[k]=x;AC.draw();h.querySelector(`[data-tr=${k}]`)?.focus({preventScroll:true});});
 }
 function testTrade(d){
   location.hash="#tactics";tpSub("attack");
@@ -1930,8 +1944,8 @@ function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
   const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();if(!on){$("#tp-attack").innerHTML='<p class="src">The attack calculator needs the rules data for this game.</p>';return;}if(w.hidden)return;
   if(ACG!==GAME){AC=null;ACG=GAME;}
-  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{},drawn:trRender};},esc);
-  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},drawn:trRender};},esc);
+  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{},trade:TRADE?.game===GAME?TRADE:null,drawn:trRender};},esc);
+  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},trade:TRADE?.game===GAME?TRADE:null,drawn:trRender};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
 // Tactics tab: which lists the planner and calculator are using (matched on the Matchup tab)
@@ -2172,6 +2186,7 @@ async function readLists(revision) {
   RS = {a: ra, b: rb};
   for(const k of ["a","b"]){LISTREAD[k]=s["l"+k];const box=$("#pip-roster-"+k);if(box)delete box.dataset.updating;}
   for(const side of ["a","b"])reconcileImport(side,s,MATCH[side]);
+  globalThis.WHGauntlet?.refresh?.();
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
   ["a","b"].forEach(markPending); // typed again while this was being read
   if(typeof lvRender==="function") lvRender();
@@ -2533,7 +2548,21 @@ async function boot() {
     render();
   });
   $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
-  document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
+  document.addEventListener("change", async e => {
+    const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return;
+    const [side, k] = t.dataset.lead.split("|"), m = MATCH[side], box = $("#l" + side);
+    const leader = m.found.find(x => x.key === k), target = m.found.find(x => x.key === t.value);
+    if (LASTLIST[side] === box.value && leader) {
+      const named = target && (leader.leadChoices?.some(b => b.at === target.at) ||
+        (leader.leadsSquad && norm(leader.leads) === norm(target.unit.name)));
+      if (named) {
+        box.value = WHRosterReview.linkSquad(box.value, leader.at, target.at);
+        delete ATTACH[side][k];
+      } else ATTACH[side][k] = t.value;
+      clearMatchAdvice();
+    }
+    clearTimeout(mt); await refreshMatches(); render();
+  });
   if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => WHForecastLedger.counted(shownGrade(id)), counts: WHForecastLedger.counted,
     local: {
       remove: id => { const g = mapReviews.records().find(x => WHGameRecord.identity(x).revisionId === id); if (!g) throw {message: "it is no longer here"}; mapReviews.forget(g); renderGames(); return g; },

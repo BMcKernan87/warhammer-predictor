@@ -118,9 +118,9 @@
     const destroyed = (Array.isArray(g?.destroyed) ? g.destroyed : []).filter(d => d && side(d.side) && str(d.unit) && done(int(d.round)))
       .map(d => ({side: d.side, unit: str(d.unit, 120), round: int(d.round), by: str(d.by, 120)}));
     if (s.score) Object.assign(vp,{...s.score,withheld:false,invalid:{a:[],b:[]},snapshot:true,partial:false,missing:{a:[],b:[]},conflicts:[]});
-    const fin = g?.final || {};
+    const fin = g?.final || {}, verified = records?.verifiedWinner?.(fin);
     return {round, vp, destroyed, ...(s.commandPoints ? {commandPoints:{...s.commandPoints}} : {}),
-      final: last ? {a: vpValue(fin.a), b: vpValue(fin.b), winner: fin.winner ?? null, verified: !!fin.verified, note: str(fin.note, 200)} : null};
+      final: last ? {a: vpValue(fin.a), b: vpValue(fin.b), winner: verified || (["A","B","draw"].includes(fin.winner) ? fin.winner : null), verified: !!verified, note: str(fin.note, 200)} : null};
   }
   // A unit's name without its model count.
   const bare = u => str(u, 120).replace(/^\d+\s*x?\s+/i, "").replace(/\s*\(.*\)$/, "").replace(/\s*[x×]\s*\d+$/i, "").trim();

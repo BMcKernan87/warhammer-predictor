@@ -1,0 +1,30 @@
+const {test}=require("node:test"), assert=require("node:assert/strict"), {JSDOM}=require("jsdom");
+const TR=require("../../web/trade_test.js"), X=require("./fixtures/ab_roster.js"), Y=require("./fixtures/aos_roster.js");
+for (const game of ["40k","aos"]) test(game+" recalculates damage at the firing point and preserves choices",()=>{
+  const dom=new JSDOM("<main></main><aside></aside>"), doc=dom.window.document;
+  const aos=game==="aos", AC=aos?require("../../web/aos_play.js").attack:require("../../web/attack_calc.js");
+  const weapons=[24,12].map(range=>{
+    const name=range===24?"Rifle":"Pistol";
+    return aos?{...Y.archers.weapons[0],name,range:range+'"'}:X.wpn(name,{range});
+  });
+  const unit=aos?{...Y.archers,weapons}:X.unit("Fireteam",{weapons}), B=aos?Y.B:X.B;
+  const trade={game,dist:"",sees:"yes"}, match={A:{found:[{unit,models:5}]},B};
+  const panel=AC.mount(doc.querySelector("main"),()=>({match,names:{},deps:{loadout:X.loadout},trade}),String);
+  assert.ok(panel.pick({side:"A",att:unit.name,tgt:B.found[0].unit.name,mode:"ranged"}));
+  const full=panel.view().result.full.expectedDamage, move=panel.view().move;
+  assert.ok(move>0);
+  trade.dist=18+move;panel.draw();
+  const v=panel.view();
+  assert.deepEqual(v.shot.included.map(p=>p.name),["Rifle"]);
+  assert.deepEqual(v.shot.excluded.map(p=>p.name),["Pistol"]);
+  assert.ok(v.result.full.expectedDamage<full);
+  assert.ok(v.result.volley.every(p=>p.name.startsWith("Rifle")));
+  TR.render(doc.querySelector("aside"),v,trade,()=>{});
+  assert.match(doc.querySelector("aside").textContent,/18" away[\s\S]+Rifle \(24"\)[\s\S]+Excluded[\s\S]+Pistol \(12"\)/);
+  trade.dist=12+move;panel.draw();
+  assert.equal(panel.view().result.full.expectedDamage,full);
+  assert.equal(panel.view().shot.included.length,2);
+  trade.dist=25+move;panel.draw();
+  assert.equal(TR.mean(panel.view().result),null);
+  dom.window.close();
+});

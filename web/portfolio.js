@@ -96,9 +96,11 @@
   const byId = id => Object.values(PLANS).flat().find(p => p.id === id) || null;
   // A pseudo-army in the shape learning.js loadArmy expects.
   const asArmy = (p, game) => ({game, faction: p.faction, name: p.plan + " (practice opponent)", versions: [{v: 1, text: p.list, detachments: p.detachment || ""}]});
+  const label = o => o.name + " v" + o.v + " · " + o.faction + (o.detachments ? " · " + o.detachments : "");
+  const savedArmy = o => ({game: o.game, faction: o.faction, name: o.name, versions: [{v: o.v, text: o.text, detachments: o.detachments}]});
   const lines = p => p.list.split("\n").map(s => s.trim()).filter(Boolean);
   const unitName = s => s.replace(/^\d+\s+/, "").trim();
-  const api = {PLANS, NOTE, list, byId, asArmy, lines, unitName};
+  const api = {PLANS, NOTE, list, byId, asArmy, label, savedArmy, lines, unitName};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPortfolio = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

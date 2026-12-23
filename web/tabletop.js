@@ -31,6 +31,12 @@
     const all = R.playbooks(game), armyId = g?.army?.id || R.active(game)?.id || null;
     const forArmy = all.filter(b => !armyId || !b.army?.id || b.army.id === armyId);
     if (!g) return {pb: forArmy[0] || null, note: forArmy[0] || !all.length ? "" : "None of your playbooks is for the army you train."};
+    if (g.plan) {
+      const latest = all.find(b => b.id === g.plan.playbookId);
+      const pb = {...g.plan, game, id:g.plan.playbookId, army:g.army, bundle:g.plan.bundle || g.bundle};
+      const changed = latest && Object.keys(g.plan).some(k => !["playbookId","at","late","bundle"].includes(k) && (latest[k] || "") !== g.plan[k]);
+      return {pb, edit:changed ? latest : null, note:g.plan.late ? "Plan linked after play began" : "Original plan saved for this game"};
+    }
     // M5: the playbook linked to the game wins; a deleted one is reported, not replaced by a guess
     if (g.playbookId) {
       const linked = all.find(b => b.id === g.playbookId);
@@ -57,10 +63,15 @@
   const step = (path, value, label) => '<div class="tt-step"><button type="button" data-tt-add="' + path + '" data-by="-1" aria-label="' + esc(label) + ', one less">−</button>' +
     '<input type="number" inputmode="numeric" min="0" max="60" data-tt-set="' + path + '" value="' + (value ?? "") + '" aria-label="' + esc(label) + '">' +
     '<button type="button" data-tt-add="' + path + '" data-by="1" aria-label="' + esc(label) + ', one more">+</button></div>';
+  function tableScore(X,s) {
+    const t = X.totals(s);
+    for (const k of ["me","opp"]) if (!s.rounds.some(r => r[k].p != null || r[k].s != null)) t[k] = null;
+    return t;
+  }
   function scoreHtml(g, game) {
     const X = SHEET(); if (!X) return "";
-    const s = X.clean(g.sheet), r = s.rounds[state.round - 1], i = state.round - 1, C = X.COLUMNS[game], t = X.totals(s);
-    return '<section><h3>Score</h3><p class="tt-total" role="status">You ' + t.me + ' – ' + t.opp + ' them</p>' +
+    const s = X.clean(g.sheet), r = s.rounds[state.round - 1], i = state.round - 1, C = X.COLUMNS[game], t = tableScore(X,s);
+    return '<section><h3>Score</h3><p class="tt-total" role="status">You ' + (t.me ?? '—') + ' – ' + (t.opp ?? '—') + ' them</p>' +
       '<div class="tt-row" role="group" aria-label="Round"><button type="button" data-tt-round="-1" aria-label="Previous round">−</button><span data-tt-roundval>Round ' + state.round + '</span><button type="button" data-tt-round="1" aria-label="Next round">+</button></div>' +
       '<div class="tt-score"><span></span>' + C.map(([, l]) => '<b>' + esc(l) + '</b>').join("") +
       [["me", "You"], ["opp", "Them"]].map(([w, l]) => '<b>' + l + '</b>' + C.map(([k, c]) => step(i + "." + w + "." + k, r[w][k], l + ", " + c + ", round " + state.round)).join("")).join("") + '</div>' +
@@ -95,7 +106,7 @@
   }
   function html(R, game) {
     const g = todaysGame(R, game); use(g);
-    const {pb, note} = playbookFor(R, game, g), P = root.WHPrep;
+    const {pb, note, edit} = playbookFor(R, game, g), P = root.WHPrep;
     const card = pb && P ? P.cardText(pb, P.planArmy(pb)) : "";
     const mu = g && R.matchup ? R.matchup(g.id) : null;
     const f = focusSkill(R, game, g);
@@ -116,14 +127,15 @@
       (g ? '<section><h3>This game</h3><p>' + esc([g.opponent ? "Into " + g.opponent : "", g.mission, mu?.army ? (mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : ""].filter(Boolean).join(" · ") || "Opponent and mission not set.") + '</p>' +
         (mu?.notes || []).filter(n => !/^No playbook/.test(n)).map(n => '<p class="src">' + esc(n) + '</p>').join("") + '</section>' : '') +
       (g && root.WHMatchupPractice?.summaryText(root.WHMatchupPractice.summary(R, g.id)) ? '<section><h3>From your practice</h3><p>' + esc(root.WHMatchupPractice.summaryText(root.WHMatchupPractice.summary(R, g.id))) + '</p></section>' : '') +
-      '<section><h3>Battle card</h3>' + (card ? '<pre>' + esc(card) + '</pre>' : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
+      '<section><h3>Battle card</h3>' + (card ? (note ? '<p class="src">' + esc(note) + '</p>' : '') + '<pre>' + esc(card) + '</pre>' +
+        (edit ? '<details><summary>Later playbook edit</summary><pre>' + esc(P.cardText(edit, P.planArmy(edit))) + '</pre></details>' : '') : '<p class="src">' + esc(note || "No playbook yet. Write one in Prepare.") + '</p>') + '</section>' +
       '<section><h3>What should I move?</h3><p><a href="#predict" data-open-live' + (g ? ' data-live-game="' + esc(g.id) + '"' : '') + '>Put in where things stand and rank the moves</a></p></section>' +
       '<section><h3>Reminders</h3><p><a href="#reminders">All reminders, with always-on rules</a></p></section></div>';
   }
   // What the live board needs to open on one game: its army version, round, turn and score. side: which army is mine in setup.
   function liveInfo(R, game, id, side) {
     const g = R?.games(game).find(x => x.id === id); if (!g) return null; use(g);
-    const X = SHEET(), t = X ? X.totals(X.clean(g.sheet)) : null, a = armyText(R, game, g), row = a && R.armies(game).find(x => x.id === g.army?.id);
+    const X = SHEET(), t = X ? tableScore(X,X.clean(g.sheet)) : null, a = armyText(R, game, g), row = a && R.armies(game).find(x => x.id === g.army?.id);
     return {id: g.id, label: (g.opponent ? "Game into " + g.opponent : "Game") + " · " + g.date, side: side === "B" ? "B" : "A", round: state.round, turn: state.turn,
       score: t && t.recorded ? {me: t.me, opp: t.opp} : null,
       mine: a ? {faction: a.faction, detachments: a.detachments, text: a.text, name: (row?.name || a.faction) + (g.army?.v ? " v" + g.army.v : "")} : null};

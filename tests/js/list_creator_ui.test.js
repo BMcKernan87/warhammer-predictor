@@ -50,6 +50,16 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   // another list changes the seed
   q("lc-go").click(); q("lc-again").click();
   assert.equal(panel.state.seedNo, 3, "Another list moves to the next seed");
+  q("lc-unit").value="Gate Engine"; q("lc-lock").click();
+  q("lc-unit").value="Scouts"; q("lc-exclude").click();
+  for (let i=0;i<3;i++) {
+    q("lc-again").click();
+    assert.match(q("lc-text").value,/Gate Engine/);
+    assert.doesNotMatch(q("lc-text").value,/Scouts/);
+  }
+  assert.match(w.WHListCreator.build(F.forty,"40k",{points:200,locked:["Gate Engine","Scouts"]}).reason,/210 points/);
+  while (w.document.querySelector("[data-lc-release]")) w.document.querySelector("[data-lc-release]").click();
+  q("lc-go").click();
   // hand to Matchup
   q("lc-use-b").click();
   assert.equal(q("lc-ror-l").hidden, true, "no Regiments of Renown in 40K");
@@ -65,6 +75,26 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   q("lc-use-a").click(); assert.equal(used.side, "a"); assert.equal(used.res.text, built); assert.equal(used.res.army, "Testers");
   w.document.querySelector("[data-lc-saved-del]").click();
   assert.equal(q("lc-saved").textContent, ""); assert.equal(JSON.parse(w.localStorage.getItem("wh-lc-saved-v1")).length, 0);
+  const key = "wh-lc-saved-v1", saved = () => JSON.parse(w.localStorage.getItem(key));
+  q("lc-undo").click(); assert.equal(saved()[0].text, built);
+  const snapshot = saved(), writeList = w.Storage.prototype.setItem;
+  w.Storage.prototype.setItem = () => { throw Error("quota"); };
+  w.document.querySelector("[data-lc-saved-del]").click();
+  assert.match(q("lc-st").textContent,/Storage failed/);
+  assert.ok(w.document.querySelector("[data-lc-saved-del]"));
+  w.Storage.prototype.setItem = writeList;
+  q("lc-again").click();
+  const draft = q("lc-text").value;
+  const full = Array.from({length:40}, (_,i) => ({...snapshot[0],game:i ? "40k":"aos",text:String(i)}));
+  w.localStorage.setItem(key,JSON.stringify(full));
+  q("lc-save").click(); q("lc-cancel").click();
+  assert.deepEqual(saved(),full); assert.equal(q("lc-text").value,draft);
+  q("lc-save").click(); q("lc-replace-row").value="1"; q("lc-replace-row").onchange(); q("lc-replace").click();
+  assert.equal(saved()[0].text,draft); assert.deepEqual(saved().slice(1),full.filter((_,i)=>i!==1));
+  const prior = saved();
+  w.document.querySelector('[data-lc-saved-del="12"]').click(); q("lc-undo").click();
+  assert.deepEqual(saved(),prior);
+  w.localStorage.removeItem(key);
   // my models: saved per army in this browser; "Only models I own" builds from them
   assert.equal(q("lc-own-only").disabled, true, "nothing to build from until models are saved");
   assert.match(q("lc-coll-n").textContent, /none saved/);

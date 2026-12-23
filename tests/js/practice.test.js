@@ -160,8 +160,38 @@ check(0);
 const timed=api.history("40k").at(-1).timed;
 assert.equal(timed.limit,60);assert.ok(timed.used>=0&&timed.used<5);
 assert.match(el.textContent,/answered in \d+ s of 60/);
-q("[data-retry]").click();q("[name=clock]").value="";q("[name=clock]").dispatchEvent(new w.Event("change"));
+q("[data-retry]").click();
+const attemptCount=api.history("40k").length;
+q("[name=pip-choice]").checked=true;
+q("[name=reason]").value="Screen the marker";q("[name=confidence]").value="90";
+for(const value of ["90",""]){
+  q("[name=clock]").value=value;q("[name=clock]").dispatchEvent(new w.Event("change"));
+  assert.ok(q("[name=pip-choice]").checked);
+  assert.equal(q("[name=reason]").value,"Screen the marker");assert.equal(q("[name=confidence]").value,"90");
+  assert.equal(api.history("40k").length,attemptCount);
+}
 assert.equal(q("[data-clock]").textContent,"");
+// 97: persist the original queue, leave after two and resume the same third decision.
+const picks=api.cases(base).filter(q=>!q.swap).slice(0,3);
+api.session.start(base,picks,picks.map((_,index)=>({index,reason:"Saved reason "+index})));
+api.render(el,base,"id:"+picks[0].id);
+for(let i=0;i<2;i++){
+  assert.match(q("[data-session-reason]").textContent,new RegExp("Saved reason "+i));
+  check((picks[i].answer+1)%picks[i].choices.length);
+  if(i===0)q("[data-next]").click();
+}
+const resumed=browser();
+for(let i=0;i<w.localStorage.length;i++){
+  const k=w.localStorage.key(i);resumed.localStorage.setItem(k,w.localStorage.getItem(k));
+}
+const host=resumed.document.querySelector("#host");
+resumed.WHPractice.render(host,base);
+assert.match(host.querySelector("[data-session-reason]").textContent,/Decision 3 of 3 · Saved reason 2/);
+host.querySelector("[name=pip-choice]").click();host.querySelector('[type="submit"]').click();
+assert.equal(host.querySelectorAll("[data-session-recap] li").length,3);
+assert.match(host.querySelector("[data-session-recap]").textContent,/Missed cue/);
+assert.equal(host.querySelectorAll("[data-session-next]").length,1);
+resumed.close();
 const detached=browser(false).WHPractice;
 assert.equal(detached.record(one).saved,false);
 assert.equal(detached.history("40k").length,1);
