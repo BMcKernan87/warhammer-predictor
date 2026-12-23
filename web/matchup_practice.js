@@ -21,25 +21,55 @@
     Resources: "Resource management", Commands: "Resource management", Timing: "Resource management", Magic: "Resource management", Banish: "Resource management",
     Scoring: "Scoring", Denial: "Scoring", Endgame: "Scoring", Roles: "Roles", Trading: "Trading", "Battle-shock": "Battle-shock"};
 
-  let active = null; // {game, gameId, ids:Set}
-  function activate(game, gameId, ids) { active = {game, gameId, ids: new Set(ids)}; }
-  // The game an answer belongs to, when it comes from the session that is open now.
-  function tagFor(game, id) { return active && active.game === game && active.ids.has(id) ? active.gameId : null; }
+  let active = null;
+  const roster = v => String(v || "").replace(/\r/g, "").trim();
+  const faction = v => norm(v).replace(/[’`]/g, "'");
+  const dets = v => norm(v).split(/\s+\+\s+/).map(x => x.replace(/ \([^)]*\)$/, "")).sort().join(" + ");
+  // Pin the exact side and lists that generated this decision. Ordinary practice stays available.
+  function activate(game, gameId, ids, context = null) {
+    active = {game, gameId, ids: new Set(ids), context};
+  }
+  function signature(c) {
+    return JSON.stringify([c.game,c.k,c.opp,c.battleplan, ...["fa","fb","la","lb","da","db","ma","mb","lay"].map(k => c.setup?.[k])]);
+  }
+  function tagFor(game, id, c) {
+    if (!active || active.game !== game || !active.ids.has(id)) return null;
+    if (active.context) {
+      const ctx = c || active.context.c;
+      const mu = active.context.store.matchup(active.gameId);
+      if (signature(ctx) !== active.context.key || !readiness(mu, ctx).ok) return null;
+    }
+    return active.gameId;
+  }
   function clear() { active = null; }
 
-  // Does setup hold this game's lists? own: the pinned version's text; enemy: the opponent's faction.
   function readiness(mu, c) {
     if (!mu) return {ok: false, why: ["No game is planned."]};
-    const why = [], k = c?.k || "a", opp = c?.opp || "b";
-    const ownText = String(c?.setup?.["l" + k] || "").trim(), ownFaction = c?.setup?.["f" + k] || "";
+    const why = [], k = c?.k || "a", opp = c?.opp || (k === "a" ? "b" : "a"), s = c?.setup || {};
+    const ownFaction = s["f"+k], enemyFaction = s["f"+opp];
+    if (c?.game && c.game !== mu.game.game) why.push("Another game system is loaded.");
     if (mu.army?.text) {
-      if (ownText !== String(mu.army.text).trim()) why.push(`Your side in setup is not ${mu.army.name || mu.army.faction} v${mu.army.v}.`);
-    } else why.push("This game has no saved army version; the exercises use the list in setup.");
+      if (!ownFaction || faction(ownFaction) !== faction(mu.army.faction)) why.push("Your faction must be " + mu.army.faction + ".");
+      if (roster(s["l"+k]) !== roster(mu.army.text)) why.push(`Your side in setup is not ${mu.army.name || mu.army.faction} v${mu.army.v}.`);
+      if (dets(s["d"+k]) !== dets(mu.army.detachments)) why.push("Your detachment or formation differs from the saved version.");
+    } else why.push("This game has no saved army version.");
     const pid = mu.playbook?.opponentId, plan = pid && PF()?.byId(pid);
     const want = plan ? plan.faction : mu.opponent;
-    const enemyFaction = c?.setup?.["f" + opp] || "";
-    if (want && !norm(want).includes(norm(enemyFaction)) && !norm(enemyFaction).includes(norm(want.split(" · ").pop())))
+    if (!want) why.push("No opponent faction was recorded for this game.");
+    else if (!enemyFaction || faction(want) !== faction(enemyFaction))
       why.push(`The opponent in setup is ${enemyFaction || "empty"}, not ${want}.`);
+    if (!roster(s["l"+opp])) why.push("Load an opponent list.");
+    else if (plan && roster(s["l"+opp]) !== roster(plan.list)) why.push("The opponent list differs from the practice opponent.");
+    if (plan && dets(s["d"+opp]) !== dets(plan.detachment)) why.push("The opponent detachment or formation differs from the practice opponent.");
+    if (c?.match) for (const side of [k,opp]) {
+      const m = c.match[side.toUpperCase()];
+      if (!m?.found?.length || m.missed?.length || m.loose?.length) why.push("Resolve Army " + side.toUpperCase() + " in setup.");
+    }
+    if (mu.mission) {
+      const mine = s["m"+k], theirs = s["m"+opp];
+      const missions = mu.game.game === "aos" ? [c?.battleplan || s.lay] : [mine,c?.deck?.matrix?.[mine]?.[theirs]];
+      if (!missions.some(m => m && norm(m) === norm(mu.mission))) why.push("The planned mission is " + mu.mission + ". Check setup.");
+    }
     return {ok: !why.length, why, ownFaction, canLoadOwn: !!mu.army?.text, opponentPlan: plan || null};
   }
 
@@ -108,9 +138,9 @@
       ${mu.playbook ? `<p><b>Your plan</b> · ${esc(mu.playbook.plan)}</p>` : `<p class="src">No playbook is linked to this game, so the session leans on your record and this army's emphasis.</p>`}
       ${ready.ok ? "" : `<div class="note" data-mp-ready>${ready.why.map(w => `<p>${esc(w)}</p>`).join("")}
         <div class="tools">${ready.canLoadOwn ? `<button type="button" class="lnk" data-mp-load-own>Load my army v${esc(mu.army.v)}</button>` : ""}${ready.opponentPlan ? `<button type="button" class="lnk" data-mp-load-opp>Load the practice opponent (${esc(ready.opponentPlan.faction)})</button>` : ""}</div>
-        <p class="src">The decisions below are built from the lists in setup${ready.opponentPlan ? "" : "; load your opponent's list there yourself"}.</p></div>`}
+        <p class="src">General practice only. Restore this setup to credit the planned game. The decisions below use the lists in setup${ready.opponentPlan ? "" : "; load your opponent's list there yourself"}.</p></div>`}
       ${picks.length ? `<ol class="plan">${picks.map((p, i) => `<li><b>${esc(p.area)}</b> · ${esc(p.q.skill)} · ${esc(p.q.title)}${p.seen ? ' <span class="src">seen before</span>' : ""}
-        <div class="src">${esc(p.reason)}</div><button type="button" class="${i ? "lnk" : "go sm"}" data-mp-start="${esc(p.q.id)}">${i ? "Start this one" : "Start"}</button></li>`).join("")}</ol>`
+        <div class="src">${esc(p.reason)}</div><button type="button" class="${i ? "lnk" : "go sm"}" data-mp-start="${esc(p.q.id)}">${ready.ok ? (i ? "Start this one" : "Start") : "General practice"}</button></li>`).join("")}</ol>`
         : '<p class="note">No practice decisions are available for the lists loaded now.</p>'}
       ${sum?.n ? `<p data-mp-summary>${esc(summaryText(sum))}</p>` : ""}
       <p class="src">Pip picks each decision from your own record and this game's links, and says why. Your answers here are kept with this game and shown at the table.</p></div>`;
@@ -123,7 +153,12 @@
     if (!mu) return [];
     host.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.mpStart) { activate(mu.game.game, gameId, picks.map(p => p.q.id)); h.start?.(b.dataset.mpStart); }
+      if (b.dataset.mpStart) {
+        clear();
+        if (readiness(S.matchup(gameId), c).ok)
+          activate(mu.game.game, gameId, [b.dataset.mpStart], {store: S, c, key: signature(c)});
+        h.start?.(b.dataset.mpStart);
+      }
       else if (b.dataset.mpLoadOwn !== undefined && mu.army?.text) {
         // load the pinned version, not the latest
         const a = S.armies(mu.game.game).find(x => x.id === mu.army.id);

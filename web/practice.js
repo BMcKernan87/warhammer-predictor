@@ -505,7 +505,7 @@
     }
     return JSON.parse(JSON.stringify(session.get(game)));
   }
-  function record(x={}) {
+  function record(x={}, context) {
     const game=x.game, source=x.source, pin = source === "game" && x.replay && store()?.replayPin(game,x.replay);
     const id=pin?.id || clean(x.id,180);
     if(blocked(x)||!validGame(game)||!id||!["manual","game","drill"].includes(source))return {saved:false,retry:false};
@@ -519,7 +519,7 @@
       ok:typeof x.ok==="boolean"?x.ok:null};
     if(pin)entry.replay=x.replay;
     // M7: a decision opened from "Practice this matchup" is kept with that game
-    const matchup=source==="drill"&&root.WHMatchupPractice?.tagFor?.(game,id);
+    const matchup=source==="drill"&&root.WHMatchupPractice?.tagFor?.(game,id,context);
     if(matchup)entry.matchup=matchup;
     if(["exact","conditional","judgment"].includes(x.grade))entry.grade=x.grade;
     if(x.timed&&[60,90].includes(x.timed.limit)&&Number.isFinite(x.timed.used)&&x.timed.used>=0)entry.timed={limit:x.timed.limit,used:Math.min(3600,Math.round(x.timed.used))};
@@ -722,7 +722,8 @@
           fallback:input("fallback").value,confidence:confidence?Number(confidence):null,grade:q.grade||null,
           timed:clock?{limit:clock,used:Math.round((Date.now()-shown)/1000)}:null};
         clearInterval(ticking);ticking=null;
-        const r=record(entry);
+        const r=record(entry,c);
+        root.WHMatchupPractice?.clear?.();
         for (const control of form.elements)if(control!==input("position"))control.disabled=true;
         const rows=history(game);
         const next=q.focus||q.variant?suggest(items,rows,game):i+1;

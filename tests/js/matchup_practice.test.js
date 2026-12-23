@@ -47,7 +47,7 @@ test("setup check: your pinned version and the opponent", () => {
   assert.equal(r.ok, false);
   assert.match(r.why.join(" "), /not My Necrons v1/);
   assert.match(r.why.join(" "), /opponent in setup is Orks/);
-  r = MP.readiness(mu, {k: "a", opp: "b", setup: {fa: "Necrons", la: "10 Immortals", fb: r.opponentPlan.faction}});
+  r = MP.readiness(mu, {k: "a", opp: "b", setup: {fa: "Necrons", la: "10 Immortals", fb: r.opponentPlan.faction, lb:r.opponentPlan.list, db:r.opponentPlan.detachment}});
   assert.equal(r.ok, true);
 });
 
@@ -95,7 +95,13 @@ test("the session card starts a decision and loads your pinned version", async (
   assert.equal(calls.pop()[1], "b");
   host.querySelector("[data-mp-start]").click();
   assert.deepEqual(calls.pop(), ["start", picks[0].q.id]);
+  assert.equal(MP.tagFor("40k", picks[0].q.id), null, "wrong roster stays general practice");
+  const gun = require("../../web/portfolio.js").byId("p40-gunline");
+  Object.assign(c.setup,{la:"10 Immortals",fb:gun.faction, lb:gun.list,db:gun.detachment});
+  host.querySelector("[data-mp-start]").click();
   assert.equal(MP.tagFor("40k", picks[0].q.id), g.id);
+  c.setup.lb="";
+  assert.equal(MP.tagFor("40k", picks[0].q.id), null, "a stale session cannot credit this game");
   assert.equal(MP.tagFor("aos", picks[0].q.id), null);
   MP.clear();
   assert.equal(nec.game, "40k");
@@ -125,6 +131,20 @@ test("Today offers Practice this matchup on the planned game and opens the sessi
     assert.ok(card.querySelectorAll("[data-mp-start]").length >= 1);
     card.querySelector("[data-mp-start]").dispatchEvent(new dom.window.MouseEvent("click", {bubbles: true}));
     assert.equal(calls.length, 1, "starts exactly once (Today does not handle the click too)");
-    assert.equal(MP.tagFor("40k", calls[0]), g.id);
+    assert.equal(MP.tagFor("40k", calls[0]), null, "this game requires the gunline roster");
   } finally { MP.clear(); Object.assign(g0, keep); for (const k of Object.keys(keep)) if (keep[k] === undefined) delete g0[k]; }
+});
+
+test("game credit follows the faction pair, pinned roster, detachment and mission", () => {
+  const mu={game:{game:"40k"},army:{faction:"Necrons",v:1,text:"10 Immortals",detachments:"Awakened Dynasty"},
+    opponent:"Orks",mission:"Battlefield Dominance"};
+  const setup={fa:"Necrons",fb:"Orks",la:"10 Immortals",lb:"20 Boyz",da:"Awakened Dynasty",ma:"Take and Hold",mb:"Take and Hold"};
+  const check = changes => MP.readiness(mu,{game:"40k",setup:{...setup,...changes},deck:require("../../web/missions_40k.json")});
+  for(const change of [{fa:"Orks"},{fb:""},{lb:""},{la:"5 Immortals"},{da:"Annihilation Legion"},{ma:"Purge the Foe"}]) {
+    assert.equal(check(change).ok,false); assert.ok(check(change).why.length);
+  }
+  assert.equal(check({}).ok,true);
+  const aos={game:{game:"aos"},army:{faction:"Ironjawz",text:"10 Ardboyz"},opponent:"Kruleboyz",mission:"Into the Fire"};
+  const prepare = lay => MP.readiness(aos,{game:"aos",k:"b",opp:"a",setup:{fb:"Ironjawz",lb:"10 Ardboyz",fa:"Kruleboyz",la:"10 Gutrippaz",lay}});
+  assert.equal(prepare("Into the Fire").ok,true); assert.equal(prepare("Other").ok,false);
 });
