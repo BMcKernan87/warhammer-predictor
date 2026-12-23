@@ -16,15 +16,18 @@
   for (const f of files) if (!/\(War Room\)/i.test(f.name)) titles.set(base(f.name), f.name);
   for (const f of [...files].sort((a, b) => b.size - a.size)) {
     const id = vid(f.name);
-    let skip = "";
-    if (id && HELD_OUT.has(id)) skip = "kept private for the blind evaluation";
-    else if (!/ vs\.? /i.test(f.name)) skip = "not a battle report";
-    else if (f.size < 5000) skip = "too short to be a full transcript";
+    let skip = "", locked = true;
+    if ([...HELD_OUT].some(key => f.name.includes(key))) skip = "kept private for the blind evaluation";
     else if (id && known.has(id)) skip = "already imported";
     else if (id && seen.has(id)) skip = "another copy of the same video";
     else if (/\(War Room\)/i.test(f.name) && titles.has(base(f.name))) skip = "War Room re-run of a game already in this pick";
-    if (id && !skip) seen.add(id);
-    out.push({file: f, name: f.name, skip});
+    else {
+      if (id) seen.add(id);
+      locked = false;
+      if (!/\s(?:vs?|versus)\.?\s/i.test(f.name)) skip = "not a battle report by filename";
+      else if (f.size < 5000) skip = "too short to be a full transcript";
+    }
+    out.push({file: f, name: f.name, skip, locked});
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }

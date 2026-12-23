@@ -28,3 +28,32 @@ test("held-out, non-game, empty, repeated, War Room and already-imported files a
   assert.match(by["5-8gHq90Mx0"], /already imported/);
   assert.equal(G.HELD_OUT.size, 23);
 });
+
+test("batch preview lets ambiguous names through but enforces exclusions and retries only failures", async t => {
+  const {JSDOM}=require("jsdom"), fs=require("node:fs");
+  const {window:w}=new JSDOM('<input type="file" id="gx-file"><button id="gx-go"></button><div id="out"></div>',{runScripts:"outside-only"});
+  t.after(()=>w.close());
+  const $=s=>w.document.querySelector(s);
+  Object.assign(w,{$,TextEncoder,esc:String,WHGameImport:G,WHGameRecord:require("../../web/game_record.js")});
+  Object.defineProperty(w.crypto,"subtle",{value:require("node:crypto").webcrypto.subtle});
+  w.eval(fs.readFileSync(require.resolve("../../web/app2.js"),"utf8")+"\nwindow.batch=runMany;");
+  const files=["A vs B.txt","A v B.md","A versus B.txt","Ambiguous title.txt","A v B - 9FysrCdSrv0.md"].map((name,i)=>
+    ({...f(name),text:async()=>String(i===2?1:i).repeat(5000)}));
+  let calls=0;
+  const sample={json:async prompt=>{
+    if (++calls && prompt.endsWith("33333") && calls<=3) throw Error("temporarily unavailable");
+    return {game:"40k",armies:{A:{faction:"A"},B:{faction:"B"}}};
+  }};
+  w.batch(sample,{doc:()=>({set:async()=>{}})},files,262144,$("#gx-go"),$("#out"));
+  const picks=[...w.document.querySelectorAll("[data-gx-choose]")];
+  assert.equal(picks.filter(x=>x.checked).length,3);
+  assert.equal(calls,0);
+  picks.forEach(x=>x.checked=true);
+  assert.equal(picks.filter(x=>x.disabled).length,1);
+  await $("#gx-start").onclick();
+  assert.match($("[role=status]").textContent,/New 2 · Unchanged 1 · Skipped 1 · Failed 1/);
+  const old=calls;
+  await $("#gx-retry").onclick();
+  assert.equal(calls,old+1);
+  assert.match($("[role=status]").textContent,/New 3 · Unchanged 1 · Skipped 1 · Failed 0/);
+});

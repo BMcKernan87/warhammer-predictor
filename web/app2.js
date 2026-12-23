@@ -444,7 +444,6 @@ ${title ? "Title hint: " + title + "\n" : ""}TRANSCRIPT:
 ${text}`;
 }
 const planImports = (files, existing) => window.WHGameImport.plan(files, existing), heldOut = () => (window.WHGameImport ? window.WHGameImport.HELD_OUT : new Set());
-const videoId = name => (String(name || "").match(/ - ([A-Za-z0-9_-]{11})(?: \(\d+\))?\.(?:md|txt)$/i) || [])[1];
 let extractStop = false;
 // One extraction: returns a status sentence. Shared by the single and multi-file paths.
 async function extractOne(sample, db, text, title, source, selected) {
@@ -455,7 +454,7 @@ async function extractOne(sample, db, text, title, source, selected) {
   const record = WHGameRecord.revision(g, previous), id = record.id;
   WHGameRecord.validate(record);
   const same = replayRecords().find(x => WHGameRecord.identity(x).revisionId === record.revisionId);
-  if (same) return "This extraction already exists. The saved replay is unchanged.";
+  if (same) return {outcome:"unchanged",message:"This extraction already exists. The saved replay is unchanged."};
   let msg;
   if (db) { await db.doc("games/" + id).set(record); msg = `Saved ${previous ? "a new revision of " : ""}"${g.title}" with ${(g.events || []).length} events.`; }
   else { msg = mapReviews.remember(record); renderGames(); }
@@ -463,27 +462,70 @@ async function extractOne(sample, db, text, title, source, selected) {
     try { msg += " " + await mapReviews.carry(previous, record); }
     catch { msg += " The original corrections are preserved. Check the new map separately."; }
   }
-  return msg;
+  return {outcome:"new",message:msg};
 }
-async function runMany(sample, db, files, cap, btn, out) {
-  const plan = planImports(files, replayRecords()), todo = plan.filter(x => !x.skip);
-  const lines = plan.map(x => `<li data-gx="${esc(x.name)}">${esc(x.name)} · ${x.skip ? esc("skipped: " + x.skip) : "waiting"}</li>`).join("");
-  out.innerHTML = `<span>${todo.length} of ${plan.length} files to import. Each takes a minute or two.</span> <button type="button" class="lnk" id="gx-stop">Stop after this file</button><ul class="src">${lines}</ul>`;
-  $("#gx-stop").onclick = () => { extractStop = true; $("#gx-stop").textContent = "Stopping after this file…"; };
-  btn.disabled = true; extractStop = false;
-  const mark = (name, t) => { const li = [...out.querySelectorAll("[data-gx]")].find(x => x.dataset.gx === name); if (li) li.textContent = name + " · " + t; };
-  let done = 0;
-  for (const x of todo) {
-    if (extractStop) { mark(x.name, "not started"); continue; }
-    mark(x.name, "reading…");
-    try {
-      const text = await x.file.text();
-      if (new TextEncoder().encode(extractPrompt(text, "")).length > cap) { mark(x.name, "skipped: above the size limit for one request; split it in two"); continue; }
-      mark(x.name, await extractOne(sample, db, text, "", "file: " + x.name)); done++;
-    } catch (e) { mark(x.name, "failed (" + (e.code || e.message || "unknown") + ")"); }
+function runMany(sample, db, files, cap, btn, out) {
+  const plan = planImports(files, replayRecords());
+  out.innerHTML = `<span role="status">Review ${plan.length} files. Uncheck any you want to skip. Protected games and duplicates cannot be selected.</span>
+    <ul class="src">${plan.map((row,i) => `<li><label><input type="checkbox" data-gx-choose="${i}" ${row.skip?"":"checked"} ${row.locked?"disabled":""}>
+      ${esc(row.name)}</label> <span data-gx-result>${esc(row.skip)}</span></li>`).join("")}</ul>
+    <button type="button" class="go sm" id="gx-start">Import selected</button>
+    <button type="button" class="lnk" id="gx-stop" hidden>Stop after this file</button>
+    <button type="button" class="lnk" id="gx-retry" hidden>Retry failed files</button>`;
+  const q = sel => out.querySelector(sel);
+  const status = q("[role=status]"), start = q("#gx-start"), stop = q("#gx-stop"), retry = q("#gx-retry");
+  const field = $("#gx-file"), hashes = new Set();
+  const rows = plan.map((row,i) => ({...row,input:q('[data-gx-choose="'+i+'"]'),result:out.querySelectorAll("[data-gx-result]")[i]}));
+  let running = false;
+  stop.onclick = () => { extractStop = true; stop.disabled = true; };
+  async function run(retrying) {
+    if (running) return;
+    running = true;
+    btn.disabled = field.disabled = start.hidden = retry.hidden = true;
+    stop.hidden = stop.disabled = extractStop = false;
+    const todo = rows.filter(row => retrying ? row.outcome === "failed" : !row.locked && row.input.checked);
+    for (const row of rows) {
+      row.input.disabled = true;
+      if (todo.includes(row)) row.result.textContent = "Waiting";
+      else if (!retrying) {
+        row.outcome = row.skip === "already imported" ? "unchanged" : "skipped";
+        row.result.textContent = row.skip || "Skipped";
+      }
+    }
+    const tally = () => {
+      const count = key => rows.filter(row => row.outcome===key).length;
+      status.textContent = `New ${count("new")} · Unchanged ${count("unchanged")} · Skipped ${count("skipped")} · Failed ${count("failed")}`;
+      retry.hidden = !count("failed");
+    };
+    for (const [i,row] of todo.entries()) {
+      if (extractStop) { row.outcome="skipped"; row.result.textContent="Stopped before import"; continue; }
+      status.textContent = `Reading ${i+1} of ${todo.length} selected files…`;
+      row.result.textContent = "Reading…";
+      try {
+        const text = await row.file.text();
+        if (text.length < 500) throw new Error("Choose a full transcript.");
+        const hash = await sha256(text);
+        if (hash && (hashes.has(hash) || replayRecords().some(g => g.source_hash === hash))) {
+          row.outcome="unchanged"; row.result.textContent="Already imported"; continue;
+        }
+        if (new TextEncoder().encode(extractPrompt(text, "")).length > cap)
+          throw new Error("Above the size limit for one request. Split the transcript.");
+        const result = await extractOne(sample,db,text,"","file: "+row.name);
+        if (hash) hashes.add(hash);
+        row.outcome = result.outcome;
+        row.result.textContent = result.message;
+      } catch (e) {
+        row.outcome = "failed";
+        row.result.textContent = "Failed · "+(e.code || e.message || "unknown");
+      }
+    }
+    tally();
+    stop.hidden = true;
+    btn.disabled = field.disabled = running = false;
+    field.value = "";
   }
-  out.querySelector("span").textContent = `Imported ${done} of ${todo.length}.`;
-  $("#gx-stop")?.remove(); btn.disabled = false; $("#gx-file").value = "";
+  start.onclick = () => run(false);
+  retry.onclick = () => run(true);
 }
 async function runExtract(options = {}) {
   const selected = options.record, btn = options.button || $("#gx-go"), out = options.out || $("#gx-status");
@@ -495,7 +537,7 @@ async function runExtract(options = {}) {
   let text = $("#gx-text").value.trim();
   const f = files[0];
   if (f) text = await f.text();
-  if (f && !selected && heldOut().has(videoId(f.name))) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
+  if (f && !selected && [...heldOut()].some(id => f.name.includes(id))) { out.textContent = "That game is kept private for the blind evaluation, so it is not imported here."; return; }
   if (text.length < 500) { out.textContent = "Paste or upload a full transcript first."; return; }
   if (selected && await sha256(text) !== selected.source_hash) {
     out.textContent = "That source does not match this replay. Choose the exact original transcript."; return;
@@ -504,7 +546,7 @@ async function runExtract(options = {}) {
   if (bytes > cap) { out.textContent = `The transcript and extraction instructions total ${Math.round(bytes / 1024)} KB, above the ${Math.round(cap / 1024)} KB limit for one request. Split the transcript into two halves and extract each.`; return; }
   btn.disabled = true; out.textContent = "Reading the transcript and extracting the game record. This takes a minute or two…";
   try {
-    out.textContent = await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected);
+    out.textContent = (await extractOne(sample, db, text, title, f ? "file: " + f.name : "pasted transcript", selected)).message;
     $("#gx-text").value = ""; $("#gx-file").value = "";
   } catch (e) { out.textContent = "Extraction failed (" + (e.code || e.message || "unknown") + ")."; }
   finally { btn.disabled = false; }
