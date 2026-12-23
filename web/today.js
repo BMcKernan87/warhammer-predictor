@@ -399,29 +399,44 @@
       <p class="src">Inside Claude, your record is kept in your private storage for this page and follows you between phone and desktop. A backup file also restores it in the local copy. It also carries this device's replays, map revisions, saved attackers and reminder settings; an entry that differs from this device is reported and kept as it is here.</p>
       ${copiesHTML()}
       <div class="tools"><button type="button" class="go sm" data-today-export>Export backup</button>
-        <label class="lnk" style="cursor:pointer">Import backup<input type="file" accept="application/json,.json" data-today-import hidden></label>
+        <label class="lnk" style="cursor:pointer">Import backup (select all parts)<input type="file" accept="application/json,.json" data-today-import multiple hidden></label>
         <button type="button" class="lnk" data-today-erase>Erase all coaching records</button></div>
       <div data-today-msg role="status" class="src"></div></div>`;
   }
 
   async function exportBackup(el) {
-    // One file (phase 2 R5): the record plus this device's replays, maps and tool settings.
-    const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
-    const release = typeof RELEASE !== "undefined" ? RELEASE : root.RELEASE;
-    const text = FB ? FB.build(R().exportText(), store, release) : R().exportText();
-    const name = (FB ? "pip-backup-" : "pip-coaching-backup-") + new Date().toISOString().slice(0, 10) + ".json";
-    const msg = el.querySelector("[data-today-msg]");
-    let downloads = null;
-    try { downloads = typeof root.claude !== "undefined" && root.claude?.use ? await root.claude.use("downloads") : null; } catch (_) { downloads = null; }
+    const FB = root.WHFullBackup, msg = el.querySelector("[data-today-msg]");
     try {
-      if (downloads) { await downloads.save({filename: name, data: text}); R().markExported?.(); msg.textContent = "Backup offered as " + name + "."; return; }
-      const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
-      const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      R().markExported?.(); msg.textContent = "Backup saved as " + name + ".";
-    } catch (e) {
-      msg.textContent = "The download was declined or blocked. Nothing was changed.";
-    }
+      const release = typeof RELEASE !== "undefined" ? RELEASE : root.RELEASE;
+      const text = FB.build(R().exportText(), root.localStorage, release);
+      const check = FB.plan(text, root.localStorage);
+      if (!check.ok) throw Error(check.error);
+      msg.textContent = await FB.download(text, "pip-backup-" + new Date().toISOString().slice(0,10) + ".json");
+      R().markExported?.();
+    } catch (e) { msg.textContent = "Export incomplete. " + e.message + " Retry with Export backup."; }
+  }
+  async function previewBackup(el, files, redraw) {
+    const FB = root.WHFullBackup, msg = el.querySelector("[data-today-msg]");
+    msg.textContent = "Checking backup…";
+    try {
+      if (files.some(f => f.size > FB.MAX_BYTES)) throw Error("Each backup part must be at most 8 MB.");
+      const text = FB.combine(await Promise.all(files.map(f=>f.text())));
+      const p = FB.plan(text,root.localStorage);
+      if (!p.ok) { msg.textContent=p.error; return; }
+      msg.innerHTML = `<h4>Review restore</h4><p>Merge the coaching record and ${p.writes.length} new device entries. Keep ${p.conflicts.length} different entries here. ${esc(p.conflicts.join(", "))}</p>
+        ${p.lists.map(({status,item,other},i) => `<details><summary>${esc(item.title || item.army)} · ${esc(item.game)} · ${status}</summary>
+          ${status === "conflict" ? `<b>Here</b><pre>${esc(other.text)}</pre><label><input type="checkbox" data-keep-list="${i}"> Keep both versions</label>` : ""}
+          <b>Incoming</b><pre>${esc(item.text)}</pre></details>`).join("")}
+        <p>Shared lists stay as they are. New lists will be added. Open a conflict to keep both.</p>
+        <button type="button" class="go sm" data-merge-backup>Merge backup</button>
+        <button type="button" class="lnk" data-cancel-backup>Cancel</button>`;
+      msg.querySelector("[data-cancel-backup]").onclick = () => { msg.textContent = "Cancelled. Nothing was changed."; };
+      msg.querySelector("[data-merge-backup]").onclick = () => {
+        const keep = [...msg.querySelectorAll("[data-keep-list]:checked")].map(x=>+x.dataset.keepList);
+        const r = FB.apply(p,root.localStorage,t=>R().importText(t),keep);
+        redraw(); el.querySelector("[data-today-msg]").textContent = FB.message(r);
+      };
+    } catch (e) { msg.textContent = "Could not import. " + e.message + " Nothing was changed."; }
   }
 
   function mountPostgame(el, game, items) {
@@ -523,16 +538,8 @@
       if (t.dataset.todayWhich !== undefined && t.value) { const [id, v] = t.value.split("|"); h.useArmy?.(c.k || "a", id, +v); return; }
 
       if (t.dataset.todayImport !== undefined && t.files?.[0]) {
-        const f = t.files[0];
-        if (f.size > 8e6) { el.querySelector("[data-today-msg]").textContent = "That file is too large to be a backup. Nothing was changed."; return; }
-        f.text().then(text => {
-          const FB = root.WHFullBackup, store = (() => { try { return root.localStorage; } catch (_) { return null; } })();
-          let r;
-          if (FB) { const p = FB.plan(text, store); r = p.ok ? FB.apply(p, store, t => R().importText(t)) : p; }
-          else r = R().importText(text);
-          redraw();
-          el.querySelector("[data-today-msg]").textContent = FB ? FB.message(r) : r.ok ? `Merged · ${r.attempts} new attempts, ${r.armies} armies, ${r.games} games. Existing entries were kept.${r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : ""}` : r.error;
-        });
+        previewBackup(el,Array.from(t.files),redraw);
+        t.value = "";
       }
     };
     bindTable(el, c.game, redraw);
