@@ -63,6 +63,19 @@
       if (valid(p)) yield p;
     }
   }
+  function approach(board, g, U, centre, way) {
+    if (dist(U.pos, centre) > U.move + 6 + CONTROL) return null;
+    const angle = Math.atan2(U.pos[1] - centre[1], U.pos[0] - centre[0]);
+    let best;
+    for (const to of onMarker(board, g, centre, angle)) {
+      const straight = dist(U.pos, to);
+      if (straight > U.move + 6 || best && straight >= best.d) continue;
+      const d = Math.max(straight, way(U, to));
+      if (d <= U.move + 1e-9) return {to, d};
+      if (d <= U.move + 6 && (!best || d < best.d)) best = {to, d};
+    }
+    return best;
+  }
   function landing(board, g, m, foes) {
     let best;
     for (const to of onMarker(board, g, m.pos)) {
@@ -138,15 +151,18 @@
       const losing = standing && standing.holder === side && standing[side] - U.oc <= standing[foe];
       // 1. onto a marker
       if (U.oc > 0 && U.move) for (const m of marks) {
-        if (dist(U.pos, m.pos) <= CONTROL) continue; const d = way(U, m.pos) - CONTROL;
-        const p = d <= U.move ? 1 : pD6(d - U.move); if (p < .3) continue;
+        if (dist(U.pos, m.pos) <= CONTROL) continue;
         const now = m[side], then = now + U.oc; if (m.holder === side || then < m[foe]) continue;
+        const endpoint = approach(board, g, U, m.pos, way); if (!endpoint) continue;
+        const {to, d} = endpoint, normal = d <= U.move + 1e-9;
+        const p = normal ? 1 : pD6(d - U.move - 1e-9); if (p < .3) continue;
         const takes = then > m[foe], f = [];
         f.push({label: takes ? `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}` : `contests ${m.name}: ${r1(then)} each`, pts: (takes ? W.take : W.deny) * p * push});
         if (m.holder === foe && takes) f.push({label: "the other side holds it now", pts: W.deny * p * push});
-        if (losing) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
-        const at = danger(E, U, m.pos, foes, game, board.er, g); if (at) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it`, pts: -at.v * W.exposed * guard});
-        add("marker", U, `Move ${U.name} onto ${m.name}`, p === 1 ? `${r1(d)}" to reach it${bends(U, m.pos)} with a ${U.move}" move.` : `${r1(d)}" away${bends(U, m.pos)}: needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`, f, {to: m.pos, p});
+        if (losing && dist(to, standing.pos) > CONTROL + 1e-9) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
+        const at = danger(E, U, to, foes, game, board.er, g); if (at) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it`, pts: -at.v * W.exposed * guard});
+        const step = `${r1(d)}″${bends(U, to)} to ${coordinates(to)}, ${r1(dist(to, m.pos))}″ from the marker.`;
+        add("marker", U, `Move ${U.name} onto ${m.name}`, step + (normal ? ` Within a ${U.move}″ move.` : ` Needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`), f, {to, moved: d, p, conditional: !normal});
       }
       // 2. at an enemy group
       for (const T of foes) {

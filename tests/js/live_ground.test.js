@@ -98,3 +98,23 @@ test("the shot, marker loss and return fire share a 6-inch firing move", () => {
   o.E={volley:(a,t,d)=>({ranged:a.name==="Gun" && d>18 ? .6 : a.ranged, melee:0})};
   assert.match(L.rank(o).moves.find(x=>x.act.target==="B1").why,/Standing still.*60%/);
 });
+
+test("control, risk and the response use a reachable endpoint on the disk", () => {
+  const o = {game: "40k", E, board:board(), units: {A: [u("Tank", {oc:2})], B: [u("Gun", {range:10, ranged:1, move:0})]},
+    state: {turn:"A", units:{A1:at([22,31]), B1:at([22,49])}}};
+  const m = L.rank(o).moves.find(x=>x.kind==="marker");
+  assert.deepEqual(m.act.to,[22,37]); assert.equal(m.act.moved,6);
+  assert.equal(m.factors.some(f=>/Gun/.test(f.label)),false);
+  assert.deepEqual(L.apply(o,m).units.A1.pos,[22,37]);
+  const reply = L.reply(o,m);
+  assert.equal(reply.markers[0].holder,"A");
+  assert.equal(reply.moves.some(x=>x.act.how==="shoot"),false);
+  o.board = board({blocks:[{x:21,y:36,w:2,h:2}]});
+  const detour=L.rank(o).moves.find(x=>x.kind==="marker");
+  assert.ok(detour.act.conditional && detour.act.moved>6);
+  assert.notDeepEqual(detour.act.to,[22,37]);
+  assert.ok(!G.make(o.board).inside(detour.act.to));
+  assert.match(detour.why,/advance/);
+  o.board = board({blocks:[{x:0,y:34,w:44,h:2}]});
+  assert.equal(L.rank(o).moves.some(x=>x.kind==="marker"),false);
+});
