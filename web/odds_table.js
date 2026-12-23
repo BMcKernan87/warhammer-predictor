@@ -316,7 +316,7 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
 ${st.svMsg?`<p class="src" aria-live="polite">${esc(st.svMsg)}</p>`:""}<p class="src">Tap a saved unit to fill in its half of the form: your attack, or the target.</p></fieldset>`;
     }
     function lists(c){
-      const key=c.game+JSON.stringify([(c.match.A?.found||[]).map(e=>e.unit?.name+e.models),(c.match.B?.found||[]).map(e=>e.unit?.name+e.models)]);
+      const key=c.game+JSON.stringify([...["A","B"].map(k=>(c.match[k]?.found||[]).map(e=>[e.unit?.name,e.models,e.group,e.role,e.wargear,e.enh,e.reinforced]))]);
       if(key===LK&&L)return L;LK=key;L={A:[],B:[]};
       try{
         if(c.game==="aos"){const W=root.WHAoS;if(W)for(const s of ["A","B"])L[s]=W.unitFacts(c.match[s],s,c.deps||{}).map(U=>({name:U.name,ps:[...W.attack.profiles(U,"ranged"),...W.attack.profiles(U,"melee")],t:U.defence&&(U.defence.target||U.defence)}));}

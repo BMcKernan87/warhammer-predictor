@@ -482,7 +482,7 @@ fieldset.ot-pick{display:block}
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
       <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
-      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
+      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa-up" hidden></button> <button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="pla">Points limit <span class="src deph">blank reads it from the list</span><input id="pla" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
@@ -495,7 +495,7 @@ fieldset.ot-pick{display:block}
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
       <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
-      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
+      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb-up" hidden></button> <button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="plb">Points limit <span class="src deph">blank reads it from the list</span><input id="plb" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
@@ -1445,6 +1445,7 @@ async function initLists() {
   for (const side of ["a", "b"]) {
     $("#p" + side).addEventListener("change", e => { const id = e.target.value; e.target.value = ""; loadSavedList(side, id); });
     $("#s" + side).addEventListener("click", () => saveList(side));
+    $("#s" + side + "-up")?.addEventListener("click", () => saveList(side, true));
   }
   const db = await DBP; if (!db) { document.querySelectorAll(".listbar").forEach(b => b.hidden = true); return; }
   db.collection("lists").onSnapshot(s => {
@@ -1456,7 +1457,8 @@ async function loadSavedList(side, id) {
   const x = LISTS.find(l => l.id === id); if (!x) return;
   if (x.game && x.game !== GAME) await setGame(x.game);
   $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-  ATTACH[side] = {}; $("#l" + side).value = x.text; $("#r" + side).value = ""; $("#pl" + side).value = x.limit || "";
+  ATTACH[side] = {...(x.attach || {})}; $("#l" + side).value = x.text; $("#r" + side).value = x.reserves || ""; $("#pl" + side).value = x.limit || "";
+  LOADED[side] = id; savedButtons();
   if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
   await refreshMatches(); render();
 }
@@ -1465,16 +1467,29 @@ function fillListPickers() {
   const mine = LISTS.filter(l => (l.game || "40k") === GAME);
   const opts = `<option value="">Load a saved list…</option>` + mine.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
   $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
+  savedButtons();
   const box = $("#saved-lists"); if (!box || typeof WHSavedItems === "undefined") return;
   box.hidden = !LISTS.length; $("#saved-lists-n").textContent = mine.length; $("#saved-lists-body").innerHTML = WHSavedItems.listsHtml(mine);
 }
-async function saveList(side) {
+// Each saved list keeps its own id, so two builds of the same text (other detachments, leaders or notes) stay apart (17).
+// Lists saved before 2026-12-23 have an id made from the text; they load and update like any other.
+const LOADED = {a: null, b: null};
+function savedButtons() {
+  for (const side of ["a", "b"]) { const b = $("#s" + side + "-up"), x = LISTS.find(l => l.id === LOADED[side] && (l.game || "40k") === GAME && l.faction === $("#f" + side).value);
+    if (!b) continue; b.hidden = !x; if (x) { b.textContent = "Update “" + x.name + "”"; } $("#s" + side).textContent = x ? "Save as new" : "Save this list"; }
+}
+const sameSaved = (x, d) => ["faction", "detachments", "text", "reserves"].every(k => (x[k] || "") === (d[k] || "")) && (x.limit || null) === (d.limit || null) && JSON.stringify(x.attach || {}) === JSON.stringify(d.attach || {});
+async function saveList(side, update) {
   const db = await DBP, st = $("#s" + side + "-st"), text = $("#l" + side).value.trim(), fac = $("#f" + side).value;
   if (!db || !text) { st.textContent = text ? "Saving needs you signed in." : "Paste a list first."; return; }
   const m = side === "a" ? MATCH.a : MATCH.b, n = m.found.length;
-  const name = `${fac}${detVal($("#d" + side)) ? " · " + detVal($("#d" + side)) : ""} (${n} units)`;
-  const id = slug(fac) + "-" + (await sha256(text)).slice(0, 8);
-  try { await db.doc("lists/" + id).set({name, game: GAME, faction: fac, detachments: detVal($("#d" + side)), limit: +$("#pl" + side).value || null, text, saved: new Date().toISOString()}); st.textContent = "Saved."; }
+  const data = {game: GAME, faction: fac, detachments: detVal($("#d" + side)), limit: +$("#pl" + side).value || null, text, attach: {...ATTACH[side]}, reserves: $("#r" + side).value.trim(), saved: new Date().toISOString()};
+  const old = update ? LISTS.find(l => l.id === LOADED[side]) : null, twin = !old && LISTS.find(l => (l.game || "40k") === GAME && sameSaved(l, data));
+  if (twin) { LOADED[side] = twin.id; savedButtons(); st.textContent = `Already saved as “${twin.name}”.`; return; }
+  const base = `${fac}${data.detachments ? " · " + data.detachments : ""} (${n} units)`, taken = new Set(LISTS.map(l => l.name));
+  let name = base; for (let i = 2; taken.has(name); i++) name = `${base} · ${i}`;
+  const id = old ? old.id : slug(fac) + "-" + (await sha256(JSON.stringify([data, Math.random()]))).slice(0, 12);
+  try { await db.doc("lists/" + id).set({name: old ? old.name : name, ...data}); LOADED[side] = id; if (!LISTS.some(l => l.id === id)) LISTS.push({name, ...data, id}); savedButtons(); st.textContent = old ? "Updated." : "Saved."; }
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
@@ -1605,7 +1620,7 @@ function aosCtx(s){
 const MAGIC_CACHE={key:null,facts:null};
 function aosMagic(s,formation){
   if(typeof WHMagic==="undefined")return null;
-  const key=JSON.stringify([s.fa,s.fb,s.da,s.db,s.la,s.lb,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models]))]);
+  const key=JSON.stringify([s.fa,s.fb,s.da,s.db,s.la,s.lb,[MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>[x.unit?.name,x.models,x.group,x.wargear,x.enh]))]);
   // the same parsed lists too: enhancement bearers are matched by list entry (M4), and the enhancements are in the key
   const ek=JSON.stringify([MATCH.a,MATCH.b].map(m=>(m.found||[]).map(x=>x.enhs||x.enh||null)));
   if(MAGIC_CACHE.key===key+ek&&MAGIC_CACHE.ma===MATCH.a&&MAGIC_CACHE.mb===MATCH.b)return MAGIC_CACHE.facts;
@@ -2277,8 +2292,8 @@ async function boot() {
   DATA = {"40k": d40, "aos": daos}; D = d40;
   RELEASE = await fetch("release.json").then(r=>r.ok?r.json():null).catch(()=>null); showProvenance();
 
-  $("#fa").addEventListener("change", async () => { ATTACH.a={}; await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
-  $("#fb").addEventListener("change", async () => { ATTACH.b={}; await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
+  $("#fa").addEventListener("change", async () => { ATTACH.a={}; savedButtons(); await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
+  $("#fb").addEventListener("change", async () => { ATTACH.b={}; savedButtons(); await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
   $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});

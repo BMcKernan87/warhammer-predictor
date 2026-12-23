@@ -413,7 +413,7 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       ?`<label class="chk"><input type="checkbox" data-${prefix}="${f.key}"${val?" checked":""}> ${esc(f.label)}</label>`
       :`<label>${esc(f.label)}<select data-${prefix}="${f.key}">${f.opts.map(([v,l])=>`<option value="${v}"${String(val??"")===v?" selected":""}>${l}</option>`).join("")}</select></label>`;
     function facts(){
-      const c=ctx(),key=JSON.stringify([(c.match.A?.found||[]).map(e=>e.unit?.name+e.models),(c.match.B?.found||[]).map(e=>e.unit?.name+e.models)]);
+      const c=ctx(),key=JSON.stringify([...["A","B"].map(k=>(c.match[k]?.found||[]).map(e=>[e.unit?.name,e.models,e.reinforced,e.enhs||e.enh,e.wargear]))]);
       if(key!==st.key||!U){st.key=key;U={A:unitFacts(c.match.A,"A",c.deps),B:unitFacts(c.match.B,"B",c.deps)};st.sel=null;}
       return c;
     }

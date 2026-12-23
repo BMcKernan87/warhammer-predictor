@@ -76,6 +76,9 @@
   const stored=new Map(), plans=new Map(), undo=new Map();
   let mode="",ready=false,rendered="",deliveryKey="",lastSetup="";
   const keyFor=side=>GAME+":"+side;
+  // the exact saved version loaded or picked for a side, so practice and results go to that version
+  const using=new Map();
+  const useArmy=(side,id,v)=>{using.set(keyFor(side),{id,v});rendered="";refresh();};
   const saved=(side,item)=>stored.set(keyFor(side),{text:item.text,faction:item.faction,name:item.name||"Saved list"});
   function roster(side,s){
     const f=s["f"+side],m=MATCH[side],text=s["l"+side].trim();
@@ -148,7 +151,8 @@
     return {game:GAME,setup:s,side,k,opp,deck:deck(),benchmark:s.benchmark,own,enemy,profile,opProfile,
       ownName:s["f"+k],enemyName:s["f"+opp],match:{A:MATCH.a,B:MATCH.b},ownMatch:MATCH[k],
       battleplan:extra.battleplan||null,formation:extra.formation,magic:extra.magic,
-      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k])||null,
+      army:root.WHRecord?.armyFor?.(GAME,s["f"+k],s["l"+k],{detachments:s["d"+k],active:using.get(keyFor(k))})||null,
+      armyUse:side=>({detachments:s["d"+side],active:using.get(keyFor(side))}),
       deps:GAME==="40k"?{loadout:urLoadout}:{}};
   }
 
@@ -334,7 +338,7 @@
     if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open});
+    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy});
     else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
     else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
     rendered=key+mode;
@@ -368,6 +372,7 @@
     q("f"+side).value=army.faction;
     await fillDets(q("d"+side),army.faction,v.detachments||"");
     ATTACH[side]={};q("l"+side).value=v.text;q("r"+side).value="";q("pl"+side).value="";
+    if(army.id)using.set(keyFor(side),{id:army.id,v:v.v});else using.delete(keyFor(side));
     saved(side,{text:v.text,faction:army.faction,name:army.name});
     rendered="";await refreshMatches();render();refresh();
   }
@@ -403,7 +408,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,route,refresh,arrange,assess,groupUnits,job,context,open,openTable};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,groupUnits,job,context,open,openTable};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

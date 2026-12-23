@@ -1953,3 +1953,15 @@ A 50-item review of the page (build cab8db7). Each item's acceptance test is a c
   with the setup first, then prices, then checks the page cannot make, then optional attachment advice.
 - **Faction history wording.** The percentage is labelled as faction history, after any points gap between the two rosters (over 5% of the limit) or
   unread part. The AoS model names no favourite.
+
+Batch 2 (items 11 to 18):
+
+- **Replaced weapons** (`urLoadout`). A weapon the datasheet's options swap out is taken off the default loadout; on 1,230 real units 236 counts changed.
+  With no option text to go on, a written count that adds up with the new weapons is used, else the datasheet count stays.
+- **Attack calculator**. Two profiles of one weapon share its uses; a split above the weapon count shows what to lower and no result. Gear, enhancement
+  or leader changes refresh the calculator, odds table and AoS planner; the chosen units and counts stay where they still exist.
+- **My models**. "(2 models)" is exact. Rows with a bullet or indent under a unit are its models. A bare count below the unit size is asked about. Saving shows
+  models lost and lines not read before replacing anything. Deep dive, Thematic lists and Regiments of Renown keep to the models you own. "Deep dive every
+  army" does not, and names what each list would still need.
+- **Saved lists** keep detachments, leader pairings, notes and the points limit, with their own id; "Update" and "Save as new" are separate. Lists saved before still load.
+- **Practice credit** goes to the saved version loaded or picked, then to the one with the same detachments. If two still fit, Today asks and nothing is credited.

@@ -117,14 +117,28 @@ function urLoadout(u, n, entry) {
     // a listed weapon the loadout doesn't have replaces the one the options text names ("... have their Storm Bolter replaced with 1 Assault Cannon")
     const base = x => norm(String(x).split(/\s+[–-]\s+|:\s+/)[0]);
     const opts = (u.options || []).map(o => String(o)).filter(o => /replaced with/i.test(o));
-    const done = new Set();
-    for (const [w, k] of listed) {
-      if (counts.has(w)) { counts.set(w, Math.max(counts.get(w), Math.min(k, n))); continue; }
-      counts.set(w, Math.min(k, n));
-      if (done.has(base(w))) continue; done.add(base(w)); // "Multi-melta" and "Multi-melta – Hunter" are one gun
-      const o = opts.find(o => norm(o.split(/replaced with/i)[1] || "").includes(base(w)));
-      if (o) for (const d of [...counts.keys()]) if (d !== w && !listed.has(d) && norm(o.split(/replaced with/i)[0]).includes(base(d))) counts.set(d, Math.max(0, counts.get(d) - k));
+    const melee = new Map(ws.map(w => [w.name, urIsMelee(w)]));
+    // how many of a weapon one model can take ("replaced with 2 lascannons"): 1 unless the options say more
+    const each = w => Math.max(1, ...(u.options || []).flatMap(o => [...norm(o).matchAll(/\b(\d+) ([a-z' ]+)/g)].filter(m => (m[2] + " ").startsWith(base(w))).map(m => +m[1])).filter(x => x <= 6));
+    // a single model's own list is taken at its word (a Forgefiend with 3 ectoplasma cannons)
+    const cap = w => n === 1 && !melee.get(w) ? 6 : n * each(w);
+    // the weapons the list adds to the datasheet loadout: one row per gun, so "Multi-melta" and "Multi-melta – Hunter" are one
+    const added = new Map();
+    for (const [w, k] of listed) if (!counts.has(w) && !added.has(base(w))) added.set(base(w), {w, k: Math.min(k, cap(w))});
+    const start = new Map(counts);
+    for (const [d, had] of start) {
+      let gone = 0, linked = false;
+      for (const x of added.values()) {
+        const o = opts.find(o => norm(o.split(/replaced with/i)[1] || "").includes(base(x.w)) && norm(o.split(/replaced with/i)[0]).includes(base(d)));
+        if (o) { gone += x.k; linked = true; }
+      }
+      const said = listed.get(d);
+      if (linked) counts.set(d, Math.max(0, had - gone, said > 1 ? Math.min(said, had) : 0));
+      // no option text to go on: a written count that adds up with the new weapons to one per model is taken at its word
+      else if (said != null && said < had && said + [...added.values()].filter(x => melee.get(x.w) === melee.get(d)).reduce((t, x) => t + x.k, 0) === had) counts.set(d, said);
+      else if (said != null) counts.set(d, Math.max(had, Math.min(said, cap(d))));
     }
+    for (const [w] of listed) if (!start.has(w)) counts.set(w, added.get(base(w)).k);
     for (const [w, c] of [...counts]) if (!c) counts.delete(w);
   }
   return counts;
