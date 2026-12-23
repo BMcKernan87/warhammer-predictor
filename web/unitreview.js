@@ -897,7 +897,7 @@ function urSuggestHtml(G) {
 
 // ---------- Pip's judgement ----------
 function urPrompt(R) {
-  const s = state(), side = R.side, fo = side === "a" ? s.fb : s.fa, list = side === "a" ? s.la : s.lb;
+  const s = typeof WHOutgoing !== "undefined" ? WHOutgoing.strip(state(), MATCH) : state(), side = R.side, fo = side === "a" ? s.fb : s.fa, list = side === "a" ? s.la : s.lb;
   const lines = R.rows.map(r => `#${r.i} ${r.name} (${r.n} model${r.n > 1 ? "s" : ""}, ${r.pts ?? "unknown"} pts)${r.e.enh ? " [Enhancement " + r.e.enh + "]" : ""}
   role percentiles within ${R.f}'s ${R.poolN} datasheets: ${Object.entries(r.pcts).map(([k, v]) => `${k} ${v}`).join(", ")}
   measured: melee ${pct(r.me.mel)} and ranged ${pct(r.me.rng)} of target wounds removed on average; ${fx(r.me.vol[0], 1)} anti-infantry / ${fx(r.me.vol[1], 1)} anti-tank volleys to destroy it; OC ${r.me.oc}; mobility ${Object.entries(r.me.mob.f).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"} (Move ${urMove(r.e.unit)}); buffs others: ${r.me.sup.names.join(", ") || "none"}
@@ -1370,7 +1370,7 @@ function urNameHit(text, name) {
   return words.length && words.some(w => t.includes(" " + w + " ") || t.includes(" " + w));
 }
 function urDeployPlan(side) {
-  const m = MATCH[side], s = state(), txt = String(s["r" + side] || ""); if (!m || !m.found) return null;
+  const m = MATCH[side], s = typeof SENDING !== "undefined" && SENDING || state(), txt = String(s["r" + side] || ""); if (!m || !m.found) return null;
   const stated = new Map();
   for (const raw of txt.split(/[;\n]+|\.\s+/).map(x => x.trim()).filter(Boolean)) {
     const where = urDeployWhere(raw, m); if (!where) continue;

@@ -41,7 +41,7 @@ async function run(){
   const prof=await vm.runInContext("gamePlanPrompt(setup)",ctx);
   assert.match(prof,/LIST PROFILE: Orks \(Army A\)/);assert.match(prof,/LIST PROFILE: Necrons \(Army B\)/);
   assert.match(prof,/Do not mention the opponent there/);assert.match(prof,/"identity" is how each list functions in any matchup/);
-  assert.match(vm.runInContext("coachPrompt.toString()",ctx),/\$\{apPrompt\(s\)\}/,"the full analysis gets the same profiles");
+  assert.match(vm.runInContext("coachPromptText.toString()",ctx),/\$\{apPrompt\(s\)\}/,"the full analysis gets the same profiles");
   vm.runInContext('MATCH={a:{found:[]},b:{found:[]}}',ctx);
   assert.equal(vm.runInContext('canLead({unit:{leads:["Meganobz"]}},{unit:{name:"Nobz"}})',ctx),false);
   assert.equal(vm.runInContext('canLead({unit:{leads:["Meganobz"]}},{unit:{name:"Meganobz"}})',ctx),true);

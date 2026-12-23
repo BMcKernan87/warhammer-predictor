@@ -53,7 +53,7 @@ for(const width of [400,1280]){
   // prompts: the analysis prompt and the plan prompt both carry the block once it is computed
   const block=run("wmPrompt(state())");
   assert.match(block,/WINNING-LIST MIX: Space Marines \(Army A\)/);assert.match(block,/WINNING-LIST MIX: Orks \(Army B\)/);
-  for(const fn of ["function gamePlanPrompt","async function coachPrompt"]){const i=inline.indexOf(fn),j=inline.indexOf("\n}\n",i);assert.ok(inline.slice(i,j).includes("${wmPrompt(s)}"),fn+" carries the block");}
+  for(const fn of ["function gamePlanText","async function coachPromptText"]){const i=inline.indexOf(fn),j=inline.indexOf("\n}\n",i);assert.ok(inline.slice(i,j).includes("${wmPrompt(s)}"),fn+" carries the block");}
   assert.match(inline,/if \(wmOn\(\)\) \{ await wmFacts\("a"\); await wmFacts\("b"\); \}/,"the analysis prompt computes both lists first");
   // identity claim check on Pip's plan card
   const ck=run(`wmCheckHtml({summary:"Light on damage; it wins by holding.",principles:[],engine:[]},"A")`);

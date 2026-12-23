@@ -488,7 +488,8 @@ function wiImpactHtml(W, d) {
     <ul class="plan">${R.rows.map(r => `<li>${r.sign > 0 ? "Adding" : "Removing"} ${esc(r.x)}: ${r.i ? `one copy was associated with ${sgn(r.i.pts)} win points <span class="src">(90% range ${sgn(r.i.lo)} to ${sgn(r.i.hi)}; in ${r.i.lists} lists)</span>` : `<span class="src">too few lists to say</span>`}</li>`).join("")}</ul>
     ${R.known ? `<p class="src">Model estimate for the change · ${sgn(R.net)} win points (90% range ${sgn(R.lo)} to ${sgn(R.hi)}). From ${WI.impact.games.toLocaleString()} German tournament games with both lists, after player ratings and the army matchup. No single unit's effect is clearly different from zero, so read these as weak evidence: what the change does on the table (above and below) matters more.</p>` : ""}`;
 }
-function wiText(W) {
+const wiText = W => typeof WHOutgoing === "undefined" ? wiWords(W, state()) : WHOutgoing.scrub(wiWords(W, WHOutgoing.strip(state(), MATCH)), state(), MATCH);
+function wiWords(W, sent) {
   const {before: b, after: a} = W, d = wiDiff(b, a), rows = wiRows(b, a);
   return `WHAT-IF COMPARISON (computed by the page, tag [Maths]; ${W.side === "a" ? "Army A" : "Army B"} = ${b.f})
 Change: ${wiChange(d)}.
@@ -503,9 +504,9 @@ With the change: ${a.defense.map(x => `${x.unit}: ${wiResult(x)}`).join("; ")}.
 ${(() => { const R = wiImpactRows(W, d); return R && R.known ? `Real tournament results (skill- and matchup-adjusted, weak evidence): ${R.rows.filter(r => r.i).map(r => `${r.sign > 0 ? "+" : "-"}${r.x} ${r.i.pts} (${r.i.lo} to ${r.i.hi})`).join("; ")}; net ${R.net} win points (${R.lo} to ${R.hi}).\n` : ""; })()}Mission: ${b.mission ? b.mission.name + " rewards " + b.mission.roles.map(r => r.role + " (" + r.lvl + " now)").join(", ") : "not set"}${a.mission ? "; with the change " + a.mission.roles.map(r => r.role + " " + r.lvl).join(", ") : ""}.
 
 CURRENT LIST:
-${state()["l" + W.side]}
+${sent["l" + W.side]}
 OPPONENT:
-${state()["l" + (W.side === "a" ? "b" : "a")]}
+${sent["l" + (W.side === "a" ? "b" : "a")]}
 THE CHANGED LIST:
 ${W.text}`;
 }

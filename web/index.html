@@ -391,14 +391,17 @@ fieldset.ot-pick{display:block}
 <details id="assistant-settings">
 <summary>AI and prompt settings</summary>
 <div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, copy the prompt to ChatGPT and paste its answer)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">ChatGPT (or another assistant): copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
+<div class="llmset" id="llm-switch-row" hidden><label for="llm-switch">When Claude is at its limit</label><select id="llm-switch"><option value="ask">Ask me before sending to ChatGPT</option><option value="auto">Send to ChatGPT through my key</option><option value="manual">Never send: I copy and paste</option></select></div>
+<p class="src" id="llm-saved" role="status"></p>
 <details class="llmkeys" id="llm-keys" hidden><summary>Local copy: your API keys (<span id="llm-k-sum">no keys saved</span>)</summary>
-  <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first; if Claude hits a limit, ChatGPT answers instead; if both are out, the page asks you to paste an answer. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
+  <p class="note">This copy is running outside Claude, so it can call Claude and ChatGPT with your own API keys. Claude answers first. If Claude hits a limit, the page does what you chose above: ask you, use ChatGPT, or leave it to you to copy and paste. Keys are kept only in this browser on this computer, never in the page's code, its address or the repo. Calls are billed to your Anthropic and OpenAI API accounts, which are separate from a Claude or ChatGPT subscription.</p>
   <div class="llmkgrid">
     <label>Anthropic API key<input type="password" id="llm-k-anthropic" autocomplete="off" spellcheck="false"></label>
     <label>Claude model<input type="text" id="llm-m-claude" placeholder="claude-opus-5-5" autocomplete="off" spellcheck="false"></label>
     <label>OpenAI API key<input type="password" id="llm-k-openai" autocomplete="off" spellcheck="false"></label>
     <label>ChatGPT model<input type="text" id="llm-m-openai" placeholder="gpt-6.2-astra" autocomplete="off" spellcheck="false"></label>
   </div>
+  <label class="pip-out"><input type="checkbox" id="llm-k-visit"> For this visit only: forget them when this page closes</label>
   <div class="coach-bar"><button type="button" class="go sm" id="llm-k-save">Save keys</button><button type="button" class="lnk" id="llm-k-forget">Forget keys</button><span class="src" id="llm-k-status" role="status"></span></div>
 </details>
 </details>
@@ -446,6 +449,12 @@ fieldset.ot-pick{display:block}
     <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
   </div>
+  <details id="send-preview" class="coach-extra"><summary>See what is sent to the assistant</summary>
+    <p class="src">Analyse sends your two lists, the setup, the rules those units use and the page's own numbers. A second request sends the written analysis back for the step-by-step plan. Saved games and practice history stay on this page.</p>
+    <div id="send-notes"></div>
+    <button type="button" class="lnk" id="send-show">Show the exact text</button> <span class="src" id="send-status" role="status"></span>
+    <div id="send-parts"></div>
+  </details>
   <div id="glance" class="glance" hidden></div>
   <div id="answer">
   <div class="coach" id="coach" hidden aria-live="polite"></div>
@@ -902,6 +911,7 @@ fieldset.ot-pick{display:block}
 <script src="board.js"></script>
 <script src="unitreview.js"></script>
 <script src="llm.js"></script>
+<script src="outgoing.js"></script>
 <script src="whatif.js"></script>
 <script src="evidence.js"></script>
 <script src="engagement.js"></script>
@@ -1607,12 +1617,23 @@ function referenceExamples() {
 // Ranked moves: what Pip writes for every side and round (coach answer) and converts to JSON (plan).
 const RANKED_MOVES_SPEC = `For each side, the key decision at Deployment, Reserves, and rounds 1 to 5: the 2 to 4 moves a strong player of that army is likeliest to make there, ranked from likeliest to least likely. One table per round: Side | Rank | Move (name units, with their A:U# / B:U# references) | Chance | Why (one sentence, citing a page fact or rule, tagged). Chances are [Judgement]: how likely that player is to choose it, adding to at most 100% per decision so the rest is "something else". Spread them honestly: the top option is usually 35-60%, and only higher when the lists leave one sensible choice. Mark Pip's recommended move with ★; it need not be the likeliest, and when it isn't, say why in its Why. Start from MOVE CANDIDATES and give the page id (e.g. A-r2-1) after the move when it matches; add moves the page didn't list where the lists call for them. Respect timing rules (Deep Strike and strategic reserves arrive from round 2 unless a listed rule says otherwise). Rounds 3 to 5 depend on what has happened: state the assumed situation in a few words ("if A leads on primary") and rank for that.`;
 const GP_SCHEMA = (`{"A":{"identity":{"summary":"<1-2 sentences: how THIS list functions and wins games in any matchup, built from its LIST PROFILE; do not mention the opponent>","engine":[{"unit":"<unit from this list>","job":"<its standing job in this list whatever the opponent, citing the profile number that shows it>"}],"principles":["3-4 matchup-independent rules for piloting this list (deployment, reserves, trading, scoring), each tied to its units or a profile fact"],COACH_IDENTITY},"role":"<one sentence: this list's identity in this matchup>",COACH_MATCHUP"game_plan":["4-6 concrete steps for THIS matchup"],"unit_jobs":[{"unit":"<unit from the list>","job":"<its job here and why>"}],"strengths":["2-3 edges over this opponent"],"watch_out":["2-3 dangers from this opponent"],"key_question":"<the one decision this matchup turns on for this side>"},"B":{...}}`).replace(",COACH_IDENTITY", COACH() ? ","+COACH().SCHEMA_IDENTITY.replace(/,$/, "") : "").replace("COACH_MATCHUP", COACH() ? COACH().SCHEMA_MATCHUP : "");
+/* Build a request from a copy of the setup without the notes the player left out (outgoing.js). While it is built, the
+ * placement reader works from the same copy; afterwards the page's own placements are read again. */
+let SENDING = null;
+function sendingAs(s, build) {
+  if (typeof WHOutgoing === "undefined" || !WHOutgoing.chosen().size || SENDING) return build(s);
+  const match = MATCH, out = SENDING = WHOutgoing.strip(s, match);
+  const finish = text => { SENDING = null; if (typeof urDeployPlan === "function") for (const k of ["a", "b"]) urDeployPlan(k); return typeof text === "string" ? WHOutgoing.scrub(text, s, match) : text; };
+  let text; try { text = build(out); } catch (e) { finish(); throw e; }
+  return text && text.then ? text.then(finish, e => { finish(); throw e; }) : finish(text);
+}
+const sentMatches = () => SENDING ? WHOutgoing.matches(MATCH) : MATCH;
 function evidenceFor(s, composition = "", engagements = "") {
   const checks = {};
   for (const side of ["a","b"]) {
     try { checks[side] = listCheck(MATCH[side],side); } catch (e) { checks[side] = null; }
   }
-  return PipEvidence.build({game:GAME,setup:s,matches:MATCH,index:IDX||{},release:RELEASE,checks,calculated:{composition,engagements}});
+  return PipEvidence.build({game:GAME,setup:s,matches:sentMatches(),index:IDX||{},release:RELEASE,checks,calculated:{composition,engagements}});
 }
 let LAST_EVIDENCE = null;
 function showProvenance() {
@@ -1620,6 +1641,30 @@ function showProvenance() {
   const snap = IDX && IDX[GAME];
   el.textContent = (RELEASE && RELEASE.commit ? "Build "+RELEASE.commit.slice(0,12)+(RELEASE.dirty?" (dirty source)":"") : "Build unverified (release manifest unavailable)")+
     " · Rules export "+(snap?.last_update||"unknown")+" · "+(snap?.snapshot_sha256||RELEASE?.rules_snapshot_sha256?.[GAME]?"compiled snapshot hashed":"snapshot hash unavailable");
+}
+// The request as it would go out now, and the notes that can be left out of it.
+function sendNotes() {
+  const host = $("#send-notes"); if (!host || typeof WHOutgoing === "undefined") return;
+  const out = WHOutgoing.chosen(), list = WHOutgoing.notes(state(), MATCH);
+  host.innerHTML = list.length ? `<p><b>Your own notes.</b> Untick one to leave it out of every request. Your setup keeps it.</p>${list.map(n => `<label class="pip-out"><input type="checkbox" data-send-note="${n.id}"${out.has(n.id) ? "" : " checked"}> <span>${esc(n.label)}<br><span class="src">${esc(n.text.length > 160 ? n.text.slice(0, 160) + "…" : n.text)}</span></span></label>`).join("")}` : '<p class="src">No notes of your own in this setup.</p>';
+}
+async function sendPreview() {
+  const st = $("#send-status"), btn = $("#send-show"), host = $("#send-parts"); btn.disabled = true; st.textContent = "Putting the request together…";
+  try {
+    await loadMeta(); await refreshMatches(); sendNotes();
+    const s = state(), key = matchKey(s), text = await coachPrompt(s, t => { st.textContent = t; });
+    if (key !== matchKey(state())) throw Error("the setup changed; show it again");
+    const parts = WHOutgoing.sections(text), k = n => n < 1000 ? n + " characters" : Math.round(n / 1000) + "k characters";
+    host.innerHTML = `<p class="src">${k(text.length)} in ${parts.length} parts.</p><div class="scroll"><table><thead><tr><th>Part</th><th class="num">Size</th></tr></thead><tbody>${parts.map(p => `<tr><td>${esc(p.title)}</td><td class="num">${k(p.chars)}</td></tr>`).join("")}</tbody></table></div><label>Exact text<textarea readonly rows="12" id="send-text"></textarea></label>`;
+    $("#send-text").value = text; st.textContent = "";
+  } catch (e) { host.replaceChildren(); st.textContent = "Couldn't put it together (" + (e.message || e) + ")."; }
+  finally { btn.disabled = false; }
+}
+function initSendPreview() {
+  const box = $("#send-preview"); if (!box) return;
+  box.addEventListener("toggle", () => { if (box.open) sendNotes(); });
+  $("#send-show").addEventListener("click", sendPreview);
+  $("#send-notes").addEventListener("change", e => { const id = e.target.dataset.sendNote; if (!id) return; WHOutgoing.choose(id, !e.target.checked); $("#send-parts").replaceChildren(); $("#send-status").textContent = e.target.checked ? "It will be sent again." : "Left out from now on. Your setup still has it."; });
 }
 async function exportEvidence() {
   const status = $("#evidence-status"), btn = $("#export-evidence");
@@ -1916,7 +1961,8 @@ function initArmyBreakdown(){
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }
 function tacticalPrompt(s) {return GAME==="40k"?WHTactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null):AOS_ON()?WHAoS.tactics.promptBlock(s,MATCH,typeof deck==="function"?deck():null,typeof aosPlan==="function"?aosPlan(s.lay):null):"";}
-function gamePlanPrompt(s) {
+const gamePlanPrompt = s => sendingAs(s, gamePlanText);
+function gamePlanText(s) {
   return `You are Pip. ${PIP_PERSONA}
 Write a game plan for each army for THIS matchup and THESE lists, using the official datasheets below and the evaluation method.
 ${benchmarkNotice(s)}
@@ -2161,7 +2207,8 @@ function render() {
   if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
 
-async function coachPrompt(s, onText) {
+const coachPrompt = (s, onText) => sendingAs(s, out => coachPromptText(out, onText));
+async function coachPromptText(s, onText) {
   if(typeof loadDeck==="function")await loadDeck(GAME);
   const [ra, rb] = await Promise.all([rulesFor(s.fa), rulesFor(s.fb)]);
   let comp = "", maths = ""; try { const X = await urBoth(); comp = urCompositionText(X); UR.keys = urKeyMaths(X); maths = urMathsText(X, UR.keys); } catch (e) { comp = urCompositionText(null); }
@@ -2233,13 +2280,13 @@ SUPPLIED RULES FROM WAHAPEDIA (edition-matched secondary source; official verifi
 ${armyRulesBrief(ra, detName(s.da), MATCH.a)}
 == Army A unit datasheets ==
 ${ua.map(unitBrief).join("\n\n") || "(no units matched)"}
-${MATCH.a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.a.missed.join("; ") : ""}
+${sentMatches().a.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + sentMatches().a.missed.join("; ") : ""}
 ${(MATCH.a.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.a.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 == Army B army rules ==
 ${armyRulesBrief(rb, detName(s.db), MATCH.b)}
 == Army B unit datasheets ==
 ${ub.map(unitBrief).join("\n\n") || "(no units matched)"}
-${MATCH.b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + MATCH.b.missed.join("; ") : ""}
+${sentMatches().b.missed.length ? "Unmatched list lines (no official data; reason cautiously): " + sentMatches().b.missed.join("; ") : ""}
 ${(MATCH.b.loose || []).length ? "Lines read by one distinctive word only (may be the wrong unit): " + MATCH.b.loose.map(x => x.line + " -> " + x.unit).join("; ") : ""}
 
 ${forecast}
@@ -2321,8 +2368,9 @@ async function runCoach() {
     const res = await sample(prompt, {modelTier: "complex", cache: false, onText: ({text}) => {if(key===matchKey(state()))show(text);}});
     if(key!==matchKey(state()))throw Error("Matchup changed during analysis; analyse again.");
     show(res.text + (res.truncated ? "\n\n_(The answer was cut short. Run it again for a complete version.)_" : ""), true);
-    note.textContent = LLM.last === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
-    if (!res.truncated) await buildPlan(s, res.text, {packet:evidence,prompt_sha256:promptHash});
+    const by = LLM.last;
+    note.textContent = by === "chatgpt" ? "Analysis by ChatGPT through your OpenAI key (not Claude), using the same prompt with official Wahapedia datasheets. Expert-style reasoning, not a guarantee." : by === "pasted" ? "Analysis pasted from another assistant (not Claude), using the same prompt with official Wahapedia datasheets. Check it as carefully as you would any answer." : "Analysis by Claude using official Wahapedia datasheets. Expert-style reasoning, not a guarantee.";
+    if (!res.truncated) await buildPlan(s, res.text, {packet:evidence,prompt_sha256:promptHash,answered_by:by});
   } catch (e) {
     out.textContent = e && e.code === "cancelled" ? "Cancelled. Press Analyse to try again." : e && e.code === "not_granted" ? "Claude access was declined for this page, so the analysis can't run." : e && e.code === "rate_limited" ? "Too many requests just now. Wait a minute and press Analyse again." : "The analysis couldn't finish (" + (e && (e.message || e.code) || "unknown error") + "). Press Analyse to try again.";
   } finally { btn.disabled = false; btn.textContent = "Analyse matchup"; }
@@ -2440,7 +2488,7 @@ async function boot() {
   });
   $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
-  if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
+  if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => WHForecastLedger.counted(shownGrade(id)), counts: WHForecastLedger.counted,
     local: {
       remove: id => { const g = mapReviews.records().find(x => WHGameRecord.identity(x).revisionId === id); if (!g) throw {message: "it is no longer here"}; mapReviews.forget(g); renderGames(); return g; },
       restore: g => { mapReviews.remember(g); renderGames(); }},
@@ -2451,7 +2499,7 @@ async function boot() {
   ["#la", "#lb"].forEach(id => $(id).addEventListener("input", relist));
   ["#ra", "#rb"].forEach(id => $(id).addEventListener("change", () => { UR.both = null; UR.keys = null; render(); }));
   $("#go").addEventListener("click", runCoach);
-  $("#export-evidence").addEventListener("click", exportEvidence);
+  $("#export-evidence").addEventListener("click", exportEvidence); initSendPreview();
   for (const [id, g] of [["#g40k","40k"],["#gaos","aos"]]) $(id).addEventListener("click", async () => { if (g===GAME) return; await setGame(g); if (GAME===g) window.WHNav?.reopen?.(); });
   $("#minn").addEventListener("change", renderFactions); $("#sortf").addEventListener("change", renderFactions);
   $("#dfac").addEventListener("change", renderDets);

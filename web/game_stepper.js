@@ -437,7 +437,7 @@
       if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
       const selected = focusUnit || frame.action?.actorId;
       host.innerHTML = root.WHGameMapView.render(frame, {focus:selected, trace:traceOn, objective:focusObjective, jump:!practice,
-        link:at => list[at]?.ts ? timestamp(list[at],g) : ""});
+        link:at => !practice && list[at]?.ts ? timestamp(list[at],g) : ""});
       if (source.simulation && root.WHGameInterchange) {
         const snapshot = drawModels(host,selected);
         host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(source,i,selected,snapshot));

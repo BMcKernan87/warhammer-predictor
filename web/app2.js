@@ -13,7 +13,8 @@ let WHATIF = {};        // per-item what-if overrides
 function catalogue(m, side) {
   return m.found.map((e,i)=>`${side}:U${i+1} | ${e.unit.name} | weapons: ${e.unit.weapons.map(w=>w.name+(/melee/i.test(w.type||"")?" (melee)":" (ranged)")).join("; ")}`).join("\n");
 }
-function planPrompt(s, analysis) {
+const planPrompt = (s, analysis) => sendingAs(s, out => planPromptText(out, analysis)); // without the notes the player left out
+function planPromptText(s, analysis) {
   return `You turn a Warhammer matchup analysis into a structured, step-by-step plan that a page will display one move at a time and check with exact dice maths.
 
 ${benchmarkNotice(s)}
@@ -323,8 +324,9 @@ async function buildPlan(s, analysis, evidence = null) {
   try {
     const j = await sample.json(planPrompt(s, analysis), {modelTier: "complex", cache: false});
     if(key!==matchKey(state()))throw Error("Matchup changed while generating plan; analyse again.");
+    const planBy = LLM.last;
     if (!j || !Array.isArray(j.moves)) throw {message: "the plan came back in the wrong shape"};
-    PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME};
+    PLAN = {setup: s, match_key:key, evidence, analysis, forecast: j.forecast || null, moves: j.moves, predictions: Array.isArray(j.predictions) ? j.predictions : [], created: new Date().toISOString(), game: GAME, answered_by: {analysis: evidence?.answered_by || null, plan: planBy}};
     if (typeof WHMoves !== "undefined") {
       PLAN.ranked_moves = WHMoves.normalise(j.ranked_moves);
       const mc = typeof mcFacts === "function" ? mcFacts(s) : null;
@@ -378,12 +380,16 @@ async function lockForecast() {
   if (!db) { btn.textContent = "Saving needs you signed in to claude.ai"; return; }
   if (!PLAN || PLAN.locked_id) return;
   if(PLAN.match_key&&PLAN.match_key!==matchKey(state())){btn.textContent="Matchup changed; analyse again before locking";return;}
+  { const c = WHForecastLedger.check(PLAN.forecast), st = $("#plan-status");
+    if (c.error) { st.hidden = false; tripleForm(st, PLAN.forecast, PLAN.setup, `This forecast can't be locked yet. ${c.error}`, (v, k) => {
+      const as_given = Object.fromEntries(["p_a", "p_draw", "p_b"].map(x => [x, PLAN.forecast[x] ?? null])), top = WHForecastLedger.pick(k.p);
+      Object.assign(PLAN.forecast, v, {as_given}, top ? {winner: top} : {}); renderForecastLine(); st.textContent = "Chances put right. " + (k.note ? k.note + " " : "") + "You can lock it now."; btn.focus(); }); return; } }
   btn.disabled = true; btn.textContent = "Locking…";
   const preds = ITEMS.filter(x => x.kind === "pred").map(it => { const r = predProb(it,{});
     return {id: it.id, statement: it.statement, success: it.success || "", failure: it.failure || "", deadline: it.deadline || "", type: it.type || "",
             probability: r.p ?? null, prob_source: r.src, judgement: r.p ?? null, conditional_attack_probability:r.conditional??null, calc: it.calc || null}; });
   const s = PLAN.setup;
-  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach",
+  const body = {game: PLAN.game, created: PLAN.created, locked: new Date().toISOString(), source: s.benchmark?"coach-rules-only-benchmark":"coach", answered_by: PLAN.answered_by || null,
     setup: {benchmark:!!s.benchmark,rules_version:IDX[PLAN.game]?.last_update||null,ra:s.ra||"",rb:s.rb||"",ska:s.ska||"",skb:s.skb||"",fa: s.fa, fb: s.fb, da: s.da, db: s.db, ma: s.ma, mb: s.mb, ft: s.ft, lay: s.lay, la: s.la, lb: s.lb, attachments: {a: {...ATTACH.a}, b: {...ATTACH.b}}},
     ranked_check: PLAN.ranked_check || null, rules_in_play: PLAN.rules_in_play || null,
     army_breakdown: PLAN.army_breakdown || null, game_plans: PLAN.game_plans || null,
@@ -394,10 +400,20 @@ async function lockForecast() {
   try {
     await db.doc("forecasts/" + id).set({...body, id, hash});
     btn.textContent = `Locked · ${hash.slice(0, 12)}`;
-    $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played.`;
+    $("#plan-status").textContent = `Forecast ${id} locked (SHA-256 ${hash.slice(0, 16)}…). Grade it in the Ledger once the game is played, and say there when the game starts so it counts as made before play.`;
   } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 
+/* A forecast whose three chances don't work can be put right in place (#132). host: where the form goes; done(values) saves. */
+function tripleForm(host, fc, s, why, done) {
+  const v = x => Number.isFinite(+x) && x !== "" && x != null && typeof x !== "boolean" ? +(100 * x).toFixed(1) : "";
+  host.innerHTML = `<form class="triple" data-triple><p class="miss" role="alert">${esc(why)}</p><div class="coach-bar">${[["p_a", s.fa || "Army A"], ["p_draw", "Draw"], ["p_b", s.fb || "Army B"]].map(([k, l]) => `<label>${esc(l)} %<input type="number" min="0" max="100" step="any" name="${k}" value="${v(fc?.[k])}"></label>`).join("")}<button type="submit" class="go sm">Save these chances</button></div></form>`;
+  host.querySelector("form").onsubmit = e => {
+    e.preventDefault(); const f = e.target.elements, next = Object.fromEntries(["p_a", "p_draw", "p_b"].map(k => [k, f[k].value === "" ? NaN : +(f[k].value / 100).toFixed(4)])), c = WHForecastLedger.check(next);
+    if (!c.p) { host.querySelector("[role=alert]").textContent = c.error || "Fill in all three chances."; return; }
+    done(next, c);
+  };
+}
 function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}${fc.p_draw != null ? ` · draw ${pct(fc.p_draw)}` : ""}` : "—"; }
 function renderForecastLine() {
   const el = $("#fcline"); if (!el || !PLAN) return;
@@ -1033,6 +1049,15 @@ function ledgerStats() {
   });
   return {rows, brier: brier(rows), calc: rows.filter(r => r.src === "calculated"), judg: rows.filter(r => r.src !== "calculated"), brierOf: brier, bins};
 }
+// Edits to grades that the database hasn't confirmed (#135). Totals only ever come from GRADES, what is really stored.
+const PENDING_GRADES = {};
+function withGrade(cur, change, at = new Date().toISOString()) {
+  const next = {...cur, ...change.extra, items: {...(cur?.items || {})}, updated: at};
+  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
+  for (const [k, v] of Object.entries(change.items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at}; }
+  return next;
+}
+const shownGrade = fid => PENDING_GRADES[fid] ? withGrade(GRADES[fid], PENDING_GRADES[fid]) : GRADES[fid];
 function renderLedger() {
   const st = ledgerStats(), n = st.rows.length, all = FORECASTS.reduce((t, f) => t + (f.predictions || []).length, 0);
   const graded = FORECASTS.reduce((t, f) => t + (f.predictions || []).filter(p => gradeOf(f.id, p.id)).length, 0);
@@ -1048,25 +1073,45 @@ function renderLedger() {
   const FL = WHForecastLedger, recorded = replayRecords();
   // only records of this pairing in this system can grade a forecast
   const gopts = f => { const c = FL.candidates(f, recorded); return `<option value="">${c.length ? "Choose a game record…" : "No record of this pairing yet"}</option>` + c.map(({g, map}) => { const ref = WHGameRecord.identity(g); return `<option value="${esc(ref.revisionId)}" data-map="${map}">${esc(FL.gameLabel(g, ref) + (map === "reversed" ? " · sides reversed" : ""))}</option>`; }).join(""); };
-  const outcomeOpts = f => [["", "not recorded"], ["A", (f.setup?.fa || "Army A") + " (A) won"], ["draw", "draw"], ["B", (f.setup?.fb || "Army B") + " (B) won"]].map(([v, t]) => `<option value="${v}"${(GRADES[f.id]?.outcome?.result || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const outcomeOpts = (f, G) => [["", "not recorded"], ["A", (f.setup?.fa || "Army A") + " (A) won"], ["draw", "draw"], ["B", (f.setup?.fb || "Army B") + " (B) won"]].map(([v, t]) => `<option value="${v}"${(G?.outcome?.result || "") === v ? " selected" : ""}>${esc(t)}</option>`).join("");
+  // Two calls on one game count once. Without a shared game record only the player can say that they are the same game.
+  const pairKey = f => [f.game || "40k", ...[f.setup?.fa, f.setup?.fb].sort()].join("|");
+  const sameBattle = (f, G) => { if (G?.record) return ""; const o = FORECASTS.filter(x => x.id !== f.id && pairKey(x) === pairKey(f)); if (!o.length || !G?.outcome) return "";
+    return `<label>Same game as another forecast?<select data-battle="${esc(f.id)}"><option value="">No, a game of its own</option>${o.map(x => { const k = GRADES[x.id]?.record?.gameId || GRADES[x.id]?.battle || x.id; return `<option value="${esc(k)}"${G.battle === k ? " selected" : ""}>Same game as ${esc(x.id)}</option>`; }).join("")}</select></label>`; };
+  const TIMING = {before: "Made before play", after: "Made during or after the game", unknown: "Not known whether it was made before play"};
+  const localTime = iso => { const d = new Date(iso); return isNaN(d) ? "" : new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+  const timingRow = (f, G) => `<details class="src" data-timing="${esc(f.id)}"><summary>${TIMING[FL.timing(f, G)]}</summary><div class="coach-bar"><label>The game started<input type="datetime-local" data-start="${esc(f.id)}" value="${G?.timing?.start ? localTime(G.timing.start) : ""}"></label>
+      <label>When this was locked<select data-seen="${esc(f.id)}">${[["", "not said"], ["no", "I knew nothing of the game"], ["yes", "I had seen some of it, or the result"]].map(([v, t]) => `<option value="${v}"${(G?.timing?.seen || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label></div></details>`;
+  const pendingNote = f => { const p = PENDING_GRADES[f.id]; return !p ? "" : p.error ? `<p class="miss" role="alert" data-pending="${esc(f.id)}">Not saved (${esc(p.error)}). The totals above still use what was saved before. <button type="button" class="lnk" data-retry-grade="${esc(f.id)}">Save again</button> <button type="button" class="lnk" data-drop-grade="${esc(f.id)}">Drop this change</button></p>` : `<p class="src" data-pending="${esc(f.id)}">Saving…</p>`; };
+  const badTriple = f => { const c = FL.check(GRADES[f.id]?.correction || f.forecast); return c.error ? `<div data-fix="${esc(f.id)}"><p class="miss">${esc(c.error)} It isn't scored until that is put right. <button type="button" class="lnk" data-fix-open="${esc(f.id)}">Put it right</button></p></div>` : c.note ? `<p class="src">${esc(c.note)}</p>` : ""; };
   const gradedBy = f => { const r = GRADES[f.id]?.record; if (!r) return ""; const now = recorded.filter(g => WHGameRecord.identity(g).gameId === r.gameId), here = now.some(g => WHGameRecord.identity(g).revisionId === r.revisionId);
     return `<p class="src" data-graded-by>Graded against ${esc(r.label || r.revisionId)}${r.reversed ? " · sides reversed" : ""}.${now.length > (here ? 1 : 0) ? " Another revision of this game exists; these grades still belong to the one named here." : here ? "" : " That record is no longer in Games."}</p>`; };
   $("#flist").innerHTML = FORECASTS.length ? FORECASTS.map(f => {
-    const s = f.setup || {}, fc = f.forecast || {};
+    const s = f.setup || {}, fc = {...f.forecast, ...(GRADES[f.id]?.correction || {})}, G = shownGrade(f.id), good = !FL.check(fc).error;
     return `<div class="card fc" data-f="${esc(f.id)}"><div class="fch"><div><h3>${esc(s.fa || "?")} vs ${esc(s.fb || "?")}</h3>
-      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
+      <p class="src">${esc(f.id)} · locked ${esc((f.locked || "").slice(0, 16).replace("T", " "))}${f.hash ? " · SHA-256 " + esc(f.hash.slice(0, 12)) : ""} · ${esc(f.source || "")}${fc.p_a != null && good ? ` · ${esc(fc.source || "forecast")}: ${esc(s.fa)} ${pct(fc.p_a)}, ${esc(s.fb)} ${pct(fc.p_b)}` : ""}${f.forecast_data && f.forecast_data.p_a != null && fc.source !== "data model" ? ` · data: ${esc(s.fa)} ${pct(f.forecast_data.p_a)}` : ""}</p></div>
       <div class="fca">${(s.fa && s.fb && (f.analysis || f.moves?.length || f.ranked_moves?.length || f.predictions?.length)) ? `<button type="button" class="lnk" data-open="${esc(f.id)}">Step through</button>` : ""}${typeof WHSavedItems !== "undefined" && WHSavedItems.canRemove("forecasts", f.id) ? WHSavedItems.button("forecasts", f.id, f.id) : ""}
       <select data-g="${esc(f.id)}" aria-label="Game record to grade against">${gopts(f)}</select><select data-gm="${esc(f.id)}" aria-label="Which side of the record is Army A" hidden><option value="">Mirror match: which side is Army A?</option><option value="same">Army A is the record's side A</option><option value="reversed">Army A is the record's side B</option></select><button type="button" class="go sm" data-grade="${esc(f.id)}">Grade with Claude</button></div></div>
       ${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}
-      <label style="margin-top:10px">Result of the game<select data-outcome="${esc(f.id)}">${outcomeOpts(f)}</select></label>${GRADES[f.id]?.outcome?.by ? `<span class="src">set by ${esc(GRADES[f.id].outcome.by)}</span>` : ""}${gradedBy(f)}
+      <label style="margin-top:10px">Result of the game<select data-outcome="${esc(f.id)}">${outcomeOpts(f, G)}</select></label>${G?.outcome?.by ? `<span class="src">set by ${esc(G.outcome.by)}</span>` : ""}${pendingNote(f)}${badTriple(f)}${timingRow(f, G)}${sameBattle(f, G)}${gradedBy(f)}
       <div class="scroll"><table><thead><tr><th>ID</th><th>Prediction</th><th class="num">Prob.</th><th>Outcome</th><th>Evidence</th></tr></thead><tbody>
-      ${(f.predictions || []).map(p => { const g = gradeOf(f.id, p.id) || {};
+      ${(f.predictions || []).map(p => { const g = G?.items?.[p.id] || {};
         return `<tr><td>${esc(p.id)}</td><td>${esc(p.statement)}${p.calc_note ? `<div class="src">${esc(p.calc_note)}</div>` : ""}</td>
         <td class="num">${p.probability != null ? pct(p.probability) : "—"}<div class="src">${esc(p.prob_source || "")}</div></td>
         <td><select data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}</div></td>
         <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
   }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
-  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: gradeOf(fid, pid)?.evidence || ""}}); }));
+  document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: shownGrade(fid)?.items?.[pid]?.evidence || ""}}); }));
+  const on = (sel, type, f) => document.querySelectorAll(sel).forEach(x => x.addEventListener(type, () => f(x)));
+  on("[data-retry-grade]", "click", b => flushGrade(b.dataset.retryGrade));
+  on("[data-drop-grade]", "click", b => { delete PENDING_GRADES[b.dataset.dropGrade]; renderLedger(); });
+  on("[data-battle]", "change", x => saveGrade(x.dataset.battle, {}, {battle: x.value || null}));
+  on("[data-start],[data-seen]", "change", x => { const id = x.dataset.start || x.dataset.seen, t = {...shownGrade(id)?.timing}, d = x.dataset.start && x.value ? new Date(x.value) : null;
+    if (x.dataset.start) t.start = d && !isNaN(d) ? d.toISOString() : null; else t.seen = x.value || null;
+    saveGrade(id, {}, {timing: t.start || t.seen ? t : null}); });
+  on("[data-fix-open]", "click", b => { const id = b.dataset.fixOpen, f = FORECASTS.find(x => x.id === id), G = GRADES[id];
+    tripleForm(document.querySelector(`[data-fix="${id}"]`), G?.correction || f.forecast, f.setup || {}, (G?.outcome ? "The result is already recorded, so this will count as made after the game. " : "") + "The locked numbers stay in the file; these are kept beside them.",
+      v => saveGrade(id, {}, {correction: {...v, at: new Date().toISOString()}})); });
   document.querySelectorAll("[data-outcome]").forEach(sel => sel.addEventListener("change", () => saveGrade(sel.dataset.outcome, {}, {outcome: sel.value ? {result: sel.value, by: "you", at: new Date().toISOString()} : null})));
   document.querySelectorAll("[data-g]").forEach(sel => sel.addEventListener("change", () => { document.querySelector(`[data-gm="${sel.dataset.g}"]`).hidden = sel.selectedOptions[0]?.dataset.map !== "mirror"; }));
   document.querySelectorAll("[data-grade]").forEach(b => b.addEventListener("click", () => gradeWithClaude(b.dataset.grade)));
@@ -1076,23 +1121,51 @@ function renderLedger() {
 // Winner forecasts compared on the games whose outcome (A, draw or B) is recorded: forecast_ledger.js
 function renderWinnerCompare() {
   const el = $("#lwin"); if (!el) return;
-  const L = WHForecastLedger, {rows, old} = L.outcomes(FORECASTS, GRADES), both = rows.filter(r => r.pip && r.data);
-  const row = (label, key) => { const t = L.tally(both, key); return `<tr><td>${label}</td><td class="num">${t.n}</td><td class="num">${t.right} / ${t.n}</td><td class="num">${t.score.toFixed(2)}</td></tr>`; };
+  const L = WHForecastLedger, {rows, old, invalid} = L.outcomes(FORECASTS, GRADES), every = rows.filter(r => r.pip && r.data), games = L.battles(every);
+  const was = el.querySelector("[data-win-pick]")?.value || "", options = L.periods(games), sys = g => g === "aos" ? "Age of Sigmar" : "40K";
+  const chosen = options.some(p => p.game + "|" + p.period === was) ? was : "", inPick = r => !chosen || (r.f.game || "40k") + "|" + L.period(r.f) === chosen;
+  const both = games.filter(r => r.timing === "before" && inPick(r));
+  const row = (label, key) => { const t = L.tally(both, key); return `<tr><td>${label}</td><td class="num">${t.n}</td><td class="num">${t.right} / ${t.picks}</td><td class="num">${t.none}</td><td class="num">${t.score.toFixed(2)}</td></tr>`; };
+  const gap = c => c.diff === null ? "—" : Math.abs(c.diff) < .005 ? "level" : `${Math.abs(c.diff).toFixed(2)} ${c.diff < 0 ? "better" : "worse"}`;
+  const when = p => p.period || "no rules date recorded";
   const left = old.length ? `<p class="src">${old.length} older grade${old.length === 1 ? "" : "s"} left out: ${old.length === 1 ? "it says" : "they say"} only whether the pick was right, which can't tell a draw from a loss. Set the game's result on the forecast to include ${old.length === 1 ? "it" : "them"}.</p>` : "";
-  el.innerHTML = (both.length ? `<table><thead><tr><th>Forecast</th><th class="num">Games</th><th class="num">Picked result</th><th class="num">Brier</th></tr></thead><tbody>
+  const picker = options.length > 1 || chosen ? `<label>Games from<select data-win-pick><option value="">every system and rules date</option>${options.map(p => { const v = p.game + "|" + p.period; return `<option value="${esc(v)}"${v === chosen ? " selected" : ""}>${sys(p.game)}, ${esc(when(p))}</option>`; }).join("")}</select></label>` : "";
+  // Games forecast late, or at a time nobody recorded, are for learning. They say nothing about how well games are called in advance.
+  const others = [["after", "Made during or after the game"], ["unknown", "Not known whether before play"]].map(([k, l]) => [l, L.compare(games.filter(r => r.timing === k && inPick(r)))]).filter(([, c]) => c.n);
+  const split = L.periods(games.filter(r => r.timing === "before" && inPick(r)));
+  const apart = others.length ? `<h4>Kept apart</h4><div class="scroll"><table data-win-other><thead><tr><th>Forecasts</th><th class="num">Games</th><th class="num">Data Brier</th><th class="num">Pip Brier</th></tr></thead><tbody>${others.map(([l, c]) => `<tr><td>${l}</td><td class="num">${c.n}</td><td class="num">${c.data.score.toFixed(2)}</td><td class="num">${c.pip.score.toFixed(2)}</td></tr>`).join("")}</tbody></table></div><p class="src">These are not evidence of calling a game in advance. Give a forecast its game's start time below to move it.</p>` : "";
+  const trail = every.length > games.length ? `<details data-win-trail><summary>${every.length} forecasts on ${games.length} games</summary><ul class="plan">${games.filter(r => r.also.length).map(r => `<li>Counted: ${esc(r.f.id)}. Also made for this game: ${r.also.map(x => `${esc(x.f.id)} (Pip ${L.score(x.pip, x.outcome).toFixed(2)}, data ${L.score(x.data, x.outcome).toFixed(2)})`).join(", ")}.</li>`).join("")}</ul><p class="src">The last forecast locked before play stands for a game, or the first one if none was.</p></details>` : "";
+  const broken = invalid.length ? `<p class="miss">${invalid.length} forecast${invalid.length === 1 ? " has" : "s have"} chances that don't work and ${invalid.length === 1 ? "is" : "are"} not scored. Put ${invalid.length === 1 ? "it" : "them"} right in the list below.</p>` : "";
+  el.innerHTML = picker + (both.length ? `<table data-win-main><thead><tr><th>Made before play</th><th class="num">Games</th><th class="num">Right picks</th><th class="num">No pick</th><th class="num">Brier</th></tr></thead><tbody>
     ${row("Tournament data only", "data")}${row("Pip, adjusted for the lists", "pip")}</tbody></table>
-    <p class="src">The pick is the likeliest of win, draw and loss. This Brier score covers all three: 0 is perfect, 0.67 is a third each, 2 is certain and wrong. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>`
-    : `<p class="empty">No game with both forecasts has its result recorded yet. Set "Result of the game" on a locked forecast and it shows up here.</p>`) + left;
+    <p class="src">The pick is the likeliest of win, draw and loss; an even split at the top picks nobody and is left out of that count. This Brier score covers all three: 0 is perfect, 0.67 is a third each, 2 is certain and wrong. ${both.length < 30 ? "Fewer than 30 games, so the difference may be luck." : ""}</p>
+    <div class="scroll"><table data-win-periods><thead><tr><th>Rules date</th><th class="num">Games</th><th>Pip against the data, per game</th></tr></thead><tbody>${split.map(p => `<tr><td>${sys(p.game)}, ${esc(when(p))}</td><td class="num">${p.n}</td><td>${gap(p)}${p.sparse ? ' <span class="src">few games</span>' : ""}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="empty">${games.length ? "No game here is known to have been forecast before it was played." : 'No game with both forecasts has its result recorded yet. Set "Result of the game" on a locked forecast and it shows up here.'}</p>`) + apart + trail + broken + left;
+  const sel = el.querySelector("[data-win-pick]"); if (sel) sel.onchange = () => { renderWinnerCompare(); $("#lwin [data-win-pick]")?.focus(); };
 }
 // extra: {outcome, record} fields kept beside the graded items
 async function saveGrade(fid, items, extra = {}) {
-  const db = await DBP; if (!db) return;
-  const cur = GRADES[fid] || {forecast: fid, items: {}};
-  const next = {...cur, ...extra, forecast: fid, items: {...cur.items}, updated: new Date().toISOString()};
-  for (const k of Object.keys(next)) if (next[k] === null) delete next[k];
-  for (const [k, v] of Object.entries(items)) { if (!v.outcome) delete next.items[k]; else next.items[k] = {...v, at: new Date().toISOString()}; }
-  GRADES[fid] = next; renderLedger();
-  try { await db.doc("grades/" + fid).set(next); } catch (e) { const el = document.querySelector(`[data-gs="${fid}"]`); if (el) el.textContent = "Couldn't save grade (" + (e.code || e.message) + ")."; }
+  const p = PENDING_GRADES[fid] || {items: {}, extra: {}, n: 0};
+  PENDING_GRADES[fid] = {items: {...p.items, ...items}, extra: {...p.extra, ...extra, forecast: fid}, n: p.n + 1, busy: p.busy, error: ""};
+  return flushGrade(fid);
+}
+// Write what is waiting for one forecast. The stored grade changes only when the write is confirmed; a failure keeps the edit for another try.
+async function flushGrade(fid) {
+  const p = PENDING_GRADES[fid]; if (!p) return true;
+  if (p.busy) { renderLedger(); return p.busy.then(() => PENDING_GRADES[fid] && !PENDING_GRADES[fid].error ? flushGrade(fid) : !PENDING_GRADES[fid]); }
+  p.error = "";
+  const write = (async () => {
+    const db = await DBP; if (!db) throw {message: "sign in to claude.ai to save grades"};
+    const next = withGrade(GRADES[fid], p); await db.doc("grades/" + fid).set(next); return next;
+  })();
+  const settled = write.then(next => {
+    GRADES[fid] = next; const now = PENDING_GRADES[fid];
+    if (now && now.n === p.n) delete PENDING_GRADES[fid]; else if (now) now.busy = null;
+    return true;
+  }, e => { const now = PENDING_GRADES[fid]; if (now) { now.busy = null; now.error = String(e?.code || e?.message || "unknown error"); } return false; });
+  p.busy = settled; renderLedger();
+  const ok = await settled; renderLedger();
+  return ok;
 }
 async function gradeWithClaude(fid) {
   const f = FORECASTS.find(x => x.id === fid), gid = document.querySelector(`[data-g="${fid}"]`).value;
@@ -1126,9 +1199,10 @@ Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untes
     if (gradeWithClaude.run[fid] !== mark) return; // a newer run replaced this one
     if (document.querySelector(`[data-g="${fid}"]`)?.value !== gid) throw {message: "another record was chosen meanwhile; grade again"};
     const result = WHForecastLedger.resultFrom(g, reversed), keep = GRADES[fid]?.outcome?.by === "you";
-    await saveGrade(fid, items, {record: {...ref, id: g.id || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
+    const stored = await saveGrade(fid, items, {record: {...ref, id: g.id || null, date: g.date || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
       ...(result && !keep ? {outcome: {result, by: "the record's verified result", revisionId: ref.revisionId, at: new Date().toISOString()}} : {})});
-    msg.textContent = `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
+    const now = document.querySelector(`[data-gs="${fid}"]`) || msg; // the list was drawn again while saving
+    now.textContent = !stored ? "Graded, but not saved. Save again above." : `Graded ${Object.keys(items).length} predictions. Your own grades were kept; change any outcome with its menu.`;
   } catch (e) { msg.textContent = "Grading failed (" + (e.code || e.message || "unknown") + ")."; }
 }
 // Restore the locked snapshot. The live roster and the optional dice working
