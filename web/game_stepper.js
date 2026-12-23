@@ -462,7 +462,10 @@
       if (practice) return;
       updateRouteJump();
       controls.querySelector("[data-bookmark]").disabled = !root.WHRecord?.bookmarkReplay || i >= list.length-1;
-      if (pending === null) mark(i);
+      if (pending === null) {
+        mark(i);
+        if (identity && i > 0) opts.progress?.(identity,ref(i));
+      }
       phases.value = String(groups.filter(n => n <= i).at(-1));
       box.querySelector("[data-practise]").disabled = !opts.practise || i >= list.length-1;
       box.querySelector("[data-branch-next]").disabled = !opts.practise || !root.WHGameBranchUI || i >= list.length-1;

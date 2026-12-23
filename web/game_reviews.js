@@ -10,7 +10,7 @@
   const clone = x => JSON.parse(JSON.stringify(x));
   const original = () => ({id:"original",edits:R.empty(),parents:[]});
   function create(storage = local()) {
-    const docs = new Map(), sources = new Map();
+    const docs = new Map(), sources = new Map(), progress = new Map();
     let remote = null, localOK = false, syncing = false, error = false, scope = prefix;
     const status = () => (localOK ? "Saved on this device" : "Session only") +
       (error ? " · private sync unavailable" : syncing ? " · syncing" : "");
@@ -19,6 +19,7 @@
         for (let i = 0; i < storage.length; i++) {
           const k = storage.key(i);
           if (!k?.startsWith(scope) || docs.has(k.slice(scope.length)) || sources.has(k.slice(scope.length))) continue;
+          if (k.startsWith(scope+"cursor-")) continue;
           const row = JSON.parse(storage.getItem(k));
           if (k === scope + row.id && row.id.startsWith("map-")) docs.set(row.id,row);
           if (k === scope + row.id && row.id.startsWith("source-")) sources.set(row.id,row);
@@ -36,7 +37,7 @@
         const id = await user.id();
         if (!id) return;
         scope = prefix + R.fingerprint(id) + ":";
-        docs.clear(); sources.clear(); read();
+        docs.clear(); sources.clear(); progress.clear(); read();
         remote = db.collection("data/users/" + id);
         await refresh();
         // Retry private writes missed while this signed-in device was offline.
@@ -164,7 +165,20 @@
       if (unresolved.length) message += " " + unresolved.length + " unmatched edits remain on the earlier revision.";
       return message;
     }
-    return {session,connect,refresh,heads,records,remember,forget,restore,carry};
+    // Study progress is device-local, scoped to the current account and exact extraction.
+    function cursor(ref, location) {
+      const key = scope+"cursor-"+ref.revisionId;
+      if (location) {
+        const row = {gameId:ref.gameId, eventId:location.eventId, mapRevision:location.mapRevision};
+        progress.set(key,row);
+        try { storage.setItem(key,JSON.stringify(row)); } catch { /* session only */ }
+      }
+      let row = progress.get(key);
+      try { row ||= JSON.parse(storage.getItem(key)); } catch { /* missing or damaged */ }
+      return row?.gameId === ref.gameId && typeof row.eventId === "string" &&
+        typeof row.mapRevision === "string" ? row : null;
+    }
+    return {session,connect,refresh,heads,records,remember,forget,restore,carry,cursor};
   }
   const api = {create};
   if (node) module.exports = api; else root.WHGameReviews = api;

@@ -198,3 +198,36 @@ test("a saved cue requires its own map, source, cutoff and action even when the 
   }
   w.close();
 });
+
+test("Study filters group revisions and resume the exact visible event without spoilers", () => {
+  const {w,$,g}=app("40k");
+  const a={...g,armies:{...g.armies,B:{faction:"Orks"}},mission:"Take and Hold"};
+  const b={...a,source_hash:"other",mission:"Sweep"};
+  const newer={...a,events:[{...g.events[0],event:"New opening"},g.events[1]]};
+  w.load(a,b,{...g,game:"aos"},newer);
+  assert.equal(w.document.querySelectorAll("[data-replay-group]").length,3);
+  const filter=(key,value)=>{
+    const el=$('[data-replay-filter="'+key+'"]');
+    el.value=value;
+    el.dispatchEvent(new w.Event("change",{bubbles:true}));
+  };
+  filter("system","40k");filter("opponent","Orks");filter("mission","Take and Hold");
+  assert.match($("[data-replay-count]").textContent,/2 of 4/);
+  filter("source",$('[data-replay-filter="source"]').options[1].value);
+  filter("source","");
+  $('[data-study-game="0"]').click();
+  $('[data-step-go="next"]').click();
+  $("[data-replay-close]").click();
+  assert.doesNotMatch($("#replay-menu").textContent,/HIDDEN|FIRST RESULT|FIRST MOVE/);
+  assert.equal(w.document.querySelectorAll("[data-resume]").length,1);
+  $("[data-resume]").click();
+  assert.equal($("[data-step-map]").dataset.mapStep,"1");
+  assert.match($("#replay-open").textContent,/FIRST MOVE/);
+  assert.doesNotMatch($("#replay-open").textContent,/HIDDEN/);
+  $("[data-replay-close]").click();
+  w.load(newer);
+  assert.equal($("[data-resume]"),null);
+  $('[data-study-game="0"]').click();
+  assert.equal($("[data-step-map]").dataset.mapStep,"0");
+  w.close();
+});

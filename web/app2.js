@@ -634,6 +634,10 @@ function missingPracticeBoards(games) {
   }
   return missing;
 }
+function replayMission(g) {
+  return [...new Set([g.vtt?.mission,g.missions?.A,g.missions?.B,g.mission].filter(x => typeof x === "string" && x.trim()))].join(" / ");
+}
+const replayFilters = {system:"",opponent:"",mission:"",source:""};
 function replayMenu() {
   const el = $("#replay-menu");
   if (!el || !mapReviews) return;
@@ -653,10 +657,31 @@ function replayMenu() {
     const at = actionAtPin(steps[n],b.ref);
     return at > 0 ? "before action "+at : "missing step";
   }
-  el.innerHTML = games.length ? '<h3>Battlefield replays</h3>' + games.map((g,n) =>
-    `<div class="card"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
+  const refs = games.map(g => WHGameRecord.identity(g));
+  const groups = new Map();
+  const rows = games.map((g,n) => {
+    const ref = refs[n], source = g.simulation ? "VTT simulation" : "Transcript";
+    if (!groups.has(ref.gameId)) groups.set(ref.gameId,[]);
+    groups.get(ref.gameId).push(n);
+    const pin = mapReviews.cursor(ref);
+    const at = pin ? steps[n].findIndex(s => s.eventId === pin.eventId) : -1;
+    const handle = WHGameRecord.fingerprint(ref.gameId);
+    return {at,pin,system:g.game,source:source+" · "+handle,mission:replayMission(g),
+      opponent:[g.armies?.A?.faction,g.armies?.B?.faction].filter(Boolean)};
+  });
+  const filter = (key,label,options) => {
+    const values = [...new Set(options.filter(Boolean))].sort();
+    if (!values.includes(replayFilters[key])) replayFilters[key] = "";
+    return `<label>${label}<select data-replay-filter="${key}"><option value="">All</option>${values.map(v =>
+      `<option value="${esc(v)}" ${v===replayFilters[key]?"selected":""}>${esc(v==="aos"?"Age of Sigmar":v==="40k"?"40K":v)}</option>`).join("")}</select></label>`;
+  };
+  const cards = games.map((g,n) =>
+    `<div class="card" data-replay-card="${n}"><b>${esc(g.armies?.A?.faction || "A")} vs ${esc(g.armies?.B?.faction || "B")}</b>
       <p class="src">${g.game === "aos" ? "Age of Sigmar" : "40K"} · ${g.simulation ? "VTT simulation" : "Transcript"} · ${esc(WHGameRecord.identity(g).revisionId)}</p>
+      <p class="src">${esc(rows[n].mission || "Mission unknown")} · Source ${esc(rows[n].source)}</p>
       <div class="coach-bar"><button type="button" class="go sm" data-study-game="${n}">Study on the map</button>
+      ${rows[n].at > 0 ? `<button type="button" class="lnk" data-study-game="${n}" data-resume>Resume Study · step ${rows[n].at+1}</button>` :
+        rows[n].pin ? '<span class="src">Saved step unavailable. Start from the beginning.</span>' : ""}
       ${window.WHGameGuide && steps[n].length > 1 ? `<button type="button" class="lnk" data-guide-game="${n}">Guided practice</button>` : ""}
       ${steps[n].length > 1 ? `<button type="button" class="lnk" data-try-game="${n}">Decision practice</button>` : ""}${typeof WHSavedItems !== "undefined" && !GAMES.includes(g) ? WHSavedItems.button("local", WHGameRecord.identity(g).revisionId, `${g.armies?.A?.faction || "A"} vs ${g.armies?.B?.faction || "B"}`) : ""}</div>
       ${sessions[n].length ? `<details><summary>Session reviews (${sessions[n].length})</summary>
@@ -682,7 +707,34 @@ function replayMenu() {
           const destination = to?.pos?.map(value => value + "″").join(", ") || to?.region?.replace("-", " ");
           const label = [branchLabel[branch.plan.kind] || "Plan",destination,at > 0 && "action " + at].filter(Boolean).join(" · ");
           return `<button type="button" class="lnk" data-try-game="${n}" data-branch-id="${esc(branch.id)}">Alternative ${alternatives[n].length-j} · ${esc(label)}</button>`;
-        }).join("")}</details>` : ""}</div>`).join("") : "";
+        }).join("")}</details>` : ""}</div>`);
+  el.innerHTML = games.length ? `<h3>Battlefield replays</h3><div class="coach-bar">
+    ${filter("system","System",rows.map(r => r.system))}
+    ${filter("opponent","Opponent",rows.flatMap(r => r.opponent))}
+    ${filter("mission","Mission",rows.map(r => r.mission))}
+    ${filter("source","Source",rows.map(r => r.source))}</div>
+    <p class="src" role="status" data-replay-count></p>`+
+    [...groups.values()].map(indices => `<section data-replay-group>
+      ${indices.length>1 ? `<h4>Same source · ${indices.length} revisions</h4>` : ""}
+      ${indices.map(n => cards[n]).join("")}</section>`).join("") : "";
+  const applyFilters = () => {
+    let shown = 0;
+    for (const card of el.querySelectorAll("[data-replay-card]")) {
+      const row = rows[card.dataset.replayCard];
+      card.hidden = Object.entries(replayFilters).some(([key,value]) =>
+        value && (key==="opponent" ? !row.opponent.includes(value) : row[key]!==value));
+      if (!card.hidden) shown++;
+    }
+    for (const group of el.querySelectorAll("[data-replay-group]"))
+      group.hidden = !group.querySelector("[data-replay-card]:not([hidden])");
+    el.querySelector("[data-replay-count]").textContent = shown ? shown+" of "+games.length+" replays" : "No matching replay. Try a different filter.";
+  };
+  el.onchange = e => {
+    if (!e.target.matches("[data-replay-filter]")) return;
+    replayFilters[e.target.dataset.replayFilter] = e.target.value;
+    applyFilters();
+  };
+  if (games.length) applyFilters();
   const missing = missingPracticeBoards(games);
   if (missing) {
     const notice = document.createElement("p");
@@ -712,6 +764,14 @@ function replayMenu() {
     const b = e.target.closest("[data-study-game],[data-try-game]");
     if (!b) return;
     const n = b.dataset.studyGame ?? b.dataset.tryGame;
+    if (b.hasAttribute("data-resume")) {
+      const {pin,at} = rows[n];
+      if (at < 1 || !replayRecords().some(g => WHGameRecord.identity(g).revisionId === refs[n].revisionId) ||
+          !openReplay(games[n],false,undefined,pin.mapRevision)) {
+        $("#gx-restore-status").textContent = "Saved replay or map unavailable. Start Study from the beginning or restore its backup.";
+      } else activeReplay.go(at);
+      return;
+    }
     const sequence = sequences[n][b.dataset.retrySequence];
     const comparison = sequence || comparisons[n][b.dataset.retryMove];
     if (comparison) {
@@ -786,7 +846,7 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
     runExtract({record:g,file,button:enrich,out});
   };
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
-    practice,target,review,branch,guide,guideSide,guideSkill,
+    practice,target,review,branch,guide,guideSide,guideSkill,progress:mapReviews.cursor,
     study:(step,pin) => { if (openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)
   });
