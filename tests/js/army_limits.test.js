@@ -1,0 +1,37 @@
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const vm = require("node:vm"), fs = require("node:fs");
+const limits = require("../../web/army_limits.js"), creator = require("../../web/list_creator.js");
+const html = fs.readFileSync(__dirname + "/../../web/index.html","utf8");
+function check(entries, rules, points=2000) {
+  const env = {WHArmyLimits:limits,GAME:"40k",RS:{a:rules},norm:x=>x.toLowerCase(),urPoints:()=>100,
+    leadersOf:(m,b)=>m.found.filter(e=>e.leading===b)};
+  vm.runInNewContext(html.slice(html.indexOf("const BATTLE_SIZES ="), html.indexOf("function listCheckHtml")),env);
+  const result = env.listCheck({found:entries},"a",{la:"Points limit: "+points+"\n"+(points===1000?"Incursion":"Strike Force")});
+  const notes = [], built = creator.check40k({points,picks:entries,total:100*entries.length},rules,notes);
+  return {result,built,notes};
+}
+test("Builder and Matchup agree on character allowance, repeatable upgrades and unsupported packs", () => {
+  const entries = ["A","B","C","D","Tools","Tools"].map((enh,i)=>({unit:{name:"Unit "+i,keywords:i<4?["Character"]:[]},enh,warlord:i===0}));
+  const rules = {enhancements:entries.map(e=>({name:e.enh,text:e.enh==="Tools"?"Squad unit only.":"Character model only.",cost:5}))};
+  for(const points of [1000,2000]) {
+    const {built,result,notes}=check(entries,rules,points);
+    assert.deepEqual(built,Array.from(result.issues));
+    assert.equal(built.length,points===2000?0:1);
+    assert.equal(result.notes[0],notes[0]);
+    assert.match(result.summary,/4 \/ [24] enhancements/);
+  }
+  const {notes,result}=check(entries,{...rules,edition:"10th"});
+  assert.match(notes[0],/unavailable/);
+  assert.equal(result.notes[0],notes[0]);
+});
+test("A datasheet's two-leader permission respects starting strength in both paths", () => {
+  for(const models of [10,20]) {
+    const guard = {unit:{name:"Squad",loadout:"Up to two Leader units at a starting strength of 20."},models,role:"bodyguard"};
+    guard.attached = ["A","B"].map(name=>({unit:{name,leads:["Squad"]},leading:guard,warlord:name==="A"}));
+    const {built,result}=check([guard,...guard.attached],{});
+    assert.equal(built.length,models===20?0:1);
+    assert.equal(result.issues.length,built.length);
+    if(models===10) for(const issue of [built[0],result.issues[0]])assert.match(issue,/starting strength of 20/);
+  }
+});

@@ -17,7 +17,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   assert.ok(!/know thy enemy/i.test(read("list_creator.js")));
 
   const {window: w} = new JSDOM(`<!doctype html><div id="host"></div>`, {url: "https://example.org/#lists", runScripts: "outside-only"});
-  w.eval(read("aos_listcheck.js")); w.eval(read("aos_renown.js")); w.eval(read("list_creator.js"));
+  w.eval(read("aos_listcheck.js")); w.eval(read("aos_renown.js")); w.eval(read("army_limits.js")); w.eval(read("list_creator.js"));
   let game = "40k", used = null;
   let armyNames = ["Testers"];
   const rules = {"40k": {Testers: F.forty, Rivals: {...F.forty, faction: "Rivals"}}, aos: {Testers: F.aos}}, freq = {"40k": F.freq40, aos: F.freqAos};

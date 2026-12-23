@@ -867,6 +867,7 @@ fieldset.ot-pick{display:block}
 <script src="markdown.js"></script>
 <script src="saved_items.js"></script>
 <script src="calc.js"></script>
+<script src="army_limits.js"></script>
 <script src="listparse.js"></script>
 <script src="free_wargear.js"></script>
 <script src="replay_practice.js"></script>
@@ -1129,15 +1130,12 @@ function applyCommonLoadouts(res, side) {
     e.wargear = top.gear.split(", "); e.gearSource = {n: top.n, of: L[sz].lists};
   }
 }
-const isSupport = u => (u.abilities || []).some(a => /^support$/i.test(a.name || ""));
+const isSupport = WHArmyLimits.isSupport;
 const canLead = (L,B) => ListParse.canLead(L.unit,B.unit);
 function canAttach(m,L,B) {
   if(!L||!B||L===B||L.role==="bodyguard"||["leader","support"].includes(B.role)||!canLead(L,B))return false;
-  const existing=leadersOf(m,B).filter(e=>e!==L),sup=isSupport(L.unit);
-  const limit=sup?1:/up to two leader units/i.test(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")+(B.unit.composition||[]).join(" "))?2:1;
-  if(existing.filter(e=>isSupport(e.unit)===sup).length>=limit)return false;
-  const one=(JSON.stringify(B.unit.abilities||[])+(B.unit.loadout||"")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
-  return !(!sup&&one&&norm(L.unit.name).includes(norm(one[1]))&&existing.some(e=>!isSupport(e.unit)&&norm(e.unit.name).includes(norm(one[1]))));
+  const existing = leadersOf(m,B).filter(e=>e!==L);
+  return !WHArmyLimits.attachment(B,[...existing,L]);
 }
 // 11th edition: one Leader and one Support unit per bodyguard, unless its datasheet allows up to two Leaders
 function attachIssues(m, side = null, rules = null) {
@@ -1145,28 +1143,16 @@ function attachIssues(m, side = null, rules = null) {
   if (GAME !== "40k") return out;
   const note = (e, t) => (out[e.key] ||= []).push(t);
   for (const B of m.found.filter(e => e.role === "bodyguard")) {
-    const ls = leadersOf(m, B), sup = ls.filter(l => isSupport(l.unit)), lead = ls.filter(l => !isSupport(l.unit));
-    const two = /up to two leader units/i.test(JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "") + (B.unit.composition || []).join(" "));
-    if (lead.length > (two ? 2 : 1)) note(B, `has ${lead.length} Leaders; ${two ? "at most 2" : "only 1"} allowed`);
-    const one = (JSON.stringify(B.unit.abilities || []) + (B.unit.loadout || "")).match(/no more than one of those units is an? ([A-Za-z' -]+?) unit/i);
-    if (one && lead.filter(l => norm(l.unit.name).includes(norm(one[1]))).length > 1) note(B, `only one ${one[1]} can lead it`);
-    if (sup.length > 1) note(B, `has ${sup.length} Support units; only 1 allowed`);
+    const ls = leadersOf(m, B);
+    const problem = WHArmyLimits.attachment(B,ls);
+    if (problem) note(B,problem);
     for (const L of ls) if (!canLead(L, B)) note(L, `${L.unit.name}'s datasheet can't lead ${B.unit.name}`);
   }
   // enhancements: each one at most once per army, never on an Epic Hero, and only from the army's chosen detachments
   const rs = rules || (side && typeof RS !== "undefined" ? RS[side] : null);
   const dets = String((side && typeof state === "function" && state()["d" + side]) || "").split(" + ").filter(Boolean);
-  const seenEnh = new Map();
-  for (const e of m.found.filter(x => x.enh)) {
-    const k = norm(e.enh);
-    const x = rs && (rs.enhancements || []).find(z => norm(z.name) === k || norm(e.enh).includes(norm(z.name)));
-    // unit upgrades ("X unit only") may repeat; character enhancements may not. Some are written for one named Epic Hero.
-    const upgrade = x && /^[^.]{0,80}\bunit only\b/i.test(x.text || ""), named = x && norm(String(x.text || "").split(/model only|unit only/i)[0]).includes(norm(e.unit.name));
-    if (!upgrade && seenEnh.has(k)) note(e, `enhancement ${e.enh} is already on ${seenEnh.get(k)}; a character enhancement can be taken once`);
-    else seenEnh.set(k, e.unit.name);
-    if (!upgrade && !named && (e.unit.keywords || []).some(z => /^epic hero$/i.test(z))) note(e, `${e.unit.name} is an Epic Hero and can't take an enhancement`);
-    if (x && dets.length && x.detachment && !dets.includes(x.detachment)) note(e, `${x.name} belongs to ${x.detachment}, which this army isn't using`);
-  }
+  for (const {entry,reason} of WHArmyLimits.check(m.found,rs,{},dets).issues)
+    if (entry) note(entry,reason);
   for (const L of m.found.filter(e => e.group == null && (e.unit.leads || []).length)) {
     const can = m.found.filter(b => b !== L && b.role !== "leader" && canLead(L, b));
     note(L, can.length ? `not attached; can lead ${[...new Set(can.map(b => b.unit.name))].join(" or ")}` : `not attached; nothing in this list it can lead`);
@@ -1189,7 +1175,7 @@ function statLine(u) {
 
 // ---------- list check: points and army-building rules ----------
 // 40K 11th edition (Warhammer Community, "Building an army in the new edition", Apr 2026); AoS: General's Handbook 2026-27
-const BATTLE_SIZES = {Incursion: {pts: 1000, dp: 2, enh: 2, lim: 2}, "Strike Force": {pts: 2000, dp: 3, enh: 4, lim: 3}};
+const BATTLE_SIZES = WHArmyLimits.sizes;
 function listCheck(m, side, s = state()) {
   if (!m || !m.found.length) return null;
   const rs = RS[side], text = s["l" + side] || "";
@@ -1217,7 +1203,7 @@ function listCheck(m, side, s = state()) {
     const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
     return {tot, limit, issues, notes, summary: `${tot.toLocaleString()} / ${limit.toLocaleString()} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
-  const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = BATTLE_SIZES[size];
+  const size = /incursion|1,?000 points/i.test(text) ? "Incursion" : "Strike Force", B = WHArmyLimits.format(BATTLE_SIZES[size].pts,rs);
   if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
   const enhs = m.found.filter(e => e.enh);
   const enhCost = e => { const x = rs && (rs.enhancements || []).find(z => norm(e.enh).includes(norm(z.name)) || norm(z.name).includes(norm(e.enh))); return x ? {cost: parseInt(x.cost) || 0, det: x.detachment, x} : null; };
@@ -1227,18 +1213,17 @@ function listCheck(m, side, s = state()) {
   const dp = dobj.reduce((t, d) => t + (parseInt(d.dp) || 0), 0);
   if (dp > B.dp) issues.push(`detachments cost ${dp} DP; ${size} allows ${B.dp}`);
   if (dobj.some(d => d.dp == null)) notes.push("a detachment's DP cost isn't in the data");
-  if (enhs.length > B.enh) issues.push(`${enhs.length} enhancements; ${size} allows ${B.enh}`);
-  const dup = enhs.map(e => norm(e.enh)).filter((x, i, a) => a.indexOf(x) !== i); if (dup.length) issues.push(`enhancement taken twice: ${enhs.find(e => norm(e.enh) === dup[0]).enh}`);
-  for (const e of enhs) { const c = enhCost(e); if (c && dets.length && !dets.includes(c.det)) issues.push(`${e.enh} belongs to ${c.det}, which isn't selected`);
-    if (!(e.unit.keywords || []).some(k => /^character$/i.test(k)) && !(c && (/upgrade/i.test(c.x.text || "") || /^[^.]*\bunit only\b/i.test(c.x.text || "") || norm(c.x.text).includes(norm(e.unit.name)+" unit only")))) issues.push(`${e.enh} is on ${e.unit.name}, which isn't a Character`); }
-  const count = {}; for (const e of m.found) count[e.unit.name] = (count[e.unit.name] || 0) + 1;
-  for (const [n, c] of Object.entries(count)) { const u = m.found.find(e => e.unit.name === n).unit, kw = (u.keywords || []).map(k => k.toLowerCase());
-    if (kw.includes("epic hero") && c > 1) issues.push(`${n} is an Epic Hero and can only be taken once`);
-    else { const lim = kw.includes("battleline") ? B.lim * 2 : B.lim; if (c > lim) issues.push(`${c}x ${n}; the limit is ${lim}${kw.includes("battleline") ? " (Battleline)" : ""}${kw.includes("dedicated transport") ? " (check whether Dedicated Transports are exempt)" : ""}`); } }
+  const checked = WHArmyLimits.check(m.found,rs,B,dets);
+  issues.push(...checked.issues.map(i=>i.reason));
+  notes.push(...checked.notes);
+  for (const b of m.found.filter(e=>e.role==="bodyguard")) {
+    const problem = WHArmyLimits.attachment(b,leadersOf(m,b));
+    if (problem) issues.push(b.unit.name + " · " + problem);
+  }
   for (const e of m.found) if ((e.unit.abilities || []).some(a => /^support$/i.test(a.name || "")) && e.group == null) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
   if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
-  return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp} DP · ${enhs.length} / ${B.enh} enhancements`};
+  return {tot, limit: B.pts, size, dp, issues, notes, summary: `${size}: ${tot.toLocaleString()} / ${B.pts.toLocaleString()} pts · ${dp || "?"} / ${B.dp ?? "?"} DP · ${checked.used} / ${B.enh ?? "?"} enhancements`};
 }
 // One list against the eight practice opponents, and legal swaps (gauntlet.js); mounted by prep.js
 function gauntletCtx(h = {}) {
