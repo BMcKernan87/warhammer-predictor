@@ -41,7 +41,7 @@ assert.equal(el.querySelectorAll(".pip-today-main li").length, 1);
 globalThis.WHCurriculum = require("../../web/curriculum.js");
 T.render(el, c, h);
 assert.match(el.textContent, /My course · 40K/);
-assert.match(el.textContent, /Quick check · 0 of 7 answered/);
+assert.match(el.textContent, /Quick check · 0 of 8 answered/);
 assert.equal(el.querySelectorAll(".pip-course > li").length, 8);
 assert.match(el.querySelector(".pip-course > li").textContent, /Mission literacy · Not started/);
 assert.match(el.textContent, /Expected value/, "glossary");

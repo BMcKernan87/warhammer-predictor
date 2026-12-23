@@ -24,7 +24,7 @@
   const newId = p => p + "-" + (root.crypto?.randomUUID?.() || Date.now().toString(36) + (++serial) + Math.random().toString(36).slice(2, 8));
 
   function empty() {
-    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, counterplay: {}, branches: {},
+    return {schema: SCHEMA, attempts: {}, exposure: {}, armies: {}, opponents: {}, games: {}, assignments: {}, notes: {}, experiments: {}, playbooks: {}, counterplay: {}, branches: {},
       detours: {}, profile: {active: {}, nextGame: {}, updated: 0}, migrated: null};
   }
   // A position family ignores unit names, so renaming units cannot make an old position look new.
@@ -329,8 +329,9 @@
       for (const v of x.versions || []) if (!versions.has(v.v)) versions.set(v.v, clone(v));
       out.armies[id] = {...clone(newer(y, x)), versions: [...versions.values()].sort((p, q) => p.v - q.v)};
     }
+    out.opponents = out.opponents || {};
     out.notes = out.notes || {}; out.experiments = out.experiments || {}; out.playbooks = out.playbooks || {}; out.counterplay = out.counterplay || {};
-    for (const kind of ["assignments", "notes", "experiments", "playbooks", "counterplay"]) for (const [id, x] of Object.entries(b[kind] || {}))
+    for (const kind of ["assignments", "notes", "experiments", "playbooks", "counterplay", "opponents"]) for (const [id, x] of Object.entries(b[kind] || {}))
       out[kind][id] = clone(newer(out[kind][id], x));
     // A newer result or bookmark from another device cannot erase a review,
     // or silently move it to a different attempt.
@@ -372,6 +373,10 @@
         return {ok: false, error: "A saved army is damaged."};
     for (const x of Object.values(rec.exposure)) if (!isObj(x) || !Number.isFinite(x.first)) return {ok: false, error: "The seen-positions list is damaged."};
     if (rec.notes !== undefined && (!isObj(rec.notes) || Object.values(rec.notes).some(n => !isObj(n) || typeof n.text !== "string"))) return {ok: false, error: "The unit notes are damaged."};
+    if (rec.opponents !== undefined && (!isObj(rec.opponents) || Object.entries(rec.opponents).some(([id, o]) =>
+      !isObj(o) || o.id !== id || !GAMES.includes(o.game) || !str(o.faction, 80) || !str(o.name, 80) ||
+      !Number.isSafeInteger(o.v) || o.v < 1 || !str(o.text, 20000) || typeof o.detachments !== "string")))
+      return {ok: false, error: "A saved opponent version is damaged."};
     for (const k of ["experiments", "playbooks"])
       if (rec[k] !== undefined && (!isObj(rec[k]) || Object.entries(rec[k]).some(([id, x]) => !isObj(x) || x.id !== id || !GAMES.includes(x.game))))
         return {ok: false, error: "The saved " + (k === "experiments" ? "list experiments are" : "playbooks are") + " damaged."};
@@ -759,10 +764,15 @@
     // system, or written for a different saved army once the game has started, is refused.
     function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet || g.tableLesson?.outcome || g.tableLesson?.note); }
     function applyPlaybook(g, playbookId) {
-      if (!playbookId) { delete g.playbookId; return true; }
+      if (!playbookId) { delete g.playbookId; if (!started(g) && !g.plan) delete g.opponentVersion; return true; }
       const pb = rec.playbooks?.[playbookId];
       if (!pb || pb.game !== g.game) return false;
       if (pb.army?.id && g.army?.id && pb.army.id !== g.army.id && started(g)) return false;
+      // An opponent version survives unlinking, deleting or replacing the plan after the game.
+      if (!g.plan && (!started(g) || !g.playbookId)) {
+        if (pb.opponentVersion) g.opponentVersion = pb.opponentVersion;
+        else delete g.opponentVersion;
+      }
       g.playbookId = pb.id;
       if (!g.opponent) g.opponent = str(pb.opponent, 80);
       if (!g.mission && pb.mission) g.mission = str(pb.mission, 80);
@@ -807,7 +817,9 @@
       if (army && version && army.versions.at(-1).v > version.v) notes.push(`Played with ${army.name || army.faction} v${version.v}; your latest is v${army.versions.at(-1).v}.`);
       if (pb?.army?.id && g.army?.id && (pb.army.id !== g.army.id || (pb.army.v != null && pb.army.v !== g.army.v)))
         notes.push(pb.army.id !== g.army.id ? "The playbook was written for a different army." : `The playbook was written for v${pb.army.v}; this game uses v${g.army.v}.`);
-      return clone({game: g, playbook: pb, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
+      const opponentVersion = rec.opponents?.[g.opponentVersion];
+      if (g.opponentVersion && !opponentVersion) notes.push("The saved opposing roster is missing.");
+      return clone({game: g, playbook: pb, opponentVersion: opponentVersion || null, army: army ? {id: army.id, name: army.name, faction: army.faction, v: version?.v ?? null, text: version?.text ?? null, detachments: version?.detachments ?? ""} : null,
         plan: planOf(g), opponent: g.opponent || pb?.opponent || "", mission: g.mission || pb?.mission || "", notes});
     }
     function plannedGame(id) {
@@ -1325,6 +1337,24 @@
         return true;
       },
       removeExperiment(id) { if (!rec.experiments?.[id]) return false; delete rec.experiments[id]; dirty.add("profile"); save(); return true; },
+      // Opposing lists have their own immutable version IDs. Saving one never changes the training army.
+      opponents(game) {
+        return Object.values(rec.opponents || {}).filter(o => !game || o.game === game)
+          .sort((a, b) => b.updated - a.updated || b.v - a.v).map(clone);
+      },
+      saveOpponent({game, name, faction, text, detachments = ""}) {
+        name = str(name, 80); faction = str(faction, 80); detachments = str(detachments, 200);
+        if (!GAMES.includes(game) || !name || !faction || !str(text, 20000) || text.length > 20000 || !refreshLocal()) return null;
+        rec.opponents ||= {};
+        const series = this.opponents(game).filter(o => norm(o.name) === norm(name) && norm(o.faction) === norm(faction));
+        const same = series.find(o => o.text === text.trim() && o.detachments === detachments);
+        if (same) return same;
+        if (Object.keys(rec.opponents).length >= 100) return null;
+        const v = 1 + Math.max(0, ...series.map(o => o.v));
+        const o = {id: newId("opp"), game, name, faction, text: text.trim(), detachments, v, updated: now()};
+        rec.opponents[o.id] = o; dirty.add("profile"); save();
+        return clone(o);
+      },
       // Matchup playbooks (R5): your plan first, then both turn-order branches,
       // a failure plan, the endgame task and the facts you have not checked.
       playbooks(game) { return Object.values(rec.playbooks || {}).filter(x => !game || x.game === game).sort((a, b) => b.updated - a.updated).map(clone); },
@@ -1337,8 +1367,14 @@
         const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,
           plan: f("plan"), firstOpen: f("firstOpen"), firstReply: f("firstReply"), firstRevise: f("firstRevise"),
           secondOpen: f("secondOpen"), secondReply: f("secondReply"), secondRevise: f("secondRevise"),
-          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), focus: str(x.focus, 40),
+          failure: f("failure"), endgame: f("endgame"), unverified: f("unverified"), factsVerified: x.factsVerified === true && !f("unverified"), focus: str(x.focus, 40),
           mission: str(x.mission, 120), keyUnits: str(x.keyUnits, 300), threats: f("threats"), bundle: bundle(x.game), created: old ? old.created : t, updated: t};
+        const version = old ? old.opponentVersion : x.opponentVersion;
+        if (version) {
+          if (rec.opponents?.[version]?.game !== x.game) return null;
+          b.opponentVersion = version;
+          b.opponentId = "";
+        }
         if (old) beforePlaybookChange(old.id);
         rec.playbooks[b.id] = b; dirty.add("profile"); save();
         return clone(b);

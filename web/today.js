@@ -143,6 +143,7 @@
     const army = mu.army ? esc(mu.army.name || mu.army.faction) + (mu.army.v ? " v" + mu.army.v : "") : "";
     const notes = mu.notes.filter(n => !(withPicker && /^No playbook/.test(n)));
     return `<div class="pip-matchup" data-today-matchup="${esc(g.id)}"><p>${army ? "<b>Army</b> · " + army + " · " : ""}<b>Plan</b> · ${mu.plan?.kept ? esc(mu.plan.kept.plan) : pb ? esc(pb.plan) : "none linked"}</p>
+      ${mu.opponentVersion ? `<details><summary>Opponent · ${esc(mu.opponentVersion.name)} v${mu.opponentVersion.v} · ${esc(mu.opponentVersion.faction)} ${esc(mu.opponentVersion.detachments)}</summary><pre>${esc(mu.opponentVersion.text)}</pre></details>` : ""}
       ${withPicker && pbs.length ? `<label>Playbook for this game<select data-today-pb="${esc(g.id)}">${opt("", "No playbook")}${pbs.map(b => opt(b.id, "vs " + b.opponent + (b.mission ? " · " + b.mission : ""), g.playbookId || "")).join("")}</select></label>` : ""}
       ${notes.map(n => `<p class="src">${esc(n)}</p>`).join("")}</div>`;
   }

@@ -138,7 +138,7 @@
         "The measured distance is "+d+"″. Which is closest to your chance of making the charge and clearing the marker?",
         ["About 22%","About 47%","About 80%"],Math.abs(chance-0.22)<Math.abs(chance-0.47)?0:1,
         "A "+d+"+ on two dice succeeds "+pct(p)+" of the time. Multiply by the assumed 80% for "+pct(chance)+" overall. "+(aos?"Finish within ½″ of the target.":"The target must be within the rolled charge distance."),
-        "Measure the approach before buying more damage. Recheck terrain, placement and how many models can actually fight.",v);
+        "Measure the approach before buying more damage. Recheck terrain, placement and how many models can actually fight.",v,"",{groupNames:[hammer]});
     }
     const [home,mobile,free]=names(own,[/Gretchin|Immortals|Skeletons|Ardboyz/i,/Gretchin|Ophydian|Fell Bats|Gore.gruntas/i,/Nobz|Hexmark|Blood Knights/i]);
     for (const v of [0,1]) {
@@ -146,7 +146,7 @@
         (v?"Free up "+(free||"a hypothetical third group")+" to reach the distant marker.":"No other group can reach the marker.")+" Can you cover all three locations?",
         ["Yes","No"],v?0:1,
         v?"The replacement covers the third job and the screen stays in place.":"The same unit cannot screen one lane and hold a separate marker at the same time.",
-        "A role rating describes a capability. Count available groups at the required time and place.",v);
+        "A role rating describes a capability. Count available groups at the required time and place.",v,"",{groupNames:[home,mobile,...(v?[free]:[])]});
     }
     if (!aos && T()?.heroic) for (const v of [0,1]) {
       const check = T().heroic({mode:"leap",phase:"opponent-charge-end",reactingPlayer:true,
@@ -160,6 +160,7 @@
     if(!aos&&/^necrons$/i.test(c.ownName||""))reanimation(add);
     if(aos)commit(c,own,enemy,add);
     if(aos)sigmarCourse(c,own,enemy,add);else fortyCourse(c,own,enemy,add);
+    (root.WHCurriculum || (node && require("./curriculum.js")))?.construction?.(c.game,add);
     timing(c,add);
     sequence(c,add);
     const boards=root.WHBoardLessons||(node&&require("./board_lessons.js"));
@@ -202,16 +203,18 @@
   function commit(c,own,enemy,add){
     const odds=A()?.chargeChance;
     if(!odds)return;
-    const [rider]=names(own,[/Gore.gruntas|Blood Knights|Dire Wolves|Ardboyz/i]);
+    const melee=/Gore.gruntas|Blood Knights|Dire Wolves|Ardboyz|Vargheists|Kragnos/i;
+    const riders=own.filter(u=>melee.test(u.name));
+    const labels=names(own,Array(Math.max(1,riders.length)).fill(melee));
     const [foe]=names(enemy,[/Skeletons|Ardboyz|Gretchin|Hobgrot|Wolves/i]);
-    for(const v of [0,1]){
+    for(const rider of labels)for(const v of [0,1]){
       const d=v?7:9,p=odds(d),gain=4,loss=3,ev=p*gain-(1-p)*loss;
       add("Trading","Charge now or hold?",
         "Hypothetical position. "+(rider||"Your fast unit")+" can charge "+(foe||"the unit")+" holding a marker. If the charge succeeds you gain a 4 VP swing. If it fails, the unit is left exposed and you lose a 3 VP swing on their turn. Holding back changes nothing either way. No rerolls or charge modifiers.",
         "The gap is "+d+"″. Which choice gives the better average swing?",
         ["Charge now","Hold back","They are equal"],Math.abs(ev)<1e-9?2:ev>0?0:1,
         "A "+d+"″ charge needs "+Math.ceil(d-0.5)+"+ on 2D6, because you finish within ½″: "+pct(p)+". Average swing = "+pct(p)+" × 4 − "+pct(1-p)+" × 3 = "+(ev>=0?"+":"−")+Math.abs(ev).toFixed(2)+" VP against 0 for holding.",
-        "Before you commit, name the swing if it fails. A long charge is only worth it when the reward is far larger than the punishment.",v);
+        "Before you commit, name the swing if it fails. A long charge is only worth it when the reward is far larger than the punishment.",v,"",{groupNames:[rider]});
     }
   }
   // Where each family's answer comes from. Shown with the feedback.
@@ -680,6 +683,20 @@
       if(r.saved)form.querySelector("[data-last-history]").innerHTML=progressHTML(game);
     };
   }
+  function swapFields(q){
+    const {jobs,repairs,swaps}=q.swap;
+    const select=(key,label,options,current)=>'<label>'+label+'<select required data-swap="'+key+'">'+
+      (current==null?'<option value="">Choose…</option>':"")+options.map((o,i)=>'<option value="'+i+'"'+(i===current?" selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
+    return '<fieldset><legend>Build the package</legend>'+
+      select("change","Compare two changes",swaps,q.variant)+select("lost","Name the lost job",jobs)+
+      select("repair","Choose a repair",repairs.map(r=>r.name+" · "+r.cost+" pts"))+
+      '<input type="hidden" name="pip-choice"><p role="status" data-budget></p></fieldset>';
+  }
+  function swapScore(q,value){
+    const job=Math.floor(value/2)===q.variant, repair=value%2===1-q.variant;
+    return "Score "+(Number(job)+Number(repair))+"/2 · "+(job?"You identified the lost job.":"Recheck which group you removed.")+
+      (repair?" The repair covers it within the cap.":" The repair leaves that job open.");
+  }
   let clock=0,ticking=null;
   function render(el,c,target="") {
     if(!el)return;
@@ -704,7 +721,7 @@
       el.innerHTML=style+'<p class="src"><a href="#predict" data-open-live="practise">Practise a move and the opponent\'s reply with your two lists</a></p><form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+
         '<h3 tabindex="-1">'+esc(q.title)+'</h3><p>'+esc(q.scene)+'</p>'+(q.board&&root.WHBoardLessons?root.WHBoardLessons.svg(q.board):'')+'<p><b>'+esc(q.question)+'</b></p>'+
-        '<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>'+
+        (q.swap?swapFields(q):'<div class="pip-picks" role="radiogroup" aria-label="'+esc(q.question)+'">'+choices+'</div>')+
         '<div class="pip-fields"><label>Clock<select name="clock"><option value="">No clock</option><option value="60"'+(clock===60?" selected":"")+'>60 seconds</option><option value="90"'+(clock===90?" selected":"")+'>90 seconds</option></select></label><p class="src" data-clock role="timer" aria-live="off"></p></div>'+
         '<label>Confidence<select name="confidence"><option value="">Unsure</option><option value="50">50%</option><option value="75">75%</option><option value="90">90%</option></select></label>'+
         (R?.questions(checks)||"")+
@@ -718,6 +735,16 @@
         '<div class="tools"><button type="submit" class="go sm">Show feedback</button></div></form>';
       const form=el.querySelector("form");
       const input=k=>form.elements.namedItem(k);
+      if(q.swap){
+        const field=k=>form.querySelector('[data-swap="'+k+'"]');
+        field("change").onchange=()=>draw(items.findIndex(x=>x.swap&&x.variant===+field("change").value),true);
+        field("lost").onchange=field("repair").onchange=()=>{
+          const lost=field("lost").value, repair=field("repair").value;
+          input("pip-choice").value=lost!==""&&repair!==""?2*Number(lost)+Number(repair):"";
+          const left=q.swap.left-(q.swap.repairs[repair]?.cost||0);
+          form.querySelector("[data-budget]").textContent=left<0?-left+" points over the cap":left+" points left";
+        };
+      }
       if(focus)form.querySelector("h3").focus();
       input("position").onchange=()=>draw(+input("position").value,true);
       // Timed decision (WC-047): the clock paces you; it never locks the answer.
@@ -766,7 +793,7 @@
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(entry.timed?" · answered in "+entry.timed.used+" s of "+entry.timed.limit:"")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
-          '</b> '+esc(q.choices[q.answer])+'</p>'+also(q)+'<p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+
+          '</b> '+(q.swap?esc(swapScore(q,Number(value)))+'</p><p>':"")+esc(q.choices[q.answer])+'</p>'+also(q)+'<p>'+esc(q.why)+'</p><p><b>At the table</b> · '+esc(q.cue)+'</p>'+
           (q.grade&&S?'<p class="src" data-grade="'+esc(q.grade)+'">Grade · '+esc(S.GRADES[q.grade])+'</p>':'')+(q.source?'<p class="src">Source · '+esc(q.source)+'</p>':'')+
           (S&&r.attemptId?challengeHTML():'')+'</div>'+
           (R?.results(entry.checks)||"")+'<div data-written></div><div data-counterplay-host></div>'+
