@@ -63,7 +63,8 @@
     if (!options.size) return {amount, notes, missing};
     if (!e.gearSource) for (const line of e.wargear || []) {
       for (const piece of String(line).split(/[,;]/)) {
-        const raw = piece.trim(), pre = raw.match(/^(\d+)\s*(?:[x×]\s*|\s+)(.+)$/i);
+        const raw = piece.trim().replace(/\s*[\[(]\+?\d+\s*(?:points?|pts?)[\])]\s*$/i, "");
+        const pre = raw.match(/^(\d+)(?:\s+[x×]\s+|[x×]\s*|\s+)(.+)$/i);
         const post = !pre && raw.match(/^(.+?)\s+[x×]\s*(\d+)$/i);
         const option = options.get(key(pre ? pre[2] : post ? post[1] : raw));
         if (!option) continue;
@@ -85,10 +86,14 @@
     return {amount, notes, missing};
   }
   function copyCondition(row) {
-    const text = [row.condition, row.tier, row.note, row.notes, row.models].filter(Boolean).join(" ");
-    const first = /\b(?:first|1st)\b/i.test(text);
-    const later = /\b(?:additional|subsequent|further)\b/i.test(text);
-    return first === later ? null : first ? "first" : "additional";
+    // "First two copies" and conditional surcharges cannot be decided from
+    // the ordinal alone. Only recognize unqualified first/additional labels.
+    const label = row.condition || row.tier || row.note || row.notes ||
+      String(row.models).replace(/\d+\s*models?/i, "");
+    const text = norm(label).replace(/^(?:for )?(?:the |each )?/, "").replace(/ (?:cop(?:y|ies)|units?|instances?)(?: only)?$/, "");
+    if (/^(?:first|1st)$/.test(text)) return "first";
+    if (/^(?:additional|subsequent|further)$/.test(text)) return "additional";
+    return null;
   }
   function tierFor(rows, n, copy, selection) {
     const matching = rows.filter(row => row.n === n);
@@ -129,11 +134,15 @@
     }
     const equipment = equipmentOf(game === "40k" ? e : {});
     notes.push(...equipment.notes);
-    const subtotal = base == null || step == null || upgrade == null ? null : base + step + upgrade + equipment.amount;
+    // Non-parser callers can pass saved entries directly. A pasted price
+    // cannot turn an invalid count into a resolved unit.
+    const invalidSize = e.models === 0 || (game === "aos" && size > 1 && e.reinforced && e.models != null && e.models !== 2 * size);
+    if (invalidSize) notes.push("confirm the model count before pricing this unit");
+    const subtotal = invalidSize || base == null || step == null || upgrade == null ? null : base + step + upgrade + equipment.amount;
     const priced = equipment.missing.length ? null : subtotal;
     const pasted = points(e.pts), supplied = pasted != null;
-    return {amount: tiers ? null : supplied ? pasted : priced, supplied, priced, base, size, reinforce: step, upgrade, notes, tiers,
-      equipment, subtotal, single: base, n: e.models || size, multiplier, extra: upgrade};
+    return {amount: invalidSize || tiers ? null : supplied ? pasted : priced, supplied, priced, base, size, reinforce: step, upgrade, notes, tiers,
+      equipment, subtotal, single: base, n: e.models ?? size, multiplier, extra: upgrade};
   }
   /* The army's total: {total, rows, missing: [unit names without a price], complete}. total counts the known prices only. */
   function totalOf(found, rules, game, surcharge = 0) {

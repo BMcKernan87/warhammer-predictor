@@ -49,13 +49,17 @@
     if (lines[at] == null) return text;
     if (x.kind === "split") lines[at] = x.preview.join("\n");
     if (x.kind === "squad") return linkSquad(text, at, x.targets[choice].at);
-    if (x.kind === "tier") lines[at] = lines[at].replace(/\s*\[tier:\s*\d+\]/ig, "") + ` [tier: ${x.tiers[choice]}]`;
+    if (x.kind === "tier") {
+      const marker = x.bodyguard ? "bodyguard tier" : "tier";
+      const previous = x.bodyguard ? /\s*\[bodyguard tier:\s*\d+\]/ig : /\s*\[tier:\s*\d+\]/ig;
+      lines[at] = lines[at].replace(previous, "") + ` [${marker}: ${x.tiers[choice]}]`;
+    }
     if (x.kind === "count") lines[at] = lines[at].replace(/\s*\[use header:\s*\d+\]/ig, "") + ` [use header: ${p.count}]`;
     if (x.kind === "reinforcement") {
       const n = choice ? 2 * p.base : p.base;
       // A pasted total belongs to the old combination. Retain other annotations.
       let row = lines[at].replace(/\s*(?:\(\d+\)|[\[(]?\+?\d[\d, ]*\s*(?:points?|pts?|punkte|puntos)[\])]?)\s*$/i, "");
-      const prefix = /^(\s*(?:[•\-–*·▪]\s*)?(?:[A-Z]{1,4}\d*\s*:\s*)?)\d+(?=\s*x?\s+)/i;
+      const prefix = /^(\s*(?:[•\-–*·▪]\s*)?(?:[A-Z]{1,4}\d*\s*:\s*)?)\d+(?=x|\s+)/i;
       if (prefix.test(row)) row = row.replace(prefix, (_, start) => start + n);
       else if (/\s+x\s?\d+\s*$/i.test(row)) row = row.replace(/\d+\s*$/, String(n));
       else return text;
@@ -89,7 +93,7 @@
       for (const row of c.cost.rows || []) if (row.tiers) {
         const name = row.e.unit.name, at = row.e.at;
         handled.add(name);
-        out.need.push({kind: "tier", at, tiers: row.tiers,
+        out.need.push({kind: "tier", at, tiers: row.tiers, bodyguard: row.e.inlineBodyguard,
           text: `Line ${at + 1} · ${name} has several catalog prices for ${row.n} model${s(row.n)}. Choose the base price before equipment and upgrades.`,
           actions: row.tiers.map(n => `Use ${n} pts`)});
       }

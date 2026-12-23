@@ -274,3 +274,37 @@ test("51 the priced bulleted squad counts alongside its leader, nested gear does
   assert.equal(parse("Boyz\n• 10x Boyz").found.length, 1);
   assert.equal(parse("• 0x Boyz").missedAt[0].problem.kind, "zero");
 });
+
+test("53, 58–60 raw saved entries also defer unresolved counts and conditional prices", () => {
+  assert.equal(AR.priceOf({unit: boyz, models: 0, pts: 85}, orks, "40k").amount, null);
+  assert.equal(AR.priceOf({unit: knights, models: 5, reinforced: true, pts: 380}, host, "aos").amount, null);
+  const tank = unit("Siege Tank", {n: 1, pts: 100});
+  tank.points.push({models: "1 model", condition: "additional units", cost: 140}, {models: "per turret", cost: 15});
+  tank.points[0].condition = "first two copies";
+  const entry = {unit: tank, wargear: ["2x Turret (+15 pts)"]};
+  assert.equal(AR.priceOf(entry, orks, "40k").amount, null);
+  tank.points[0].condition = "first copy";
+  assert.equal(AR.totalOf([entry, entry], orks, "40k").total, 300);
+});
+
+test("54 two named leaders resolve one shared squad, including after moving it", () => {
+  const rules = {...orks, units: [...orks.units, {...boss, name: "Big Mek"}]};
+  const text = "Warboss and Big Mek leading Boyz\n10 Boyz\n20 Boyz";
+  const m = LP.parse(rules, text);
+  const issues = review(m, rules).need;
+  assert.equal(issues.length, 1);
+  const [leaders, small, large] = RR.applyChoice(text, issues[0], 1).split("\n");
+  const resolved = LP.parse(rules, [large, leaders, small].join("\n"));
+  assert.deepEqual(resolved.found.map(e => [e.role, e.group]), [["bodyguard", 1], ["leader", 1], ["leader", 1], [null, null]]);
+});
+
+test("58 choosing a price for an inline bodyguard leaves the leader's tier untouched", () => {
+  const alt = {...boyz, points: [...boyz.points, {models: "10 models", cost: 95}]};
+  const rules = {...orks, units: [boss, alt]};
+  const text = "Warboss leading 10 Boyz";
+  const [issue] = review(LP.parse(rules, text), rules).need;
+  const result = LP.parse(rules, RR.applyChoice(text, issue, 1));
+  assert.equal(result.found[0].selectedTier, undefined);
+  assert.equal(result.found[1].selectedTier, 95);
+  assert.equal(AR.totalOf(result.found, rules, "40k").total, 195);
+});

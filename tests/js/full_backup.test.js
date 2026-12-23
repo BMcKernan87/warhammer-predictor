@@ -62,6 +62,11 @@ test("64–65: damaged sections never write, failed reads abort export", () => {
     assert.equal(p.ok,false); assert.match(p.error,/local|wh-|rem40|pip-replay/);
     assert.equal(FB.apply(p,st,()=>assert.fail("wrote coaching record")).ok,false);
   }
+  for (const key of ["games","assignments"]) {
+    const p=FB.plan(JSON.stringify({...base,record:{...base.record,[key]:{bad:null}}}),st);
+    assert.equal(p.ok,false);
+    assert.match(p.error,new RegExp(key));
+  }
   const broken=storage({"wh-lc-saved-v1":"[]","rem40k-used-v1":"{}"});
   broken.getItem=k=>{if(k==="rem40k-used-v1") throw Error("denied");return "[]";};
   assert.throws(()=>FB.build(s.exportText(),broken),/rem40k-used-v1/);

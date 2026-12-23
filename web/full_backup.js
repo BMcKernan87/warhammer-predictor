@@ -128,6 +128,12 @@
     try {
       if (format !== "pip-coaching-record" || !object(data?.record) || (lib && !lib.validate(data.record).ok)) throw Error();
     } catch (_) { return fail("Damaged coaching record."); }
+    for (const [id,g] of Object.entries(data.record.games || {}))
+      if (!object(g) || id !== g.id || !system(g.game) || typeof g.date !== "string" || (g.bookmarks != null && !Array.isArray(g.bookmarks)))
+        return fail("Damaged coaching record games section.");
+    for (const [id,a] of Object.entries(data.record.assignments || {}))
+      if (!object(a) || id !== a.id || !system(a.game) || typeof a.skill !== "string")
+        return fail("Damaged coaching record assignments section.");
     const p = {ok:true, kind:full ? "full" : "record", recordText:full ? JSON.stringify({format,record:data.record}) : text,
       writes:[], conflicts:[], same:0, lists:[], before:new Map(), app:data.app, exportedAt:data.exportedAt};
     for (const [k,v] of Object.entries(full ? data.local : {})) {

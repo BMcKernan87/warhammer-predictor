@@ -55,7 +55,8 @@ test("an import that could not be saved is not reported as saved", () => {
   assert.match(FB.message(r), /could not be saved, so it lasts only until this page closes/);
   // full backup: local entries that fail to write are counted, not reported as added
   const full = JSON.parse(FB.build(src.exportText(), {length: 0, key: () => null}, null));
-  full.local = {"pip-replay-v1:map-9": "x"};
+  // Use a valid device entry so this still exercises the write failure after preflight.
+  full.local = {"rem40k-used-v1": '{"fixture":1}'};
   const p = FB.plan(JSON.stringify(full), st), r2 = FB.apply(p, st, t => s.importText(t));
   assert.equal(r2.local, 0); assert.equal(r2.failed, 1);
   assert.match(FB.message(r2), /1 could not be written on this device/);
