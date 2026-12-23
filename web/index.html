@@ -1138,7 +1138,7 @@ function matchUnits(rules, text, allies = [], side = null, overrides = null) {
   const keys = unitKeys(res.found); res.found.forEach((e, i) => e.key = keys[i]);
   if (side) for (const [lk, bk] of Object.entries(overrides || ATTACH[side])) {
     const L = res.found.find(e => e.key === lk), B = res.found.find(e => e.key === bk);
-    if (!L) continue;
+    if (!L) continue; delete L.askLead; // chosen by hand in the unit's own menu
     const oldG = L.group; L.group = null; L.role = null;
     // a bodyguard left with no leaders goes back to being a plain unit
     if (oldG != null && !res.found.some(e => e !== L && e.group === oldG && e.role !== "bodyguard")) res.found.forEach(e => { if (e.group === oldG) { e.group = null; e.role = null; } });
@@ -1359,7 +1359,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.sizeAssumed && e.models > 1 ? `Size assumed: ${e.models}` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -2414,7 +2414,7 @@ async function runCoach() {
 }
 const EXAMPLES = {
   "40k": {fa: "Orks", fb: "Necrons", da: "Brute Bosses + Bully Boyz + Green Tide", db: "Awakened Dynasty", ma: "Take and Hold", mb: "Take and Hold", lay: "",
-    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
+    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading the 20 Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
     lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading Skorpekh Destroyers\nTechnomancer supporting Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",

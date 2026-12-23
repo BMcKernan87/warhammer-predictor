@@ -10,8 +10,11 @@
    *     entryIssues: [{key, text}], conflicts: [{id, label, pasted, current}]} */
   function build(d) {
     const m = d.match || {}, c = d.check || {}, out = {side: d.side, faction: d.faction, need: [], price: [], open: [], advice: []};
-    for (const x of m.missedAt || []) out.need.push({kind: "line", at: x.at, line: x.line, suggest: x.suggest || null, text: `Not read: “${x.line}”`});
+    for (const x of m.missedAt || []) if (x.zero) out.need.push({kind: "line", at: x.at, line: x.line, text: `A count of 0 on line ${x.at + 1}: “${x.line}”. It is left out of the army; give it a size or delete the line`});
+      else if (x.split) out.need.push({kind: "split", at: x.at, line: x.line, split: x.split, text: `Two units on line ${x.at + 1}: “${x.line}”. As two lines: “${x.split[0]}” and “${x.split[1]}”${x.priced ? ", without the price, which covers both" : ""}`});
+      else out.need.push({kind: "line", at: x.at, line: x.line, suggest: x.suggest || null, text: `Not read: “${x.line}”`});
     for (const e of m.found || []) if (e.choose) out.need.push({kind: "choose", at: e.at, line: e.line, key: e.key, name: e.unit.name, options: e.choose, text: `Which ${e.unit.name}? The list names no weapon that settles it, so its attacks are left out of the maths`});
+    for (const e of m.found || []) if (e.askLead) out.need.push({kind: "lead", at: e.at, name: e.askLead.name, squads: e.askLead.squads, text: `Which ${e.askLead.name} does ${e.unit.name} lead? The first squad stands in until you choose`});
     for (const x of d.conflicts || []) out.need.push({kind: "conflict", id: x.id, text: `${x.label}: the pasted list says ${x.pasted}, the setup says ${x.current}`});
     for (const t of c.issues || []) out.need.push({kind: "rule", text: t});
     for (const x of d.entryIssues || []) {
@@ -45,6 +48,8 @@
     if (x.kind === "rule") act = `<button type="button" class="lnk" data-rr-go="${side}|rule||">Open the list check</button>`;
     if (x.suggest) act = `<button type="button" class="lnk" data-rr-fix="${side}|${x.at}|${esc(x.suggest)}">Use ${esc(x.suggest)}</button> ` + go;
     if (x.kind === "choose") act = x.options.map(o => `<button type="button" class="lnk" data-rr-pick="${side}|${x.at}|${esc(x.name)}|${esc(o)}">${esc(o)}</button>`).join(" ") + " " + go;
+    if (x.kind === "split") act = `<button type="button" class="lnk" data-rr-split="${side}|${x.at}">Split into two lines</button> ` + go;
+    if (x.kind === "lead") act = x.squads.map(q => `<button type="button" class="lnk" data-rr-lead="${side}|${x.at}|${q.models}">The ${q.models} on line ${q.at + 1}</button>`).join(" ");
     if (x.kind === "conflict") act = `<button type="button" class="lnk" data-rr-use="${side}">Use pasted values</button> <button type="button" class="lnk" data-rr-keep="${side}">Keep current settings</button>`;
     return `<li>${esc(x.text)} <span class="rr-act">${act}</span></li>`;
   }
@@ -63,6 +68,10 @@
     else { const m = L[at].match(/^(\s*(?:[•◦\-–*·▪]\s*)?(?:\d{1,2}\s*x?\s+)?)(.*?)(\s*[\[(]?\s*\+?\d[\d,]*\s*(?:points|pts?)\b.*)?$/i); L[at] = m ? m[1] + unit + (m[3] || "") : unit; }
     return L.join("\n");
   }
+  const setLine = (text, at, f) => { const L = String(text).split("\n"); if (L[at] != null) L[at] = f(L[at]); return L.join("\n"); };
+  const splitLine = (text, at, parts) => setLine(text, at, () => parts.join("\n"));
+  // "leading Boyz" -> "leading the 20 Boyz", which still means that squad after the list is reordered or loaded again
+  const leadLine = (text, at, size) => setLine(text, at, l => l.replace(/(\b(?:leading|attached to|joins|joined to)\s+|\+ leads?\s+)(?:the\s+)?(?:\d{1,2}\s*x?\s+)?/i, `$1the ${size} `));
   function render(host, rs, ctx) {
     if (!host) return;
     const h = html(rs), box = host.querySelector("details");
@@ -76,10 +85,12 @@
       if (d.rrGo != null) { const [side, kind, at, key] = d.rrGo.split("|"); ctx.go(side, kind, at === "" ? null : +at, key); }
       if (d.rrFix != null) { const [side, at, u] = d.rrFix.split("|"); ctx.edit(side, t => fixLine(t, +at, null, u)); }
       if (d.rrPick != null) { const [side, at, nm, u] = d.rrPick.split("|"); ctx.edit(side, t => fixLine(t, +at, nm, u)); }
+      if (d.rrSplit != null) { const [side, at] = d.rrSplit.split("|"), x = rs.find(r => r.side === side)?.need.find(n => n.kind === "split" && n.at === +at); if (x) ctx.edit(side, t => splitLine(t, +at, x.split)); }
+      if (d.rrLead != null) { const [side, at, n] = d.rrLead.split("|"); ctx.edit(side, t => leadLine(t, +at, n)); }
       if (d.rrUse != null) ctx.pasted(d.rrUse, true);
       if (d.rrKeep != null) ctx.pasted(d.rrKeep, false);
     };
   }
-  const api = {build, count, verdict, html, fixLine, render};
+  const api = {build, count, verdict, html, fixLine, splitLine, leadLine, render};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHRosterReview = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

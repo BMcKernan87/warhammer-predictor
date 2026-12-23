@@ -31,3 +31,23 @@ jobs:
           node tools/decision_benchmark.js replay --observations data/decision_points/development_replays.json
           node tools/decision_benchmark.js prepare --packets data/decision_points/development_packets.json --out /tmp/wh-decision-pilot --seed 20261201
           node tools/decision_benchmark.js summarize --run /tmp/wh-decision-pilot
+
+  browser:
+    runs-on: ubuntu-latest
+    env:
+      NODE_PATH: /tmp/wh-ui/node_modules
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the browser and the DOM test harness
+        run: |
+          npm install --prefix /tmp/wh-ui --no-save --package-lock=false jsdom@26.1.0 playwright@1.63.0
+          /tmp/wh-ui/node_modules/.bin/playwright install --with-deps chromium
+      - name: Core journeys at 390px and 1280px (made-up catalogue, no private data, no AI)
+        run: node tools/journeys.js
+      - name: A wrong subtotal has to fail the same check
+        run: |
+          if node tools/journeys.js --wrong-subtotal 2> /tmp/wrong.txt; then echo "A wrong subtotal passed"; exit 1; fi
+          grep "expected 100 points" /tmp/wrong.txt

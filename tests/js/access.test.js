@@ -1,8 +1,7 @@
 // Burndown 141 to 149 on the real page in jsdom, with the small made-up catalogue. The browser-only parts are in tools/journeys.js.
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict");
-const {open, rulesFor, UNITS} = require("./fixtures/page.js"), Next = require("../../web/next_step.js"), RR = require("../../web/roster_review.js"), Prep = require("../../web/prep.js");
-const key = (w, el, k, o = {}) => el.dispatchEvent(new w.KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true, ...o}));
+const {open, UNITS} = require("./fixtures/page.js"), Next = require("../../web/next_step.js"), RR = require("../../web/roster_review.js"), Prep = require("../../web/prep.js");
 
 test("141: with one army in, the first button adds the opponent on the empty side", async () => {
   assert.equal(Next.choose({own: "Orks", enemy: ""}).key, "opponent"); assert.equal(Next.choose({own: "", enemy: "Orks"}).key, "paste");
@@ -40,46 +39,6 @@ test("143: an edit marks the total at once, and Analyse uses the final list even
   type("10 Boyz (130 points)"); type("20 Boyz (240 points)"); await p.wait(400); assert.match(total(), /240 \//, "going back to the same text brings the total back"); p.close();
 });
 
-async function board() {
-  const p = await open({}); await p.change("#fa", "Orks"); await p.list("a", "10 Boyz (100 points)\n10 Gretchin (40 points)"); await p.change("#fb", "Necrons"); await p.list("b", "Immortals (70 points)");
-  p.q("#lv-wrap").open = true; p.run("lvRender()"); await p.wait(5); const q = s => p.q("#lv-panel " + s);
-  return {...p, q, S: () => JSON.parse(JSON.stringify(p.run("LV.state()"))), click: async s => { q(s).click(); await p.wait(2); }, set: async (s, v) => { const x = q(s); x.value = v; x.dispatchEvent(new p.w.Event("change", {bubbles: true})); await p.wait(2); }};
-}
-const place = async (b, x, y) => { b.q('[data-lv-xy="0"]').value = x; b.q('[data-lv-xy="1"]').value = y; b.q("[data-lv-place]").dispatchEvent(new b.w.Event("submit", {bubbles: true, cancelable: true})); await b.wait(2); };
-test("144: a group is placed in inches from the keyboard", async () => {
-  const b = await board(); await b.click('[data-lv-pick="A1"]'); await place(b, "10.5", "20");
-  assert.deepEqual(b.S().units.A1.pos, [10.5, 20]); assert.equal(b.d.activeElement.dataset.lvPick, "A1"); assert.match(b.q("").parentNode.querySelector("p.sr").textContent, /A1 is now 10.5" from the left and 20" from the top/);
-  const x = b.q('[data-lv-xy="0"]'); key(b.w, x, "ArrowUp"); assert.equal(x.value, "10.75"); key(b.w, x, "ArrowDown"); key(b.w, x, "ArrowDown"); assert.equal(x.value, "10.25"); assert.deepEqual(b.S().units.A1.pos, [10.5, 20], "nothing moves before it is confirmed");
-  for (const bad of [["-1", "20"], ["999", "20"], ["", "20"]]) { await place(b, ...bad); assert.match(b.q("#lv-place-e").textContent, /has not moved/); assert.deepEqual(b.S().units.A1.pos, [10.5, 20]); }
-  b.close();
-});
-test("145: board edits come undone in reverse, exactly, and only on this board", async () => {
-  const b = await board(), other = {id: "g2", label: "Another game", side: "A"}; b.run("LV").game(other); await b.wait(2);
-  await b.click('[data-lv-pick="A1"]'); await place(b, "5", "5"); const elsewhere = JSON.stringify(b.S().units); b.run("LV").game(null); await b.wait(2);
-  const states = [b.S().units]; await b.click('[data-lv-pick="A1"]'); await place(b, "10", "10"); states.push(b.S().units);
-  await b.set('[data-lv-left="A1"]', "4"); states.push(b.S().units); await b.set('[data-lv-where="A1"]', "reserve");
-  await b.click("[data-lv-go]"); assert.match(b.q("[data-lv-res]").textContent, /moves to look at|No move/);
-  assert.match(b.q("[data-lv-undo]").textContent, /A1 status/); await b.click("[data-lv-undo]"); assert.equal(b.q("[data-lv-res]").textContent, "", "the old ranking is gone");
-  assert.deepEqual(b.S().units.A1, states[2].A1); await b.click("[data-lv-undo]"); assert.deepEqual(b.S().units.A1, states[1].A1); await b.click("[data-lv-undo]"); assert.deepEqual(b.S().units, states[0]); assert.equal(b.q("[data-lv-undo]"), null);
-  b.run("LV").game(other); await b.wait(2); assert.equal(JSON.stringify(b.S().units), elsewhere); b.close();
-});
-
-test("146: on a phone Tab stays in the More sheet; closing returns to More and a link lands on its section", async () => {
-  const p = await open({}), more = p.q(".nav-more"), sum = p.q(".nav-more>summary"), last = p.q(".nav-more-close"), links = [...p.d.querySelectorAll(".nav-more-list a")], phone = v => { p.w.matchMedia = () => ({matches: v, addEventListener() {}}); };
-  phone(true); const show = async () => { more.open = true; more.dispatchEvent(new p.w.Event("toggle")); await p.wait(10); };
-  await show(); assert.ok(links.includes(p.d.activeElement)); last.focus(); key(p.w, last, "Tab"); assert.equal(p.d.activeElement, links[0]); key(p.w, links[0], "Tab", {shiftKey: true}); assert.equal(p.d.activeElement, last);
-  key(p.w, last, "Escape"); assert.equal(more.open, false); assert.equal(p.d.activeElement, sum); await show(); last.click(); assert.equal(p.d.activeElement, sum);
-  await show(); const a = links.find(x => x.dataset.view === "tactics"); a.click(); await p.wait(30); await p.wait(30); assert.ok(p.q("#v-tactics").contains(p.d.activeElement));
-  phone(false); sum.focus(); await show(); assert.equal(p.d.activeElement, sum); last.focus(); const e = new p.w.KeyboardEvent("keydown", {key: "Tab", bubbles: true, cancelable: true}); last.dispatchEvent(e); assert.equal(e.defaultPrevented, false); p.close();
-});
-
-test("147: a screen left before the page was ready doesn't open later, and coming back opens it once", async () => {
-  const p = await open({}), start = p.q("#pip-start"), opened = [], go = async h => { p.w.location.hash = h; await p.wait(20); };
-  p.w.WHLearning.open = a => { opened.push(a); }; start.hidden = true;
-  await go("#practice"); await go("#review"); start.hidden = false; await p.wait(600); assert.deepEqual(opened, ["review"]);
-  start.hidden = true; await go("#practice"); await go("#review"); await go("#practice"); start.hidden = false; await p.wait(600); assert.deepEqual(opened, ["review", "practice"]); p.close();
-});
-
 test("148: a failed faction file is named and fetched again alone, with both lists and choices kept", async () => {
   const p = await open({storage: {}}), real = p.w.fetch, asked = []; let down = true;
   p.w.fetch = async f => { if (/rules\/40k/.test(f)) asked.push(f); if (down && f === "rules/40k/ORK.json") throw Error("offline"); return real(f); };
@@ -96,4 +55,17 @@ test("149: the printed card holds the saved plan, both openings, the scoring cue
   const b = {game: "40k", opponent: "Necrons", plan: "Hold two", mission: "Take and Hold", firstOpen: "Boyz forward", firstReply: "They shoot", firstRevise: "Swap", secondOpen: "Hide", secondReply: "They sit", secondRevise: "Go", failure: "Score home", endgame: "Meganobz on home", unverified: "SECRET NOTE", focus: "Roles", bundle: {date: "2026-12-22"}}, army = {name: "Green Tide", pinV: 3};
   const all = Prep.printCard(b, army); for (const x of ["Green Tide v3", "2026-12-22", "Boyz forward", "Hide", "Take and Hold. Last round: Meganobz on home", "Score home", "SECRET NOTE"]) assert.ok(all.includes(x), x);
   assert.ok(!Prep.printCard(b, army, {notes: false}).includes("SECRET NOTE")); assert.match(Prep.printCard({...b, secondOpen: ""}, army), /Not written yet/);
+});
+
+// Burndown 51 to 54: the four list cases that the browser check (150) runs as well.
+test("51 to 54: a priced bullet is a squad, two on a line are split when confirmed, zero is flagged, and a leader keeps the chosen squad", async () => {
+  const points = (...a) => a.map(([n, c]) => ({models: n + " models", cost: String(c)})), units = {...UNITS, ORK: [{...UNITS.ORK[0], composition: ["1 Boss Nob", "9-19 Boyz"], points: points([10, 85], [20, 170])}, {...UNITS.ORK[1], name: "Warboss", leads: ["Boyz"], points: points([1, 100])}, ...UNITS.ORK.slice(3)]};
+  const p = await open({units}); await p.change("#fa", "Orks"); const found = () => JSON.parse(JSON.stringify(p.run("MATCH.a.found.map(e => [e.unit.name, e.models, e.role])"))), total = () => p.run("listCheck(MATCH.a, 'a').tot"), press = async s => { p.q("#roster-review " + s).click(); await p.wait(30); };
+  await p.list("a", "Warboss\n• 10x Boyz (85 points)\n  ◦ 10x Slugga"); assert.equal(total(), 185); assert.deepEqual(found().map(x => x[0]), ["Warboss", "Boyz"]);
+  await p.list("a", "10 Boyz and 11 Gretchin"); assert.deepEqual(found(), []); assert.match(p.q("#roster-review").textContent, /Two units on line 1.*“10 Boyz” and “11 Gretchin”/); await press("[data-rr-split]");
+  assert.equal(p.q("#la").value, "10 Boyz\n11 Gretchin"); assert.deepEqual(found().map(x => x[1]), [10, 11]);
+  await p.list("a", "Warboss\n0 Boyz"); assert.equal(total(), 100); assert.match(p.q("#roster-review").textContent, /count of 0 on line 2/); await p.list("a", "Boyz"); assert.match(p.q("#ua").textContent, /Size assumed: 10/);
+  await p.list("a", "Warboss leading Boyz\n10 Boyz\n20 Boyz"); assert.match(p.q("#roster-review").textContent, /Which Boyz does Warboss lead.*The 10 on line 2.*The 20 on line 3/); await press('[data-rr-lead$="|20"]');
+  const led = () => found().filter(x => x[2] === "bodyguard").map(x => x[1]); assert.deepEqual(led(), [20]); assert.equal(p.q("[data-rr-lead]"), null);
+  await p.list("a", p.q("#la").value.split("\n").toSorted().join("\n")); assert.deepEqual(led(), [20]); assert.equal(found().length, 3); p.close();
 });
