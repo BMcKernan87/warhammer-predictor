@@ -111,3 +111,24 @@ test("a battle card names the army and version it was written for, not the army 
     assert.match(line({...pb, army: {id: "army-gone", v: 1}}), /^army no longer saved · /);
   } finally { global.WHRecord = old; }
 });
+
+test("Nazdreg paired exercise freezes the opponent and splits size from full-preset edits", () => {
+  const {window:w} = new JSDOM('<div id="h"></div>', {url:"https://pip.invalid/",runScripts:"outside-only"});
+  for (const f of ["coach_record","builds","calc","delivery","prep"]) w.eval(fs.readFileSync(path.join(__dirname,"../../web",f+".js"),"utf8"));
+  const el = w.document.querySelector("#h");
+  const s = {fa:"Orks",fb:"Necrons",lb:"6 Wraiths",ma:"Hold",mb:"Raid",lay:"Woods"};
+  w.WHRecord.init?.();
+  w.WHPrep.nazPair(el,"a",s);
+  for (const delta of ["+80 Meganobz","−110 Nobz","+45 Gretchin","−10 Warboss","net +5","2075","go first","go second"]) assert.ok(el.textContent.includes(delta),delta);
+  const rolls=el.querySelectorAll("select"), odds=r=>r.parentElement.nextElementSibling.textContent;
+  assert.notEqual(odds(rolls[0]),odds(rolls[1]));
+  rolls[0].value=rolls[1].value; rolls[0].onchange();
+  assert.equal(odds(rolls[0]),odds(rolls[1]));
+  s.lb="New list"; s.lay="Ruins";
+  el.querySelector("[data-pair-save]").click();
+  const x=w.WHRecord.experiments("40k")[0];
+  assert.match(x.opponent,/6 Wraiths/); assert.match(x.context,/Hold.*Raid.*Woods/);
+  assert.match(x.reversal,/two of three/);
+  assert.equal(x.before,w.WHBuilds[0].text); assert.equal(x.after,w.WHBuilds[1].text);
+  w.close();
+});

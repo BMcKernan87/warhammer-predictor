@@ -492,3 +492,6 @@
 .pip-models .overlay-sight-over{stroke:var(--muted,#888);stroke-dasharray:4 6}
 .pip-models .overlay-retreat{fill:none;stroke:var(--model-side,#3a6);stroke-width:2;stroke-dasharray:4 3}
 .overlay-toggles label{display:inline-block;margin-right:.8rem}
+
+.pip-load [data-naz-pair],.pip-load [data-pair-host]{flex-basis:100%;grid-column:1/-1;min-width:0}
+.pip-load [data-pair-host]:empty{display:none}

@@ -128,6 +128,60 @@
     hypothesis: "Five Meganobz with Nazdreg clear a durable target more often than three, enough to pay for the extra points and staging space.",
     context: "Same mission and opponent plan; count only games where the unit reached combat.",
     reversal: "If five fail to reach combat or the extra points cost a scoring unit in two of three games, go back to three."};
+  // Keep each test independent of later setup edits. The two variants
+  // share the same snapshot and differ only in which preset is used.
+  function nazPair(el, side, s, attachments) {
+    const opp = side === "a" ? "b" : "a", list = s["l" + opp], faction = s["f" + opp];
+    if (s.benchmark || s["f" + side] !== "Orks" || !list?.trim()) {
+      el.textContent = "Load the opposing list first to lock a paired test."; return;
+    }
+    const [a, b] = ["ork3", "ork5"].map(id => root.WHBuilds.find(x => x.id === id));
+    const deltas = new Map();
+    for (const [build, sign] of [[a, -1], [b, 1]]) {
+      for (const [, name, points] of build.text.matchAll(/^(.+?) \((\d+) Points\)$/gm)) {
+        if (name !== "Strike Force") deltas.set(name, (deltas.get(name) || 0) + sign * +points);
+      }
+    }
+    const plus = n => n < 0 ? "−" + -n : "+" + n;
+    const delta = name => plus(deltas.get(name)) + " " + name;
+    const others = [...deltas].filter(([name, v]) => v && name !== NAZ.target).map(([n]) => delta(n));
+    const mission = [s.ma || "A unspecified", s.mb || "B unspecified"].join(" / ");
+    const context = [faction, mission, s.lay || "Terrain unspecified", "Both turn orders"].join(" · ");
+    const opponent = [faction, s["d" + opp], list, s["r" + opp], attachments ? JSON.stringify(attachments) : ""].filter(Boolean).join("\n");
+    const reversal = "Return to three if five score fewer combined centre and flank VP by round three in two of three paired games.";
+    const x = {...NAZ, game: "40k", faction:"Orks", before:a.text, after:b.text, context, opponent, reversal};
+    const boost = build => build.text.match(/Enhancements: (.*)/)?.[1];
+    el.innerHTML = `<div class="pip-card">
+      <h3>Nazdreg · three vs five</h3><p>Locked for both lists · ${esc(context)}</p>
+      <details><summary>Opponent snapshot</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(opponent)}</pre></details>
+      <p><b>Only the squad size</b> · ${delta(NAZ.target)} with twin killsaws would make ${a.points + deltas.get(NAZ.target)} points. Use this comparison for a fight in isolation.</p>
+      <p><b>Other changes</b> · ${esc(others.join(" · "))} · ${esc(boost(a))} → ${esc(boost(b))}.</p>
+      <p><b>Full presets</b> · ${a.points} → ${b.points} · net ${plus(b.points - a.points)} supplied points. Check current prices before play.</p>
+      <p>Five concentrate damage in the centre. Extra Gretchin can score on a flank, but losing the Nobz leaves one fewer hard counterattack.</p>
+      <p class="src">Example test against six Wraiths with a Technomancer. Nazdreg and all Meganobz fight with Riled up and no reroll. Set each required charge to your measured gap. Both lists use the same roll requirement. These are reference profiles and assumed gaps, independent of the roster and terrain.</p>
+      ${BRANCH["40k"].map((label,i) => `<label>${label} · ${i ? "countercharge from cover" : "push into the centre"}<select data-pair-roll>${Array.from({length:11},(_,j)=>`<option${j+2===(i?6:9)?" selected":""}>${j+2}</option>`).join("")}</select></label><p role="status"></p>`).join("")}
+      <p>${reversal}</p><button type="button" class="lnk" data-pair-save>Save paired experiment</button><p role="status" data-pair-status></p>
+      <button type="button" class="lnk" data-pair-close>Close comparison</button></div>`;
+    const rolls = [...el.querySelectorAll("[data-pair-roll]")], D = root.WHDelivery;
+    if (D?.nazFight) {
+      const fights = [3,5].map(fighters => D.nazFight({fighters, target:"wraith", goal:3}));
+      for (const roll of rolls) {
+        roll.onchange = () => {
+          const odds = fights.map(f => Math.round(100 * D.sequence(+roll.value,"none",f).overall) + "%");
+          roll.parentElement.nextElementSibling.textContent = `Charge and remove 3+ models · three ${odds[0]} · five ${odds[1]}.`;
+        };
+        roll.onchange();
+      }
+    }
+    el.querySelector("[data-pair-close]").onclick = () => el.replaceChildren();
+    const save = el.querySelector("[data-pair-save]");
+    save.onclick = () => {
+      const fixed = rolls.map(r => r.value + "+").join(" / ");
+      const saved = R()?.saveExperiment({...x, context: context + " · first / second charges " + fixed});
+      el.querySelector("[data-pair-status]").textContent = saved ? "Saved to Prepare → List experiments." : "Unable to save this experiment. Check record storage and available space.";
+      if (saved) { save.disabled = true; for (const r of rolls) r.disabled = true; }
+    };
+  }
   function refFight() {
     const D = root.WHDelivery || (typeof module !== "undefined" && (() => { try { return require("./delivery.js"); } catch (_) { return null; } })());
     if (!D?.nazFight) return "";
@@ -161,6 +215,7 @@
         const tally = r => x.observations.filter(o => o.result === r).length;
         return `<details class="pip-exp"${ui.expOpen === x.id ? " open" : ""}><summary><b>${esc(x.title)}</b> <span class="src">${esc(x.status)} · ${x.observations.length} observation${x.observations.length === 1 ? "" : "s"}</span></summary>
           <p><b>Hypothesis</b> · ${esc(x.hypothesis)}</p>${x.context ? `<p><b>Context</b> · ${esc(x.context)}</p>` : ""}<p><b>Change back if</b> · ${esc(x.reversal || "not set")}</p>
+          ${x.opponent ? `<details><summary>Locked opponent</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.opponent)}</pre></details>` : ""}
           <p><b>Changes</b></p><ul>${d.map(z => `<li>${z.change === "added" ? "+" : "−"} ${esc(z.line)}${z.target ? "" : " <b>(outside the target)</b>"}</li>`).join("") || "<li>No differences</li>"}</ul>
           ${outside.length && x.target ? `<p class="src">${outside.length} change${outside.length === 1 ? " is" : "s are"} outside the target package.</p>` : ""}
           ${/meganobz/i.test(x.target + " " + x.title + " " + x.hypothesis) && c.game === "40k" ? refFight() : ""}
@@ -279,7 +334,7 @@
     };
     draw();
   }
-  const api = {render, missing, diff, cardText, planArmy, refFight, BRANCH, NAZ};
+  const api = {render, nazPair, missing, diff, cardText, planArmy, refFight, BRANCH, NAZ};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPrep = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

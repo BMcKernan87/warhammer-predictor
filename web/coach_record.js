@@ -1232,6 +1232,7 @@
         const e = {id: old ? old.id : newId("x"), game: x.game, faction: str(x.faction, 80), title: str(x.title, 120) || str(x.hypothesis, 60),
           hypothesis: str(x.hypothesis, 400), target: str(x.target, 400), before: str(x.before, 20000), after: str(x.after, 20000),
           detachments: x.detachments == null ? null : str(x.detachments, 200),
+          ...(x.opponent ? {opponent: str(x.opponent, 30000)} : {}),
           context: str(x.context, 300), reversal: str(x.reversal, 300), status: ["open", "kept", "reverted"].includes(x.status) ? x.status : old?.status || "open",
           observations: old ? old.observations : [], created: old ? old.created : t, updated: t};
         rec.experiments[e.id] = e; dirty.add("profile"); save();

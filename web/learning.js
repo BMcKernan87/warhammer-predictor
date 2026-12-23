@@ -127,7 +127,8 @@
     if(!el.hidden&&el.dataset.kind!==k){
       el.dataset.kind=k;
       el.innerHTML=`<select aria-label="Comparison build for Army ${side.toUpperCase()}"><option value="">Choose a comparison build…</option>${builds.map(b=>opt(b.id,b.name+" · "+b.points)).join("")}</select>
-      <button type="button" class="lnk" data-load="${side}">Load</button>${undo.has(keyFor(side))?`<button class="lnk" type="button" data-undo="${side}">Undo</button>`:""}`;
+      <button type="button" class="lnk" data-load="${side}">Load</button>${undo.has(keyFor(side))?`<button class="lnk" type="button" data-undo="${side}">Undo</button>`:""}
+      ${f==="Orks"?`<button type="button" class="lnk" data-naz-pair="${side}">Compare Nazdreg · three vs five</button><div data-pair-host></div>`:""}`;
     }
     root.WHCompact?.set?.(side,{n,type,ptLabel,warnings,faction:f,key:GAME+":"+f+"|"+text.length});
     return {n,type,ptLabel,warnings,review};
@@ -405,6 +406,10 @@
       const b=e.target.closest("button,a");if(!b)return;
       if(b.dataset.pip)open(b.dataset.pip);
       if(b.dataset.load||b.dataset.undo)loadBuild(b.dataset.load||b.dataset.undo,!!b.dataset.undo);
+      if(b.dataset.nazPair){
+        const k=b.dataset.nazPair;
+        root.WHPrep?.nazPair(b.parentElement.querySelector("[data-pair-host]"),k,state(),ATTACH[k==="a"?"b":"a"]);
+      }
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
