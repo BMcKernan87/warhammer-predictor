@@ -88,7 +88,7 @@
     if (!ev.act) return "";
     return `<details class="pip-evidence" data-today-evidence><summary>Your evidence · ${esc(ev.act.name)}</summary>
       ${shown.length ? `<ul>${shown.map(r => `<li><b>${esc(r.skill)}</b> · ${r.patterns.filter(p => p.id !== "unfamiliar").map(p => `<span title="${esc(p.rule)}">${esc(p.label)}</span>`).join(", ")}
-        <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar} · retries ${r.retries} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
+        <div class="src">First answers on new positions ${r.firstNewRight} / ${r.firstNew} right · familiar ${r.familiar} · retries ${r.retries} · prior exposure unknown ${r.unknown} · confident misses ${r.confidentMisses}${r.cuesUsed + r.cuesMissed ? " · table cues used " + r.cuesUsed + " / " + (r.cuesUsed + r.cuesMissed) : ""}${r.olderRules ? " · latest answer used an older rules export" : ""}</div>
         <div class="src">${r.patterns.filter(p => p.id !== "unfamiliar").map(p => esc(p.label) + ": " + esc(p.rule)).join(" ")}</div></li>`).join("")}</ul>`
         : '<p class="src">Not enough answers for this army yet to name a pattern. Patterns appear only when their rule is met.</p>'}
       <p class="src">These describe your answers, not your ability. Repeating a familiar position counts as practice but never as improvement. Open challenges are left out.</p></details>`;
@@ -295,7 +295,7 @@
       ${lessonSummary(games, today)}
       ${games.slice(0, 3).map(review).join("")}
       ${older.length ? `<details><summary>Earlier games with cues · ${older.length}</summary>${older.map(review).join("")}</details>` : ""}
-      ${skills.length ? `<p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A follow-up closes when you next answer a decision of that skill.</p>` : ""}</div>`;
+      ${skills.length ? `<p class="src">${open.length} follow-up${open.length === 1 ? "" : "s"} waiting. A correct first answer on a new position with this army closes a follow-up in that skill.</p>` : ""}</div>`;
   }
 
   // Rules changes (phase 2 R4): compare the focus army's units with the export
@@ -341,10 +341,11 @@
   }
   function progressCard(c) {
     const p = R().progress(c.game);
-    const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
+    const hasUnknown = p.skills.some(s => s.unknownN);
+    const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td>${hasUnknown ? `<td>${pct(s.unknownOk, s.unknownN)}</td>` : ""}<td>${s.confidentMiss}</td>${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     const retention = root.WHRetention ? root.WHRetention.html(R().attempts(c.game)) : "";
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
-      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th>${hasUnknown ? "<th>Exposure unknown</th>" : ""}<th>Confident misses</th>${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p>${retention}</div>`;

@@ -166,5 +166,6 @@ const detached=browser(false).WHPractice;
 assert.equal(detached.record(one).saved,false);
 assert.equal(detached.history("40k").length,1);
 for(let i=0; i<12; ++i)detached.record({game:"40k",source:"drill",skill:"Test",id:String(i),ok:i>=6});
-assert.match(detached.progressHTML("40k"),/previous six 0 \/ 6.+latest six 6 \/ 6/);
+assert.match(detached.progressHTML("40k"),/prior exposure unknown/);
+assert.doesNotMatch(detached.progressHTML("40k"),/First attempts on distinct positions/);
 console.log("Practice decisions · 25 mission pairings, both systems, hidden feedback, retries, local history, benchmark isolation passed");

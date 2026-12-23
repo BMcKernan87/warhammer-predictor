@@ -17,7 +17,7 @@
     {id: "unfamiliar", label: "Unfamiliar", rule: "One or no first answers on new positions in this skill."}
   ];
   const disputed = a => a?.dispute && a.dispute.status === "open";
-  const firstSeen = a => a.seen === "new" || a.seen === "unknown";
+  const firstSeen = a => a.seen === "new" && !a.retry && !a.legacy;
   const day = t => new Date(t).toISOString().slice(0, 10);
 
   // Which saved army an attempt belongs to: its saved army id, or for army
@@ -36,6 +36,7 @@
     const freshOk = fresh.filter(a => a.ok);
     const t = {
       answers: graded.length,
+      unknown: graded.filter(a => !a.retry && !["new","retry","familiar","viewed"].includes(a.seen)).length,
       firstNew: fresh.length, firstNewRight: freshOk.length,
       familiar: graded.filter(a => a.seen === "familiar" || a.seen === "viewed").length,
       retries: graded.filter(a => a.seen === "retry").length,

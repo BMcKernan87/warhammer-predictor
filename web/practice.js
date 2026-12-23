@@ -569,8 +569,9 @@
     const reviews=rows.filter(r=>r.source!=="drill");
     // A changed fact on an already viewed board is a familiar position.
     // Keep it out of both the unseen trend and the exact retry count.
-    const familiar=drills.filter(r=>!r.retry&&r.seen==="familiar");
-    const first=drills.filter(r=>!r.retry&&r.seen!=="familiar");
+    const familiar=drills.filter(r=>!r.retry&&["familiar","viewed"].includes(r.seen));
+    const first=drills.filter(r=>!r.retry&&r.seen==="new");
+    const unknown=drills.filter(r=>!r.retry&&!["new","retry","familiar","viewed"].includes(r.seen));
     const trend=first.length>=12?'<p class="src">First attempts on distinct positions · previous six '+count(first.slice(-12,-6))+
       ' · latest six '+count(first.slice(-6))+'. The mix of skills may differ.</p>':"";
     const skills=[...new Set(first.map(r=>r.skill))].map(skill=>'<li>'+esc(skill)+' · '+count(first.filter(r=>r.skill===skill))+'</li>').join("");
@@ -582,14 +583,14 @@
       const prefix=r.focus?"Separate test · ":r.replay?(r.replay.revealed?"Revealed":"Committed")+" · ":"";
       const drill=fromLedger&&r.replay&&Object.hasOwn(R?.axes||{},r.gap)?
         '<button type="button" class="lnk" data-practice-target="'+esc(r.gap)+'">Practise '+esc(R.axes[r.gap][0].toLowerCase())+'</button>':"";
-      return '<li><details><summary>'+prefix+esc(r.skill)+" · "+result+" · "+(r.legacy?"Older practice":r.retry?"Retry":["viewed","familiar"].includes(r.seen)?"Previously seen":"First try")+
+      return '<li><details><summary>'+prefix+esc(r.skill)+" · "+result+" · "+(r.legacy?"Older practice":r.retry?"Retry":["viewed","familiar"].includes(r.seen)?"Previously seen":r.seen==="new"?"First try":"Prior exposure unknown")+
         (r.confidence==null?"":" · "+esc(r.confidence)+"% confidence")+'</summary><span class="src">'+
         esc(r.source)+" · "+esc(new Date(r.at).toLocaleDateString())+'</span><ul>'+notes+'</ul>'+drill+checks+(review?R.critiqueHTML(review):'')+'</details></li>';
     }).join("");
     return '<div class="pip-progress" style="overflow-wrap:anywhere"><h3>My practice · '+(game==="aos"?"AoS":"40K")+'</h3>'+
       '<p>Drill goals met on first attempts <b>'+count(first)+'</b>'+
       (familiar.length?' · familiar positions <b>'+count(familiar)+'</b>':'')+' · retries <b>'+
-      count(drills.filter(r=>r.retry))+'</b>'+(older.length?' · older practice <b>'+count(older)+'</b>':'')+
+      count(drills.filter(r=>r.retry||r.seen==="retry"))+'</b>'+(unknown.length?' · prior exposure unknown <b>'+count(unknown)+'</b>':'')+(older.length?' · older practice <b>'+count(older)+'</b>':'')+
       ' · separate game and manual reviews <b>'+reviews.length+'</b></p>'+
       (all.length>rows.length?'<p class="src">Open challenges excluded · '+(all.length-rows.length)+'</p>':'')+
       '<p class="src">'+(store()?esc(store().savedLabel())+'. Older attempts keep their counts after their notes are trimmed.':'Up to 120 attempts on this device.')+' Drill goals, reasoning checks and game self-reviews are counted separately.</p>'+

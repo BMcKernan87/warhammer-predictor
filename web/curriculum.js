@@ -54,7 +54,7 @@
     const skills = new Set(mod.skills.map(lc));
     const rows = attempts.filter(a => skills.has(lc(a.skill)) && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at);
     const fresh = rows.filter(a => !a.legacy);
-    const firstRight = fresh.filter(a => a.ok && a.seen !== "retry");
+    const firstRight = fresh.filter(a => a.ok && a.seen === "new" && !a.retry);
     const types = new Set(firstRight.map(a => a.family || a.id));
     const dates = new Set(firstRight.map(a => day(a.at)));
     const latest = new Map();

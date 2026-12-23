@@ -398,6 +398,7 @@
   const NEAR = {priority: "counterplay", counterplay: "priority", denial: "scoring", timing: "delivery", trading: "delivery", resources: "timing"};
   // An open challenge takes an answer out of progress, evidence and recommendations.
   const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
+  const confirmedNew = a => a.seen === "new" && !a.retry && !a.legacy;
   function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
     const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
@@ -412,7 +413,7 @@
       if (i < 0 && alt && !items.some(q => lc(q.skill) === s)) i = pick(x => x === alt);
       return i;
     };
-    const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && lc(x.skill) === lc(r.skill));
+    const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && confirmedNew(x) && lc(x.skill) === lc(r.skill));
     // 1. Follow-ups from a recorded game come first.
     for (const a of Object.values(rec.assignments).filter(a => a.game === game && !a.done).sort((a, b) => a.created - b.created)) {
       const g = rec.games[a.gameId];
@@ -432,7 +433,7 @@
         reports.set(cue.attemptId, g);
     }
     const needsPractice = (a, since) => a?.replay && !disputed(a) && Object.hasOwn(skills, a.gap) &&
-      !rows.some(r => r.at > since && r.ok && r.skill === skills[a.gap]);
+      !rows.some(r => r.at > since && r.ok && confirmedNew(r) && r.skill === skills[a.gap]);
     const missed = [...reports.values()].filter(g => g.tableLesson.outcome === "missed")
       .sort((a,b) => b.tableLesson.updated - a.tableLesson.updated)
       .find(g => needsPractice(rec.attempts[g.tableLesson.attemptId], g.tableLesson.updated));
@@ -451,7 +452,7 @@
     for (const r of misses.filter(r => now - r.at >= DUE_AFTER))
       push(bySkill(r.skill, r.id), "due", "You missed “" + (r.title || r.skill) + "” on " + day(r.at) + ". A revisit is due.");
     // 4. A solved first position earns its changed fact after a delay.
-    for (const r of rows.filter(r => r.ok && !r.variant && now - r.at >= DUE_AFTER).reverse()) {
+    for (const r of rows.filter(r => r.ok && confirmedNew(r) && !r.variant && now - r.at >= DUE_AFTER).reverse()) {
       const want = [norm(r.skill), norm(r.title), 1].join("|");
       if (rec.exposure["f:" + want]) continue;
       push(fam.indexOf(want), "variant", "You solved “" + (r.title || r.skill) + "” on " + day(r.at) + ". Try it with one fact changed.");
@@ -465,7 +466,7 @@
       if (skill) push(bySkill(skill), "next-game", "Your next game is on " + next.date + ". You have practised " + items.find(q => lc(q.skill) === skill).skill + " " + n + (n === 1 ? " time." : " times."));
     }
     // 6. Position types never seen, then 7. the least recent skill.
-    fam.forEach((f, i) => { if (!items[i].focus && !rec.exposure["f:" + f]) push(i, "new", "New position type: " + items[i].skill + (items[i].variant ? " with a changed fact." : ".")); });
+    fam.forEach((f, i) => { if (!items[i].focus && !seenId.has(items[i].id) && !rec.exposure["f:" + f]) push(i, "new", "New position type: " + items[i].skill + (items[i].variant ? " with a changed fact." : ".")); });
     const last = new Map();
     for (const r of rows) last.set(lc(r.skill), r.at);
     items.map((q, i) => [i, last.get(lc(q.skill)) ?? 0]).filter(([i]) => !items[i].focus).sort((a, b) => a[1] - b[1])
@@ -478,14 +479,15 @@
     const all = Object.values(rec.attempts).filter(a => a.game === game);
     const drills = all.filter(a => a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a));
     const skills = new Map();
-    const tally = () => ({newOk: 0, newN: 0, famOk: 0, famN: 0, retries: 0, confidentMiss: 0, legacyOk: 0, legacyN: 0});
+    const tally = () => ({newOk: 0, newN: 0, famOk: 0, famN: 0, retries: 0, confidentMiss: 0, legacyOk: 0, legacyN: 0, unknownOk: 0, unknownN: 0});
     for (const a of drills) {
       const t = skills.get(a.skill) || tally();
       skills.set(a.skill, t);
       if (a.legacy) { t.legacyN++; if (a.ok) t.legacyOk++; continue; }
-      if (a.seen === "retry") t.retries++;
-      else if (a.seen === "familiar") { t.famN++; if (a.ok) t.famOk++; }
-      else { t.newN++; if (a.ok) t.newOk++; }
+      if (a.seen === "retry" || a.retry) t.retries++;
+      else if (a.seen === "familiar" || a.seen === "viewed") { t.famN++; if (a.ok) t.famOk++; }
+      else if (confirmedNew(a)) { t.newN++; if (a.ok) t.newOk++; }
+      else { t.unknownN++; if (a.ok) t.unknownOk++; }
       if (!a.ok && (a.confidence ?? 0) >= 75) t.confidentMiss++;
     }
     const games = Object.values(rec.games).filter(g => g.game === game);
@@ -816,8 +818,8 @@
             playbooks: Object.values(rec.playbooks || {}).filter(on).map(b => ({id: b.id, opponent: b.opponent})),
             answers: answers.filter(x => typeof x.ok === "boolean").length, right: answers.filter(x => x.ok === true).length,
             // M10: first answers on positions new to you (unfamiliar decisions), results and postgame lessons per version
-            newAnswers: answers.filter(x => typeof x.ok === "boolean" && x.seen === "new" && !x.retry).length,
-            newRight: answers.filter(x => x.ok === true && x.seen === "new" && !x.retry).length,
+            newAnswers: answers.filter(x => typeof x.ok === "boolean" && confirmedNew(x)).length,
+            newRight: answers.filter(x => x.ok === true && confirmedNew(x)).length,
             results: {win: games.filter(g => g.result === "win").length, loss: games.filter(g => g.result === "loss").length, draw: games.filter(g => g.result === "draw").length},
             lessons: games.filter(g => g.review?.lesson).sort((x, y) => x.date.localeCompare(y.date)).map(g => ({date: g.date, opponent: g.opponent || "", lesson: g.review.lesson}))};
         });
@@ -965,7 +967,7 @@
           };
           const open = Object.values(rec.assignments).filter(x => x.game === game && !x.done && lc(x.skill) === lc(entry.skill) && sameArmy(x)).sort((x, y) => x.created - y.created)[0];
           if (open) {
-            if (entry.ok === true && (seen === "new" || seen === "unknown")) open.done = {attemptId, at: a.at, ok: true};
+            if (entry.ok === true && confirmedNew(a)) open.done = {attemptId, at: a.at, ok: true};
             else open.tries = {count: (open.tries?.count || 0) + 1, last: {attemptId, at: a.at, ok: entry.ok ?? null, seen}};
             open.updated = now(); dirty.add("profile");
           }
