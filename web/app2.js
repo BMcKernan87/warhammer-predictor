@@ -955,6 +955,7 @@ function openReplay(g,practice = false,target,mapRevision,branch,guide,guideSide
   activeReplay = WHGameStepper.render(host.querySelector("[data-replay-stage]"),g,{
     shown:n => { if (n !== quoteStep) { quoteStep = n; quoteDraw(); } },
     practice,target,review,branch,guide,guideSide,guideSkill,
+    earlier: g.parentRevision ? replayRecords().find(x => WHGameRecord.identity(x).revisionId === g.parentRevision) : null,
     progress:p => savePlace(WHGameRecord.identity(g).revisionId,p),
     study:function study(step,pin) { if (replayTools(g,false,() => study(step,pin)) && openReplay(g,false,undefined,pin)) activeReplay.go(step); },
     practise:(n,pin,options) => openReplay(g,true,n,pin,options)

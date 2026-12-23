@@ -185,6 +185,23 @@
       }
     }
 
+    // One squad's revealed sightings joined in time order (#123). A move without a known end, or time off the board,
+    // breaks the line. It is never the route that was walked.
+    const trail = array(focused?.trail), traced = !!opts.trace && measured && trail.length > 0;
+    let trailPath = "";
+    if (traced) {
+      let run = [];
+      const flush = () => { if (run.length > 1) trailPath += `<polyline points="${run.map(p => p.map(number).join(",")).join(" ")}"/>`; run = []; };
+      for (const t of trail) {
+        const p = !t.gap && inside(t.observation?.value) ? project(t.observation.value) : null;
+        if (!p) { flush(); continue; }
+        run.push(p);
+        trailPath += `<circle cx="${number(p[0])}" cy="${number(p[1])}" r="9"><title>Step ${t.at + 1} · ${esc(coordinates(t.observation.value))}</title></circle>`;
+      }
+      flush();
+      trailPath = `<g class="pip-gmap-trail ${sideClass(focused.side)}" data-game-map-trail="${esc(focused.id)}">${trailPath}</g>`;
+    }
+
     let leaders = "", tokens = "";
     for (const u of placed.filter(u => offsetLabels.has(u.id))) {
       const p = unitPosition.get(u.id), label = labelPosition.get(u.id);
@@ -193,7 +210,7 @@
     for (const o of objectives) {
       const p = objectivePosition.get(o.id);
       if (!p) continue;
-      tokens += `<g class="pip-gmap-objective ${sideClass(o.owner)}${o.owner === "unknown" ? " is-unknown" : ""}" transform="translate(${p.map(number).join(" ")})"><title>${esc(o.name || o.badge)} · ${o.template ? "Template marker · " : ""}${esc(controlLabel(o))}</title><rect x="-30" y="-30" width="60" height="60" rx="6"/><text text-anchor="middle" y="10">${esc(o.badge)}</text></g>`;
+      tokens += `<g class="pip-gmap-objective ${sideClass(o.owner)}${o.owner === "unknown" ? " is-unknown" : ""}" ${opts.jump ? `data-game-map-objective="${esc(o.id)}" role="button" tabindex="0" aria-label="${esc(o.badge + ". " + (o.name || "Objective") + ". " + controlLabel(o) + ". Show its history.")}" ` : ""}transform="translate(${p.map(number).join(" ")})"><title>${esc(o.name || o.badge)} · ${o.template ? "Template marker · " : ""}${esc(controlLabel(o))}</title><rect x="-30" y="-30" width="60" height="60" rx="6"/><text text-anchor="middle" y="10">${esc(o.badge)}</text></g>`;
     }
     for (const u of placed) {
       const p = labelPosition.get(u.id);
@@ -245,11 +262,35 @@
       const location = point(o.pos) ? coordinates(o.pos) : knownRegion(o.region) ? regionLabel[o.region] : "Unknown";
       return citation((o.template && pos?.provenance === "inference" ? "Template assumption" : "Location") + " · " + location, pos) + citation("Control", control);
     }
+    const jump = (at, label) => opts.jump ? `<button type="button" class="lnk" data-step-go="${at}">${label}</button>` : label;
+    const late = o => o && Number.isInteger(o.availableAt) && o.availableAt !== o.occurredAt ? " · disclosed at step " + (o.availableAt + 1) : "";
+    // A link to the moment in the source, or the source reference in words.
+    const cite = (at, o) => opts.link?.(at, o) || (text(o?.sourceRef) ? esc(text(o.sourceRef).replace(/ · SHA-256 .*/, "")) : "");
+    const lost = {moved: "Moved, end position not known", unknown: "Location marked unknown", reserve: "In reserve", destroyed: "Destroyed"};
+    function trailHTML(u) {
+      const rows = array(u.trail);
+      if (!rows.length) return "";
+      const seen = rows.filter(t => !t.gap).length;
+      return `<details class="pip-gmap-history" data-game-map-stops="${esc(u.id)}" ${opts.trace ? "open" : ""}><summary>Where this squad was seen · ${seen}</summary>
+        ${measured && opts.jump ? `<label class="pip-out"><input type="checkbox" data-game-map-trace ${opts.trace ? "checked" : ""}> Draw the trail on the map</label>` : ""}
+        <ol>${rows.map(t => t.gap ? `<li class="is-gap" data-trail-gap>${jump(t.at, "Step " + (t.at + 1))} · ${lost[t.gap] || "Status unknown"}</li>` :
+          `<li data-trail-stop>${jump(t.at, "Step " + (t.at + 1))} · ${point(t.observation.value) ? coordinates(t.observation.value) : esc(regionLabel[t.observation.value])}${late(t.observation)}${cite(t.at, t.observation) ? " · " + cite(t.at, t.observation) : ""}</li>`).join("")}</ol>
+        <p class="src">Sightings in the order they happened, up to this step. The path between two of them is not known.</p></details>`;
+    }
+    // Who the record says held a marker, and when (#124). Control only: no points are worked out from it.
+    function objectiveHistory(o) {
+      const rows = array(o.control);
+      if (!rows.length) return "";
+      const holder = {A: names.A, B: names.B, neutral: "Neutral", unknown: "Unknown"};
+      return `<details class="pip-gmap-history" data-game-map-history="${esc(o.id)}" ${opts.objective === o.id ? "open" : ""}><summary>History · ${rows.length} observation${rows.length === 1 ? "" : "s"}</summary>
+        <ol>${rows.map(t => `<li data-control="${esc(t.owner)}">${jump(t.at, "Step " + (t.at + 1))} · <b>${esc(holder[t.owner] || "Unknown")}</b> · ${esc(sourceLabel[t.observation.provenance] || "Source")}${late(t.observation)}${cite(t.at, t.observation) ? " · " + cite(t.at, t.observation) : ""}<br>${esc(t.observation.evidence)}</li>`).join("")}</ol>
+        <p class="src">What the record says up to this step. No points are worked out from it.</p></details>`;
+    }
     const detail = focused ? `<div class="pip-gmap-detail"><h5>Unit details</h5>
       <p><b>${focused.badge} · ${esc(focused.name || "Unnamed unit")}</b><br>${esc(names[focused.side] || "Side unknown")} · ${esc(statusLabel[focused.status] || "Status unknown")}</p>
       <p>${esc(location(focused))}</p>
       ${lastKnown(focused) ? `<p class="pip-gmap-observation">Last observed at step ${focused.observedAt + 1} · ${f.stepIndex - focused.observedAt} step${f.stepIndex - focused.observedAt === 1 ? "" : "s"} ago.</p>` : ""}
-      ${unitEvidence(focused)}${focused.note ? `<p>${esc(focused.note)}</p>` : ""}</div>` :
+      ${unitEvidence(focused)}${focused.note ? `<p>${esc(focused.note)}</p>` : ""}${trailHTML(focused)}</div>` :
       `<div class="pip-gmap-detail"><h5>Unit details</h5><p>Select a numbered unit on the map or in the lists to inspect its location and evidence.</p></div>`;
     const tray = (title, group, className) => group.length ? `<section class="pip-gmap-tray ${className}"><h5>${title} <span>${group.length}</span></h5><div class="pip-gmap-tray-list">${group.map(u => unitButton(u, true)).join("")}</div></section>` : "";
     const system = f.system === "aos" ? "Age of Sigmar" : f.system === "40k" ? "Warhammer 40,000" : "Game system unstated";
@@ -257,7 +298,7 @@
     const context = [stage, text(f.phase).toLowerCase() === stage.toLowerCase() ? "" : text(f.phase), system, f.simulation ? "Simulation" : ""].filter(Boolean).join(" · ");
     const caption = measured ? "Only supplied coordinates are plotted. Numbered badges identify units; their size does not represent model bases. Terrain shows recorded footprints only." + (offsetLabels.size ? " Small pins mark crowded positions; their numbered badges are offset for readability." : "") : "Schematic diagram, not to scale. Token slots are not tabletop coordinates. Left and right follow the source’s viewpoint; deployment rows do not establish table orientation.";
     const notes = array(f.warnings).filter(w => typeof w === "string" && w);
-    return `<section class="pip-game-map" aria-label="Battlefield at the current game step"><div class="pip-gmap-heading"><div><h4>Battlefield at this step</h4><p>${esc(context)}</p></div><span class="pip-gmap-mode">${measured ? "Board coordinates" : "Schematic regions"}</span></div><div class="pip-gmap-action" aria-label="Current action">${actionHTML}</div><div class="pip-gmap-layout"><figure class="pip-gmap-figure"><svg class="pip-gmap-svg" viewBox="0 0 1000 ${number(boardHeight)}" role="group" aria-label="${measured ? "Recorded battlefield coordinates" : "Schematic battlefield regions"}; select a numbered unit for details" preserveAspectRatio="xMidYMid meet">${board}${overlay}${leaders}${tokens}</svg><figcaption>${caption}${overlayNote ? " " + overlayNote : ""}</figcaption><div class="pip-gmap-legend"><span class="is-a">A · ${esc(names.A)}</span><span class="is-b">B · ${esc(names.B)}</span><span>Outlined: current actor / target</span></div></figure><div class="pip-gmap-sidebar">${detail}<div class="pip-gmap-roster"><h5>Units on the map <span>${placed.length}</span></h5>${placed.length ? placed.map(u => unitButton(u)).join("") : `<p>No unit locations are available for this view yet.</p>`}</div></div></div>${tray("Position unknown", unknown, "is-unknown-tray")}${tray("In reserve", reserves, "is-reserve-tray")}${tray("Destroyed", destroyed, "is-destroyed-tray")}${objectives.length ? `<section class="pip-gmap-objectives"><h5>Objectives</h5><ul>${objectives.map(o => `<li><b>${esc(o.badge)} · ${esc(o.name || "Objective")}</b> · ${esc(controlLabel(o))}${!objectivePlaced(o) ? " · Position unknown" : ""}${objectiveEvidence(o)}</li>`).join("")}</ul></section>` : ""}${notes.length ? `<details class="pip-gmap-notes"><summary>Map evidence and limits (${notes.length})</summary><ul>${notes.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : ""}</section>`;
+    return `<section class="pip-game-map" aria-label="Battlefield at the current game step"><div class="pip-gmap-heading"><div><h4>Battlefield at this step</h4><p>${esc(context)}</p></div><span class="pip-gmap-mode">${measured ? "Board coordinates" : "Schematic regions"}</span></div><div class="pip-gmap-action" aria-label="Current action">${actionHTML}</div><div class="pip-gmap-layout"><figure class="pip-gmap-figure"><svg class="pip-gmap-svg" viewBox="0 0 1000 ${number(boardHeight)}" role="group" aria-label="${measured ? "Recorded battlefield coordinates" : "Schematic battlefield regions"}; select a numbered unit for details" preserveAspectRatio="xMidYMid meet">${board}${trailPath}${overlay}${leaders}${tokens}</svg><figcaption>${caption}${overlayNote ? " " + overlayNote : ""}</figcaption><div class="pip-gmap-legend"><span class="is-a">A · ${esc(names.A)}</span><span class="is-b">B · ${esc(names.B)}</span><span>Outlined: current actor / target</span></div></figure><div class="pip-gmap-sidebar">${detail}<div class="pip-gmap-roster"><h5>Units on the map <span>${placed.length}</span></h5>${placed.length ? placed.map(u => unitButton(u)).join("") : `<p>No unit locations are available for this view yet.</p>`}</div></div></div>${tray("Position unknown", unknown, "is-unknown-tray")}${tray("In reserve", reserves, "is-reserve-tray")}${tray("Destroyed", destroyed, "is-destroyed-tray")}${objectives.length ? `<section class="pip-gmap-objectives"><h5>Objectives</h5><ul>${objectives.map(o => `<li><b>${esc(o.badge)} · ${esc(o.name || "Objective")}</b> · ${esc(controlLabel(o))}${!objectivePlaced(o) ? " · Position unknown" : ""}${objectiveEvidence(o)}${objectiveHistory(o)}</li>`).join("")}</ul></section>` : ""}${notes.length ? `<details class="pip-gmap-notes"><summary>Map evidence and limits (${notes.length})</summary><ul>${notes.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>` : ""}</section>`;
   }
 
   const api = {render};

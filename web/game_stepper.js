@@ -227,7 +227,8 @@
     let allowed, decision, timer = null, destroyed = false, pausedAt = null;
     const ref = n => ({...identity, mapRevision:review?.current.id || "original",
       eventId:list[n].eventId, cutoffId:list[n-1]?.eventId || "start"});
-    let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null;
+    let i = 0, guessing = !!opts.guess, pending = null, focusUnit = null, traceOn = false, focusObjective = null;
+    const unlinked = new Set(); // corrections the player chose to leave on the earlier map, this visit
     // While guessing: the furthest move shown, where a longer jump was heading, and guesses set aside.
     let reached = 0, leap = null;
     const drafts = new Map(), summary = summaryOnly(list);
@@ -268,7 +269,7 @@
       <div data-camera-host></div>
       <div data-step-map></div>
       <div data-editor></div><div class="src" role="status" data-save-status></div>
-      <div data-conflict></div>
+      <div data-conflict></div><div data-orphans></div>
     </div>`;
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
     const camera = root.WHGameCamera?.create(box.querySelector("[data-camera-host]"));
@@ -435,7 +436,8 @@
       const active = restoreFocus ? [...host.querySelectorAll(selector)].indexOf(restoreFocus) : -1;
       if (focusUnit && !frame.units.some(u => u.id === focusUnit)) focusUnit = null;
       const selected = focusUnit || frame.action?.actorId;
-      host.innerHTML = root.WHGameMapView.render(frame, {focus:selected});
+      host.innerHTML = root.WHGameMapView.render(frame, {focus:selected, trace:traceOn, objective:focusObjective, jump:!practice,
+        link:at => list[at]?.ts ? timestamp(list[at],g) : ""});
       if (source.simulation && root.WHGameInterchange) {
         const snapshot = drawModels(host,selected);
         host.insertAdjacentHTML("beforeend",root.WHGameInterchange.details(source,i,selected,snapshot));
@@ -466,11 +468,12 @@
             conflict.append(b);
           }
         }
+        drawOrphans(pending !== null || changed || versions.length > 1);
         if (pending !== null || changed || versions.length > 1) {
           frameReview?.clear();
           editor.replaceChildren();
         }
-        else editorUI = root.WHGameMapEditor.mount(editor,{mapHost:host,frame,focus:focusUnit,step:list[i],
+        else editorUI = root.WHGameMapEditor.mount(editor,{mapHost:host,frame,focus:focusUnit,step:list[i],history:allowed.history,
           frameReview,stop,
           edits:review.current.edits,canUndo:review.canUndo,canRedo:review.canRedo,
           save:edits => amend(() => review.save(edits,list[i])),undo:() => amend(review.undo),redo:() => amend(review.redo)});
@@ -479,6 +482,33 @@
         scrolls().forEach((p,n) => { p.scrollTop = offsets[n] || 0; });
         host.querySelectorAll(selector)[active]?.focus({preventScroll:true});
       }
+    }
+    // Corrections made on the earlier extraction whose move changed (#122). One at a time, and only moves already shown.
+    function drawOrphans(off) {
+      const host = box.querySelector("[data-orphans]"); if (!host) return;
+      const found = off || !opts.earlier ? null : review.orphans(opts.earlier,i);
+      const was = host.querySelector("details")?.open;
+      if (!found || !(found.rows.length || found.later || found.board)) { host.replaceChildren(); return; }
+      const open = found.rows.filter(r => !unlinked.has(r.observation.id)), kinds = {position:"Location",status:"Status",control:"Control","objective-position":"Marker location",health:"Health"};
+      const value = v => Array.isArray(v) ? v.join(", ") + " inches" : v && typeof v === "object" ? Object.entries(v).map(p => p.join(" ")).join(", ") : v ?? "unknown";
+      host.innerHTML = `<details class="pip-card" data-orphan-list ${was ? "open" : ""}><summary>Corrections from the earlier extraction to place · ${open.length}</summary>
+        <p class="src">Their move changed when the transcript was read again. Pick where each belongs, or leave it. The earlier map and your bookmarks stay as they are, and Undo map edit takes a link back.</p>
+        ${found.rows.map((r,n) => `<div class="pip-note" data-orphan="${n}"><b>${esc(kinds[r.observation.kind])} · ${esc(value(r.observation.value))}</b> · ${esc(r.subject.name)}${r.subject.side ? " · " + who(r.subject.side) : ""}
+          <p class="src">Was at ${esc([r.from.round ? "round " + r.from.round : "deployment",r.from.phase,r.from.ts].filter(Boolean).join(" · "))} · ${esc(r.observation.evidence)}</p>
+          ${unlinked.has(r.observation.id) ? '<p class="src">Left on the earlier map.</p><button type="button" class="lnk" data-orphan-again>Choose a move after all</button>' :
+          r.options.length ? `<label>Belongs to<select data-orphan-event><option value="">Choose a move</option>${r.options.flatMap(o => o.subjects.map(s =>
+            `<option value="${esc(o.event.eventId + "|" + s.id)}">${esc(["Step " + (o.step+1),o.event.round ? "R" + o.event.round : "",o.event.phase,o.event.ts,(s.number + " · " + s.name),o.event.event].filter(Boolean).join(" · ").slice(0,140))}</option>`)).join("")}</select></label>
+            <div class="coach-bar"><button type="button" class="go sm" data-orphan-link disabled>Link to this move</button>
+            <button type="button" class="lnk" data-orphan-leave>Leave unlinked</button></div>` : '<p class="src">No move in this extraction names it. It stays on the earlier map.</p>'}</div>`).join("")}
+        ${found.later ? `<p class="src">${found.later} more ${found.later === 1 ? "is" : "are"} about a later point. Step on to place ${found.later === 1 ? "it" : "them"}.</p>` : ""}
+        ${found.board ? '<p class="src">The board size you supplied was not carried over. Supply it again at Start.</p>' : ""}</details>`;
+      host.querySelectorAll("[data-orphan]").forEach(el => {
+        const r = found.rows[+el.dataset.orphan], pick = el.querySelector("[data-orphan-event]"), link = el.querySelector("[data-orphan-link]");
+        if (pick) pick.onchange = () => { link.disabled = !pick.value; };
+        if (link) link.onclick = () => { if (!pick.value) return; const [event,subject] = pick.value.split("|"); amend(() => review.link(r.observation,event,subject,i)); };
+        const flip = el.querySelector("[data-orphan-leave],[data-orphan-again]");
+        if (flip) flip.onclick = () => { const id = r.observation.id; if (!unlinked.delete(id)) unlinked.add(id); drawOrphans(false); host.querySelector("summary")?.focus({preventScroll:true}); };
+      });
     }
     function amend(fn) {
       stop();
@@ -605,7 +635,12 @@
       i = pending; pending = leap = null; draw(false);
       const verdict = skip ? "Skipped, so not graded." : !grade ? "No unit picked." : grade.right === null ? `Not graded: ${esc(grade.why)}. You picked ${esc(pick.label)}.` :
         grade.right ? "You named the unit." : "Not the unit you picked (" + esc(pick.label) + ").";
-      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>`);
+      // A miss is about reading the opponent, not about choosing well. Offer the same position as a decision (#129);
+      // a guess that could not be graded says nothing either way, so it offers nothing.
+      const miss = grade && grade.right === false && opts.practise;
+      body.insertAdjacentHTML("afterbegin", `<p class="src" data-step-verdict>${verdict}${plan ? " Your plan · " + esc(plan) : ""}</p>${miss ?
+        '<p class="src" data-miss>A different guess is not a mistake in play. <button type="button" class="lnk" data-miss-practise>Plan this position yourself</button></p>' : ""}`);
+      if (miss) { const at = i; body.querySelector("[data-miss-practise]").onclick = () => { stop(); opts.practise(at,review?.current.id,{missed:true}); }; }
       box.focus({preventScroll: true});
     }
     // Leave a pending guess, keeping what was typed for when the player comes back to it.
@@ -647,6 +682,8 @@
     box.addEventListener("click", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && box.contains(unit)) { focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
+      const marker = e.target.closest("[data-game-map-objective]");
+      if (marker) { openObjective(marker.dataset.gameMapObjective); return; }
       const b = e.target.closest("button");
       if (!b || !box.contains(b)) return;
       if (b.dataset.revealResult !== undefined) {
@@ -657,6 +694,17 @@
       else if (b.dataset.basis) { answerBasis(source,b.dataset.basis); draw(false); info.setAttribute("tabindex","-1"); info.focus({preventScroll:true}); }
       else if (b.dataset.stepGo) go(b.dataset.stepGo);
       else if (b.dataset.stepRound !== undefined) go(list.findIndex(s => s.round === +b.dataset.stepRound));
+    });
+    function openObjective(id) {
+      stop(); focusObjective = id; drawMap();
+      const row = [...box.querySelectorAll("[data-game-map-history]")].find(d => d.dataset.gameMapHistory === id);
+      if (!row) return;
+      row.querySelector("summary").focus({preventScroll:true}); row.scrollIntoView?.({block:"nearest"});
+    }
+    box.addEventListener("change", e => {
+      if (!e.target.matches("[data-game-map-trace]")) return;
+      traceOn = e.target.checked; stop(); drawMap();
+      box.querySelector("[data-game-map-trace]")?.focus({preventScroll:true});
     });
     const groups = [];
     if (!practice) for (const [n,s] of list.entries()) {
@@ -712,6 +760,8 @@
     box.addEventListener("keydown", e => {
       const unit = e.target.closest("[data-game-map-unit]");
       if (unit && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); focusUnit = unit.dataset.gameMapUnit; drawMap(unit); return; }
+      const marker = e.target.closest("[data-game-map-objective]");
+      if (marker && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openObjective(marker.dataset.gameMapObjective); return; }
       if (practice || e.defaultPrevented || e.target.closest("input,select,textarea,[data-camera-host],[data-editor],[data-model-inspector]")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); go("next"); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go("prev"); }

@@ -135,12 +135,22 @@
         sourceRef:text(list[step]?.ts, 20) || (step ? "Step " + (step + 1) : "Deployment"),
         sourceHash, provenance, precision:precision(value), evidence:proof};
     }
+    // Every disclosed sighting in the order it happened, and every point where the thread is lost (#123, #124).
+    // A fact learned late takes its place in this history without moving the unit from a later known position.
+    function trace(rows, stop) {
+      if (!rows || stop.at === null) return;
+      const last = rows.at(-1);
+      if (last?.at === stop.at) { rows[rows.length - 1] = stop; return; }
+      if (stop.gap && (!last || last.gap)) return;
+      rows.push(stop);
+    }
     function clearLocation(u) {
       u.pos = null; u.region = null; u.observedAt = null; u.locationKind = "unknown";
     }
     function observe(u, o) {
       if (o.kind === "control") {
         u.owner = o.value; u.controlObservation = o;
+        trace(u.control, {at: o.occurredAt, owner: o.value, observation: o});
       } else if (o.kind === "status") {
         u.status = o.value; u.statusObservation = o;
         u.statusRound = o.occurredAt === null ? o.round : list[o.occurredAt]?.round;
@@ -148,7 +158,10 @@
           if (!recordedDeaths.has(u)) recordedDeaths.set(u, new Set());
           recordedDeaths.get(u).add(u.statusRound);
         }
-        if (o.value !== "active") clearLocation(u);
+        if (o.value !== "active") {
+          clearLocation(u);
+          trace(u.trail, {at: o.occurredAt ?? o.availableAt, gap: o.value});
+        }
         // Legacy consumers use this field for loss summaries. The viewer
         // always cites the separate observations, including last-seen data.
         if (u.observedAt === null) u.evidence = o.evidence;
@@ -159,6 +172,7 @@
         u.positionObservation = o;
         clearLocation(u);
         u.evidence = o.evidence;
+        trace(u.trail, o.value === null ? {at: o.occurredAt, gap: "unknown"} : {at: o.occurredAt, observation: o});
         if (o.value === null) return;
         delete u.lastPositionObservation;
         u.pos = o.precision === "point" ? [...o.value] : null;
@@ -191,7 +205,7 @@
       const k = id(u.id) || fallbackId("unit-" + u.side, u.name, ids);
       if (ids.has(k)) { warn("Duplicate unit IDs were left unresolved."); return null; }
       const v = {id: k, side: u.side, name: text(u.name, 120), status: "active", evidence: "",
-        note: initial ? "" : "First mentioned at this step; earlier position unknown."};
+        note: initial ? "" : "First mentioned at this step; earlier position unknown.", trail: []};
       clearLocation(v);
       const pos = valid(u.pos) ? [...u.pos] : region(u.region);
       if (u.pos != null && (!valid(u.pos) || !quote(u, "position"))) warn("Some positions lack evidence or valid coordinates and are shown as unknown.");
@@ -231,7 +245,7 @@
     }
     function objective(o) {
       if (!o || objectives.length >= 40 || !id(o.id) || objectiveIds.has(o.id)) return null;
-      const v = {id: o.id, name: text(o.name, 80) || o.id, owner: "unknown", evidence: "", template:o.template === true};
+      const v = {id: o.id, name: text(o.name, 80) || o.id, owner: "unknown", evidence: "", template:o.template === true, control: []};
       clearLocation(v);
       const pos = valid(o.pos) ? [...o.pos] : region(o.region);
       if (pos) inline(v, "objective-position", pos, 0, quote(o, "position"), v.template ? "inference" : origin);
@@ -315,6 +329,7 @@
         else if (inferred) inline(actor, "position", inferred, step, text(e.event, 400), "inference");
         else {
           clearLocation(actor);
+          trace(actor.trail, {at: step, gap: "moved"});
           actor.note = "A move was reported without a usable end position.";
         }
         // An explicit completed arrival is enough to leave the reserve tray.

@@ -4,7 +4,7 @@
   "use strict";
   const motion = typeof module !== "undefined" && module.exports ?
     require("./game_frame_motion.js") : root.WHGameFrameMotion;
-  const width=240, maxSeconds=600, queueLimit=30;
+  const width=240, maxSeconds=600, queueLimit=600;
   function requireInput(ok,message) {
     if (!ok) throw Object.assign(new Error(message),{name:"ScanError"});
   }
@@ -147,7 +147,7 @@
     }
     return choices;
   }
-  async function scan({reader,reference,board=[0,0,1,1],start,end,limit=null,signal,onProgress}={}) {
+  async function scan({reader,reference,board=[0,0,1,1],start,end,limit=null,cuts=[],signal,onProgress}={}) {
     checkCancelled(signal);
     requireInput(reader?.kind==="video" && typeof reader.read==="function" && Number.isFinite(reader.duration),
       "Choose a local video with a known duration.");
@@ -169,6 +169,8 @@
     for(let i=0;i<samples;i++) {
       checkCancelled(signal);
       const seconds=Math.min(end,start+i);
+      // Footage on either side of a removed part is two separate views: never link a move across it (#126).
+      if (i && cuts.some(c=>c>start+i-1 && c<=seconds)) frames.length=0;
       let frame;
       try { frame=await reader.read(seconds); }
       catch {checkCancelled(signal);requireInput(false,"Could not read the interval. Try a shorter range or another clip.");}

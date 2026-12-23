@@ -104,9 +104,14 @@
     return rows;
   }
 
-  function mount(host, {mapHost, frame, focus, step, edits, save, undo, redo, canUndo, canRedo, frameReview, stop}) {
+  function mount(host, {mapHost, frame, focus, step, edits, save, undo, redo, canUndo, canRedo, frameReview, stop, history = []}) {
     mounted.get(host)?.();
     const here = edits.observations.filter(o => o.occurredAtEventId === step.eventId && o.availableAtEventId === step.eventId);
+    // A step can also report something that happened earlier (#121). Those edits belong to this step's knowledge
+    // and to the earlier step's history, so they stay hidden until here.
+    const told = edits.observations.filter(o => o.availableAtEventId === step.eventId);
+    const past = history.length > 1 && history.at(-1)?.eventId === step.eventId ? history.slice(0,-1) : [];
+    const stepName = (e,i) => [`Step ${i+1}`, e.round ? "R" + e.round : "", e.phase, e.unit, e.ts].filter(Boolean).join(" · ").slice(0,90);
     const pending = review(frame,step,here), measured = frame.mode === "measured";
     const unit = id => frame.units.find(u => u.id === id);
     const subjects = [...frame.units, ...frame.objectives];
@@ -127,6 +132,8 @@
             <label>Y from top (inches)<input data-map-y type="number" step="any" min="0" max="${frame.height}"></label></div>
             <button type="button" class="lnk" data-map-tap>Pick a point on the map</button>
           </div>
+          <label ${past.length ? "" : "hidden"}>When it happened<select data-map-when>${option("","At this step")}${past.map((e,i) => option(e.eventId,stepName(e,i))).reverse().join("")}</select></label>
+          <p class="src" data-map-when-note hidden></p>
           <label data-map-options><span></span><select data-map-value></select></label>
           <label>Basis<select data-map-basis>${option("user-estimate","My estimate")}${option("user-observation","I observed this in the source")}</select></label>
           <label>Evidence at this step<input data-map-evidence maxlength="400" placeholder="Quote, timestamp or basis for estimate"></label>
@@ -150,8 +157,9 @@
     const subject = () => picker.value === "" ? null : subjects[Number(picker.value)];
     const objective = () => Number(picker.value) >= frame.units.length;
     const observationKind = () => ["status","control"].includes(kind.value) ? kind.value : objective() ? "objective-position" : "position";
-    const isCurrent = o => o.occurredAtEventId === step.eventId && o.availableAtEventId === step.eventId && o.subjectId === subject()?.id && o.kind === observationKind();
-    const current = () => here.findLast(isCurrent);
+    const when = () => q("when").value || step.eventId;
+    const isCurrent = o => o.occurredAtEventId === when() && o.availableAtEventId === step.eventId && o.subjectId === subject()?.id && o.kind === observationKind();
+    const current = () => told.findLast(isCurrent);
     const withoutCurrent = () => edits.observations.filter(o => !isCurrent(o));
     function changeKind() {
       const type = kind.value, item = subject(), amendment = current();
@@ -161,7 +169,16 @@
       select.innerHTML = option("", "Choose") + choices(type === "status" ?
         {active:"Active", reserve:"Reserve", destroyed:"Destroyed", unknown:"Unknown"} :
         type === "control" ? {A:frame.names.A, B:frame.names.B, neutral:"Neutral", unknown:"Unknown"} : regions);
-      if (type === "point") {
+      const earlier = when() !== step.eventId;
+      q("when-note").hidden = !earlier;
+      q("when-note").textContent = earlier ? "Saved as history: it shows from this step on, and a later known position stays as it is." : "";
+      // The current place says nothing about where it was then.
+      if (earlier) {
+        if (type === "point") {
+          q("x").value = Array.isArray(amendment?.value) ? amendment.value[0] : "";
+          q("y").value = Array.isArray(amendment?.value) ? amendment.value[1] : "";
+        } else if (type !== "unknown") select.value = amendment?.value || "";
+      } else if (type === "point") {
         q("x").value = item.pos?.[0] ?? "";
         q("y").value = item.pos?.[1] ?? "";
       } else if (type === "region") select.value = item.region || "";
@@ -174,6 +191,7 @@
     function choose(item) {
       picker.value = item ? String(subjects.indexOf(item)) : "";
       q("fields").hidden = !item;
+      q("when").value = "";
       if (!item) return;
       const off = !objective() && item.status && item.status !== "active";
       kind.innerHTML = (measured ? option("point","Point on board") : "") + option("region","Region") +
@@ -184,12 +202,17 @@
     }
     picker.onchange = () => choose(subject());
     kind.onchange = changeKind;
+    q("when").onchange = () => {
+      if (when() !== step.eventId && kind.value === "status" && !objective()) kind.value = measured ? "point" : "region";
+      changeKind();
+    };
     choose(unit(focus || frame.action?.actorId));
 
     q("apply").onclick = () => {
       const item = subject(), type = kind.value;
       if (!item) return;
-      if (type !== "status" && type !== "unknown" && item.status && item.status !== "active")
+      const earlier = when() !== step.eventId;
+      if (!earlier && type !== "status" && type !== "unknown" && item.status && item.status !== "active")
         return warn("Change this unit’s status to active before placing it.");
       const value = type === "point" ? [q("x").valueAsNumber,q("y").valueAsNumber] : type === "unknown" ? null : select.value;
       if (type === "point" && !point(value, frame)) return warn("Enter both coordinates inside the board.");
@@ -197,7 +220,8 @@
       const evidence = q("evidence").value.trim();
       if (!evidence) return warn("Add the source or basis for this correction.");
       const row = {subjectId:item.id, kind:observationKind(), value, evidence, provenance:q("basis").value,
-        precision: ["point","region"].includes(type) ? type : "unknown"};
+        precision: ["point","region"].includes(type) ? type : "unknown",
+        ...(earlier ? {occurredAtEventId:when(),availableAtEventId:step.eventId} : {})};
       save({...edits, observations:[...withoutCurrent(), row]});
     };
     q("remove").onclick = () => { if (current()) save({...edits, observations:withoutCurrent()}); };

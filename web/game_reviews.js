@@ -82,7 +82,7 @@
     }
     function session(g) {
       const ref = R.identity(g);
-      let current = original(), message = "", undo = [], redo = [];
+      let current = original(), message = "", undo = [], redo = [], leftover = null;
       function select(row) {
         R.validate(g,row.edits);
         current = row;
@@ -94,9 +94,10 @@
       }
       function save(edits,step,mode = "edit",parents = [current.id]) {
         const data = clone(edits);
+        // A fact told at this step can have happened earlier. It is still only known from here on.
         data.observations = data.observations.map(o => o.id ? o : {...o,
           id:"fix-" + uid(),sourceHash:ref.sourceHash,sourceRef:o.sourceRef || step.ts || step.eventId,
-          occurredAtEventId:step.eventId,availableAtEventId:step.eventId});
+          occurredAtEventId:o.occurredAtEventId || step.eventId,availableAtEventId:step.eventId});
         R.validate(g,data);
         const versions = heads(g,ref);
         if (mode !== "resolve" && ((versions.length && !versions.some(v => v.id === current.id)) || versions.length > 1))
@@ -124,6 +125,27 @@
         },
         resolve:row => save(row.edits,null,"resolve",heads(g).map(d => d.id)),
         reviewed:() => R.apply(g,current.edits),
+        /* Corrections the newer extraction could not place on its own (#122). `at` is the step on screen: a later move is
+         * never offered, only counted. Each candidate is a move in this record; the player picks one, or none. */
+        orphans(previous,at = Infinity) {
+          const none = {rows:[],later:0,board:false,conflict:false};
+          if (!previous || R.identity(previous).revisionId === ref.revisionId || R.identity(previous).gameId !== ref.gameId) return none;
+          const old = heads(previous);
+          if (old.length !== 1) return {...none,conflict:old.length > 1};
+          if (leftover?.head !== old[0].id) leftover = {head:old[0].id,rows:R.reconcile(previous,g,old[0].edits).unresolved};
+          const unresolved = leftover.rows;
+          const waiting = unresolved.filter(o => !(o.id ? current.edits.observations.some(x => x.id === o.id) : current.edits.board));
+          const found = R.candidates(previous,g,waiting.filter(o => o.id),old[0].edits,current.edits,at);
+          return {...found,board:waiting.some(o => !o.id),conflict:false};
+        },
+        // Same correction, same id, new place in the newer record. The earlier map is left as it was.
+        link(o,eventId,subjectId,now) {
+          const list = R.steps(g), index = id => list.findIndex(e => e.eventId === id);
+          const occurred = index(eventId), told = o.availableAtEventId === o.occurredAtEventId ? occurred : Math.max(occurred,now);
+          if (occurred < 0 || told < 0) throw new Error("Choose a move from this replay.");
+          return save({...current.edits,observations:[...current.edits.observations,
+            {...o,subjectId,occurredAtEventId:eventId,availableAtEventId:list[told].eventId}]},null);
+        },
         backup:() => R.exportText(g,current.edits,current.id,all(ref))
       };
     }
@@ -179,7 +201,7 @@
       const {edits,unresolved} = R.reconcile(previous,g,versions[0].edits);
       let message = "";
       if (edits.board || edits.observations.length) message = await session(g).save(edits,null);
-      if (unresolved.length) message += " " + unresolved.length + " unmatched edits remain on the earlier revision.";
+      if (unresolved.length) message += " " + unresolved.length + " unmatched edits remain on the earlier revision. Open the new replay to review them one at a time.";
       return message;
     }
     // Whether a saved link's map is here to open.
