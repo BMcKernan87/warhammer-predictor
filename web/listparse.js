@@ -74,6 +74,20 @@
     const nm = String(raw).replace(/^\d{1,2}\s*x?\s+/i, "").replace(/(\s*\([^()]*\))+\s*$/, "").trim(), n = norm(nm), key = nameKey(nm).join(" ");
     return !!n && (idx.variants.has(key) || idx.units.some(x => norm(x.name) === n || nameKey(x.name).join(" ") === key));
   }
+  // Suggest a unique one-character correction, never apply it silently.
+  function suggestedUnit(idx,name) {
+    const s=norm(name);
+    if(s.length<4)return null;
+    const matches=idx.units.filter(u=>{
+      const candidate=norm(u.name);
+      if(Math.abs(s.length-candidate.length)>1)return false;
+      let i=0;
+      while(i<s.length && s[i]===candidate[i])i++;
+      if(s.length===candidate.length)return s!==candidate && s.slice(i+1)===candidate.slice(i+1);
+      return s.length>candidate.length ? s.slice(i+1)===candidate.slice(i) : s.slice(i)===candidate.slice(i+1);
+    });
+    return matches.length===1?matches[0].name:null;
+  }
   function isModelOf(unit, name) {
     const k = nameKey(name).join(" ");
     // A weapon suffix in the model name is still equipment when listed on its own.
@@ -218,9 +232,12 @@
       let joinAs = null, name = body.replace(/^[A-Z]{1,4}\d*\s*:\s*/, ""), count = null, enh = null, leads = null, extraGear = null;
       const wm = name.match(/^(.+?\d+\s*(?:points|pts))\s*[-–:]\s*(.+)$/i); if (wm) { name = wm[1]; extraGear = wm[2]; }
       let pm = name.match(PTS); const pts = pm ? +pm[1].replace(/[ ,]/g, "") : null; if (pm) name = name.slice(0, pm.index).trim();
-      // 500+ points is usually an army title or total ("Strike Force (2000 points)"), but a single expensive
-      // model (Stompa, Gargant, Titan) costs that much too: keep the line when its name is exactly a datasheet.
-      if (pts && pts >= 500 && !exactUnit(idx, name)) { finish(); continue; }
+      // A spend or format header can include a unit name. Do not infer a
+      // heading from its price. Large unknown units need a visible correction.
+      if (pm && (!name || norm(name) === fac || /\d[\d,]*\s*\/\s*$/.test(name) || (/\b(?:army|roster|list|total)\s*$/i.test(name) && !exactUnit(idx,name)))) {
+        finish();
+        continue;
+      }
       let ptsAos = null;
       // AoS app lines give points in brackets with no unit: "Kragnos, the End of Empires (580)"
       if (!pm && game === "aos") { const bm = name.match(/^(.+?)\s*\((\d{1,4})\)\s*$/); if (bm && matchName(idx, bm[1])) { name = bm[1]; ptsAos = +bm[2]; } }
@@ -265,7 +282,15 @@
       if (how.variants) u = {name, weapons: how.variants.flatMap(v => v.weapons || []), models: how.variants.flatMap(v => v.models || [])};
       // a Regiment of Renown is not one of the faction's own warscrolls: only an exact name counts there
       if (u && how.loose && regiment === "ror") u = null;
-      if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
+      if (!u) {
+        finish();
+        if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) {
+          res.missed.push(line);
+          const suggestion = suggestedUnit(idx,name);
+          if (suggestion) (res.suggestions ||= []).push({line,suggestion});
+        }
+        continue;
+      }
       if (how.loose) res.loose.push({line, unit: u.name});
       // 40K: "Immolator (twin multi-melta)": a bare bracket on a non-CHARACTER that names no known enhancement is wargear
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
