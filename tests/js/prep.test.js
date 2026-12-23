@@ -132,3 +132,20 @@ test("Nazdreg paired exercise freezes the opponent and splits size from full-pre
   assert.equal(x.before,w.WHBuilds[0].text); assert.equal(x.after,w.WHBuilds[1].text);
   w.close();
 });
+
+test("Prepare leads with the loaded pairing and falls back to opponents without one", () => {
+  const {window:w}=new JSDOM('<div id="h"></div>', {url:"https://pip.invalid/",runScripts:"outside-only"});
+  for (const f of ["coach_record","portfolio","prep"]) w.eval(fs.readFileSync(path.join(__dirname,"../../web",f+".js"),"utf8"));
+  const el = w.document.querySelector("#h");
+  w.WHRecord.init?.();
+  const c = {game:"40k",side:"A",k:"a",opp:"b",ownName:"Orks",enemyName:"Necrons",own:[{}],enemy:[{}],setup:{}};
+  w.WHPrep.render(el,c);
+  assert.equal(el.querySelector("h3").textContent,"Orks into Necrons");
+  assert.ok(el.querySelector("[data-prep-pair] [data-pip=prepare]"));
+  assert.ok(el.querySelector("[data-prep-pair] [data-pip=flip]"));
+  w.WHPrep.render(el,{...c,side:"B",ownName:c.enemyName,enemyName:c.ownName});
+  assert.equal(el.querySelector("h3").textContent,"Necrons into Orks");
+  w.WHPrep.render(el,{...c,enemy:[]});
+  assert.ok(!el.querySelector("[data-prep-pair]")); assert.ok(el.querySelector("[data-prep-load]"));
+  w.close();
+});

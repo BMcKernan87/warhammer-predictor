@@ -248,7 +248,13 @@
       if (ui.open?.kind === "session") top = '<div data-prep-sessionhost></div>';
       else if (ui.open?.kind === "form") top = playbookForm(c, ui.open.b, ui.open.opp);
       else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
-      el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
+      const pairing = c.own?.length && c.enemy?.length ? `<section class="pip-card" data-prep-pair>
+        <h3>${esc(c.ownName)} into ${esc(c.enemyName)}</h3>
+        <p>Army ${esc(c.side)} · ${c.own.length} groups against ${c.enemy.length}. ${esc(c.setup.lay || "No layout selected.")}</p>
+        <div class="tools"><button type="button" class="go sm" data-pip="prepare">Open my first and second turn plans</button>
+        <button type="button" class="lnk" data-pip="flip">Play the other side</button></div>
+      </section>` : "";
+      el.innerHTML = `<div class="pip-prep">${top}${pairing}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
       const gl = el.querySelector("[data-gauntlet]");
       if (gl && root.WHGauntlet && typeof gauntletCtx === "function") {
