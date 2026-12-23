@@ -43,7 +43,7 @@
     return `<label>My army<select name="army">${opt("", "Not one of my saved armies", cur)}${list.map(([v, t]) => opt(v, t, cur)).join("")}</select></label>`;
   }
   function fields(S, game, g) {
-    const act = S.active(game), cur = g ? key(g.army) : act ? act.id + "|" + act.versions.at(-1).v : "";
+    const act = S.active(game), cur = g ? key(g.army) : act ? act.id + "|" + (act.current ?? act.versions.at(-1).v) : "";
     return `<label>Date<input type="date" name="date" required value="${esc(g?.date || S.today())}"${g && g.date > S.today() ? "" : ` max="${esc(S.today())}"`}></label>
       <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g?.opponent || "")}"></label>
       <label>Mission<input name="mission" maxlength="80" value="${esc(g?.mission || "")}"></label>
@@ -62,7 +62,6 @@
       ${pick ? `<div class="pip-card" data-review-game="${esc(pick.id)}"><h3 tabindex="-1">${esc(label(pick))}</h3>
         <details><summary>Correct the details</summary><form data-review-fix="${esc(pick.id)}" class="pip-fields">${fields(S, game, pick.g)}<div class="tools"><button type="submit" class="go sm">Save the correction</button></div></form></details>
         ${parts.review(pick.g)}
-        ${pick.g.tableLesson?.ref && !pick.g.tableLesson.ref.course ? '<p><a href="#games">Study the replay this cue came from</a></p>' : ""}
         <button type="button" class="lnk" data-review-close>Close this game</button></div>` : ""}
       ${todo.length ? `<div class="pip-card" data-review-todo><h3>Unfinished reviews · ${todo.length}</h3>${listHTML(todo, ui.open, false).replace(/<button type="button" class="lnk" data-review-all>.*?<\/button>/, "")}</div>` : ""}
       <div class="pip-card"><h3>My games · ${all.length}</h3>

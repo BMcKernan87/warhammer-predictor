@@ -27,14 +27,14 @@
 
   function armyCard(c, h) {
     const S = R(), game = c.game, act = S.active(game), others = S.armies(game).filter(a => !act || a.id !== act.id);
-    const v = act?.versions[act.versions.length - 1];
+    const v = act?.versions.find(x => x.v === act.current) || act?.versions.at(-1);
     const sides = [["a", c.setup.fa], ["b", c.setup.fb]];
-    const onScreen = act && ["a", "b"].find(k => S.armyFor(game, c.setup["f" + k], c.setup["l" + k], c.armyUse?.(k))?.id === act.id);
+    const onScreen = act && ["a", "b"].find(k => { const x = S.armyFor(game, c.setup["f" + k], c.setup["l" + k], c.armyUse?.(k)); return x?.id === act.id && x.v === v.v; });
     // the same list saved more than once with nothing on screen to tell the versions apart: ask, and credit nothing until then
     const unsure = c.army ? [] : S.armiesFor?.(game, c.setup["f" + (c.k || "a")], c.setup["l" + (c.k || "a")], c.armyUse?.(c.k || "a")) || [];
     return `<div class="pip-card"><h3>My ${sys(game)} army</h3>
       ${unsure.length > 1 ? `<label class="miss">Which saved version is on screen? Answers stay unassigned until you choose.<select data-today-which>${opt("", "Choose a version…", "")}${unsure.map(x => opt(x.id + "|" + x.v, `${x.name || "Army"} v${x.v}${x.detachments ? " · " + x.detachments : ""}`, "")).join("")}</select></label>` : ""}
-      ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
+      ${act ? `<p class="src">Training with</p><p><b>${esc(act.name)}</b> · ${esc(act.faction)} · version ${v.v}${v !== act.versions.at(-1) ? ` (you chose this one; the latest is v${act.versions.at(-1).v})` : ""} · ${v.units.length} lines · saved ${esc(new Date(v.saved).toISOString().slice(0, 10))}${v.detachments ? " · " + esc(v.detachments) : ""}</p>
         <p class="src">${onScreen ? "Loaded as Army " + onScreen.toUpperCase() + "." : "Not loaded in setup."} Each unit line keeps its id when you reorder or rename it, so your history stays attached.</p>
         <div class="tools"><button type="button" class="lnk" data-today-load="a">Load into Army A</button><button type="button" class="lnk" data-today-load="b">Load into Army B</button></div>
         ${focusHTML(S, act)}${historyHTML(S, act)}`
@@ -117,8 +117,8 @@
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when
     // that is not the army you are training.
-    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k], c.armyUse?.(k))?.id === ev.act.id;
-    const mismatch = ev.act && !loaded ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
+    const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k], c.armyUse?.(k)), on = loaded?.id === ev.act?.id && loaded?.v === ev.act?.current;
+    const mismatch = ev.act && !on ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)} v${ev.act.current}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
     return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
       ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
@@ -265,7 +265,7 @@
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
           ${lessonReview(g, today, attempts)}
           <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
-            ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
+            ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>${g.tableLesson.ref?.course ? "" : ` <button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}" data-study>Study this replay</button>`}` : ""}
           </div>${status}</form>
         ${root.WHScoreSheet ? `<details data-today-sheet="${esc(g.id)}"><summary>Score by round${g.sheet ? (t => t.recorded ? ` · ${t.me}–${t.opp}` : "")(root.WHScoreSheet.totals(g.sheet)) : ""}</summary>${root.WHScoreSheet.tableHtml(g.sheet, game)}</details>` : ""}
         ${skills.length ? `<details${g.bookmarks?.length ? "" : " open"}><summary>Bookmark a decision</summary><form data-today-mark="${esc(g.id)}" class="pip-fields">
@@ -508,7 +508,7 @@
         if (act && R().setEmphasis(act.id, picked)) { redraw(); el.querySelector("[data-today-msg]").textContent = picked ? "Emphasis saved for " + act.name + "." : "Using Pip's suggestion for " + act.name + "."; }
       }
       else if (d.todayExport !== undefined) exportBackup(el);
-      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); }
+      else if (d.todayLoadv) { const a = R().active(c.game), v = a?.versions.find(x => x.v === +d.todayLoadv); if (v) await h.loadArmy?.("a", {...a, versions: [v]}); redraw(); }
       else if (d.todayRestore) { const r = R().restoreSnapshot(+d.todayRestore); redraw(); el.querySelector("[data-today-msg]").textContent = r.ok ? (r.attempts || r.armies || r.games ? "Copy merged back in · " + r.attempts + " answers, " + r.armies + " armies, " + r.games + " games restored." : "Copy merged back in · nothing in it was missing here.") + (r.saved === false ? " Warning: it could not be saved, so it lasts only until this page closes." : "") : r.error; }
       else if (d.todaySnap !== undefined) { const ok = R().snapshot("manual"); redraw(); el.querySelector("[data-today-msg]").textContent = ok ? "Copy kept on this device." : "No copy kept: the record is empty, unchanged since the last copy, or storage is full."; }
       else if (d.todaySnapclear !== undefined) { R().clearSnapshots(); redraw(); el.querySelector("[data-today-msg]").textContent = "Copies on this device deleted."; }
@@ -576,12 +576,12 @@
     const retryCourse = root.WHGameCourseView?.followUp(el,game);
     if (!retryCourse) refreshProgress();
     for (const b of el.querySelectorAll("[data-today-retry]")) {
-      const fields = [...b.form.querySelectorAll("select, textarea")].map(field => [field, field.value]);
+      const fields = [...b.form.querySelectorAll("select, textarea, input")].map(field => [field, field.value]);
       b.onclick = () => {
         const message = b.form.querySelector("[data-today-status]");
         const a = S.attempts(game).find(row => row.attemptId === b.dataset.todayRetry);
         message.textContent = fields.some(([field, value]) => field.value !== value)
-          ? "Save your changes before retrying." : a?.course ? retryCourse(a) : root.retryTableLesson(game, b.dataset.todayRetry);
+          ? "Save your changes before retrying." : a?.course ? retryCourse(a) : b.dataset.study !== undefined ? root.retryTableLesson(game, b.dataset.todayRetry, true) : root.retryTableLesson(game, b.dataset.todayRetry);
       };
     }
     // Score by round: each box saves on change; the form fields around it are left alone.
@@ -590,7 +590,8 @@
       e.stopPropagation();
       if (!e.target.dataset.sheet || !X) return;
       const g = S.games(game).find(x => x.id === host.dataset.todaySheet); if (!g) return;
-      const sheet = S.saveSheet(g.id, X.put(g.sheet, e.target.dataset.sheet, e.target.value)), t = X.totals(sheet);
+      const sheet = S.saveSheet(g.id, X.put(g.sheet, e.target.dataset.sheet, e.target.value)), t = sheet && X.totals(sheet);
+      if (!sheet) { host.querySelector("[data-sheet-total]").textContent = "Not saved: this game has changed or been removed. Reopen it."; return; }
       host.querySelector("[data-sheet-total]").textContent = `Saved. Total ${t.me}–${t.opp}.` + X.checks(sheet, game).map(x => " " + x).join("");
       const loss = el.querySelector("[data-today-loss]"); if (loss) loss.innerHTML = "<h3>Where you lose points</h3>" + X.patternHtml(S.games(game), game);
     };

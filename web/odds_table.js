@@ -316,8 +316,15 @@ ${left&&left.length?`<p class="warn">Filled from the lists. Not in this short fo
 ${st.svMsg?`<p class="src" aria-live="polite">${esc(st.svMsg)}</p>`:""}<p class="src">Tap a saved unit to fill in its half of the form: your attack, or the target.</p></fieldset>`;
     }
     function lists(c){
-      const key=c.game+JSON.stringify([...["A","B"].map(k=>(c.match[k]?.found||[]).map(e=>[e.unit?.name,e.models,e.group,e.role,e.wargear,e.enh,e.reinforced]))]);
-      if(key===LK&&L)return L;LK=key;L={A:[],B:[]};
+      const key=c.game+(SVm()?.rosterKey(c.match)??JSON.stringify([c.match.A?.found,c.match.B?.found]));
+      if(key===LK&&L)return L;
+      // Picker indexes are relative to this roster. Preserve manually entered numbers.
+      st.pick.w="";st.pick.t="";
+      if(st.fromRoster){
+        st.f={...DEFAULTS[st.game]};st.left=null;st.cell=null;st.names={att:"",tgt:""};st.fromRoster=false;
+        st.svMsg="Lists changed. Choose a current weapon and target to fill the numbers again.";
+      }
+      LK=key;L={A:[],B:[]};
       try{
         if(c.game==="aos"){const W=root.WHAoS;if(W)for(const s of ["A","B"])L[s]=W.unitFacts(c.match[s],s,c.deps||{}).map(U=>({name:U.name,ps:[...W.attack.profiles(U,"ranged"),...W.attack.profiles(U,"melee")],t:U.defence&&(U.defence.target||U.defence)}));}
         else{const AC=root.WHAttackCalc;if(AC)for(const s of ["A","B"])L[s]=AC.units(c.match[s],c.deps||{}).map(U=>({name:U.name,ps:AC.profiles(U),t:U.defence&&U.defence.target}));}
@@ -331,10 +338,11 @@ ${st.svMsg?`<p class="src" aria-live="polite">${esc(st.svMsg)}</p>`:""}<p class=
       if(sb)st.steps=sb.keys(game);
       const setSteps=list=>{if(sb)sb.setKeys(game,list);else st.steps=list;};
       const ex=extrasText(game,sb);
+      const Lx=lists(c);
       const n=needs(game,st.f),mark={h:n.hit==null?2:n.hit,w:n.wound,s:n.save};
       const cell=st.cell||mark;
       const R=computeOwn(game,st.f,c.deps);
-      const Lx=lists(c),own=Lx[st.pick.side]||[],opp=Lx[st.pick.side==="A"?"B":"A"]||[];
+      const own=Lx[st.pick.side]||[],opp=Lx[st.pick.side==="A"?"B":"A"]||[];
       const wOpts=own.flatMap((u,i)=>u.ps.map((p,j)=>[i+":"+j,u.name+" — "+p.name+(p.melee?" (melee)":"")]));
       const picker=own.length&&opp.length?`<fieldset class="whatif ot-pick"><legend>Fill from the loaded lists</legend><div class="ot-form">
 <label>Attacking army<select data-p="side">${["A","B"].map(s=>`<option value="${s}"${st.pick.side===s?" selected":""}>Army ${s}${c.names&&c.names[s]?": "+esc(c.names[s]):""}</option>`).join("")}</select></label>
@@ -357,7 +365,7 @@ ${game==="aos"&&MAGIC()?`<details><summary><b>Casting and chanting</b>: spells a
       const clr=el.querySelector('[data-k="clear"]');if(clr)clr.addEventListener("click",()=>{setSteps([]);draw();});
       if(sv&&M){
         el.querySelectorAll("[data-pin-use]").forEach(b=>b.addEventListener("click",()=>{const it=sv.get(b.dataset.pinUse);if(!it)return;
-          st.f={...st.f,...it.data};st.left=null;st.cell=null;st.names[it.kind==="target"?"tgt":"att"]=it.label;st.svMsg=(it.kind==="target"?"Target":"Attack")+" filled in from "+it.label+".";draw();}));
+          st.fromRoster=false;st.f={...st.f,...it.data};st.left=null;st.cell=null;st.names[it.kind==="target"?"tgt":"att"]=it.label;st.svMsg=(it.kind==="target"?"Target":"Attack")+" filled in from "+it.label+".";draw();}));
         el.querySelectorAll("[data-pin-del]").forEach(b=>b.addEventListener("click",()=>{sv.remove(b.dataset.pinDel);st.svMsg="";draw();}));
         el.querySelectorAll('button[data-sv]').forEach(b=>b.addEventListener("click",()=>{
           const kind=b.dataset.sv==="tgt"?"target":"attacker",typed=(el.querySelector('[data-sv="name"]')||{}).value||"";
@@ -365,14 +373,14 @@ ${game==="aos"&&MAGIC()?`<details><summary><b>Casting and chanting</b>: spells a
           const it=sv.add(game,kind,label,st.f);st.svMsg=it?"Saved "+(kind==="target"?"target":"attack")+" "+it.label+".":"Could not save in this browser.";draw();}));
       }
       el.querySelectorAll("[data-c]").forEach(b=>b.addEventListener("click",()=>{const [h,w,s]=b.dataset.c.split(",").map(Number);st.cell={h,w,s};draw();}));
-      el.querySelectorAll("[data-f]").forEach(i=>i.addEventListener("change",()=>{const k=i.dataset.f;st.f[k]=i.type==="checkbox"?i.checked:i.value;st.cell=null;draw();}));
+      el.querySelectorAll("[data-f]").forEach(i=>i.addEventListener("change",()=>{const k=i.dataset.f;st.fromRoster=false;st.f[k]=i.type==="checkbox"?i.checked:i.value;st.cell=null;draw();}));
       el.querySelectorAll("select[data-p]").forEach(s=>s.addEventListener("change",()=>{st.pick[s.dataset.p]=s.value;if(s.dataset.p==="side"){st.pick.w="";st.pick.t="";}draw();}));
       const fill=el.querySelector('[data-p="fill"]');
       if(fill)fill.addEventListener("click",()=>{
         if(!st.pick.w||st.pick.t==="")return;
         const [i,j]=st.pick.w.split(":").map(Number),u=own[i],p=u&&u.ps[j],t=opp[+st.pick.t];if(!p||!t)return;
         const X=fromLists(game,p,p.max||1,t.t);
-        st.f={...DEFAULTS[game],...X.fields};st.left=X.left;st.cell=null;st.names={att:u.name+" — "+p.name,tgt:t.name};draw();
+        st.fromRoster=true;st.f={...DEFAULTS[game],...X.fields};st.left=X.left;st.cell=null;st.names={att:u.name+" — "+p.name,tgt:t.name};draw();
       });
     }
     return {draw};

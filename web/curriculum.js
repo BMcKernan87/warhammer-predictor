@@ -88,7 +88,7 @@
       const skills = new Set(m.skills.map(lc));
       const i = items.findIndex(q => !q.focus && !q.variant && skills.has(lc(q.skill)));
       const q = items[i];
-      const first = q && attempts.filter(a => a.id === q.id && a.source === "drill" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at)[0];
+      const first = q && attempts.filter(a => a.id === q.id && a.source === "drill" && typeof a.ok === "boolean" && !(a.dispute && a.dispute.status === "open")).sort((a, b) => a.at - b.at)[0];
       return {module: m, index: i, result: !q ? "unavailable" : !first ? "open" : first.ok ? "right" : "missed"};
     });
   }

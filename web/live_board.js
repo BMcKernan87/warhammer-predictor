@@ -8,7 +8,7 @@
  * heuristic (every factor is shown), not a prediction. Exposes WHLive. */
 (function (root) {
   "use strict";
-  const VERSION = "live-board-3";
+  const VERSION = "live-board-4";
   const CONTROL = 3;          // a marker is contested from within 3" in both games
   const KEY = "wh-live-v1";
   const W = {take: 4, deny: 2, leave: 4, damage: 5, clear: 3, keep: 6, arrive: 3, exposed: 2};
@@ -176,10 +176,12 @@
         add("keep", U, `Get ${U.name} out of ${here.by}'s reach`, `${here.by} can remove about ${pct(here.v)} of what is left of it next turn where it stands.`,
           [{label: `it is ${pct(U.points / total)} of your army`, pts: here.v * U.points / total * 10 * W.keep / 6 * guard}], {away: here.from});
     }
-    // 4. reserves
+    // 4. reserves: with an enemy group not on the map, or terrain that can't be read, no landing can be checked
+    const off = all.filter(u => u.side === foe && !u.gone && !u.pos && !u.reserve).map(u => u.name), blind = off.length ? `${off.slice(0, 3).join(", ")}${off.length > 3 ? ` and ${off.length - 3} more` : ""} ${off.length === 1 ? "is" : "are"} not placed on the map yet` : board.terrainError ? "the terrain blocks can't be read" : "";
     if (round >= 2) for (const U of mine.filter(u => u.reserve && u.oc > 0)) for (const m of marks) {
       if (m.holder === side) continue;
       const then = m[side] + U.oc; if (then <= m[foe]) continue;
+      if (blind) { blocked.push({id: U.id, unit: U.name, marker: m.name, near: null, blind}); continue; }
       const L = landing(board, g, m, foes); if (!L || !L.clear) { blocked.push({id: U.id, unit: U.name, marker: m.name, near: L ? r1(L.near) : null}); continue; }
       add("arrive", U, `Bring ${U.name} in near ${m.name}`, `${Number.isFinite(L.near) ? `The marked point is ${r1(L.near)}" from the middle of the nearest enemy group and has to be more than ${board.gap}" from every enemy model. The page doesn't know bases or how the groups are spread, so measure it at the table.` : `No enemy group is on the table near it. The page doesn't know this group's bases, so check at the table that it fits.`} Check how this unit is allowed to arrive.`,
         [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to: L.pos, landing: true});
@@ -354,7 +356,7 @@
       return `<h4>${esc(c.names[res.side])}, round ${res.round}: moves to look at first</h4>${res.mood.length ? `<p class="src">Because ${esc(res.mood[0])}.</p>` : ""}
         ${res.moves.length ? `<ol class="mc-list">${res.moves.map((m, i) => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details>
           ${m.reply ? replies(c, m, res.side) : `<button type="button" class="lnk" data-lv-reply="${i}">See their best reply</button>`}</li>`).join("")}</ol>` : '<p class="src">No move the page can name from these places. Place more groups, or check that the right player is to move.</p>'}
-        ${res.unseen && res.unseen.length ? `<p class="src">In range but out of sight, even after moving: ${res.unseen.slice(0, 6).map(u => `${esc(u.unit)} to ${esc(u.name)}`).join("; ")}${res.unseen.length > 6 ? `; and ${res.unseen.length - 6} more` : ""}.</p>` : ""}${res.blocked && res.blocked.length ? `<p class="src">No landing found: ${[...new Map(res.blocked.map(b => [b.marker, b])).values()].map(b => `within ${CONTROL}" of ${esc(b.marker)}, no place is more than ${table(c).gap}" from every enemy group${b.near != null ? ` (the best is ${b.near}")` : ""}`).join("; ")}.</p>` : ""}<p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
+        ${res.unseen && res.unseen.length ? `<p class="src">In range but out of sight, even after moving: ${res.unseen.slice(0, 6).map(u => `${esc(u.unit)} to ${esc(u.name)}`).join("; ")}${res.unseen.length > 6 ? `; and ${res.unseen.length - 6} more` : ""}.</p>` : ""}${res.blocked && res.blocked.length ? `<p class="src">No landing found: ${[...new Map(res.blocked.map(b => [b.marker, b])).values()].map(b => b.blind ? `near ${esc(b.marker)}, because ${esc(b.blind)}` : `within ${CONTROL}" of ${esc(b.marker)}, no place is more than ${table(c).gap}" from every enemy group${b.near != null ? ` (the best is ${b.near}")` : ""}`).join("; ")}.</p>` : ""}<p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
         <div class="tools"><button type="button" class="lnk" data-lv-copy>Copy this position as a question for Pip</button></div>`;
     }
     function draw() {

@@ -2010,3 +2010,34 @@ Batch 5 (items 40 to 50):
 - **Late loading** (`web/replay_loader.js`). The replay viewer (18 files) loads with the Games tab or a replay, the video tools (7 files) only when a transcript is studied. Records, plan checks and course replays
   still load with the page, because the coaching record needs them to read saved plans. Measured 2026-12-23 in headless Chromium at 400 px, no cache, 10 Mbit/s, 100 ms latency, CPU slowed 4 times, gzip,
   five alternating cold loads each: median time to the first usable drill on `#practice` went from 6.44 s to 6.15 s (151 to 128 scripts, 2,902 to 2,630 KB uncompressed). The saving is small; most of the wait is elsewhere.
+
+## Second burndown build merged (2026-12-23)
+
+The branch `codex/pip-burndown-50-to-1` held its own build of the same 50 items. Its work on items 1 to 18 went on top of ours and is taken over. For items 19 to 50
+both builds had a full screen for each item, so ours stays and only what the other handled and ours didn't was added. Nothing is shown twice.
+
+- **List reading.** `Mission:` and `Force disposition:` lines are read. A heading is recognised by its form (a total, limit, army or detachment line), so an expensive mistyped unit is reported whatever it
+  costs. A line of 950 points or more, or a `##` heading with points, that resembles no unit is taken as a title. Allies' names count as unit starts. A weapon variant can be chosen beside the list; the choice is written into the line.
+- **Prices and limits** (`web/army_rules.js`). A squad size without a price is unknown instead of taking the last price. An enhancement needs one whole-name match. Limits are applied only to 11th edition rules.
+- **Shared weapon profiles** (`WHCalc.profileAllowances`). Two profiles of one weapon share its uses in the AoS planner too, as in the 40K attack calculator. Over the limit there is no result.
+- **Replaced weapons** (`urLoadout`) are worked out by equipment slot, longest weapon name first, so a rifle swap doesn't also take the heavy rifle.
+  A gun that fits in two places takes the one the list hasn't accounted for, a shield counts as a swap, and "1 other Veteran is equipped with" is one model. The branch's version missed swaps in
+  the compiled rules, where option items run together ("1 fusion pistol1 neuro disruptor"); that is fixed here.
+- **Checked on real lists.** Old and new code read the same 159 lists (2,054 units). Prices and unread lines are identical. Ten lists have a corrected squad size (Eradicators 5 to 3, Decimus Kill Team 23 to 10),
+  and the weapon counts that changed were read against their datasheets (Sanctifiers' flamers 7 to 1, Warp Spiders' death spinners 1 to 4). Squad sizes are still misread for a few exports that name each
+  special-weapon model on its own line (Kabalite Warriors read as 6).
+- **Import.** When a pasted detachment or mission differs from setup, both values are shown at the list with "Use pasted values" and "Keep current settings". Kept settings hold until those header lines
+  change, and the pasted header lines are left out of the prompt so it can't contradict setup.
+- **Saved lists** have a name you give, "Save as new" and "Update".
+- **Collection.** Imports are previewed as changes before they replace anything. An empty collection still limits the builder. "3 units of 5 models" is read.
+- **Version you train with** (`profile.activeVersion`). Loading an older version of the army you train switches to it. Today, the table view, new games and experiments follow. Practice patterns still
+  use all versions of the army.
+- **What clears a miss.** Only a first right answer on a position the record knows was new settles a miss, a follow-up or a replay lesson. History shows answers from before that was recorded as "not known if new".
+- **Practice for a game** also needs the same game system, the whole faction name (Space Marines no longer passes for Chaos Space Marines), the practice opponent's own list and detachment, and every line read.
+- **Live board.** No reserve landing is offered while an enemy group is not on the map or the marked terrain can't be read. A firing place is never inside a block, and the distance walked to it is the real one (`live-board-4`).
+- **Forecast picks** can be a draw when that is likeliest, and the draw chance is shown. `walkforward.favourite_bands` writes each band's average forecast (`mean_pred`); the page shows it once the data is rebuilt.
+- **Grading by the assistant** gets the whole record without its title and source, refuses when it doesn't fit instead of cutting it off, and stops if another record is chosen meanwhile.
+- **Backups.** A replay backup whose map id already names a different correction here is refused before anything changes.
+- **Smaller.** An unfinished question reopens on its side. Review offers "Study this replay". The game's plan shows without a bookmark. The page behind the paste dialog is out of reach of screen readers while it is open.
+
+Left out: its separate trade panel, next-step panel, review page, table board, replay loader and grading menu, which do the same jobs as ours. Prompt version `pip-tactical-24`.

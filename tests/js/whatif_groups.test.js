@@ -9,7 +9,7 @@ const C = require("../../web/calc.js"), R = require("../../web/rules_in_play.js"
 const X = require("./fixtures/ab_roster.js");
 const run = (src, env) => vm.runInNewContext(src, env);
 function context() {
-  const env = {GAME:"40k", WHArmyRules:require("../../web/army_rules.js"), WHArmyBreakdown:AB, WHRulesInPlay:R, urLoadout:X.loadout,
+  const env = {WHArmyRules:require("../../web/army_rules.js"), GAME:"40k", WHArmyBreakdown:AB, WHRulesInPlay:R, urLoadout:X.loadout,
     pct:p=>Math.round(p*100)+"%", esc:x=>String(x).replaceAll("<","&lt;"),
     RS:{a:{detachments:[{name:"Original",dp:3},{name:"Court",dp:2},{name:"Hand",dp:1}],
         enhancements:[{name:"Tools",text:"Gunline unit only. Test.",cost:15,detachment:"Hand"}]}},
@@ -42,7 +42,7 @@ test("leader-first text and both group prices survive attachment order",()=>{
 });
 test("same units with changed detachments use variant DP and matched upgrade",()=>{
   const e=context();
-  e.urPoints=(u,n,x)=>x.pts||100;e.norm=x=>x.toLowerCase();
+  run(web("unitreview.js"),e);e.norm=x=>x.toLowerCase();
   run(html.slice(html.indexOf("const BATTLE_SIZES ="),html.indexOf("function listCheckHtml")),e);
   const m={found:[{unit:X.gunline,models:5,pts:115,enh:"Tools"}],dets:["Court","Hand"]};
   e.MATCH.a=m;

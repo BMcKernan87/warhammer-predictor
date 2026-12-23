@@ -109,3 +109,10 @@ test("Prepare's battle card links the playbook to the next game", () => {
   assert.match(q("[data-prep-gamelink]").textContent, /Linked to your next game/);
   assert.match(q("[data-prep-msg]").textContent, /Linked to your game on/);
 });
+
+test("Two saves inside a single clock tick still produce distinct playbook revisions",()=>{
+  const s=W.create({storage:mem(),now:()=>1000}); s.init();
+  const before=s.savePlaybook({game:"40k",opponent:"Orks",plan:"Hold"});
+  const after=s.savePlaybook({...before,plan:"Move"});
+  assert.ok(after.updated>before.updated);
+});

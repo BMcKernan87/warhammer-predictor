@@ -73,3 +73,20 @@ test("focus puts mistakes first, then emphasised skills, and feeds the record's 
   assert.equal(items[r[0].index].skill, "Scoring");
   assert.match(r[0].reason, /^Repeated mistake · Scoring\. Two or more wrong answers/);
 });
+
+test("unknown exposure stays visible without producing new-position evidence or clearing the follow-up", () => {
+  const K=require("../../web/curriculum.js");
+  const mem=new Map(), S=W.create({storage:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)}});
+  S.init();
+  const g=S.saveGame({game:"40k"});S.bookmark(g.id,{did:"Held",skill:"Scoring"});
+  for(let i=0;i<3;i++) S.addAttempt({id:"a"+i,at:t0+i*D,game:"40k",source:"drill",skill:"Scoring",ok:true});
+  const rows=S.attempts("40k"), profile=P.profile(rows)[0];
+  assert.equal(profile.unknown,3);assert.equal(profile.firstNew,0);
+  assert.ok(!ids(profile).includes("holding"));
+  assert.equal(S.progress("40k").skills[0].unknownOk,3);
+  assert.equal(S.progress("40k").skills[0].newN,0);
+  assert.equal(S.assignments("40k")[0].done,null);
+  assert.equal(K.evidence(K.COURSES["40k"][0],rows).state,"practised");
+  assert.equal(K.evidence(K.COURSES["40k"][0],rows.map(a=>({...a,seen:"familiar"}))).types,0);
+  assert.ok(ids(P.profile(rows.map(a=>({...a,seen:"new"})))[0]).includes("holding"));
+});
