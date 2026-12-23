@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   const q = id => document.getElementById(id);
-  const modes = {today:"Today",plans:"Opponents and plans",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
+  const modes = {today:"Today",plans:"Prepare",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
   const safe = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const opt = (id,label,current) => `<option value="${safe(id)}"${id===current?" selected":""}>${safe(label)}</option>`;
   const best = (list,score) => list.slice().sort((a,b)=>score(b)-score(a))[0];
@@ -73,6 +73,17 @@
         abilities:g.members.flatMap(e=>(e.unit.abilities||[]).map(a=>({...a,source:e.unit.name})))};
     });
   }
+  /* Each view of this page has its own address, so the URL, the selected tab and what is shown agree (burndown 20).
+   * #review shows Today at "After a game". */
+  const HASH={"":"#predict",today:"#today",learn:"#armies",plans:"#prepare",prepare:"#matchup",practice:"#practice"};
+  const modeAt=hash=>hash==="#review"?"today":Object.keys(HASH).find(k=>k&&HASH[k]===hash)||"";
+  let landed="";
+  function address(){
+    const want=HASH[mode];
+    if(location.hash===want||mode==="today"&&location.hash==="#review"||!mode&&!location.hash)return;
+    landed=want;location.hash=want;
+  }
+  const arrived=hash=>{const was=landed===hash;if(was)landed="";return was;};
   const stored=new Map(), plans=new Map(), undo=new Map();
   let mode="",ready=false,rendered="",deliveryKey="",lastSetup="";
   const keyFor=side=>GAME+":"+side;
@@ -132,8 +143,10 @@
     root.WHCompact?.set?.(side,{n,type,ptLabel,warnings,faction:f,key:GAME+":"+f+"|"+text.length});
     return {n,type,ptLabel,warnings,review};
   }
-  async function loadBuild(side,revert){
-    const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===q("pip-load-"+side).querySelector("select").value);
+  // load one comparison build by id; Undo on the army card brings the earlier list back
+  const loadPreset=(side,id)=>loadBuild(side,false,id);
+  async function loadBuild(side,revert,id){
+    const key=keyFor(side),s=state(),item=revert?undo.get(key):root.WHBuilds.find(b=>b.id===(id||q("pip-load-"+side).querySelector("select").value));
     if(!item||item.faction!==s["f"+side]||GAME!=="40k"||s.benchmark)return;
     if(!revert)undo.set(key,{text:s["l"+side],attach:ATTACH[side],dets:s["d"+side].split(" + "),res:s["r"+side],limit:s["pl"+side],faction:item.faction});
     else undo.delete(key);
@@ -161,13 +174,77 @@
     if(ability)return `<details><summary>${safe(ability.source)} · ${safe(ability.name||"Rule")}</summary><p>${safe(ability.text)}</p></details>`;
     return `<span class="src">Timing unresolved · check the unit rules</span>`;
   }
+  // Saved armies and their versions, above the army book: opening one never touches the other side (burndown 21).
+  function armies(el,c){
+    const S=root.WHRecord;
+    if(!S?.armies)return;
+    const box=document.createElement("div"),all=c.benchmark?[]:S.armies(c.game),act=S.active(c.game),now=c.army;
+    box.className="pip-card pip-armies";
+    const name=a=>a.name===a.faction?a.name:a.name+" · "+a.faction;
+    const on=now&&all.find(a=>a.id===now.id),type=q("pip-roster-"+c.k)?.querySelector("b")?.textContent||"";
+    box.innerHTML=`<p>${on?`Training army on screen · <b>${safe(name(on))}</b> v${now.v}`:`On screen for your side · <b>${safe(c.ownName||"no army")}</b>${c.own.length?` · ${type==="Example"?"the page’s sample, not saved":"not saved as your army"}`:" · no list"}`}
+      <br><span class="src">Opponent on screen · ${safe(c.enemy.length?c.enemyName+" (Army "+c.opp.toUpperCase()+")":"none")}</span></p>
+      ${all.length?`<div class="tools"><label>My saved armies<select data-army-pick>${all.flatMap(a=>a.versions.slice().reverse().map(v=>opt(a.id+"|"+v.v,name(a)+" · v"+v.v+(v.detachments?" · "+v.detachments:""),on?now.id+"|"+now.v:act?act.id+"|"+act.versions.at(-1).v:""))).join("")}</select></label>
+      <button type="button" class="go sm" data-army-open>Open its lessons</button></div>`:`<p class="src">No army saved for this game yet.</p>`}
+      ${!on&&c.own.length&&!c.benchmark?`<button type="button" class="lnk" data-army-save>Save the list on screen as my army</button>`:""}`;
+    el.append(box);
+    box.querySelector("[data-army-open]")?.addEventListener("click",async()=>{
+      const [id,v]=box.querySelector("[data-army-pick]").value.split("|"),a=all.find(x=>x.id===id),row=a?.versions.find(x=>x.v===+v);
+      if(!row)return;
+      S.setActive(c.game,id);await loadArmy(c.k,{...a,versions:[row]});
+      q("pip-title").focus({preventScroll:true});
+    });
+    box.querySelector("[data-army-save]")?.addEventListener("click",()=>{
+      const s=c.setup,a=S.saveArmy({game:c.game,faction:s["f"+c.k],detachments:s["d"+c.k],text:s["l"+c.k]});
+      if(a)useArmy(c.k,a.id,a.versions.at(-1).v);
+    });
+  }
+  // Prepare opens on the two armies on the table; practice opponents and saved plans come after (burndown 22).
+  function pairing(el,c){
+    if(c.benchmark)return;
+    if(!c.enemy.length||!c.own.length){
+      el.innerHTML=`<p class="pip-note">${c.own.length?"No opponent on the table yet.":"No list for your side yet."} Pick a practice opponent below, or <button type="button" class="lnk" data-pip="close">add a list in setup</button>.</p>`;return;}
+    const threat=rankedThreat(c.enemy),anchor=best(c.own.filter(available),u=>u.oc||0),name=c.game==="aos"?aosPlan(c.setup.lay):primaryFor(c.setup["m"+c.k],c.setup["m"+c.opp]);
+    el.innerHTML=`<div class="pip-card pip-pair"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3>
+      <p>${name?`<b>${safe(name)}</b> · `:""}${threat?`biggest threat ${safe(threat.name)}`:"threat unresolved"}${anchor?` · your marker holder ${safe(anchor.name)}`:""}${c.setup.ft?` · Army ${safe(c.setup.ft)} goes first`:""}</p>
+      <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button></div></div>
+      <h3 class="pip-other">Practice opponents and saved plans</h3>`;
+  }
+  // The opening screen's one next step (burndown 19)
+  function nextStep(s,a,b){
+    const N=root.WHNextStep,el=q("pip-next"),S=root.WHRecord;
+    if(!N||!el)return;
+    el.hidden=!!s.benchmark||!!mode;
+    if(el.hidden)return;
+    const act=S?.active?.(GAME),k=q("pip-side").value.toLowerCase(),other=k==="a"?"b":"a",R={a,b};
+    let rows=[];try{rows=reviewRows();}catch(_){}
+    const pick=N.choose({sample:["a","b"].every(x=>!s["l"+x].trim()||R[x].type==="Example")&&R[k].type==="Example",
+      issues:rows.reduce((t,r)=>t+root.WHRosterReview.count(r),0),own:R[k].n?s["f"+k]:"",enemy:R[other].n?s["f"+other]:"",
+      army:act?{name:act.name,v:act.versions.at(-1)?.v}:null,drill:N.drill.get(store(),GAME),
+      games:S?.games?.(GAME)||[],followUps:(S?.assignments?.(GAME)||[]).filter(x=>!x.done),today:S?.today?.()||""});
+    const html=N.html(pick);
+    if(el.dataset.last!==html){el.innerHTML=html;el.dataset.last=html;el.dataset.id=pick.open?.id||"";}
+  }
+  const store=()=>{try{return root.localStorage;}catch(_){return null;}};
+  function takeStep(key){
+    const side=q("pip-side").value.toLowerCase();
+    if(key==="paste"){root.WHCompact?.open?.(side);const box=q("l"+side);box.scrollIntoView?.({block:"center"});box.focus({preventScroll:true});box.select?.();}
+    else if(key==="ask"){q("go").scrollIntoView?.({block:"center"});q("go").focus({preventScroll:true});}
+    else if(key==="issues"){const r=q("roster-review"),d=r.querySelector("details");if(d)d.open=true;r.scrollIntoView?.({block:"start"});(r.querySelector("button")||r).focus?.({preventScroll:true});}
+    else if(key==="drill")start(q("pip-next").dataset.id);
+    else if(key==="game")location.hash="#review";
+    else open(key==="sample"||key==="matchup"?"prepare":"today");
+  }
   function learn(el,c){
+    armies(el,c);
+    if(!c.own.length){el.insertAdjacentHTML("beforeend",'<p class="note">Add a matched list for this side in setup, or open a saved army.</p>');return;}
+    el=el.appendChild(document.createElement("div"));
     const aos=c.game==="aos",units=c.own;
     const planKey=keyFor(c.k),sig=JSON.stringify([c.ownName,c.setup["l"+c.k],units.map(u=>u.name),c.benchmark]);
     if(plans.get(planKey)?.sig!==sig)plans.set(planKey,{sig,...arrange(units,aos)});
-    const plan=plans.get(planKey),top=best(units,u=>u.outputShare||0);
+    const plan=plans.get(planKey),lead=best(units,u=>u.outputShare||0);
     const strength=c.profile?.rangedShare;
-    el.innerHTML=`<p class="pip-note">${safe(c.ownName)} · ${units.length} independent groups. ${strength==null?"":`Shooting supplies ${Math.round(strength*100)}% of measured output across the reference targets. `}${top?.outputShare>0?`${safe(top.name)} supplies ${Math.round(top.outputShare*100)}% of total output. Plan for losing it.`:""}</p>
+    el.innerHTML=`<p class="pip-note">${safe(c.ownName)} · ${units.length} independent groups. ${strength==null?"":`Shooting supplies ${Math.round(strength*100)}% of measured output across the reference targets. `}${lead?.outputShare>0?`${safe(lead.name)} supplies ${Math.round(lead.outputShare*100)}% of total output. Plan for losing it.`:""}</p>
     <details id="pip-book-box" open><summary>Army book · themes, lessons and my notes</summary><div id="pip-book"></div></details>
     <h3>Staff the next scoring check</h3>
     <p class="note">These are suggested jobs. Move a job, assign a different group or mark a loss to see who can take over. Only units free from other assignments count as backups. Check positioning, timing and actual eligibility at the table.</p>
@@ -296,7 +373,7 @@
     if(GAME!==game)await setGame(game);
     if(GAME!==game || location.hash!=="#games" || state().benchmark)return;
     requestedTable=game;
-    location.hash="#predict";
+    landed="#today";location.hash="#today";
   }
   function route(view){
     if(!ready)return;
@@ -323,7 +400,7 @@
       return;
     }
     if(view==="tactics")refresh();
-    if(view==="predict"&&mode){mode="";rendered="";refresh();}
+    if(view==="predict"&&mode!==modeAt(location.hash)){mode=modeAt(location.hash);rendered="";refresh();}
   }
   function showSession(s,key){
     q("pip-setup").hidden=!!mode;
@@ -335,11 +412,15 @@
     const c=context(s),el=q("pip-session");
     el.onchange=null;el.replaceChildren();
     q("pip-title").textContent=modes[mode]+" · "+c.ownName;
-    if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
+    if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans"&&mode!=="learn")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy});
-    else if(mode==="plans")root.WHPrep?.render(el,c,{start,loadArmy,open});
+    else if(mode==="plans"){
+      const pair=document.createElement("div"),library=document.createElement("div");
+      pair.id="pip-pair";el.append(pair,library);
+      pairing(pair,c);root.WHPrep?.render(library,c,{start,loadArmy,open});
+    }
     else {root.WHPractice.render(el,c,requestedTest);requestedTest=null;}
     rendered=key+mode;
   }
@@ -347,7 +428,7 @@
     if(!ready||!IDX||!D||!RS.a&&!RS.b)return;
     const s=state(),side=q("pip-side"),k=side.value.toLowerCase();
     const key=JSON.stringify([GAME,s,ATTACH,side.value,!!deck(),MATCH.a.found.length,MATCH.b.found.length]);
-    if(lastSetup&&lastSetup!==GAME){mode="";rendered="";}
+    if(lastSetup&&lastSetup!==GAME){mode=modeAt(location.hash);rendered="";}
     lastSetup=GAME;
     side.options[0].textContent="A · "+s.fa;side.options[1].textContent="B · "+s.fb;
     const a=roster("a",s),b=roster("b",s),ours=k==="a"?a:b;
@@ -356,6 +437,7 @@
       s.benchmark?"Rules-only benchmark":"",ours.review.length?"Check supplied costs":"",ours.warnings.length?"Review list checks":""].filter(Boolean).join(" · ");
     q("pip-start").hidden=false;
     rulesCards(s);
+    nextStep(s,a,b);
     root.WHFieldContext?.renderDetachment(s,key);
     showSession(s,key);
     if(location.hash==="#tactics"&&deliveryKey!==key){
@@ -363,7 +445,7 @@
     }
   }
   // Today hands over one exercise by id, or loads the saved army into a side.
-  function start(id){requestedTest="id:"+id;mode="practice";rendered="";refresh();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
+  function start(id){requestedTest="id:"+id;mode="practice";rendered="";refresh();address();q("pip-title").focus({preventScroll:true});q("pip-start").scrollIntoView?.({block:"start"});}
   async function loadArmy(side,army){
     const v=army?.versions?.[army.versions.length-1];
     if(!v||state().benchmark)return;
@@ -377,6 +459,10 @@
     rendered="";await refreshMatches();render();refresh();
   }
   async function open(action){
+    if(action==="swap"){
+      q("pip-side").value=q("pip-side").value==="A"?"B":"A";
+      action="plans";
+    }
     if(action==="flip"){
       q("pip-side").value=q("pip-side").value==="A"?"B":"A";
       action="prepare";
@@ -385,7 +471,7 @@
       clearTimeout(mt);await refreshMatches();render();
     }
     mode=modes[action]?action:"";
-    refresh();
+    refresh();address();
     if(action==="build")wiOpen(q("pip-side").value.toLowerCase());
     else if(action==="moves"){q("mc-wrap").open=true;q("mc-wrap").scrollIntoView?.({block:"start"});}
     else if(mode)q("pip-title").focus({preventScroll:true});
@@ -398,17 +484,18 @@
       const focus=e.target.closest("[data-practice-target]")?.dataset.practiceTarget;
       if(!focus||state().benchmark||!Object.hasOwn(root.WHReasoning?.axes||{},focus))return;
       requestedTest=focus;
-      location.hash="#predict";
+      landed="#practice";location.hash="#practice";
     });
     q("pip-side").addEventListener("change",refresh);
     q("v-predict").addEventListener("click",e=>{
       const b=e.target.closest("button,a");if(!b)return;
+      if(b.dataset.next)takeStep(b.dataset.next);
       if(b.dataset.pip)open(b.dataset.pip);
       if(b.dataset.load||b.dataset.undo)loadBuild(b.dataset.load||b.dataset.undo,!!b.dataset.undo);
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,useArmy,route,refresh,arrange,assess,groupUnits,job,context,open,openTable};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,groupUnits,job,context,open,openTable,arrived,loadPreset};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

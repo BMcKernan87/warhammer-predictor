@@ -605,5 +605,6 @@ function initWhatIf() {
   $("#wi-ask").addEventListener("click", wiAsk);
   side.addEventListener("change",wiRefresh);
   el.addEventListener("toggle",()=>{if(el.open)wiRefresh();});
+  if(typeof WHPairedTest!=="undefined")WHPairedTest.init();
   wiRefresh();
 }

@@ -61,8 +61,22 @@
       }
       memo.set(key, best); return best;
     }
+    /* The nearest place within r of a goal that a group can stand on: {pos, d: the way walked, at: how far from the goal}, or null.
+     * Tries the straight line first, then rings round the goal. */
+    function reach(from, goal, r, walks) {
+      const key = ["r", from, goal, r, walks].join("|"); if (memo.has(key)) return memo.get(key);
+      const turn = Math.atan2(from[1] - goal[1], from[0] - goal[0]); let best = null;
+      for (const k of [1, .66, .33, 0]) for (let i = 0; i < (k ? 24 : 1); i++) {
+        const a = turn + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12, p = [goal[0] + r * k * Math.cos(a), goal[1] + r * k * Math.sin(a)];
+        if (p[0] < MARGIN || p[1] < MARGIN || p[0] > width - MARGIN || p[1] > height - MARGIN || blocks.some(w => holds(w, p, walks ? 0 : MARGIN))) continue;
+        if (best && dist(from, p) >= best.d - eps) continue;
+        const d = walk(from, p, walks); if (!best || d < best.d - eps) best = {pos: p, d, at: dist(p, goal)};
+      }
+      if (best && !Number.isFinite(best.d)) best = null;
+      memo.set(key, best); return best;
+    }
     const inside = p => blocks.some(w => holds(w, p, MARGIN));
-    return {blocks, sees, path, walk, firing, inside, along: (route, budget) => paths().advance(route, Math.max(0, budget))};
+    return {blocks, sees, path, walk, firing, reach, inside, along: (route, budget) => paths().advance(route, Math.max(0, budget))};
   }
   const api = {make, parse, crosses, holds};
   if (node) module.exports = api; else root.WHLiveGround = api;

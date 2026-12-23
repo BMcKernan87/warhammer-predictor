@@ -156,7 +156,7 @@ async function run(late){
       await new Promise(ok=>w.setTimeout(ok,10));
       q('#player-log [data-practice-target="counterplay"]').click();
       await new Promise(ok=>w.setTimeout(ok,10));
-      assert.equal(w.location.hash,"#predict");
+      assert.equal(w.location.hash,"#practice");
       assert.equal(q("#pip-stage").hidden,false);
       assert.match(q(".pip-drill h3").textContent,/One response across two lanes/);
       assert.equal(q(".pip-feedback"),null);

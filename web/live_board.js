@@ -8,11 +8,12 @@
  * heuristic (every factor is shown), not a prediction. Exposes WHLive. */
 (function (root) {
   "use strict";
-  const VERSION = "live-board-2";
+  const VERSION = "live-board-3";
   const CONTROL = 3;          // a marker is contested from within 3" in both games
   const KEY = "wh-live-v1";
   const W = {take: 4, deny: 2, leave: 4, damage: 5, clear: 3, keep: 6, arrive: 3, exposed: 2};
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const on = (p, m) => dist(p, m) <= CONTROL + 1e-6;   // within control range of a marker
   const pct = v => Math.round(v * 100) + "%", r1 = v => Math.round(v * 10) / 10;
   const other = s => s === "A" ? "B" : "A";
   const LG = () => typeof module !== "undefined" && module.exports ? require("./live_ground.js") : root.WHLiveGround;
@@ -46,15 +47,14 @@
       dice: game === "aos" && x.U.traits && x.U.traits.chargeDice === 3 ? 3 : 2,
       pos: st && st.where === "table" && Array.isArray(st.pos) ? st.pos : null, reserve: !!(st && st.where === "reserve"), gone: left <= 0};
   }
-  // expected share of what is left of T that one activation of U removes
-  // (shooting: only the weapons that reach that far after a normal move)
+  // expected share of what is left of T that one activation of U removes, fired from d inches away (only weapons that reach that far)
   function hit(E, U, T, how, d = 0) {
-    const v = E.volley(U.x, T.x, how === "ranged" ? Math.max(0, d - (U.move || 0)) : 0)[how];
+    const v = E.volley(U.x, T.x, how === "ranged" ? d : 0)[how];
     return T.body > 0 ? Math.max(0, Math.min(1, v * U.guns / T.body)) : 0;
   }
   function control(markers, units) {
     return markers.map(m => {
-      const near = s => units.filter(u => u.side === s && u.pos && !u.gone && dist(u.pos, m.pos) <= CONTROL + 1e-9);
+      const near = s => units.filter(u => u.side === s && u.pos && !u.gone && on(u.pos, m.pos));
       const sum = s => Math.round(near(s).reduce((t, u) => t + u.oc, 0) * 10) / 10, A = sum("A"), B = sum("B");
       return {...m, A, B, holder: A === B ? null : A > B ? "A" : "B", near: {A: near("A"), B: near("B")}};
     });
@@ -65,7 +65,7 @@
     let best = null;
     for (const T of foes) {
       if (T.move == null) continue;
-      const {d, seen} = aim(g, T, p), shoot = seen && T.range && d <= T.move + T.range ? hit(E, T, U, "ranged", d) : 0;
+      const {d, seen} = aim(g, T, p), shoot = seen && T.range && d <= T.move + T.range ? hit(E, T, U, "ranged", Math.max(0, d - T.move)) : 0;
       const pc = pCharge(chargeNeed((g ? g.walk(T.pos, p, T.walks) : dist(T.pos, p)) - T.move, game, er), T.dice), fight = pc * hit(E, T, U, "melee"), v = Math.max(shoot, fight);
       if (v > 0 && (!best || v > best.v)) best = {v, by: T.name, from: T.pos};
     }
@@ -74,6 +74,48 @@
   // 40K charge odds elsewhere on the page use the full gap; AoS ends within 1/2"
   const chargeNeed = (gap, game, er) => Math.max(0, Math.ceil((game === "aos" ? gap - er : gap) - 1e-9));
 
+  /* Where U stops to control a marker: the nearest place within 3" of it that it can walk to. {pos, d: inches moved}. */
+  function stand(g, U, m) {
+    if (g) return g.reach(U.pos, m.pos, CONTROL, U.walks);
+    const d = dist(U.pos, m.pos), k = CONTROL / d;
+    return {pos: U.pos.map((v, i) => m.pos[i] + (v - m.pos[i]) * k), d: d - CONTROL};
+  }
+  /* The places U could shoot T from, each {pos, d: inches to T, moved}: where it stands, one step for each weapon range that needs
+   * it, and (with terrain) the best place that sees it. Only places it can walk to with a clear line. */
+  function spots(g, U, T, game) {
+    const d = dist(U.pos, T.pos), out = !g || g.sees(U.pos, T.pos) ? [{pos: U.pos, d, moved: 0}] : [], move = U.move || 0;
+    const ws = game === "aos" ? U.x.U.weapons : U.x.U.weapons.flatMap(w => w.list);
+    for (const r of new Set(ws.filter(w => !w.melee).flatMap(w => w.range ? [w.range, w.range / 2] : []))) {
+      const need = d - r; if (need <= 1e-6 || need > move + 1e-6) continue;
+      const pos = U.pos.map((v, i) => v + (T.pos[i] - v) * need / d);
+      if (!g || !g.inside(pos) && g.sees(pos, T.pos) && g.walk(U.pos, pos, U.walks) <= move + 1e-6) out.push({pos, d: r, moved: need});
+    }
+    const f = g && move ? g.firing(U.pos, T.pos, move, U.walks) : null;
+    if (f && f.moved) out.push({pos: f.pos, d: f.d, moved: g.walk(U.pos, f.pos, U.walks)});
+    return out;
+  }
+  /* The place to shoot T from: most damage, then the shortest move. stay: what it does without moving, null when it can't. */
+  function shot(E, g, U, T, game) {
+    let best = null, stay = null;
+    for (const s of spots(g, U, T, game)) {
+      const share = U.range && s.d <= U.range + 1e-6 ? hit(E, U, T, "ranged", s.d) : 0;
+      if (!s.moved) stay = share;
+      if (share > 0 && (!best || share > best.share + 1e-6 || share > best.share - 1e-6 && s.moved < best.moved)) best = {...s, share};
+    }
+    return best && {...best, stay};
+  }
+  /* A landing for reserves: the place within 3" of a marker furthest from every enemy group. {pos, near: inches to the closest enemy,
+   * clear: whether that is more than the gap}. Groups are single points, so clear still needs a measure from their closest model. */
+  function landing(board, g, m, foes) {
+    let best = null; const W0 = board.width || 999, H0 = board.height || 999;
+    for (let x = -CONTROL; x <= CONTROL; x += .5) for (let y = -CONTROL; y <= CONTROL; y += .5) {
+      const p = [m.pos[0] + x, m.pos[1] + y];
+      if (!on(p, m.pos) || p[0] < 1 || p[1] < 1 || p[0] > W0 - 1 || p[1] > H0 - 1 || g && g.inside(p)) continue;
+      const near = Math.min(Infinity, ...foes.map(T => dist(T.pos, p))), off = dist(p, m.pos);
+      if (!best || near > best.near + 1e-9 || Math.abs(near - best.near) < 1e-9 && off < best.off || near === best.near && off < best.off) best = {pos: p, near, off};
+    }
+    return best && {...best, clear: best.near > board.gap + 1e-9};
+  }
   /* How far U is from shooting at p: d = the distance once it has moved as close as it can while seeing p, plus its Move, so open
    * ground gives the plain distance. seen: false when no place within its Move sees p. */
   function aim(g, U, p) {
@@ -82,7 +124,7 @@
   }
   /* o: {game, E, units: {A: [engine units], B: [...]}, board: {markers: [{id, name, pos}], gap, er}, state} */
   function rank(o) {
-    const {game, E, board, state: S} = o, side = S.turn === "B" ? "B" : "A", foe = other(side), round = Math.max(1, Math.min(5, S.round || 1)), g = groundOf(board), unseen = [];
+    const {game, E, board, state: S} = o, side = S.turn === "B" ? "B" : "A", foe = other(side), round = Math.max(1, Math.min(5, S.round || 1)), g = groundOf(board), unseen = [], blocked = [];
     const all = ["A", "B"].flatMap(s => o.units[s].map((x, i) => ({...unit({...x, i: i + 1}, s, S.units && S.units[s + (i + 1)], game), walks: !!g && walksThrough(x, game, board.dense)})));
     const way = (U, p) => g ? g.walk(U.pos, p, U.walks) : dist(U.pos, p), bends = (U, p) => way(U, p) > dist(U.pos, p) + .05 ? " round the terrain" : "";
     const mine = all.filter(u => u.side === side && !u.gone), foes = all.filter(u => u.side === foe && !u.gone && u.pos);
@@ -96,31 +138,38 @@
     };
     const run = game === "aos" ? "run" : "advance";
     for (const U of mine.filter(u => u.pos)) {
-      const standing = marks.find(m => dist(U.pos, m.pos) <= CONTROL), here = danger(E, U, U.pos, foes, game, board.er, g);
+      const standing = marks.find(m => on(U.pos, m.pos)), here = danger(E, U, U.pos, foes, game, board.er, g);
       const losing = standing && standing.holder === side && standing[side] - U.oc <= standing[foe];
       // 1. onto a marker
       if (U.oc > 0 && U.move) for (const m of marks) {
-        if (dist(U.pos, m.pos) <= CONTROL) continue; const d = way(U, m.pos) - CONTROL;
-        const p = d <= U.move ? 1 : pD6(d - U.move); if (p < .3) continue;
+        if (on(U.pos, m.pos)) continue; const spot = stand(g, U, m); if (!spot) continue; const d = spot.d;
+        const plain = d <= U.move + 1e-6, p = plain ? 1 : pD6(d - U.move); if (p < .3) continue;
         const now = m[side], then = now + U.oc; if (m.holder === side || then < m[foe]) continue;
         const takes = then > m[foe], f = [];
         f.push({label: takes ? `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}` : `contests ${m.name}: ${r1(then)} each`, pts: (takes ? W.take : W.deny) * p * push});
         if (m.holder === foe && takes) f.push({label: "the other side holds it now", pts: W.deny * p * push});
         if (losing) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
-        const at = danger(E, U, m.pos, foes, game, board.er, g); if (at) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it`, pts: -at.v * W.exposed * guard});
-        add("marker", U, `Move ${U.name} onto ${m.name}`, p === 1 ? `${r1(d)}" to reach it${bends(U, m.pos)} with a ${U.move}" move.` : `${r1(d)}" away${bends(U, m.pos)}: needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`, f, {to: m.pos, p});
+        const at = danger(E, U, spot.pos, foes, game, board.er, g); if (at) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it`, pts: -at.v * W.exposed * guard});
+        add("marker", U, `Move ${U.name} onto ${m.name}`, plain ? `It stops ${r1(d)}" from where it stands${bends(U, spot.pos)}, ${r1(dist(spot.pos, m.pos))}" from the marker, with a ${U.move}" move.` : `${r1(d)}" away${bends(U, m.pos)}: needs to ${run}, which gets there ${pct(p)} of the time, and then it can't normally shoot or charge.`, f, {to: spot.pos, p, ...(plain ? {} : {run: true})});
       }
       // 2. at an enemy group
       for (const T of foes) {
-        const look = aim(g, U, T.pos), d = look.d, far = way(U, T.pos), gap = far - (U.move || 0), can = U.range && d <= (U.move || 0) + U.range ? hit(E, U, T, "ranged", d) : 0, sh = look.seen ? can : 0;
-        if (can >= .15 && !look.seen) unseen.push({id: U.id, unit: U.name, target: T.id, name: T.name});
+        const S1 = shot(E, g, U, T, game), sh = S1 ? S1.share : 0, far = way(U, T.pos), gap = far - (U.move || 0), can = !S1 && g ? (shot(E, null, U, T, game) || {share: 0}).share : 0;
+        if (can >= .15) unseen.push({id: U.id, unit: U.name, target: T.id, name: T.name});
         const pc = U.move ? pCharge(chargeNeed(gap, game, board.er), U.dice) : 0, fi = pc * hit(E, U, T, "melee"), v = Math.max(sh, fi); if (v < .15) continue;
-        const shoot = sh >= fi, m = marks.find(k => dist(T.pos, k.pos) <= CONTROL), f = [];
+        const shoot = sh >= fi, m = marks.find(k => on(T.pos, k.pos)), f = [];
         f.push({label: `removes about ${pct(shoot ? sh : hit(E, U, T, "melee"))} of what is left${shoot ? "" : `, if the charge works (${pct(pc)})`}`, pts: v * W.damage});
         if (T.points) f.push({label: `${T.name} is ${T.points} points`, pts: v * T.points / 100});
         if (m && m.holder === foe && m[foe] - T.oc <= m[side]) f.push({label: `clearing it frees ${m.name}`, pts: v * W.clear * push});
         if (losing && !shoot) f.push({label: `gives up ${standing.name}`, pts: -W.leave * pc});
-        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, shoot ? `${r1(dist(U.pos, T.pos))}" away, with the weapons that reach that far after a ${U.move || 0}" move.${g ? look.stay ? " It has a clear line now." : " It has to move first to see it past the terrain." : ""}` : `${r1(far)}" away${bends(U, T.pos)}: a ${U.move}" move, then a charge${U.dice === 3 ? " on three dice" : ""} that works ${pct(pc)} of the time.`, f, {target: T.id, how: shoot ? "shoot" : "charge", share: shoot ? sh : hit(E, U, T, "melee"), p: shoot ? 1 : pc, near: shoot ? null : T.pos});
+        if (shoot && S1.moved) {
+          // stepping out: what it leaves, what it can now stand on, and the extra return fire (what is left of the target included)
+          if (losing && !on(S1.pos, standing.pos)) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
+          const back = foes.map(x => x === T ? {...x, guns: x.guns * (1 - sh)} : x), at = danger(E, U, S1.pos, back, game, board.er, g), was = danger(E, U, U.pos, back, game, board.er, g);
+          const extra = (at ? at.v : 0) - (was ? was.v : 0);
+          if (extra > .02) f.push({label: `${at.by} can then remove about ${pct(at.v)} of it there, against ${pct(was ? was.v : 0)} where it stands`, pts: -extra * W.exposed * guard});
+        }
+        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, shoot ? `${S1.moved ? `It moves ${r1(S1.moved)}" and shoots from ${r1(S1.d)}" away.` : `${r1(S1.d)}" away: it shoots from where it stands.`}${!S1.moved ? "" : S1.stay >= .15 ? ` Without moving it removes about ${pct(S1.stay)}.` : S1.stay == null ? " It can't see the target from where it stands." : S1.stay > 0 ? "" : " Nothing reaches from where it stands."}` : `${r1(far)}" away${bends(U, T.pos)}: a ${U.move}" move, then a charge${U.dice === 3 ? " on three dice" : ""} that works ${pct(pc)} of the time.`, f, {target: T.id, how: shoot ? "shoot" : "charge", share: shoot ? sh : hit(E, U, T, "melee"), p: shoot ? 1 : pc, near: shoot ? null : T.pos, ...(shoot && S1.moved ? {to: S1.pos} : {}), ...(shoot ? {stay: S1.stay} : {})});
       }
       // 3. out of danger
       if (here && here.v >= .5 && !losing && U.move && U.points / total >= .08)
@@ -130,15 +179,15 @@
     // 4. reserves
     if (round >= 2) for (const U of mine.filter(u => u.reserve && u.oc > 0)) for (const m of marks) {
       if (m.holder === side) continue;
-      const close = Math.min(Infinity, ...foes.map(T => dist(T.pos, m.pos))); if (close + CONTROL <= board.gap) continue;
       const then = m[side] + U.oc; if (then <= m[foe]) continue;
-      add("arrive", U, `Bring ${U.name} in near ${m.name}`, `The nearest enemy group is ${Number.isFinite(close) ? r1(close) + '" from the marker' : "not on the table"}, so there is room more than ${board.gap}" away. Check how this unit is allowed to arrive.`,
-        [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to: m.pos});
+      const L = landing(board, g, m, foes); if (!L || !L.clear) { blocked.push({id: U.id, unit: U.name, marker: m.name, near: L ? r1(L.near) : null}); continue; }
+      add("arrive", U, `Bring ${U.name} in near ${m.name}`, `${Number.isFinite(L.near) ? `The marked point is ${r1(L.near)}" from the middle of the nearest enemy group and has to be more than ${board.gap}" from every enemy model. The page doesn't know bases or how the groups are spread, so measure it at the table.` : `No enemy group is on the table near it. The page doesn't know this group's bases, so check at the table that it fits.`} Check how this unit is allowed to arrive.`,
+        [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to: L.pos, landing: true});
     }
     out.sort((a, b) => b.score - a.score);
     // the best option of each group first, at most two about one group
     const seen = {}, moves = out.filter(c => (seen[c.id] = (seen[c.id] || 0) + 1) <= 2).slice(0, 8);
-    return {version: VERSION, side, round, lead, mood, moves, unseen, ground: !!g, markers: marks.map(m => ({id: m.id, name: m.name, pos: m.pos, A: m.A, B: m.B, holder: m.holder})),
+    return {version: VERSION, side, round, lead, mood, moves, unseen, blocked, ground: !!g, markers: marks.map(m => ({id: m.id, name: m.name, pos: m.pos, A: m.A, B: m.B, holder: m.holder})),
       unplaced: all.filter(u => !u.gone && !u.pos && !u.reserve).map(u => u.id)};
   }
   /* The board after one move goes as hoped: the run or charge gets there and the attack does its average. A copy; the other player is next. */
@@ -209,7 +258,7 @@
   /* ctx(): {game, key, names, match: {A, B}, deps, layouts: [names], layout (chosen name), board(name) -> {width, height, er, gap, zones: {A, B}, markers}, inside, esc, copy(text)} */
   function mount(host, ctx) {
     const c0 = ctx(), esc = c0.esc, doc = host.ownerDocument, store = root.localStorage;
-    let S = null, sel = null, res = null, fk = null, F = null, msg = "", drill = null, seed = Math.floor(Date.now() / 1000) % 100000;
+    let cur = null, ask = null, S = null, sel = null, res = null, fk = null, F = null, msg = "", drill = null, seed = Math.floor(Date.now() / 1000) % 100000;
     const boards = new Map();
     // the deployment card's board with the terrain chosen for it (one object per choice, so its routes are worked out once)
     function table(c, lay = S.lay) {
@@ -221,25 +270,56 @@
     }
     const full = (c, state, lay) => ({game: c.game, E: F.E, units: F.units, board: table(c, lay), state});
     const load = () => { try { return JSON.parse(store.getItem(KEY) || "{}"); } catch (_) { return {}; } };
-    const save = () => { try { const a = load(); a[ctx().game] = {...S, key: ctx().key}; store.setItem(KEY, JSON.stringify(a)); } catch (_) {} };
+    const save = () => { try { const a = load(); const c = ctx(), row = {...S, key: c.key, ...(cur ? {setup: c.setup && c.setup()} : {})}; if (cur) (a.games = a.games || {})[cur.id] = row; else a[c.game] = row; store.setItem(KEY, JSON.stringify(a)); } catch (_) {} };
     function facts(c) {
       if (fk === c.key) return F;
       const E = root.WHGauntlet.engine(c.game, c.deps); F = {E, units: {A: E.units(c.match.A), B: E.units(c.match.B)}}; fk = c.key; return F;
     }
     function start(c) {
-      const old = load()[c.game];
+      const all = load(), old = cur ? all.games && all.games[cur.id] : all[c.game];
       S = old && old.key === c.key ? old : {lay: c.layout || c.layouts[0], round: 1, turn: "A", score: {A: 0, B: 0}, units: {}};
       if (!c.layouts.includes(S.lay)) S.lay = c.layouts[0];
+      if (cur) follow();
       if (c.layout && c.layout !== S.lay && !(old && old.key === c.key)) S.lay = c.layout;
     }
+    // Round, turn and score come from the table view of this game when they changed there since the board last took them.
+    function follow() {
+      const was = S.from || {}, me = S.me = S.me || cur.side || "A", now = {round: cur.round, turn: cur.turn === "opp" ? other(me) : me, me: cur.score && cur.score.me, opp: cur.score && cur.score.opp};
+      if (now.round && now.round !== was.round) S.round = now.round;
+      if (cur.turn && now.turn !== was.turn) S.turn = now.turn;
+      if (now.me != null && now.me !== was.me) S.score[me] = now.me;
+      if (now.opp != null && now.opp !== was.opp) S.score[other(me)] = now.opp;
+      S.from = now;
+    }
+    // Which lists this game was set up with, when the setup on screen holds others: null when they agree.
+    function mismatch(c) {
+      if (!cur) return null; const old = (load().games || {})[cur.id];
+      if (old) return old.key === c.key || !old.setup ? null : {kind: "draft", text: `The positions for this game were made with ${old.setup.fa || "Army A"} and ${old.setup.fb || "Army B"} lists that are not the ones in setup now.`, old};
+      const m = cur.mine, s = c.setup && c.setup(); if (!m || !s) return null;
+      const same = ["a", "b"].some(k => String(s["f" + k]) === m.faction && String(s["l" + k]).trim() === String(m.text).trim());
+      return same ? null : {kind: "army", text: `This game is saved with ${m.name}, which is not on screen in setup.`};
+    }
+    async function answer(how) {
+      const c = ctx(), a = ask; ask = null;
+      if (how === "load" && a.kind === "draft") await c.loadSetup(a.old.setup);
+      else if (how === "load") { const k = (cur.side || "A").toLowerCase(), m = cur.mine, s = c.setup(); await c.loadSetup({...s, ["f" + k]: m.faction, ["d" + k]: m.detachments, ["l" + k]: m.text, ["r" + k]: "", ["pl" + k]: "", attach: {...s.attach, [k]: {}}}); }
+      S = null; draw(); if (S) save(); draw();
+    }
+    function game(row) {
+      if (!row && !cur) return; cur = row; S = null; res = null; sel = null; drill = null; ask = mismatch(ctx()); draw(); if (S && !ask) save();
+    }
+    const banner = () => cur ? `<p class="lv-ask"><b>${esc(cur.label)}</b> · you are Army ${S && S.me || cur.side || "A"} <span class="src">Positions, round, turn and score are kept for this game.</span> <button type="button" class="lnk" data-lv-leave>Leave this game</button></p>` : "";
     const list = s => F.units[s].map((x, i) => ({x, id: s + (i + 1)}));
     const st = id => S.units[id] || (S.units[id] = {where: "table", pos: null});
     function map(c, pos = S, marks = res && res.markers, still = false) {
       const b = table(c), st = id => pos.units[id] || {}, zone = (z, s) => z.blocks ? z.blocks.map(([x, y]) => `<rect x="${x * 15}" y="${y * 11}" width="15" height="11"/>`).join("") : `<polygon points="${z.poly.map(p => p.join(",")).join(" ")}"/>`;
       const tok = ["A", "B"].flatMap(s => list(s).map(({x, id}) => { const u = st(id); if (u.where !== "table" || !u.pos) return "";
         return `<g data-lv-tok="${id}" class="lv-t lv-${s.toLowerCase()}${sel === id ? " on" : ""}" transform="translate(${u.pos.join(" ")})"><title>${esc(id + " " + x.name)}</title><circle r="1.7"/><text y=".55" text-anchor="middle">${id}</text></g>`; })).join("");
+      // where the listed moves end: the same points the maths used
+      const spotsSvg = still || !res ? "" : res.moves.map((m, i) => { const u = m.act.to && st(m.id); if (!u) return ""; const [x, y] = m.act.to;
+        return `<g class="lv-end lv-${res.side.toLowerCase()}"><title>${esc(`${i + 1}. ${m.label}: ends here`)}</title>${u.pos && u.where === "table" ? `<line x1="${u.pos[0]}" y1="${u.pos[1]}" x2="${x}" y2="${y}"/>` : ""}<path d="M${x - .7} ${y - .7}l1.4 1.4m0-1.4l-1.4 1.4"/><text x="${x + 1}" y="${y - .6}">${i + 1}</text></g>`; }).join("");
       const mk = b.markers.map(m => { const h = marks && marks.find(k => k.id === m.id); return `<g transform="translate(${m.pos.join(" ")})" class="lv-m"><title>${esc(m.name)}</title><circle r="${CONTROL}"/><circle r=".5" class="dot"/>${h && h.holder ? `<text y="-1" text-anchor="middle">${h.holder}</text>` : ""}</g>`; }).join("");
-      return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${(b.blocks || []).map(w => `<rect class="lv-wall" x="${w.x}" y="${w.y}" width="${w.w}" height="${w.h}"><title>Terrain block, ${w.w} by ${w.h} inches</title></rect>`).join("")}${mk}${tok}</svg>`;
+      return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${(b.blocks || []).map(w => `<rect class="lv-wall" x="${w.x}" y="${w.y}" width="${w.w}" height="${w.h}"><title>Terrain block, ${w.w} by ${w.h} inches</title></rect>`).join("")}${mk}${tok}${spotsSvg}</svg>`;
     }
     function rows(s, c) {
       return `<details class="lv-side" ${sel && sel[0] === s || !sel && s === "A" ? "open" : ""} data-lv-side="${s}"><summary><b>${esc(c.names[s])}</b> <span class="src">Army ${s}</span></summary><ul>${list(s).map(({x, id}) => {
@@ -274,16 +354,18 @@
       return `<h4>${esc(c.names[res.side])}, round ${res.round}: moves to look at first</h4>${res.mood.length ? `<p class="src">Because ${esc(res.mood[0])}.</p>` : ""}
         ${res.moves.length ? `<ol class="mc-list">${res.moves.map((m, i) => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details>
           ${m.reply ? replies(c, m, res.side) : `<button type="button" class="lnk" data-lv-reply="${i}">See their best reply</button>`}</li>`).join("")}</ol>` : '<p class="src">No move the page can name from these places. Place more groups, or check that the right player is to move.</p>'}
-        ${res.unseen && res.unseen.length ? `<p class="src">In range but out of sight, even after moving: ${res.unseen.slice(0, 6).map(u => `${esc(u.unit)} to ${esc(u.name)}`).join("; ")}${res.unseen.length > 6 ? `; and ${res.unseen.length - 6} more` : ""}.</p>` : ""}<p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
+        ${res.unseen && res.unseen.length ? `<p class="src">In range but out of sight, even after moving: ${res.unseen.slice(0, 6).map(u => `${esc(u.unit)} to ${esc(u.name)}`).join("; ")}${res.unseen.length > 6 ? `; and ${res.unseen.length - 6} more` : ""}.</p>` : ""}${res.blocked && res.blocked.length ? `<p class="src">No landing found: ${[...new Map(res.blocked.map(b => [b.marker, b])).values()].map(b => `within ${CONTROL}" of ${esc(b.marker)}, no place is more than ${table(c).gap}" from every enemy group${b.near != null ? ` (the best is ${b.near}")` : ""}`).join("; ")}.</p>` : ""}<p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
         <div class="tools"><button type="button" class="lnk" data-lv-copy>Copy this position as a question for Pip</button></div>`;
     }
     function draw() {
-      const c = ctx(); if (!c.match.A.found.length || !c.match.B.found.length) { host.innerHTML = '<p class="src">Add both lists first.</p>'; return; }
+      const c = ctx();
+      if (ask) { host.innerHTML = `<div class="lv-ask"><p><b>${esc(cur.label)}</b></p><p>${esc(ask.text)}</p><div class="tools"><button type="button" class="go sm" data-lv-ask="load">Load ${ask.kind === "draft" ? "those lists" : "that army as Army " + esc(cur.side || "A")}</button><button type="button" class="lnk" data-lv-ask="keep">Keep the setup on screen and start this board again</button></div><p class="src">Loading replaces what is in setup now. Save it first if you want to keep it.</p></div>`; return; }
+      if (!c.match.A.found.length || !c.match.B.found.length) { host.innerHTML = '<p class="src">Add both lists first.</p>'; return; }
       facts(c); if (!S || S.key && S.key !== c.key || S.game && S.game !== c.game) { start(c); res = null; sel = null; drill = null; }
       S.key = c.key; S.game = c.game;
       if (drill) { host.innerHTML = drillHtml(c); return; }
       const num = (k, v, lab, max) => `<label>${lab}<input type="number" inputmode="numeric" min="0" max="${max}" value="${v}" data-lv-set="${k}"></label>`;
-      host.innerHTML = `<div class="tools"><button type="button" class="lnk" data-lv-mode="drill">Practise a move and their reply on a made-up position</button></div><div class="lv-top"><label>Table<select data-lv-set="lay">${c.layouts.map(n => `<option${n === S.lay ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      host.innerHTML = `${banner()}<div class="tools"><button type="button" class="lnk" data-lv-mode="drill">Practise a move and their reply on a made-up position</button></div><div class="lv-top"><label>Table<select data-lv-set="lay">${c.layouts.map(n => `<option${n === S.lay ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label>Round<select data-lv-set="round">${[1, 2, 3, 4, 5].map(n => `<option${n === +S.round ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label>To move<select data-lv-set="turn">${["A", "B"].map(s => `<option value="${s}"${s === S.turn ? " selected" : ""}>${esc(c.names[s])} (${s})</option>`).join("")}</select></label>
         ${num("A", S.score.A, "Score A", 100)}${num("B", S.score.B, "Score B", 100)}</div>
@@ -311,6 +393,8 @@
         msg = `${sel} placed.` + (next ? ` Next: tap where ${next} is.` : ""); sel = next || null; changed(); return;
       }
       if (!b) return; const d = b.dataset;
+      if (d.lvAsk) { answer(d.lvAsk); return; }
+      if (d.lvLeave !== undefined) { game(null); return; }
       if (d.lvPick) { sel = sel === d.lvPick ? null : d.lvPick; draw(); host.querySelector(`[data-lv-pick="${d.lvPick}"]`)?.focus({preventScroll: true}); }
       else if (d.lvGo !== undefined) { res = rank(full(c, S)); draw(); host.querySelector("[data-lv-res]").scrollIntoView?.({block: "nearest"}); }
       else if (d.lvReply && res) { const m = res.moves[+d.lvReply]; m.reply = reply(full(c, S), m); draw(); }
@@ -331,7 +415,7 @@
       changed();
     });
     draw();
-    return {draw, state: () => S, practise() { const c = ctx(); if (!S) draw(); if (S) { deal(c); draw(); } }};
+    return {draw, game, state: () => S, practise() { const c = ctx(); if (!S) draw(); if (S) { deal(c); draw(); } }};
   }
   const api = {VERSION, SCOPE, WEIGHTS: W, walksThrough, pCharge, unit, hit, control, rank, apply, reply, exercise, text, spread, p2d6, mount};
   if (typeof module !== "undefined" && module.exports) module.exports = api;

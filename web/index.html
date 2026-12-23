@@ -238,6 +238,7 @@ details.detpick summary{padding:8px 10px;cursor:pointer;overflow:hidden;text-ove
 .lv-map{width:100%;max-height:78vh;background:var(--panel);border:1px solid var(--line);touch-action:manipulation;cursor:crosshair}.lv-za{fill:var(--a);opacity:.14}.lv-zb{fill:var(--b);opacity:.14}
 .lv-m circle{fill:none;stroke:var(--brass);stroke-width:.25}.lv-m .dot{fill:var(--brass)}.lv-m text{font-size:1.7px;fill:var(--ink);font-weight:700}.lv-t circle{fill:var(--a);stroke:var(--panel);stroke-width:.2}.lv-t.lv-b circle{fill:var(--b)}.lv-t.on circle{stroke:var(--ink);stroke-width:.6}.lv-t text{font-size:1.45px;fill:var(--panel);font-weight:700;pointer-events:none}
 .lv-side ul{list-style:none;margin:0;padding:0}.lv-side li{padding:6px;border-top:1px solid var(--line)}.lv-side li.on{outline:2px solid var(--brass)}.lv-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lv-ctl input{width:4.5em}.lv-ctl select{width:auto}
+.lv-end path,.lv-end line{fill:none;stroke:var(--ink);stroke-width:.3}.lv-end line{stroke-dasharray:.8 .6;stroke-width:.18}.lv-end text{font-size:1.7px;fill:var(--ink);font-weight:700}.lv-ask{border:1px solid var(--brass);border-radius:6px;padding:10px 12px;margin:8px 0}
 .lv-wall{fill:var(--muted);fill-opacity:.35;stroke:var(--muted);stroke-width:.2}.lv-terr{margin:8px 0}.lv-terr label.chk{display:flex;flex-direction:row;gap:8px;align-items:center;min-height:32px;text-transform:none;letter-spacing:0;font-size:.85rem;color:var(--ink)}.lv-terr label.chk input{width:18px;height:18px;margin:0;flex:none}.lv-terr textarea{width:100%;font-family:var(--f-mono)}.lv-still{cursor:default}.lv-opt{display:block;width:100%;text-align:left;margin:6px 0;padding:10px;min-height:44px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;cursor:pointer}.lv-reply{border-left:3px solid var(--brass);padding-left:8px;margin:6px 0}#lv-panel tr.on{background:var(--brass-soft)}
 .lv-ctl .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:620px){.lv-grid{grid-template-columns:1fr}}
@@ -422,11 +423,12 @@ fieldset.ot-pick{display:block}
       <div><h2>Train with Pip</h2><div id="pip-context" class="src"></div></div>
       <label>My army<select id="pip-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
     </div>
+    <div id="pip-next" class="pip-next" hidden></div>
     <div class="pip-shortcuts" role="group" aria-label="Coaching options">
       <button type="button" data-pip="today" class="pip-today-btn"><b>Today</b><span>One recommended session, my army, my next game and progress</span></button>
-      <button type="button" data-pip="plans" class="pip-plans-btn"><b>Opponents and plans</b><span>Playbooks, battle cards, list tests</span></button>
+      <button type="button" data-pip="plans" class="pip-plans-btn"><b>Prepare</b><span>This pairing, practice opponents, playbooks</span></button>
       <button type="button" data-pip="learn"><b>Learn my army</b><span>Jobs and backups</span></button>
-      <button type="button" data-pip="prepare"><b>Prepare a matchup</b><span>Threats and replies</span></button>
+      <button type="button" data-pip="prepare"><b>Matchup plan</b><span>Threats and replies</span></button>
       <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
       <button type="button" data-pip="practice"><b>Practice decisions</b><span>Test your reasoning</span></button>
     </div>
@@ -439,10 +441,10 @@ fieldset.ot-pick{display:block}
   <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
   <div id="roster-review" class="roster-review" hidden></div>
   <div class="coach-bar">
-    <button class="go" id="go" type="button">Analyse matchup</button>
+    <button class="go sm" id="go" type="button">Analyse matchup</button>
     <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
     <span class="src" id="evidence-status" aria-live="polite"></span>
-    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. The four coaching shortcuts work locally.</span>
+    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
   </div>
   <p id="glance" class="glance" hidden></p>
   <div id="answer">
@@ -626,6 +628,7 @@ fieldset.ot-pick{display:block}
     <div role="tabpanel" class="subpanel" id="tp-attack-wrap" data-sub="attack" aria-labelledby="tpt-attack">
       <h3>Attack calculator <span class="gtag t-maths">Exact dice maths</span></h3>
       <p class="src">One unit attacks another: the base attack, with buffs, and after enemy debuffs. Pin a unit and its usual target to come back with one tap.</p>
+      <div id="tp-trade" hidden></div>
       <div id="tp-attack" aria-live="polite"></div>
     </div>
     <div role="tabpanel" class="subpanel" id="tp-scenario-wrap" data-sub="scenario" aria-labelledby="tpt-scenario" hidden>
@@ -993,6 +996,9 @@ fieldset.ot-pick{display:block}
 <script src="round_ui.js"></script>
 <script src="field_context.js"></script>
 <script src="compact.js"></script>
+<script src="trade_test.js"></script>
+<script src="paired_test.js"></script>
+<script src="next_step.js"></script>
 <script src="learning.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -1191,12 +1197,14 @@ function showRosterRow(side, kind, at, key) {
   const row = kind === "rule" ? sheet.querySelector(".lcheck") : [...sheet.querySelectorAll("[data-ukey]")].find(x => x.dataset.ukey === key) || sheet;
   row.tabIndex = -1; row.focus?.(); row.classList.add("hit"); setTimeout(() => row.classList.remove("hit"), 2500); row.scrollIntoView?.({block: "center"});
 }
-function renderRosterReview() {
-  const host = $("#roster-review"); if (!host || typeof WHRosterReview === "undefined") return;
-  const rs = ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
+function reviewRows() {
+  return ["a", "b"].map(side => { const m = MATCH[side], s = state(); let check = null; try { check = listCheck(m, side, s); } catch (e) {}
     const prices = (check ? check.cost.rows : []).filter(r => r.supplied && (r.priced == null || r.priced !== r.amount)).map(r => ({key: r.e.key, name: r.e.unit.name, supplied: r.amount, priced: r.priced}));
     return Object.assign(WHRosterReview.build({side, faction: s["f" + side], match: m, check, prices, entryIssues: Object.entries(m.issues || {}).flatMap(([key, ts]) => ts.map(text => ({key, text}))), conflicts: pastedConflicts(side)}), {n: m.found.length}); });
-  WHRosterReview.render(host, rs, {go: showRosterRow, pasted: usePasted,
+}
+function renderRosterReview() {
+  const host = $("#roster-review"); if (!host || typeof WHRosterReview === "undefined") return;
+  WHRosterReview.render(host, reviewRows(), {go: showRosterRow, pasted: usePasted,
     edit: async (side, f) => { const box = $("#l" + side); box.value = f(box.value); clearTimeout(mt); await refreshMatches(); render(); }});
 }
 function rosterSummary(m) { return m && m.found && m.found.length ? (GAME === "aos" ? ListParse.summary(m).replace(/ \(Warlord\)/g, " (General)") : ListParse.summary(m)) : "(no list)"; }
@@ -1410,7 +1418,7 @@ function route() {
   const view = ["predict", "tactics", "reminders", "lists", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   if(typeof WHLearning!=="undefined") WHLearning.route(view);
-  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view && (view !== "predict" || v === "predict" || !window.WHNav?.activity("#" + v))) a.setAttribute("aria-current", "page"); else if (a.dataset.view) a.removeAttribute("aria-current"); });
 }
 const PIP_SVG = `<svg class="pip" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="36" rx="9" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><circle cx="17.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="30.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="18.6" cy="19" r="1" fill="var(--panel)"/><circle cx="31.6" cy="19" r="1" fill="var(--panel)"/><path d="M17 29 q7 6 14 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="36" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="24" cy="37.5" r="2" fill="var(--ink)" opacity=".8"/></svg>`;
 function pipSay(html, label = "Pip") { return `<div class="pipsay">${PIP_SVG}<div class="bub"><b>${label}</b> ${html}</div></div>`; }
@@ -1735,6 +1743,12 @@ function mcRender(){
 }
 // Moves from the board as it stands (live_board.js): positions, losses, round, turn and score entered by the player.
 let LV=null;
+// Put a whole earlier setup back: both armies with their detachments, notes, pairings and limits, and the mission choices.
+async function loadSetup(x){
+  clearTimeout(mt);for(const k of ["a","b"]){$("#f"+k).value=x["f"+k]||"";await fillDets($("#d"+k),x["f"+k],x["d"+k]||"");for(const p of ["l","r","pl"])$("#"+p+k).value=x[p+k]||"";ATTACH[k]={...(x.attach?.[k]||{})};}
+  setMission($("#ma"),x.ma||"");setMission($("#mb"),x.mb||"");for(const k of ["ft","lay"])$("#"+k).value=x[k]||"";
+  LASTLIST={a:x.la||"",b:x.lb||""};await refreshMatches();render();
+}
 function lvRender(){
   const w=$("#lv-wrap"),p=$("#lv-panel");if(!w||!p||typeof WHLive==="undefined")return;
   const on=GAME==="40k"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
@@ -1745,6 +1759,7 @@ function lvRender(){
     names:{A:s.fa||"Army A",B:s.fb||"Army B"},match:{A:MATCH.a,B:MATCH.b},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},
     layouts:Object.keys(cards()),layout:bdLayout(s.lay),practice:b=>typeof WHRoundSetup==="undefined"?[]:WHRoundSetup.preset(b),
     board:n=>{const c=cards()[n],g=bdGeo(n);return {width:g.W,height:g.H,er:g.er,gap:g.dsGap,zones:{A:c.A,B:c.D},markers:c.obj.map(([l,x,y],i)=>({id:"M"+(i+1),name:c.obj.filter(o=>o[0]===l).length>1?l+" "+(c.obj.slice(0,i+1).filter(o=>o[0]===l).length):l,pos:[x,y]}))};},
+    setup:()=>({...state(),attach:{a:{...ATTACH.a},b:{...ATTACH.b}}}),loadSetup,
     copy:t=>navigator.clipboard?.writeText?navigator.clipboard.writeText(t).then(()=>true,()=>false):Promise.resolve(false)};});
 }
 // List profile (army_profile.js): matchup-independent measures of each list on its own, for Pip's "how this list functions".
@@ -1800,12 +1815,23 @@ async function abSwap(){
     }catch(e){st.textContent="Couldn't compare ("+(e.message||e)+").";}},20);
 }
 let AC=null,ACG=null;
+// "Test this trade" from the composition table: the same pair in the attack calculator, with what the average leaves out (trade_test.js)
+let TRADE=null;
+function trRender(){
+  const h=$("#tp-trade"),v=AC?.view?.();if(!h)return;if(!TRADE||!v||TRADE.game!==GAME){h.hidden=true;return;}
+  const pair=v.names.att+"|"+v.names.tgt+"|"+v.mode;if(TRADE.pair&&TRADE.pair!==pair){TRADE.dist="";TRADE.sees="";}TRADE.pair=pair;
+  WHTradeTest.render(h,v,TRADE,(k,x)=>{if(k==="close"){TRADE=null;h.hidden=true;return;}if(k==="cover"){AC.cover(x);return;}TRADE[k]=x;trRender();h.querySelector(`[data-tr=${k}]`)?.focus({preventScroll:true});});
+}
+function testTrade(d){
+  location.hash="#tactics";tpSub("attack");
+  setTimeout(()=>{acRender();TRADE={game:GAME,dist:"",sees:""};if(!AC?.pick?.({side:d.trade,att:d.att,tgt:d.tgt,mode:d.mode})){TRADE=null;return;}trRender();const h=$("#tp-trade");h.scrollIntoView?.({block:"start"});h.querySelector("[data-tr=dist]")?.focus({preventScroll:true});},0);
+}
 function acRender(){
   const w=$("#tp-attack-wrap");if(!w)return;
   const on=GAME==="40k"&&typeof WHAttackCalc!=="undefined"||AOS_ON();if(!on){$("#tp-attack").innerHTML='<p class="src">The attack calculator needs the rules data for this game.</p>';return;}if(w.hidden)return;
   if(ACG!==GAME){AC=null;ACG=GAME;}
-  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{}};},esc);
-  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null}};},esc);
+  if(!AC&&AOS_ON())AC=WHAoS.attack.mount($("#tp-attack"),()=>{const s=state(),c=aosCtx(s);return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},formation:c.formation,magic:c.magic,deps:{},drawn:trRender};},esc);
+  if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},drawn:trRender};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
 // Tactics tab: which lists the planner and calculator are using (matched on the Matchup tab)
@@ -1856,7 +1882,8 @@ function initArmyBreakdown(){
   w.addEventListener("toggle",abRender);
   const mw=$("#mc-wrap");if(mw)mw.addEventListener("toggle",mcRender);
   const lw=$("#lv-wrap");if(lw)lw.addEventListener("toggle",lvRender);
-  document.addEventListener("click",e=>{const a=e.target.closest?.("[data-open-live]");if(a)setTimeout(()=>{lw.open=true;lvRender();if(a.dataset.openLive==="practise")LV?.practise();lw.scrollIntoView?.({block:"start"});},60);});
+  document.addEventListener("click",e=>{const t=e.target.closest?.("[data-trade]");if(t)testTrade(t.dataset);});
+  document.addEventListener("click",e=>{const a=e.target.closest?.("[data-open-live]");if(a)setTimeout(()=>{lw.open=true;lvRender();LV?.game?.(a.dataset.liveGame?window.WHTabletop?.liveInfo(window.WHRecord,GAME,a.dataset.liveGame,$("#pip-side").value):null);if(a.dataset.openLive==="practise")LV?.practise();lw.scrollIntoView?.({block:"start"});},60);});
   const ww=$("#wm-wrap");if(ww)ww.addEventListener("toggle",wmRender);
   $("#ab-side").addEventListener("change",abFillSwap);$("#ab-go").addEventListener("click",abSwap);
 }

@@ -265,6 +265,8 @@ ${R.notModelled.weapons.length?`<p class="warn">Weapon abilities not modelled: $
       const sv=SV(),M=SVm();
       const R=compute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs},c.deps);
       const other=st.side==="A"?"B":"A";
+      const used=ps.filter(p=>+st.sel[p.key]>0).map(p=>(A.weapons[p.member]?.list||[]).find(w=>w.name===p.name&&!!w.melee===p.melee)?.range||0);
+      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"40k",move:A.move??null,range:Math.max(0,...used),result:R,cover:!!st.debuffs.cover};
       const G=shared(A,st.sel),gOf=p=>G.find(g=>g.keys.includes(p.key));
       const uses=p=>{const g=gOf(p);return g?` <span class="${g.left<0?"miss":"src"}">shares ${g.max} use${g.max===1?"":"s"} with ${esc(g.names.filter(n=>n!==p.name).join(", "))}; ${g.left<0?-g.left+" too many":g.left+" left"}</span>`:"";};
       el.innerHTML=`${sv&&M?M.pinBar(sv,"40k",U,esc,st.pinMsg):""}<div class="grid2">
@@ -281,10 +283,20 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       el.querySelectorAll("[data-w]").forEach(s=>s.addEventListener("change",()=>{st.sel[s.dataset.w]=Math.max(0,+s.value||0);st.touched=true;draw();}));
       el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;
         if(sb)sb.setCalc("40k",side,k,v);else into[k]=v;draw();}));
+      c.drawn?.();
       if(sv&&M)M.wire(el,{use:id=>{st.pinMsg=M.applyPin(sv,id,U,st);draw();},del:id=>{sv.remove(id);st.pinMsg="";draw();},
         add:()=>{const d=M.pinData(st,A,T);sv.add("40k","matchup",M.pinLabel(d,"melee"),d);st.pinMsg="Pinned. Tap it to come back to this attack.";draw();}});
     }
-    return {draw};
+    // open on one pair (burndown 27), found by the names of the units in each group
+    function pick(o){
+      facts();const key=n=>String(n||"").replace(/ #\d+$|\s*\(\d+\)$/g,"").toLowerCase().split(" + ").sort().join("+"),side=o.side==="B"?"B":"A";
+      const at=(xs,n)=>{const i=xs.findIndex(u=>key(u.name)===key(n));return i>=0?i:xs.findIndex(u=>key(u.name).split("+").some(p=>key(n).split("+").includes(p)));};
+      const i=at(U[side],o.att),j=at(U[side==="A"?"B":"A"],o.tgt);if(i<0||j<0)return false;
+      st.side=side;st.att=i;st.tgt=j;st.mode=o.mode==="ranged"?"ranged":"melee";st.sel=null;draw();return true;
+    }
+    const view=()=>st.view||null;
+    const cover=v=>{const sb=SB();if(sb)sb.setCalc("40k","d","cover",v);else st.debuffs.cover=v;draw();};
+    return {draw,pick,view,cover};
   }
 
   const api={VERSION,BUFFS,DEBUFFS,units,profiles,shared,defaultSelection,mergeBuffs,compute,html,mount};

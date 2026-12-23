@@ -490,6 +490,7 @@
     if(root.dispatchEvent && typeof root.Event==="function")root.dispatchEvent(new root.Event("pip-practice"));
     return saved;
   }
+  const local=()=>{try{return root.localStorage;}catch(_){return null;}};
   const key = game => "pip-practice-v1-" + game;
   function history(game) {
     if(!validGame(game)||blocked()) return [];
@@ -509,6 +510,7 @@
     const game=x.game, source=x.source, pin = source === "game" && x.replay && store()?.replayPin(game,x.replay);
     const id=pin?.id || clean(x.id,180);
     if(blocked(x)||!validGame(game)||!id||!["manual","game","drill"].includes(source))return {saved:false,retry:false};
+    if(source==="drill")root.WHNextStep?.drill.clear(local(),game,id);
     const rows=history(game);
     const retry=rows.some(r=>r.id===id&&r.source===source);
     const attemptId=root.crypto?.randomUUID?.() || Date.now().toString(36)+"-"+(++serial)+"-"+Math.random().toString(36).slice(2);
@@ -675,6 +677,7 @@
     if(!target && el.dataset.practice===signature && el.querySelector(".pip-drill"))return;
     el.dataset.practice=signature;
     function draw(i,focus=false) {
+      root.WHNextStep?.drill.set(local(),game,items[i],Date.now()); // left open until it is answered
       const q=items[i], checks=(!q.focus&&R&&root.WHReasoningCases?.forDrill(q,c))||[];
       const tested=q.focus&&history(game).some(r=>r.id===q.id);
       const exercise=q.focus?'<p class="src">'+(tested?"Repeat test":"New position in this history")+' · '+R.axes[q.focus][0]+'</p>':"";

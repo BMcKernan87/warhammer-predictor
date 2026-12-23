@@ -944,10 +944,10 @@ function urListStats(R) {
   const answers = (R.rows[0] ? R.rows[0].me.perT : []).map((t, k) => {
     const opts = groups.map(g => {
       const main = g.members.find(r=>r.e?.role==="bodyguard") || g.members[0];
-      return {name:g.name, v:Math.max(main.me.perT[k].melee,main.me.perT[k].ranged)};
+      return {name:g.name, v:Math.max(main.me.perT[k].melee,main.me.perT[k].ranged),mode:main.me.perT[k].melee>main.me.perT[k].ranged?"melee":"ranged"};
     }).sort((a,b) => b.v-a.v);
     const best = opts[0] || {name: "", v: 0}, n = opts.filter(o => o.v >= 0.25).length;
-    return {target: t.t, best: best.name, v: best.v, n, lvl: best.v >= 0.5 ? "Answered" : best.v >= 0.25 ? "Partial" : "No answer"};
+    return {target: t.t, best: best.name, mode: best.mode, v: best.v, n, lvl: best.v >= 0.5 ? "Answered" : best.v >= 0.25 ? "Partial" : "No answer"};
   });
   return {tot, eff: Math.round(eff), base: R.base, reviewed: !benchmarkMode() && !!UR.pip[R.key], weak, weakPts, answers, gaps: R.coverage.filter(c => c.role !== "transport" && (c.lvl === "None" || c.lvl === "Thin")).map(c => UR_ROLES[c.role].label)};
 }
@@ -983,12 +983,12 @@ async function urRenderComposition() {
   urRenderListAdj();
   if (!X) { el.innerHTML = ""; return; }
   const s = state(), lv = l => `<span class="anslvl ${l === "Answered" ? "ok" : l === "Partial" ? "mid" : "no"}">${l}</span>`;
-  const col = (S, f, other, G) => `<div class="card"><h3>${esc(f)}</h3>
+  const col = (S, f, other, G, side) => `<div class="card"><h3>${esc(f)}</h3>
     <div class="stat"><div>${S.eff}/100<small>Role score (faction avg ${S.base}/100)</small></div><div>${S.weak.length}<small>Weak picks (${S.weakPts} pts)</small></div><div>${S.answers.filter(a => a.lvl === "No answer").length}<small>Enemy units with no answer</small></div></div>
     ${S.gaps.length ? `<p class="src">Thin or missing roles: ${esc(S.gaps.join(", "))}</p>` : ""}
-    <div class="scroll"><table><thead><tr><th>${esc(other)} unit</th><th>Best answer</th><th class="num">Mean wounds removed</th><th></th></tr></thead><tbody>${S.answers.map(a => `<tr><td>${esc(a.target)}</td><td>${esc(a.best)}${a.n > 1 ? ` <span class="src">+${a.n - 1} more</span>` : ""}</td><td class="num">${pct(a.v)}</td><td>${lv(a.lvl)}</td></tr>`).join("")}</tbody></table></div>${urSuggestHtml(G)}</div>`;
-  el.innerHTML = `<p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and mean wound share from one activation, without optional buffs or cover. Attached groups count once in the answer table. An Answered label means at least half the target wounds on average. Partial starts at a quarter. Neither estimates a wipe or confirms access. These numbers inform tactical coaching, not the tested data forecast; any separate Pip adjustment is experimental. <a href="#units">Unit-by-unit review →</a></p>
-    <div class="grid2">${col(X.sa, s.fa, s.fb, X.ga)}${col(X.sb, s.fb, s.fa, X.gb)}</div>`;
+    <div class="scroll"><table><thead><tr><th>${esc(other)} unit</th><th>Best answer</th><th class="num">Mean wounds removed</th><th></th><th><span class="sr">Test it</span></th></tr></thead><tbody>${S.answers.map(a => `<tr><td>${esc(a.target)}</td><td>${esc(a.best)}${a.n > 1 ? ` <span class="src">+${a.n - 1} more</span>` : ""}</td><td class="num">${pct(a.v)}</td><td>${lv(a.lvl)}</td><td>${a.v ? `<button type="button" class="lnk" data-trade="${side}" data-att="${esc(a.best)}" data-tgt="${esc(a.target)}" data-mode="${a.mode}" aria-label="Test this trade: ${esc(a.best)} into ${esc(a.target)}">Test this trade</button>` : ""}</td></tr>`).join("")}</tbody></table></div>${urSuggestHtml(G)}</div>`;
+  el.innerHTML = `<p class="src">How well each list's units do their jobs (points-weighted, compared with a typical unit from the same faction; until Pip reviews a list, each unit is scored in its best role), and mean wound share from one activation, without optional buffs or cover. Attached groups count once in the answer table. An Answered label means at least half the target wounds on average. Partial starts at a quarter. Neither estimates a wipe or confirms access: “Test this trade” checks that. These numbers inform tactical coaching, not the tested data forecast; any separate Pip adjustment is experimental. <a href="#units">Unit-by-unit review →</a></p>
+    <div class="grid2">${col(X.sa, s.fa, s.fb, X.ga, "A")}${col(X.sb, s.fb, s.fa, X.gb, "B")}</div>`;
 }
 
 // ---------- exact engagement maths for prompts and the page ----------

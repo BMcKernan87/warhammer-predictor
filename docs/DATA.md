@@ -1965,3 +1965,15 @@ Batch 2 (items 11 to 18):
   army" does not, and names what each list would still need.
 - **Saved lists** keep detachments, leader pairings, notes and the points limit, with their own id; "Update" and "Save as new" are separate. Lists saved before still load.
 - **Practice credit** goes to the saved version loaded or picked, then to the one with the same detachments. If two still fit, Today asks and nothing is credited.
+
+Batch 3 (items 19 to 28):
+
+- **Next step** (`web/next_step.js`). The opening screen shows one main action: list issues first, then the newest thing left open (an unanswered practice
+  question, a game with no result, a follow-up), then the sample or today's session. Paste, local tools and the optional assistant sit under it.
+- **Addresses.** `#predict` is setup, `#prepare` the pairing and practice opponents, `#matchup` the matchup plan. Buttons and tabs set the same address, so reload, Back and a system switch stay put.
+- **My armies** has the saved-army and version switcher; it only changes your side and never saves the sample. **Prepare** opens on the two armies on the table.
+- **Nazdreg builds** (`web/paired_test.js`). Three against five Meganobz with every supplied-point edit listed, the size change also measured alone (over the limit, for comparison only), and
+  six paired games, three with each side first. Saved as a list experiment with a reason to change back.
+- **Live board** (`live-board-3`). A group stops at the nearest place within 3" of a marker, not on it. A shot is worked out from the place it is fired from, with the stationary
+  alternative and the extra return fire. A landing needs a point more than the gap from every enemy group; bases and spread aren't known, so the page asks for a measurement. Positions, round, turn and score are kept per game (`wh-live-v1.games`, `wh-table-v1`), and the page asks before replacing a setup.
+- **Test this trade** (`web/trade_test.js`) opens a suggested answer in the attack calculator with distance, sight and cover. It does not change the forecast.

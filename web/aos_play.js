@@ -431,7 +431,8 @@ ${R.notModelled.target.length?`<p class="src">Target abilities not included (con
       const MG=MAGIC(c.deps),sides=c.magic&&c.magic.sides,mopts=MG&&sides?MG.options(A.unit,T.unit,st.side,sides,{cv:st.cv,att:A.e,tgt:T.e}):[];
       const mkey=x=>x.src+"|"+x.label,ticked=mopts.filter(x=>st.mg[mkey(x)]??!!x.always);
       const R=attackCompute(A,T,{mode:st.mode,sel:st.sel,buffs:st.buffs,debuffs:st.debuffs,formation:(c.formation||{})[st.side]||null,magic:ticked},c.deps);
-      const other=st.side==="A"?"B":"A";
+      const other=st.side==="A"?"B":"A",used=ps.filter(p=>+st.sel[p.key]>0).map(p=>A.weapons.find(w=>w.name===p.name&&!!w.melee===(st.mode==="melee"))?.range||0);
+      st.view={names:{att:A.name,tgt:T.name},mode:st.mode,game:"aos",move:A.move??null,range:Math.max(0,...used),result:R,cover:!!st.debuffs.cover};
       el.innerHTML=`${sv&&M?M.pinBar(sv,"aos",U,esc,st.pinMsg):""}<div class="grid2">
 <label>Attacking army<select data-k="side"><option value="A"${st.side==="A"?" selected":""}>Army A${c.names.A?": "+esc(c.names.A):""}</option><option value="B"${st.side==="B"?" selected":""}>Army B${c.names.B?": "+esc(c.names.B):""}</option></select></label>
 <label>Attack<select data-k="mode"><option value="melee"${st.mode==="melee"?" selected":""}>Fight (combat attacks)</option><option value="ranged"${st.mode==="ranged"?" selected":""}>Shoot</option></select></label>
@@ -449,10 +450,20 @@ ${sb?`<p class="src">Buffs and debuffs are shared with the Damage odds table: on
       el.querySelectorAll("[data-cv]").forEach(s=>s.addEventListener("change",()=>{const v=parseInt(s.value);if(v>=2&&v<=12)st.cv[s.dataset.cv]=v;else delete st.cv[s.dataset.cv];draw();}));
       el.querySelectorAll("[data-b],[data-d]").forEach(s=>s.addEventListener("change",()=>{const side=s.dataset.b?"b":"d",into=s.dataset.b?st.buffs:st.debuffs,k=s.dataset.b||s.dataset.d,v=s.type==="checkbox"?s.checked:s.value;
         if(sb)sb.setCalc("aos",side,k,v);else into[k]=v;draw();}));
+      c.drawn?.();
       if(sv&&M)M.wire(el,{use:id=>{st.pinMsg=M.applyPin(sv,id,U,st);draw();},del:id=>{sv.remove(id);st.pinMsg="";draw();},
         add:()=>{const d=M.pinData(st,A,T);sv.add("aos","matchup",M.pinLabel(d,"melee"),d);st.pinMsg="Pinned. Tap it to come back to this attack.";draw();}});
     }
-    return {draw};
+    // open on one pair (burndown 27), found by the names of the units in each group
+    function pick(o){
+      facts();const key=n=>String(n||"").replace(/ #\d+$|\s*\(\d+\)$/g,"").toLowerCase().split(" + ").sort().join("+"),side=o.side==="B"?"B":"A";
+      const at=(xs,n)=>{const i=xs.findIndex(u=>key(u.name)===key(n));return i>=0?i:xs.findIndex(u=>key(u.name).split("+").some(p=>key(n).split("+").includes(p)));};
+      const i=at(U[side],o.att),j=at(U[side==="A"?"B":"A"],o.tgt);if(i<0||j<0)return false;
+      st.side=side;st.att=i;st.tgt=j;st.mode=o.mode==="ranged"?"ranged":"melee";st.sel=null;draw();return true;
+    }
+    const view=()=>st.view||null;
+    const cover=v=>{const sb=SB();if(sb)sb.setCalc("aos","d","cover",v);else st.debuffs.cover=v;draw();};
+    return {draw,pick,view,cover};
   }
 
   // ---------------------------------------------------------------- shared measures
