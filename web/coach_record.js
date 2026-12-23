@@ -1081,7 +1081,7 @@
           opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
           goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
-          army: prior ? old.army : x.army ? clone(x.army) : active ? {id: active, v: rec.armies[active]?.versions.at(-1)?.v} : null,
+          army: prior ? old.army : x.army === null ? null : x.army ? clone(x.army) : active ? {id: active, v: rec.armies[active]?.versions.at(-1)?.v} : null,
           updated: Math.max(t, (old.updated ?? -1) + 1)};
         if (old.tableLesson && (g.date !== old.date ||
             (x.tableLesson && x.tableLesson.attemptId !== old.tableLesson.attemptId))) return null;

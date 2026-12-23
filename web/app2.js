@@ -589,7 +589,7 @@ const actionAtPin = (list, pin) => list.findIndex((event, i) =>
 
 // A history backup can travel without the corresponding replay or map edits.
 // Only open the exact source and preceding action that the player saw.
-window.retryTableLesson = function(game, attemptId) {
+window.retryTableLesson = function(game, attemptId, study = false) {
   if (!mapReviews || benchmarkMode()) return "Decision practice is unavailable here.";
   if (activeReplay) return "Go back to Games and close the open replay before retrying.";
   const a = window.WHRecord?.attempts(game).find(row => row.attemptId === attemptId);
@@ -602,12 +602,13 @@ window.retryTableLesson = function(game, attemptId) {
   });
   const target = source && actionAtPin(WHGameStepper.steps(source),pin);
   if (!source || target < 1) return "Restore the original replay backup in Games to retry this decision.";
-  if (!openReplay(source,true,target,pin.mapRevision))
+  if (!openReplay(source,!study,target,pin.mapRevision))
     return "Restore the saved map revision in Games to retry this decision.";
+  if (study) activeReplay.go(target);
   if ($("#v-predict") && location.hash !== "#games") {
     window.addEventListener("hashchange", () => {
       if (location.hash !== "#games") return;
-      $("#replay-open [data-decision-plan] select")?.focus({preventScroll:true});
+      $(study ? "#replay-open .pip-stepper" : "#replay-open [data-decision-plan] select")?.focus({preventScroll:true});
       $("#replay-open").scrollIntoView?.({block:"start"});
     }, {once:true});
     location.hash = "#games";

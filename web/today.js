@@ -253,19 +253,24 @@
   function lossCard(c) {
     return root.WHScoreSheet ? `<div class="pip-card" data-today-loss><h3>Where you lose points</h3>${root.WHScoreSheet.patternHtml(R().games(c.game), c.game)}</div>` : "";
   }
-  function reviewCard(c, items) {
+  function reviewCard(c, items, selected = null) {
     const S = R(), game = c.game, today = S.today(), games = S.games(game);
     const skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
+    if (selected && !skills.length) skills.push("Scoring", "Movement", "Timing", "Resources", "Trading");
     if (!games.length) return `<div class="pip-card"><h3>After a game</h3><p class="note">Save a game above. Afterwards, review your goal and any replay cue you chose.</p></div>`;
     const open = skills.length ? S.assignments(game).filter(a => !a.done) : [];
     const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
-    const review = g => `<details${g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
+    const review = g => `<details${selected || g === games[0] ? " open" : ""}><summary>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""}${g.result ? " · " + esc(g.result) : ""}</summary>
         ${matchupLine(S, g, false)}
         <form data-today-result="${esc(g.id)}" class="pip-fields">
+          ${selected ? `<label>Date<input type="date" name="date" required max="${esc(today)}" value="${esc(g.date)}"${g.tableLesson ? " readonly" : ""}></label>
+            <label>Opponent army<input name="opponent" maxlength="80" value="${esc(g.opponent)}"></label>
+            <label>Mission<input name="mission" maxlength="80" value="${esc(g.mission)}"></label>` : ""}
           <label>Result<select name="result">${[["", "Not recorded"], ["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]].map(([v, l]) => opt(v, l, g.result || "")).join("")}</select></label>
           <label>Goal kept?${g.goal ? ` <span class="src">${esc(g.goal)}</span>` : ""}<select name="goalMet">${[["", "Not rated"], ["yes", "Yes"], ["partly", "Partly"], ["no", "No"], ["unsure", "Not sure"]].map(([v, l]) => opt(v, l, g.goalMet || "")).join("")}</select></label>
           ${lessonReview(g, today, attempts)}
           <div class="tools"><button type="submit" class="${g.tableLesson ? "go sm" : "lnk"}">Save result</button>
+            ${selected && g.tableLesson?.ref?.sourceHash && root.retryTableLesson ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}" data-review-study>Study this replay</button>` : ""}
             ${g.tableLesson && (g.tableLesson.ref?.course ? root.WHGameCourseView : root.retryTableLesson) ? `<button type="button" class="lnk" data-today-retry="${esc(g.tableLesson.attemptId)}">Retry this decision</button>` : ""}
           </div>${status}</form>
         ${root.WHScoreSheet ? `<details data-today-sheet="${esc(g.id)}"><summary>Score by round${g.sheet ? (t => t.recorded ? ` · ${t.me}–${t.opp}` : "")(root.WHScoreSheet.totals(g.sheet)) : ""}</summary>${root.WHScoreSheet.tableHtml(g.sheet, game)}</details>` : ""}
@@ -283,6 +288,8 @@
         ${g.bookmarks?.length ? `<ul class="plan">${g.bookmarks.map(b => `<li>Round ${esc(b.round || "?")} · ${esc(b.phase)} · ${esc(b.did)} <span class="src">${esc(b.skill)}</span></li>`).join("")}</ul>` : ""}
         ${g.bookmarks?.length && root.WHPostgame ? `<div data-postgame="${esc(g.id)}"></div>` : ""}
       </details>`;
+    if (selected) return `<div class="pip-card" data-review-detail><h3>Game details</h3>${review(selected)}
+      <p class="src">${open.filter(a => a.gameId === selected.id).length} pending follow-ups from this game.</p></div>`;
     const older = games.slice(3).filter(g => g.tableLesson);
     return `<div class="pip-card"><h3>After a game</h3>
       ${lessonSummary(games, today)}
@@ -428,13 +435,7 @@
     if (mpOpen && root.WHMatchupPractice && R().matchup(mpOpen)) {
       root.WHMatchupPractice.mount(mpHost, R(), mpOpen, items, c, h, {focus: evidence(c, items).focus});
     } else mpOpen = null;
-    if (root.WHPostgame) {
-      const seen = new Set(R().attempts(c.game).map(a => a.id)), games = R().games(c.game);
-      for (const host of el.querySelectorAll("[data-postgame]")) {
-        const g = games.find(x => x.id === host.dataset.postgame);
-        if (g) root.WHPostgame.mount(host, g, items, seen);
-      }
-    }
+    bindPostgame(el, c, items);
     const redraw = () => render(el, c, h);
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -487,6 +488,93 @@
     bindTable(el, c.game, redraw);
   }
 
+  function bindPostgame(el, c, items) {
+    if (root.WHPostgame) {
+      const seen = new Set(R().attempts(c.game).map(a => a.id)), games = R().games(c.game);
+      for (const host of el.querySelectorAll("[data-postgame]")) {
+        const g = games.find(x => x.id === host.dataset.postgame);
+        if (g) root.WHPostgame.mount(host, g, items, seen);
+      }
+    }
+  }
+
+  // Review one game at a time. Searching only filters the picker, so typing never destroys an open form.
+  function renderReview(el, c, h = {}, state = {}) {
+    const S = R(), game = c.game;
+    if (!S || c.benchmark) {
+      el.innerHTML = '<p class="note">Personal game history is unavailable here.</p>';
+      return;
+    }
+    const today = S.today(), games = S.games(game).filter(g => g.date <= today);
+    const items = P()?.cases(c) || [];
+    const armies = S.armies(game), active = S.active(game);
+    const versions = armies.flatMap(a => [...a.versions].reverse().map(v => ({
+      army: {id: a.id, v: v.v}, label: (a.name || a.faction) + " v" + v.v + (v.detachments ? " · " + v.detachments : "")
+    })));
+    const roster = g => versions.find(v => v.army.id === g.army?.id && v.army.v === g.army?.v)?.label || "Roster unavailable";
+    const unfinished = g => !g.result || (g.bookmarks?.length && !g.review?.lesson) || (g.tableLesson && !g.tableLesson.outcome);
+    const selected = games.find(g => g.id === state.id) || games[0];
+    state.id = selected?.id;
+    const activeIndex = versions.findIndex(v => v.army.id === active?.id);
+    const redraw = () => renderReview(el, c, h, state);
+    el.innerHTML = `<div class="pip-today" data-review-workspace>
+      <details class="pip-card"${!games.length ? " open" : ""}><summary>Log a game</summary>
+        <form data-review-log class="pip-fields">
+          <label>Date<input type="date" name="date" required max="${esc(today)}" value="${esc(today)}"></label>
+          <label>Opponent army<input name="opponent" maxlength="80" required placeholder="Faction, no player names"></label>
+          <label>Mission<input name="mission" maxlength="80"></label>
+          <label>Roster<select name="roster">${opt("-1","No saved roster",String(activeIndex))}${versions.map((v,i) => opt(String(i), v.label, String(activeIndex))).join("")}</select></label>
+          <label>Result<select name="result"><option value="">Still to review</option><option value="win">Win</option><option value="loss">Loss</option><option value="draw">Draw</option></select></label>
+          <button class="go sm" type="submit">Log a game</button>${status}
+        </form></details>
+      <section class="pip-card"><h3>Recent results</h3>
+        <label>Search by date, opponent or roster<input type="search" data-review-search value="${esc(state.query)}"></label>
+        <label><input type="checkbox" data-review-pending${state.pending ? " checked" : ""}> Unfinished reviews (${games.filter(unfinished).length})</label>
+        <p class="src" role="status" data-review-count></p><ul class="plan" data-review-list></ul>
+      </section>
+      ${selected ? reviewCard(c,items,selected) : '<p class="note">Log a past game above to review it.</p>'}
+      ${lossCard(c)}
+    </div>`;
+    const q = sel => el.querySelector(sel);
+    const list = q("[data-review-list]");
+    function showMatches() {
+      const query = (state.query || "").trim().toLowerCase();
+      const rows = games.filter(g => {
+        if (state.pending && !unfinished(g)) return false;
+        const army = S.matchup(g.id)?.army;
+        return [g.date,g.opponent,g.mission,roster(g),army?.faction,army?.text].join(" ").toLowerCase().includes(query);
+      });
+      q("[data-review-count]").textContent = rows.length ? rows.length + " matching " + (rows.length === 1 ? "game" : "games") : "No games match.";
+      list.innerHTML = rows.map(g => `<li><button class="lnk" type="button" data-review-id="${esc(g.id)}" aria-pressed="${g.id === state.id}">${esc([g.date,g.opponent,roster(g),g.result || "ungraded"].filter(Boolean).join(" · "))}</button></li>`).join("");
+    }
+    showMatches();
+    q("[data-review-search]").oninput = e => { state.query = e.target.value; showMatches(); };
+    q("[data-review-pending]").onchange = e => { state.pending = e.target.checked; showMatches(); };
+    list.onclick = e => {
+      const id = e.target.closest("[data-review-id]")?.dataset.reviewId;
+      if (!id) return;
+      state.id = id; redraw();
+      q("[data-review-detail] summary")?.focus();
+    };
+    q("[data-review-log]").onsubmit = e => {
+      e.preventDefault(); e.stopPropagation();
+      const f = e.target, v = k => f.elements.namedItem(k).value.trim();
+      if (!v("date") || v("date") > today || !v("opponent")) {
+        f.querySelector("[data-today-status]").textContent = "Choose today or an earlier date and name the opponent army."; return;
+      }
+      const g = S.saveGame({game, date: v("date"), opponent: v("opponent"), result: v("result"), mission: v("mission"),
+        army: versions[Number(v("roster"))]?.army || null});
+      if (!g) { f.querySelector("[data-today-status]").textContent = "Could not log this game."; return; }
+      Object.assign(state,{id:g.id,query:"",pending:false}); redraw();
+      q("[data-today-result] [data-today-status]").textContent = "Game logged. " + S.savedLabel();
+      q("[data-review-detail] summary").focus();
+    };
+    el.onclick = e => { const id = e.target.closest("[data-today-start]")?.dataset.todayStart; if (id) h.start?.(id); };
+    el.onchange = null;
+    bindPostgame(el, c, items);
+    bindTable(el, game, redraw);
+  }
+
   // Keep the tabletop journey usable without the practice deck.
   function renderTable(el, game) {
     const c = {game};
@@ -514,21 +602,21 @@
     };
     const next = el.querySelector("[data-today-game]");
     const refreshProgress = () => root.WHGameCourse?.refreshProgress?.(el.querySelector(".pip-today"),S,game);
-    next.refreshCourseCue = system => {
+    if (next) next.refreshCourseCue = system => {
       if (game !== system) return;
       lessonPicker(next,game,done);
       refreshProgress();
     };
-    lessonPicker(next, game, done);
+    if (next) lessonPicker(next, game, done);
     const retryCourse = root.WHGameCourseView?.followUp(el,game);
     if (!retryCourse) refreshProgress();
     for (const b of el.querySelectorAll("[data-today-retry]")) {
-      const fields = [...b.form.querySelectorAll("select, textarea")].map(field => [field, field.value]);
+      const fields = [...b.form.querySelectorAll("select, textarea, input")].map(field => [field, field.value]);
       b.onclick = () => {
         const message = b.form.querySelector("[data-today-status]");
         const a = S.attempts(game).find(row => row.attemptId === b.dataset.todayRetry);
         message.textContent = fields.some(([field, value]) => field.value !== value)
-          ? "Save your changes before retrying." : a?.course ? retryCourse(a) : root.retryTableLesson(game, b.dataset.todayRetry);
+          ? "Save your changes before retrying." : a?.course ? retryCourse(a) : b.hasAttribute("data-review-study") ? root.retryTableLesson(game, b.dataset.todayRetry, true) : root.retryTableLesson(game, b.dataset.todayRetry);
       };
     }
     // Score by round: each box saves on change; the form fields around it are left alone.
@@ -538,6 +626,8 @@
       if (!e.target.dataset.sheet || !X) return;
       const g = S.games(game).find(x => x.id === host.dataset.todaySheet); if (!g) return;
       const sheet = S.saveSheet(g.id, X.put(g.sheet, e.target.dataset.sheet, e.target.value)), t = X.totals(sheet);
+      if (!sheet) { host.querySelector("[data-sheet-total]").textContent = "Score could not be saved. Reopen the game."; return; }
+      host.querySelector("summary").textContent = "Score by round" + (t.recorded ? " · " + t.me + "–" + t.opp : "");
       host.querySelector("[data-sheet-total]").textContent = `Saved. Total ${t.me}–${t.opp}.` + X.checks(sheet, game).map(x => " " + x).join("");
       const loss = el.querySelector("[data-today-loss]"); if (loss) loss.innerHTML = "<h3>Where you lose points</h3>" + X.patternHtml(S.games(game), game);
     };
@@ -557,7 +647,7 @@
         const lessonUpdated = lesson ? Number(lesson.dataset.updated) : undefined;
         if (g && g.tableLesson?.attemptId === lesson?.dataset.todayLesson &&
           g.tableLesson?.updated === lessonUpdated &&
-          S.saveGame({...g, result: v("result"), goalMet: v("goalMet"), lessonUpdated,
+          S.saveGame({...g, ...(f.elements.date ? {date: v("date"), opponent: v("opponent"), mission: v("mission")} : {}), result: v("result"), goalMet: v("goalMet"), lessonUpdated,
             ...(f.elements.lessonOutcome ? {lessonOutcome: v("lessonOutcome"), lessonNote: v("lessonNote")} : {})})) {
           done("Review recorded.", g.id);
         } else message.textContent = "This game or cue has changed. Reopen it before saving your review.";
@@ -572,7 +662,7 @@
   if (!node && root.addEventListener) root.addEventListener("pip-record", () => {
     for (const s of document.querySelectorAll("[data-today-sync]")) s.textContent = R()?.savedLabel() || "";
   });
-  const api = {render, renderTable, GOALS};
+  const api = {render, renderTable, renderReview, GOALS};
   if (node) module.exports = api;
   else root.WHToday = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
