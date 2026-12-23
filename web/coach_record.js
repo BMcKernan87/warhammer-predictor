@@ -773,7 +773,7 @@
     function keepPlan(g, late = false) {
       const pb = g.playbookId && rec.playbooks?.[g.playbookId];
       if (g.plan || !pb) return;
-      g.plan = {playbookId: pb.id, at: now(), late: !!late, ...Object.fromEntries(PLAN_KEYS.map(k => [k, pb[k] || ""]))};
+      g.plan = {playbookId: pb.id, at: now(), late: !!late, focus:pb.focus || "", bundle:pb.bundle, ...Object.fromEntries(PLAN_KEYS.map(k => [k, pb[k] || ""]))};
       if (g.mission) g.plan.mission = g.mission;
     }
     const begin = g => { if (!started(g)) keepPlan(g); };

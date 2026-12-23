@@ -129,7 +129,7 @@
     const way = (U, p) => g ? g.walk(U.pos, p, U.walks) : dist(U.pos, p), bends = (U, p) => way(U, p) > dist(U.pos, p) + .05 ? " round the terrain" : "";
     const mine = all.filter(u => u.side === side && !u.gone), foes = all.filter(u => u.side === foe && !u.gone && u.pos);
     const marks = control(board.markers, all), out = [], total = all.filter(u => u.side === side).reduce((t, u) => t + u.points, 0) || 1;
-    const lead = (S.score && S.score[side] || 0) - (S.score && S.score[foe] || 0), late = round >= 4;
+    const lead = Number.isFinite(S.score?.[side]) && Number.isFinite(S.score?.[foe]) ? S.score[side] - S.score[foe] : null, late = round >= 4;
     const push = lead < 0 && late ? 1.5 : 1, guard = lead > 0 && late ? 1.5 : 1;
     const mood = lead < 0 && late ? [`you are ${-lead} VP behind with ${6 - round} round${round === 5 ? "" : "s"} to score, so markers count half as much again`] : lead > 0 && late ? [`you are ${lead} VP ahead late on, so keeping units counts half as much again`] : [];
     const add = (kind, U, label, why, factors, act) => {
@@ -240,7 +240,7 @@
   }
   const SCOPE = "Distances between single points, with no engagement or coherency checks. Marked terrain blocks stop sight completely and are walked around; heights, windows, partial cover and unmarked terrain are not counted. Losses are spread evenly over a group's weapons. One group moves at a time, and abilities, stratagems and commands are not used. The order is a points heuristic you can open up, not a prediction.";
   function text(R, o) {
-    const nm = o.names, S = o.state, L = [`GAME AS IT STANDS (entered by the player). Round ${R.round}, ${nm[R.side]} to move. Score ${nm.A} ${S.score.A}, ${nm.B} ${S.score.B}.`];
+    const nm = o.names, S = o.state, L = [`GAME AS IT STANDS (entered by the player). Round ${R.round}, ${nm[R.side]} to move. Score ${nm.A} ${S.score.A ?? "unknown"}, ${nm.B} ${S.score.B ?? "unknown"}.`];
     for (const m of R.markers) L.push(`- ${m.name}: ${nm.A} ${m.A}, ${nm.B} ${m.B}; ${m.holder ? nm[m.holder] + " holds it" : "nobody holds it"}.`);
     for (const s of ["A", "B"]) L.push(`${nm[s]}: ` + o.units[s].map((x, i) => { const u = S.units[s + (i + 1)] || {}; return `${x.name} (${u.where === "lost" ? "destroyed" : u.where === "reserve" ? "in reserve" : u.pos ? `at ${u.pos.map(v => Math.round(v)).join(",")}` : "not placed"}${u.left != null && u.where !== "lost" ? `, ${u.left} ${x.models === 1 ? "wounds" : "models"} left` : ""})`; }).join("; ") + ".");
     if (R.ground) L.push("Terrain blocks marked by the player are counted for sight and movement." + (R.unseen.length ? " Out of sight this turn: " + R.unseen.map(u => `${u.unit} to ${u.name}`).join("; ") + "." : ""));
@@ -289,8 +289,8 @@
       const was = S.from || {}, me = S.me = S.me || cur.side || "A", now = {round: cur.round, turn: cur.turn === "opp" ? other(me) : me, me: cur.score && cur.score.me, opp: cur.score && cur.score.opp};
       if (now.round && now.round !== was.round) S.round = now.round;
       if (cur.turn && now.turn !== was.turn) S.turn = now.turn;
-      if (now.me != null && now.me !== was.me) S.score[me] = now.me;
-      if (now.opp != null && now.opp !== was.opp) S.score[other(me)] = now.opp;
+      if (now.me !== was.me) S.score[me] = now.me;
+      if (now.opp !== was.opp) S.score[other(me)] = now.opp;
       S.from = now;
     }
     // Which lists this game was set up with, when the setup on screen holds others: null when they agree.
@@ -366,7 +366,7 @@
       facts(c); if (!S || S.key && S.key !== c.key || S.game && S.game !== c.game) { start(c); res = null; sel = null; drill = null; }
       S.key = c.key; S.game = c.game;
       if (drill) { host.innerHTML = drillHtml(c); return; }
-      const num = (k, v, lab, max) => `<label>${lab}<input type="number" inputmode="numeric" min="0" max="${max}" value="${v}" data-lv-set="${k}"></label>`;
+      const num = (k, v, lab, max) => `<label>${lab}<input type="number" inputmode="numeric" min="0" max="${max}" value="${v ?? ""}" placeholder="Unknown" data-lv-set="${k}"></label>`;
       host.innerHTML = `${banner()}<div class="tools"><button type="button" class="lnk" data-lv-mode="drill">Practise a move and their reply on a made-up position</button></div><div class="lv-top"><label>Table<select data-lv-set="lay">${c.layouts.map(n => `<option${n === S.lay ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label>Round<select data-lv-set="round">${[1, 2, 3, 4, 5].map(n => `<option${n === +S.round ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <label>To move<select data-lv-set="turn">${["A", "B"].map(s => `<option value="${s}"${s === S.turn ? " selected" : ""}>${esc(c.names[s])} (${s})</option>`).join("")}</select></label>
@@ -410,7 +410,7 @@
     });
     host.addEventListener("change", e => {
       const d = e.target.dataset, v = e.target.value;
-      if (d.lvSet) { if (d.lvSet === "A" || d.lvSet === "B") S.score[d.lvSet] = Math.max(0, parseInt(v) || 0); else if (d.lvSet === "round") S.round = +v; else if (d.lvSet === "dense") S.dense = e.target.checked; else { if (d.lvSet === "lay") for (const u of Object.values(S.units)) u.pos = null; S[d.lvSet] = v; } }
+      if (d.lvSet) { if (d.lvSet === "A" || d.lvSet === "B") S.score[d.lvSet] = v === "" ? null : Math.max(0, parseInt(v) || 0); else if (d.lvSet === "round") S.round = +v; else if (d.lvSet === "dense") S.dense = e.target.checked; else { if (d.lvSet === "lay") for (const u of Object.values(S.units)) u.pos = null; S[d.lvSet] = v; } }
       else if (d.lvLeft) { const u = st(d.lvLeft), n = Math.max(0, parseInt(v) || 0); u.left = n; u.where = n ? (u.where === "lost" ? "table" : u.where) : "lost"; }
       else if (d.lvWhere) { const u = st(d.lvWhere); u.where = v; if (v !== "lost" && u.left === 0) delete u.left; }
       else return;
