@@ -202,7 +202,55 @@
     panel.addEventListener("change",e=>draw(e.target.dataset.del));
     if(open){panel.open=true;draw();}
   }
-  const api={roll,sequence,nazFight,gauss,roster,engage,render};
+  // A composition answer carries the exact roster entries, not a name match.
+  // Reuse the calculator in a private scenario so edits never change shared buffs.
+  function trade(el,ctx,answer) {
+    const {game,side,match,deps={}}=ctx, aos=game==="aos", melee=answer.mode==="melee";
+    const rules=aos?moduleFor("WHAoS","./aos_play.js"):null;
+    const calc=aos?rules.attack:moduleFor("WHAttackCalc","./attack_calc.js");
+    const resolve=(s,e)=>(aos?rules.unitFacts(match[s],s,deps):calc.units(match[s],deps))
+      .find(u=>aos?u.e===e:u.members.includes(e));
+    const U=resolve(side,answer.attacker), T=resolve(side==="A"?"B":"A",answer.defender);
+    if(!U||!T){el.textContent="The roster changed. Refresh the composition before testing this trade.";return;}
+    const sel=calc.defaultSelection(U,T,answer.mode,deps);
+    const shots=calc.profiles(U,answer.mode).filter(x=>sel[x.key]>0 && x.melee===melee).map(p=>{
+      const w=aos?p.w:U.weapons[p.member].list.find(x=>x.name===p.name && x.melee===p.melee);
+      return {...p,range:w?.range};
+    });
+    el.innerHTML='<h4 tabindex="-1">'+esc(U.id+" "+U.name+" → "+T.id+" "+T.name)+'</h4>'+
+      '<p>'+ (melee?'Melee after contact':'Shooting from the firing point') +' · '+esc(shots.map(p=>sel[p.key]+" × "+p.name+(melee?"":" ("+(p.range?p.range+"″":"unknown range")+")")).join(", "))+'</p>'+
+      '<div class="whatif">'+(melee?select("charge","Required charge roll",[["","Unknown"],...rolls(2)],""):
+      '<label>Distance after movement (inches)<input data-del="gap" type="number" min="0" step="any" value="'+esc(answer.distance??"")+'"></label>'+
+      select("sight","Line of sight",[["","Unknown"],["clear","Clear"],["blocked","Blocked"]],answer.sight||""))+
+      ((!melee||aos)?check("cover","Target has cover",!!answer.cover):"")+'</div>'+result+
+      '<p class="src">One full-strength group using the calculator’s default profiles and supported leader effects. The composition estimate can use the bodyguard alone. Check eligibility, available models, terrain and reactions at the table. This test leaves faction history unchanged.</p>';
+    const field=id=>get(el,id), draw=()=>{
+      const out=field("out"), warnings=[], picked={...sel};
+      const need=Number(field("charge")?.value);
+      if(melee&&!need) warnings.push("Charge roll unknown. Check the route and who can fight.");
+      if(!melee){
+        const gap=field("gap"), sight=field("sight").value;
+        if(sight==="blocked"){out.textContent="Line of sight blocked. Find a different firing point or confirm an exception.";return;}
+        if(!sight)warnings.push("Line of sight unverified.");
+        if(!gap.validity.valid){out.textContent="Enter a valid firing distance.";return;}
+        if(!gap.value)warnings.push("Range unverified. Measure from the firing point.");
+        else for(const p of shots){
+          if(!p.range)warnings.push("Range unknown for "+p.name+".");
+          else if(p.range < +gap.value){picked[p.key]=0;warnings.push(p.name+" is out of range.");}
+        }
+        if(!shots.some(p=>picked[p.key])){out.textContent="No selected weapon in range. Check the firing point.";return;}
+      }
+      const r=calc.compute(U,T,{mode:answer.mode,sel:picked,buffs:{charged:melee},debuffs:{cover:!!field("cover")?.checked}},deps);
+      if(r.status!=="ok"){out.textContent=r.reason||"Check these profiles.";return;}
+      const skipped=Object.values(r.notModelled||{}).flat().concat(r.leader?.unquantified||[]);
+      out.innerHTML='<p>'+esc(warnings.join(" "))+'</p><p><b>Assuming delivery · '+r.full.expectedDamage.toFixed(2)+' mean damage · '+pct(r.full.pDestroy)+' chance to destroy the group</b></p>'+
+        (melee&&need?'<p>2D6 without rerolls · '+pct(roll(need))+' to connect · '+pct(roll(need)*r.full.pDestroy)+' to connect and destroy.</p>':'')+
+        (skipped.length?'<p class="warn">Unmodelled effects · '+esc(skipped.join(", "))+'</p>':'');
+    };
+    el.onchange=draw;draw();
+    el.querySelector("h4").focus?.();
+  }
+  const api={roll,sequence,nazFight,gauss,roster,engage,render,trade};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHDelivery=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
