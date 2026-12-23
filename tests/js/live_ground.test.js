@@ -69,3 +69,14 @@ test("a charge ends beside its target without crossing the block", () => {
   const m = L.rank(o).moves.find(x => /^Charge/.test(x.label)), s = L.apply(o, m), G2 = G.make({width: 44, height: 60, blocks: [wall]});
   near(Math.hypot(s.units.A1.pos[0] - 12, s.units.A1.pos[1] - 33), 1, .3); assert.ok(!G2.inside(s.units.A1.pos)); assert.ok(G2.sees(s.units.A1.pos, [12, 33]));
 });
+
+test("a reserve point clears every screen, the table edge and terrain, with a footprint check", () => {
+  const A = [u("Reserve", {oc: 5})], B = [u("Screen")], units = {A1: {where: "reserve"}, B1: at([16, 40])};
+  const boxed = go(A, [...B, u("Second")], {...units, B2: at([28, 40])}, board());
+  assert.equal(boxed.moves.length, 0); assert.match(boxed.checkReserve, /measure the full footprint/);
+  const open = go(A, B, units, board()).moves[0];
+  assert.deepEqual(open.act.to, [25, 40]); assert.match(open.why, /Footprint unknown/);
+  assert.equal(go(A, [...B, u("Unknown")], units, board()).moves.length, 0);
+  assert.equal(go(A, B, units, board({width: 23})).moves.length, 0);
+  assert.equal(go(A, B, units, board({blocks: [{x: 23, y: 37, w: 3, h: 6}]})).moves.length, 0);
+});

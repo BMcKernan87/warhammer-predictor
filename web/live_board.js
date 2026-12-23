@@ -8,7 +8,7 @@
  * heuristic (every factor is shown), not a prediction. Exposes WHLive. */
 (function (root) {
   "use strict";
-  const VERSION = "live-board-2";
+  const VERSION = "live-board-3";
   const CONTROL = 3;          // a marker is contested from within 3" in both games
   const KEY = "wh-live-v1";
   const W = {take: 4, deny: 2, leave: 4, damage: 5, clear: 3, keep: 6, arrive: 3, exposed: 2};
@@ -51,6 +51,25 @@
   function hit(E, U, T, how, d = 0) {
     const v = E.volley(U.x, T.x, how === "ranged" ? Math.max(0, d - (U.move || 0)) : 0)[how];
     return T.body > 0 ? Math.max(0, Math.min(1, v * U.guns / T.body)) : 0;
+  }
+  const coordinates = p => "(" + p.map(v => Math.round(v * 100) / 100).join(", ") + ') inches';
+  // A sample can establish a possible point, never that an entire group fits.
+  function* onMarker(board, g, centre, angle = 0) {
+    const valid = p => p[0] >= 0 && p[1] >= 0 && p[0] <= (board.width ?? Infinity) && p[1] <= (board.height ?? Infinity) && !g?.inside(p);
+    if (valid(centre)) yield centre;
+    for (const radius of [CONTROL, CONTROL * .75, CONTROL * .5, CONTROL * .25]) for (let i = 0; i < 32; i++) {
+      const a = angle + i * Math.PI / 16;
+      const p = [centre[0] + radius * Math.cos(a), centre[1] + radius * Math.sin(a)];
+      if (valid(p)) yield p;
+    }
+  }
+  function landing(board, g, m, foes) {
+    let best;
+    for (const to of onMarker(board, g, m.pos)) {
+      const gap = Math.min(Infinity, ...foes.map(t => dist(t.pos, to)));
+      if (gap > board.gap + 1e-9 && (!best || gap > best.gap)) best = {to, gap};
+    }
+    return best;
   }
   function control(markers, units) {
     return markers.map(m => {
@@ -128,17 +147,23 @@
           [{label: `it is ${pct(U.points / total)} of your army`, pts: here.v * U.points / total * 10 * W.keep / 6 * guard}], {away: here.from});
     }
     // 4. reserves
-    if (round >= 2) for (const U of mine.filter(u => u.reserve && u.oc > 0)) for (const m of marks) {
-      if (m.holder === side) continue;
-      const close = Math.min(Infinity, ...foes.map(T => dist(T.pos, m.pos))); if (close + CONTROL <= board.gap) continue;
+    const reserves = round >= 2 ? mine.filter(u => u.reserve && u.oc > 0) : [], landings = [];
+    if (reserves.length && !board.terrainError && !all.some(u => u.side === foe && !u.gone && !u.reserve && !u.pos)) {
+      for (const m of marks) {
+        const point = m.holder !== side && landing(board, g, m, foes);
+        if (point) landings.push({m, ...point});
+      }
+    }
+    const checkReserve = reserves.length && !landings.length ? "No reserve point verified. Place all opposing groups, check terrain and measure the full footprint at the table." : "";
+    for (const {m, to, gap} of landings) for (const U of reserves) {
       const then = m[side] + U.oc; if (then <= m[foe]) continue;
-      add("arrive", U, `Bring ${U.name} in near ${m.name}`, `The nearest enemy group is ${Number.isFinite(close) ? r1(close) + '" from the marker' : "not on the table"}, so there is room more than ${board.gap}" away. Check how this unit is allowed to arrive.`,
-        [{label: `takes ${m.name}: ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to: m.pos});
+      add("arrive", U, `Bring ${U.name} in near ${m.name} if it fits`, `The gold diamond at ${coordinates(to)} ${foes.length ? "clears every enemy point by more than " + board.gap + '″ (nearest ' + r1(gap) + '″)' : "has no enemies on the table"}. Footprint unknown. Measure every base against the table edge, terrain and enemy models, and check arrival rules before placing.`,
+        [{label: `takes ${m.name} if it fits, ${r1(then)} against ${r1(m[foe])}`, pts: W.arrive * push}, ...(m.holder === foe ? [{label: "the other side holds it now", pts: W.deny * push}] : [])], {to, conditional: true});
     }
     out.sort((a, b) => b.score - a.score);
     // the best option of each group first, at most two about one group
     const seen = {}, moves = out.filter(c => (seen[c.id] = (seen[c.id] || 0) + 1) <= 2).slice(0, 8);
-    return {version: VERSION, side, round, lead, mood, moves, unseen, ground: !!g, markers: marks.map(m => ({id: m.id, name: m.name, pos: m.pos, A: m.A, B: m.B, holder: m.holder})),
+    return {version: VERSION, side, round, lead, mood, moves, checkReserve, unseen, ground: !!g, markers: marks.map(m => ({id: m.id, name: m.name, pos: m.pos, A: m.A, B: m.B, holder: m.holder})),
       unplaced: all.filter(u => !u.gone && !u.pos && !u.reserve).map(u => u.id)};
   }
   /* The board after one move goes as hoped: the run or charge gets there and the attack does its average. A copy; the other player is next. */
@@ -252,7 +277,9 @@
       const tok = ["A", "B"].flatMap(s => list(s).map(({x, id}) => { const u = st(id); if (u.where !== "table" || !u.pos) return "";
         return `<g data-lv-tok="${id}" class="lv-t lv-${s.toLowerCase()}${sel === id ? " on" : ""}" transform="translate(${u.pos.join(" ")})"><title>${esc(id + " " + x.name)}</title><circle r="1.7"/><text y=".55" text-anchor="middle">${id}</text></g>`; })).join("");
       const mk = b.markers.map(m => { const h = marks && marks.find(k => k.id === m.id); return `<g transform="translate(${m.pos.join(" ")})" class="lv-m"><title>${esc(m.name)}</title><circle r="${CONTROL}"/><circle r=".5" class="dot"/>${h && h.holder ? `<text y="-1" text-anchor="middle">${h.holder}</text>` : ""}</g>`; }).join("");
-      return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${(b.blocks || []).map(w => `<rect class="lv-wall" x="${w.x}" y="${w.y}" width="${w.w}" height="${w.h}"><title>Terrain block, ${w.w} by ${w.h} inches</title></rect>`).join("")}${mk}${tok}</svg>`;
+      const pins = !still && res ? res.moves.filter(m => m.kind === "arrive").map(m =>
+        `<path transform="translate(${m.act.to.join(" ")})" d="M0 -1L1 0 0 1 -1 0Z" fill="#ffcc56" stroke="#251f0e" stroke-width=".16"><title>${esc(m.label)}</title></path>`).join("") : "";
+      return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${(b.blocks || []).map(w => `<rect class="lv-wall" x="${w.x}" y="${w.y}" width="${w.w}" height="${w.h}"><title>Terrain block, ${w.w} by ${w.h} inches</title></rect>`).join("")}${mk}${tok}${pins}</svg>`;
     }
     function rows(s, c) {
       return `<details class="lv-side" ${sel && sel[0] === s || !sel && s === "A" ? "open" : ""} data-lv-side="${s}"><summary><b>${esc(c.names[s])}</b> <span class="src">Army ${s}</span></summary><ul>${list(s).map(({x, id}) => {
@@ -285,7 +312,7 @@
     function results(c) {
       if (!res) return "";
       return `<h4>${esc(c.names[res.side])}, round ${res.round}: moves to look at first</h4>${res.mood.length ? `<p class="src">Because ${esc(res.mood[0])}.</p>` : ""}
-        ${res.moves.length ? `<ol class="mc-list">${res.moves.map((m, i) => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details>
+        ${res.checkReserve ? `<p class="note">${res.checkReserve}</p>` : ""}${res.moves.length ? `<ol class="mc-list">${res.moves.map((m, i) => `<li><b>${esc(m.label)}</b> <span class="mc-pts" title="page points">${m.score}</span><div class="src">${esc(m.why)}</div><details class="mc-why"><summary>Why this place</summary><ul>${m.factors.map(f => `<li>${esc(f.label)}: ${f.pts > 0 ? "+" : ""}${f.pts}</li>`).join("")}</ul></details>
           ${m.reply ? replies(c, m, res.side) : `<button type="button" class="lnk" data-lv-reply="${i}">See their best reply</button>`}</li>`).join("")}</ol>` : '<p class="src">No move the page can name from these places. Place more groups, or check that the right player is to move.</p>'}
         ${res.unseen && res.unseen.length ? `<p class="src">In range but out of sight, even after moving: ${res.unseen.slice(0, 6).map(u => `${esc(u.unit)} to ${esc(u.name)}`).join("; ")}${res.unseen.length > 6 ? `; and ${res.unseen.length - 6} more` : ""}.</p>` : ""}<p class="src">Markers now: ${res.markers.map(m => `${esc(m.name)} ${m.A} to ${m.B}`).join("; ")}.${res.unplaced.length ? ` ${res.unplaced.length} group${res.unplaced.length === 1 ? " is" : "s are"} not placed and not counted.` : ""}</p>
         <div class="tools"><button type="button" class="lnk" data-lv-copy>Copy this position as a question for Pip</button></div>`;
