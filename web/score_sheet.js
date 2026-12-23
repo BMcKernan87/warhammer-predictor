@@ -38,28 +38,40 @@
   function pattern(games, game) {
     const rows = (games || []).filter(g => (!game || g.game === game) && g.sheet && totals(g.sheet).recorded);
     const cells = {p: [], s: []}, rounds = Array.from({length: 5}, () => []), why = {};
-    for (const g of rows) clean(g.sheet).rounds.forEach((r, i) => {
-      let gap = 0, both = 0;
-      for (const k of ["p", "s"]) if (r.me[k] != null && r.opp[k] != null) { cells[k].push(r.me[k] - r.opp[k]); gap += r.me[k] - r.opp[k]; both++; }
-      if (both === 2) rounds[i].push(gap);
-      if (r.why) why[r.why] = (why[r.why] || 0) + 1;
-    });
+    const partial = Array(5).fill(0);
+    // Each game's sum is one observation per category, even when several rounds contribute.
+    for (const g of rows) {
+      const sums = {p: null, s: null};
+      clean(g.sheet).rounds.forEach((r, i) => {
+        let gap = 0, both = 0;
+        for (const k of ["p", "s"]) if (r.me[k] != null && r.opp[k] != null) {
+          const diff = r.me[k] - r.opp[k];
+          sums[k] = (sums[k] ?? 0) + diff;
+          gap += diff; both++;
+        }
+        if (both === 2) rounds[i].push(gap);
+        else if ([r.me.p, r.me.s, r.opp.p, r.opp.s].some(v => v != null)) partial[i]++;
+        if (r.why) why[r.why] = (why[r.why] || 0) + 1;
+      });
+      for (const k of ["p", "s"]) if (sums[k] !== null) cells[k].push(sums[k]);
+    }
     const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-    const perGame = k => rows.length ? cells[k].reduce((x, y) => x + y, 0) / rows.length : null;
-    const byRound = rounds.map((a, i) => ({round: i + 1, n: a.length, gap: mean(a)}));
+    const counts = {p: cells.p.length, s: cells.s.length};
+    const byRound = rounds.map((a, i) => ({round: i + 1, n: a.length, gap: mean(a), partial: partial[i]}));
     const worst = byRound.filter(r => r.n && r.gap < 0).sort((a, b) => a.gap - b.gap)[0] || null;
-    return {n: rows.length, enough: rows.length >= ENOUGH, byRound, worst, columns: {p: cells.p.length ? perGame("p") : null, s: cells.s.length ? perGame("s") : null},
+    return {n: rows.length, enough: Math.min(counts.p, counts.s) >= ENOUGH, byRound, worst, counts, columns: {p: mean(cells.p), s: mean(cells.s)},
       reasons: Object.entries(why).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({id, label: REASONS[id], n})),
       games: rows.map(g => ({id: g.id, date: g.date, opponent: g.opponent || "", ...totals(g.sheet)}))};
   }
   const signed = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(Math.round(x * 10) / 10);
+  const sample = n => n + (n === 1 ? " game" : " games") + (n > 0 && n < ENOUGH ? " · small sample" : "");
   function summary(P, game) {
     if (!P.n) return "";
     const C = COLUMNS[game] || COLUMNS["40k"], low = C.filter(([k]) => P.columns[k] != null && P.columns[k] < 0).sort((a, b) => P.columns[a[0]] - P.columns[b[0]])[0];
     const out = [];
-    if (P.worst) out.push(`You fall furthest behind in round ${P.worst.round}: ${signed(P.worst.gap)} points on average.`);
+    if (P.worst) out.push(`You fall furthest behind in round ${P.worst.round}: ${signed(P.worst.gap)} points on average (${sample(P.worst.n)}).`);
     else if (P.byRound.some(r => r.n)) out.push("You are level or ahead in every round you recorded for both sides.");
-    if (low) out.push(`The bigger gap is ${low[1].toLowerCase()}: ${signed(P.columns[low[0]])} a game.`);
+    if (low) out.push(`Recorded gap in ${low[1].toLowerCase()}: ${signed(P.columns[low[0]])} a game (${sample(P.counts[low[0]])}).`);
     if (P.reasons[0]) out.push(`Reason you gave most: ${P.reasons[0].label.toLowerCase()} (${P.reasons[0].n}).`);
     return out.join(" ");
   }
@@ -67,10 +79,10 @@
     const P = pattern(games, game), C = COLUMNS[game] || COLUMNS["40k"];
     if (!P.n) return '<p class="note">No scores recorded yet. Fill in the score at the table, or open a game under After a game and add its score by round.</p>';
     return `<p><b>${esc(summary(P, game))}</b></p>
-      <p class="src">${P.n} game${P.n === 1 ? "" : "s"} with a score.${P.enough ? "" : " Fewer than " + ENOUGH + ": treat this as a note, not a pattern."} Each number is your points minus theirs, from games where both were recorded.</p>
-      <div class="scroll"><table><thead><tr>${P.byRound.map(r => `<th class="num">Round ${r.round}</th>`).join("")}</tr></thead><tbody><tr>${P.byRound.map(r => `<td class="num">${r.n ? signed(r.gap) : "–"}<br><span class="src">${r.n} game${r.n === 1 ? "" : "s"}</span></td>`).join("")}</tr></tbody></table></div>
-      <p class="src">Per game: ${C.map(([k, l]) => l.toLowerCase() + " " + (P.columns[k] == null ? "not recorded" : signed(P.columns[k]))).join(" · ")}${P.reasons.length ? " · reasons: " + P.reasons.map(r => esc(r.label.toLowerCase()) + " " + r.n).join(", ") : ""}</p>
-      <details><summary>Games counted</summary><ul class="plan">${P.games.map(g => `<li>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""} · ${g.me}–${g.opp} over ${g.recorded} round${g.recorded === 1 ? "" : "s"}</li>`).join("")}</ul></details>`;
+      <p class="src">${P.n} game${P.n === 1 ? "" : "s"} with a score.Fewer than ${ENOUGH} contributing games is a small sample. Round gaps require both scores in both categories. Each category averages only games with a paired score, using the rounds where both sides recorded that category.</p>
+      <div class="scroll"><table><thead><tr>${P.byRound.map(r => `<th class="num">Round ${r.round}</th>`).join("")}</tr></thead><tbody><tr>${P.byRound.map(r => `<td class="num">${r.n ? signed(r.gap) : "–"}<br><span class="src">${sample(r.n)}${r.partial ? "<br>" + r.partial + " partial" : ""}</span></td>`).join("")}</tr></tbody></table></div>
+      <p class="src">Per game: ${C.map(([k, l]) => l.toLowerCase() + " " + (P.columns[k] == null ? "not recorded" : signed(P.columns[k]) + " (" + sample(P.counts[k]) + ")")).join(" · ")}${P.reasons.length ? " · reasons: " + P.reasons.map(r => esc(r.label.toLowerCase()) + " " + r.n).join(", ") : ""}</p>
+      <details><summary>Games counted</summary><ul class="plan">${P.games.map(g => `<li>${esc(g.date)}${g.opponent ? " · into " + esc(g.opponent) : ""} · recorded points ${g.me}–${g.opp} across ${g.recorded} round${g.recorded === 1 ? "" : "s"}</li>`).join("")}</ul></details>`;
   }
   const field = (r, side, k, v, label) => `<input type="number" inputmode="numeric" min="0" max="${MAX}" step="1" data-sheet="${r}.${side}.${k}" value="${v ?? ""}" aria-label="${esc(label)}">`;
   // Whole-game table, for after a game.

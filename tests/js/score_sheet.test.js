@@ -61,3 +61,18 @@ for (const g of ["40k", "aos"]) test("tabletop: score, command points, ticks and
     assert.equal(again.sheet.rounds[0].opp.s, 8, "saving the result keeps the sheet");
   } finally { for (const k of ["WHRecord", "WHPrep", "WHScoreSheet", "WHReminders"]) delete global[k]; }
 });
+
+test("only paired games enter each category, with partial rounds visible", () => {
+  const games = [game(1, [{me: side(0, null), opp: side(10, null)}]),
+    ...[2, 3, 4, 5].map(i => game(i, [{me: side(null, 0), opp: side(null, 0)}]))];
+  const P = X.pattern(games, "40k");
+  assert.deepEqual(P.columns, {p: -10, s: 0});
+  assert.deepEqual(P.counts, {p: 1, s: 4});
+  assert.equal(P.enough, false);
+  assert.deepEqual(P.byRound[0], {round: 1, n: 0, gap: null, partial: 5});
+  assert.match(X.patternHtml(games, "40k"), /primary: −10 a game \(1 game · small sample\).*5 partial/s);
+  games[0].sheet.rounds[1].me.p = 3;
+  assert.equal(X.pattern(games, "40k").columns.p, -10);
+  games[0].sheet.rounds[1].opp.p = 0;
+  assert.equal(X.pattern(games, "40k").columns.p, -7);
+});
