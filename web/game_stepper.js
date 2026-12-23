@@ -183,7 +183,7 @@
     </div>`;
     const box = el.querySelector(".pip-stepper"), body = box.querySelector("[data-step-body]"), info = box.querySelector("[data-step-known]");
     const camera = root.WHGameCamera?.create(box.querySelector("[data-camera-host]"));
-    const frameReview = !practice && !source.simulation && review ? root.WHGameFrameReview?.session() : null;
+    const frameReview = !practice && !source.simulation && review ? (root.WHReplayAssets?.frames() ?? root.WHGameFrameReview?.session()) : null;
     const phases = box.querySelector("[data-phase]"), play = box.querySelector("[data-play]");
     let editorUI, inspector;
     const controls = box.querySelector("[data-study]"), status = box.querySelector("[data-save-status]");

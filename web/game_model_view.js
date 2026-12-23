@@ -181,7 +181,10 @@
     // Each trial owns its inputs and drawing. Resolve the opposing placements
     // only on demand at the captured step, never from the archive or roster.
     const trials = new Map();
-    const addTrial = (id,label,render) => trials.set(id,{label,render});
+    const addTrial = (id,label,render) => trials.set(id, {label,
+      render: (map, drill) => root.WHReplayAssets?.supports(id)
+        ? root.WHReplayAssets.trial(id, drill, () => render(map, drill)) : render(map, drill)
+    });
     const terrain = (opts.terrain || []).filter(t => t?.kind !== "decorative");
     if (opts.screen && root.WHGameMoveView) {
       let preset;
@@ -211,7 +214,7 @@
         return !!query("[data-sequence-reveal]");
       };
     }
-    if (opts.screen && root.WHGameScreenView)
+    if (opts.screen && (root.WHGameScreenView || root.WHReplayAssets?.supports("screen")))
       addTrial("screen", "Enemy screen", (map,drill) => root.WHGameScreenView.mount(map,drill,opts.screen(),selected.id));
     if (opts.screen && root.WHGameDetourView) {
       let retry;
@@ -227,15 +230,15 @@
         return !!query("[data-detour-reveal]");
       };
     }
-    if (objective && root.WHGameReachView)
+    if (objective && (root.WHGameReachView || root.WHReplayAssets?.supports("reach")))
       addTrial("reach", "Objective reach", (map,drill) => root.WHGameReachView.mount(map,drill,snapshot,objective.id,terrain));
-    if (opts.screen && root.WHGameReplyView)
+    if (opts.screen && (root.WHGameReplyView || root.WHReplayAssets?.supports("reply")))
       addTrial("reply", "Charge exposure", (map,drill) => root.WHGameReplyView.mount(map,drill,opts.screen()));
-    if (objective && opts.screen && root.WHGamePressureView)
+    if (objective && opts.screen && (root.WHGamePressureView || root.WHReplayAssets?.supports("pressure")))
       addTrial("pressure", "Marker count", (map,drill) => root.WHGamePressureView.mount(map,drill,opts.screen(),objective.id));
-    if (opts.screen && root.WHGameOverlaysView)
+    if (opts.screen && (root.WHGameOverlaysView || root.WHReplayAssets?.supports("overlays")))
       addTrial("overlays", "Overlays", (map,drill) => root.WHGameOverlaysView.mount(map,drill,opts.screen(),snapshot,terrain));
-    if (objective && living.length >= 2 && root.WHGameLossView)
+    if (objective && living.length >= 2 && (root.WHGameLossView || root.WHReplayAssets?.supports("loss")))
       addTrial("loss", "Loss choice", (map,drill) => root.WHGameLossView.mount(map,drill,snapshot,objective.id));
     const unitDamage = game === "aos" && Number.isFinite(snapshot.allocatedDamage)
       ? ' · ' + snapshot.allocatedDamage + ' damage allocated to the unit' : '';

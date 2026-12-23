@@ -346,3 +346,18 @@ deployment card.
 
 See [Games map contract and usage](GAME_MAP.md) for evidence rules, bounds and
 the pinned VTT references.
+
+## Pip website burndown
+
+### 50 · Load optional replay tools on demand
+
+The model diagram now requests each of six optional trials when selected. Study loads the seven frame tools when the frame editor mounts. Failed loads offer an inline retry. Core diagrams, movement, sequence, detours and direct Games entry stay available.
+
+For a local comparison against cab8db7, serve each web directory on loopback with the small synthetic rules in tests/js/learning_ui.test.js. Alternate builds five times each in fresh Chromium 141 browser contexts with external requests blocked and routing enabled. Start timing at navigation to #predict, activate Practice decisions as soon as the control is visible and the learning module is ready, and record performance.now() on the first animation frame with a visible enabled choice. The local values in milliseconds were as follows.
+
+| Build | 1 | 2 | 3 | 4 | 5 | Median |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 3140 | 1861 | 1875 | 1629 | 1967 | 1875 |
+| Deferred tools alone | 1607 | 1460 | 1641 | 2609 | 2211 | 1641 |
+
+Frame script requests fell from seven to zero on this path. Direct #games opened Game records without script exceptions. These noisy local timings isolate the loader change. They cannot predict hosted performance or the effect of a full rules bundle.
