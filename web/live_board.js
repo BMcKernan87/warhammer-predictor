@@ -296,6 +296,36 @@
     const c0 = ctx(), esc = c0.esc, doc = host.ownerDocument, store = root.localStorage;
     let cur = null, ask = null, S = null, sel = null, res = null, fk = null, F = null, msg = "", drill = null, seed = Math.floor(Date.now() / 1000) % 100000;
     const boards = new Map();
+    // Earlier states of the board, newest last, for each game and pair of lists: groups, layout and the setting that changed.
+    const past = new Map(), trail = () => { const c = ctx(), k = (cur ? cur.id : c.game) + "|" + c.key; if (!past.has(k)) past.set(k, []); return past.get(k); };
+    const SETS = ["lay", "round", "turn", "terr", "rects", "dense"];
+    const copy = x => JSON.parse(JSON.stringify(x));
+    function remember(label) { const t = trail(); t.push({label, units: copy(S.units), score: copy(S.score), sets: Object.fromEntries(SETS.map(k => [k, S[k]])), sel}); if (t.length > 60) t.shift(); }
+    function undo() {
+      const x = trail().pop(); if (!x) return;
+      S.units = x.units; S.score = x.score; for (const k of SETS) if (x.sets[k] === undefined) delete S[k]; else S[k] = x.sets[k];
+      sel = x.sel; msg = `Undone: ${x.label}.`; changed(); say(msg0);
+      (host.querySelector("[data-lv-undo]") || (sel && host.querySelector(`[data-lv-pick="${sel}"]`)) || host.querySelector("[data-lv-go]"))?.focus({preventScroll: true});
+    }
+    // The panel is drawn anew after every change, so what happened is also said in a line that stays put.
+    const live = doc.createElement("p"); live.className = "sr"; live.setAttribute("role", "status"); host.after?.(live);
+    const say = t => { live.textContent = ""; live.textContent = t; };
+    let msg0 = "", typed = null;
+    /* The chosen group's place in inches (#144), for the keyboard and for a measured move. */
+    const inch = v => String(Math.round(v * 100) / 100);
+    function placeForm(c) {
+      if (!sel) return ""; const b = table(c), u = st(sel), at = typed || (u.pos ? u.pos.map(inch) : ["", ""]);
+      return `<form class="lv-place" data-lv-place><b>Place ${esc(sel)} ${esc(list(sel[0]).find(x => x.id === sel)?.x.name || "")}</b>
+        ${[["From the left", b.width], ["From the top", b.height]].map(([l, max], i) => `<label>${l}, inches<input type="number" inputmode="decimal" step="any" min="0" max="${max}" value="${esc(at[i])}" data-lv-xy="${i}" aria-describedby="lv-place-e"> of ${max}</label>`).join("")}
+        <button type="submit" class="go sm">Place</button> <span class="src">Up and down arrows move a quarter inch.</span><p class="miss" id="lv-place-e" role="alert"></p></form>`;
+    }
+    function placeAt() {
+      const c = ctx(), b = table(c), boxes = [...host.querySelectorAll("[data-lv-xy]")], v = boxes.map(x => x.value.trim() === "" ? NaN : Number(x.value)), bad = v.findIndex((n, i) => !Number.isFinite(n) || n < 0 || n > (i ? b.height : b.width));
+      if (bad >= 0) { host.querySelector("#lv-place-e").textContent = Number.isFinite(v[bad]) ? `${inch(v[bad])}" is off the table: ${bad ? "from the top" : "from the left"} it runs from 0 to ${bad ? b.height : b.width} inches. ${sel} has not moved.` : `Fill in both distances in inches. ${sel} has not moved.`; boxes[bad].setAttribute("aria-invalid", "true"); boxes[bad].focus(); return; }
+      remember(`${sel} moved`); Object.assign(st(sel), {where: "table", pos: v.map(n => Math.round(n * 100) / 100)}); typed = null;
+      msg = `${sel} is now ${inch(v[0])}" from the left and ${inch(v[1])}" from the top.`; changed(); say(msg0);
+      host.querySelector(`[data-lv-pick="${sel}"]`)?.focus({preventScroll: true});
+    }
     // the deployment card's board with the terrain chosen for it (one object per choice, so its routes are worked out once)
     function table(c, lay = S.lay) {
       const kind = S.terr || "open", key = JSON.stringify([c.game, lay, kind, kind === "own" ? S.rects : "", !!S.dense]); if (boards.has(key)) return boards.get(key);
@@ -413,10 +443,10 @@
           ${S.terr === "own" ? `<label>One block per line, in inches: from the left, from the top, width, depth<textarea rows="4" spellcheck="false" data-lv-set="rects" placeholder="18, 24, 8, 4">${esc(S.rects || "")}</textarea></label>${table(c).terrainError ? `<p class="src" role="alert">${esc(table(c).terrainError)}</p>` : ""}` : ""}
           ${c.game === "40k" && S.terr && S.terr !== "open" ? `<label class="chk"><input type="checkbox" data-lv-set="dense"${S.dense !== false ? " checked" : ""}> The blocks are dense terrain: Infantry, Beasts, Swarm and Mobile groups walk through them</label>` : ""}
           <p class="src">${S.terr && S.terr !== "open" ? `A block stops sight completely and ${c.game === "aos" ? "groups without FLY walk round it" : "other groups walk round it"}. Leave out anything you can see over or through. ${S.terr === "practice" ? "These are not an official layout." : ""}` : "Mark the pieces that block sight and the page checks who can see whom and how far it is to walk round."}</p></details>
-        <p class="src" role="status">${esc(msg || (sel ? `Tap the table where ${sel} is.` : "Choose a group, then tap the table where it is. Or start from the deployment zones and correct it."))}</p>
-        <div class="lv-grid"><div>${map(c)}<div class="tools"><button type="button" class="go sm" data-lv-go>Rank my moves</button><button type="button" class="lnk" data-lv-spread>Place the rest in their zones</button><button type="button" class="lnk" data-lv-clear>Clear the table</button></div><div data-lv-res>${results(c)}</div></div><div>${rows("A", c)}${rows("B", c)}</div></div>
+        <p class="src" role="status">${esc(msg || (sel ? `Tap the table where ${sel} is, or type its place below the map.` : "Choose a group, then tap the table where it is. Or start from the deployment zones and correct it."))}</p>
+        <div class="lv-grid"><div>${map(c)}${placeForm(c)}<div class="tools"><button type="button" class="go sm" data-lv-go>Rank my moves</button><button type="button" class="lnk" data-lv-spread>Place the rest in their zones</button><button type="button" class="lnk" data-lv-clear>Clear the table</button>${trail().length ? `<button type="button" class="lnk" data-lv-undo>Undo: ${esc(trail().at(-1).label)}</button>` : ""}</div><div data-lv-res>${results(c)}</div></div><div>${rows("A", c)}${rows("B", c)}</div></div>
         <p class="src">${esc(SCOPE)}</p>`;
-      msg = "";
+      msg0 = msg; msg = "";
     }
     const changed = () => { res = null; save(); draw(); };
     host.addEventListener("click", e => {
@@ -427,32 +457,42 @@
         if (t && (!sel || t.dataset.lvTok === sel)) { sel = t.dataset.lvTok === sel ? null : t.dataset.lvTok; draw(); return; }
         if (!sel) return;
         const r = svg.getBoundingClientRect(), g = c.board(S.lay), at = [(e.clientX - r.left) / r.width * g.width, (e.clientY - r.top) / r.height * g.height].map(v => Math.round(v * 2) / 2);
-        Object.assign(st(sel), {where: "table", pos: at});
+        remember(`${sel} moved`); typed = null; Object.assign(st(sel), {where: "table", pos: at});
         const ids = list(sel[0]).map(x => x.id), next = ids.slice(ids.indexOf(sel) + 1).find(id => st(id).where === "table" && !st(id).pos);
         msg = `${sel} placed.` + (next ? ` Next: tap where ${next} is.` : ""); sel = next || null; changed(); return;
       }
       if (!b) return; const d = b.dataset;
       if (d.lvAsk) { answer(d.lvAsk); return; }
       if (d.lvLeave !== undefined) { game(null); return; }
-      if (d.lvPick) { sel = sel === d.lvPick ? null : d.lvPick; draw(); host.querySelector(`[data-lv-pick="${d.lvPick}"]`)?.focus({preventScroll: true}); }
+      if (d.lvUndo !== undefined) { undo(); return; }
+      if (d.lvPick) { typed = null; sel = sel === d.lvPick ? null : d.lvPick; draw(); host.querySelector(`[data-lv-pick="${d.lvPick}"]`)?.focus({preventScroll: true}); }
       else if (d.lvGo !== undefined) { res = rank(full(c, S)); draw(); host.querySelector("[data-lv-res]").scrollIntoView?.({block: "nearest"}); }
       else if (d.lvReply && res) { const m = res.moves[+d.lvReply]; m.reply = reply(full(c, S), m); draw(); }
       else if (d.lvMode) { if (d.lvMode === "drill") deal(c); else drill = null; draw(); }
       else if (d.lvNext !== undefined) { deal(c); draw(); }
       else if (d.lvChoose) { drill.pick = +d.lvChoose; const m = drill.x.options[drill.pick]; drill.replies = mix(m.reply.moves, rng(seed)); draw(); }
       else if (d.lvGuess) { drill.guess = +d.lvGuess; draw(); }
-      else if (d.lvSpread !== undefined) { const g = c.board(S.lay); for (const s of ["A", "B"]) { const L = list(s).filter(x => st(x.id).where === "table" && !st(x.id).pos), P = spread(g.zones[s], c.inside, g.width, g.height, L.length); L.forEach((x, i) => { st(x.id).pos = P[i]; }); } msg = "Placed for you as a starting point only. Move each group to where it really is."; changed(); }
-      else if (d.lvClear !== undefined) { S.units = Object.fromEntries(Object.entries(S.units).filter(([, u]) => u.base).map(([k, u]) => [k, {where: "table", pos: null, base: u.base}])); sel = null; msg = "Cleared."; changed(); }
+      else if (d.lvSpread !== undefined) { remember("groups placed in their zones"); const g = c.board(S.lay); for (const s of ["A", "B"]) { const L = list(s).filter(x => st(x.id).where === "table" && !st(x.id).pos), P = spread(g.zones[s], c.inside, g.width, g.height, L.length); L.forEach((x, i) => { st(x.id).pos = P[i]; }); } msg = "Placed for you as a starting point only. Move each group to where it really is."; changed(); }
+      else if (d.lvClear !== undefined) { remember("table cleared"); S.units = Object.fromEntries(Object.entries(S.units).filter(([, u]) => u.base).map(([k, u]) => [k, {where: "table", pos: null, base: u.base}])); sel = null; msg = "Cleared."; changed(); }
       else if (d.lvCopy !== undefined && res) c.copy(text(res, {names: c.names, units: F.units, state: S})).then(ok => { b.textContent = ok ? "Copied" : "Copying is blocked here"; });
     });
     host.addEventListener("change", e => {
-      const d = e.target.dataset, v = e.target.value;
+      const d = e.target.dataset, v = e.target.value, id = d.lvLeft || d.lvBase || d.lvWhere;
+      if (d.lvXy) return;
+      if (d.lvSet || id) remember(id ? `${id} ${d.lvLeft ? "losses" : d.lvBase ? "base size" : "status"}` : {A: "score A", B: "score B", lay: "table layout", round: "round", turn: "whose turn it is", dense: "dense terrain"}[d.lvSet] || "terrain");
       if (d.lvSet) { if (d.lvSet === "A" || d.lvSet === "B") S.score[d.lvSet] = Math.max(0, parseInt(v) || 0); else if (d.lvSet === "round") S.round = +v; else if (d.lvSet === "dense") S.dense = e.target.checked; else { if (d.lvSet === "lay") for (const u of Object.values(S.units)) u.pos = null; S[d.lvSet] = v; } }
       else if (d.lvLeft) { const u = st(d.lvLeft), n = Math.max(0, parseInt(v) || 0); u.left = n; u.where = n ? (u.where === "lost" ? "table" : u.where) : "lost"; }
       else if (d.lvBase) { const u = st(d.lvBase), n = Math.round(+v); if (n >= 20 && n <= 170) u.base = n; else { delete u.base; if (v) msg = "Base sizes from 20 to 170 mm can be checked."; } }
       else if (d.lvWhere) { const u = st(d.lvWhere); u.where = v; if (v !== "lost" && u.left === 0) delete u.left; }
       else return;
       changed();
+    });
+    host.addEventListener("submit", e => { if (!e.target.closest("[data-lv-place]")) return; e.preventDefault(); placeAt(); });
+    host.addEventListener("input", e => { if (e.target.dataset.lvXy) typed = [...host.querySelectorAll("[data-lv-xy]")].map(x => x.value); });
+    host.addEventListener("keydown", e => {
+      const i = e.target.dataset?.lvXy, step = {ArrowUp: .25, ArrowDown: -.25}[e.key]; if (i === undefined || !step) return;
+      e.preventDefault(); const b = table(ctx()), max = +i ? b.height : b.width, now = e.target.value.trim() === "" ? max / 2 : Number(e.target.value);
+      e.target.value = inch(Math.max(0, Math.min(max, (Number.isFinite(now) ? now : 0) + step))); e.target.removeAttribute("aria-invalid"); typed = [...host.querySelectorAll("[data-lv-xy]")].map(x => x.value);
     });
     draw();
     return {draw, game, state: () => S, practise() { const c = ctx(); if (!S) draw(); if (S) { deal(c); draw(); } }};

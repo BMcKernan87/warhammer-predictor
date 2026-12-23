@@ -50,6 +50,33 @@
       "IF IT FAILS: " + (b.failure || "—"), "ENDGAME: " + (b.endgame || "—"), "NOT YET CHECKED: " + (b.unverified || "—"),
       "PRACTICE FOCUS: " + (b.focus || "—")].join("\n");
   }
+  /* The card for paper (burndown 149): the same saved words as cardText, laid out for one sheet. notes: false leaves out the
+   * player's own notes to self (facts not checked, practice focus). */
+  function printCard(b, army, {notes = true, day = ""} = {}) {
+    const [f, s] = BRANCH[b.game], head = cardText(b, army).split("\n").slice(0, 2), t = x => esc(x || "Not written yet"), row = (k, v) => v ? `<p><b>${k}</b> ${esc(v)}</p>` : "";
+    const open = (title, k) => `<div><h2>${esc(title)}</h2><p>${t(b[k + "Open"])}</p><p><b>Their reply</b> ${t(b[k + "Reply"])}</p><p><b>Then</b> ${t(b[k + "Revise"])}</p></div>`;
+    const cue = [b.mission, b.endgame].filter(Boolean).join(". Last round: ");
+    return `<header><h1>vs ${esc(b.opponent)}</h1><p>${esc(sys(b.game))} · ${esc(head[1])}${day ? " · printed " + esc(day) : ""}</p></header>
+      <p><b>Plan</b> ${t(b.plan)}</p>${row("Key units", b.keyUnits)}${row("They threaten", b.threats)}
+      <div class="two">${open(f, "first")}${open(s, "second")}</div>
+      <p class="cue"><b>Scoring</b> ${t(cue)}</p><p class="cue"><b>If it fails</b> ${t(b.failure)}</p>
+      ${notes ? `<footer>${row("Not checked yet", b.unverified)}${row("Practice focus", b.focus)}</footer>` : ""}`;
+  }
+  const PAPER = {letter: {label: "Letter", css: "letter", w: 215.9, h: 279.4}, a4: {label: "A4", css: "A4", w: 210, h: 297}}, MARGIN = 12;
+  const paper = () => { try { const v = root.localStorage.getItem("wh-card-paper"); if (PAPER[v]) return v; } catch (_) {} return /^en-(US|CA)|^es-MX/i.test(root.navigator?.language || "") ? "letter" : "a4"; };
+  // Put the card on the page out of sight, at the paper's real width, and see whether it is taller than one sheet.
+  function layCard(html, size) {
+    const P = PAPER[size], doc = root.document; doc.querySelector(".pip-print")?.remove();
+    const el = doc.createElement("section"); el.className = "pip-print"; el.setAttribute("aria-hidden", "true"); el.style.width = P.w - 2 * MARGIN + "mm";
+    el.innerHTML = `<style>@page{size:${P.css};margin:${MARGIN}mm}</style>${html}`; doc.body.appendChild(el);
+    const px = (P.h - 2 * MARGIN) * 96 / 25.4, tall = el.getBoundingClientRect().height;
+    return {el, pages: Math.max(1, Math.ceil((tall - 1) / px))};
+  }
+  function printIt(el) {
+    const doc = root.document, end = () => { doc.documentElement.classList.remove("pip-printing"); el.remove(); };
+    doc.documentElement.classList.add("pip-printing"); root.addEventListener("afterprint", end, {once: true});
+    try { root.print(); } catch (e) { end(); throw e; }
+  }
   // Resolve the army a playbook was saved with.
   function planArmy(b) {
     if (!b?.army?.id) return {unrecorded: true};
@@ -119,7 +146,10 @@
   }
   function cardHTML(b, army) {
     return `<div class="pip-card pip-battlecard" data-prep-cardview><h3>Battle card</h3><pre>${esc(cardText(b, army))}</pre>${gameLink(b)}
-      <div class="tools"><button type="button" class="go sm" data-prep-brief>Rehearse a 60-second brief</button><button type="button" class="lnk" data-prep-savecard="${esc(b.id)}">Save as text</button><button type="button" class="lnk" data-prep-print>Print</button><button type="button" class="lnk" data-prep-cancel>Close</button></div>
+      <div class="tools"><button type="button" class="go sm" data-prep-brief>Rehearse a 60-second brief</button><button type="button" class="lnk" data-prep-savecard="${esc(b.id)}">Save as text</button><button type="button" class="lnk" data-prep-cancel>Close</button></div>
+      <fieldset class="tools" data-prep-paper><legend>Print on one sheet</legend><label>Paper<select data-prep-size>${Object.entries(PAPER).map(([k, p]) => `<option value="${k}"${k === paper() ? " selected" : ""}>${p.label}</option>`).join("")}</select></label>
+        <label class="chk"><input type="checkbox" data-prep-notes checked> Include my notes to self (facts not checked, practice focus)</label>
+        <button type="button" class="go sm" data-prep-print="${esc(b.id)}">Print</button> <span class="src" role="status" data-prep-fit></span></fieldset>
       <p class="src" role="status" data-prep-msg></p></div>`;
   }
   // List lab (phase 2 R3): a labelled reference fight for Meganobz experiments,
@@ -199,6 +229,7 @@
       else if (ui.open?.kind === "card") { const b = R().playbooks(c.game).find(x => x.id === ui.open.id); if (b) top = cardHTML(b, planArmy(b)); }
       el.innerHTML = `<div class="pip-prep">${top}${portfolioHTML(c)}${playbooksHTML(c)}${experimentsHTML(c)}</div>`;
       el.querySelector("[data-pb-form] textarea, [data-prep-cardview] button")?.focus({preventScroll: true});
+      if (ui.open?.kind === "card") checkFit();
       const gl = el.querySelector("[data-gauntlet]");
       if (gl && root.WHGauntlet && typeof gauntletCtx === "function") {
         root.WHGauntlet.mount(gl, gauntletCtx(h), c.opp === "a" ? "b" : "a");
@@ -227,6 +258,14 @@
       }, ui.session || undefined);
     }
     const read = () => Object.fromEntries([...el.querySelectorAll("[data-pb]")].map(x => [x.dataset.pb, x.value]));
+    // Lay the open card out for the chosen paper and say whether it fits. The words are never cut.
+    function fit() {
+      const box = el.querySelector("[data-prep-paper]"), b = R().playbooks(c.game).find(x => x.id === ui.open?.id); if (!box || !b) return null;
+      const size = box.querySelector("[data-prep-size]").value, x = layCard(printCard(b, planArmy(b), {notes: box.querySelector("[data-prep-notes]").checked, day: new Date().toISOString().slice(0, 10)}), size);
+      box.querySelector("[data-prep-fit]").textContent = x.pages === 1 ? `Fits one ${PAPER[size].label} page.` : `Too long for one ${PAPER[size].label} page: it takes ${x.pages}. Shorten the plan${box.querySelector("[data-prep-notes]").checked ? " or leave out your notes" : ""}.`;
+      return x;
+    }
+    const checkFit = () => { const x = fit(); if (x) x.el.remove(); };
     const stopTimer = () => { clearInterval(ui.timer); ui.timer = null; };
     el.onclick = async e => {
       const b = e.target.closest("button"); if (!b || !el.contains(b)) return;
@@ -253,7 +292,7 @@
       }
       else if (d.prepCancel !== undefined) { ui.open = null; stopTimer(); draw(); }
       else if (d.prepSavecard) { const pb = R().playbooks(c.game).find(x => x.id === d.prepSavecard); await save(cardText(pb, planArmy(pb)), "pip-battle-card-" + new Date().toISOString().slice(0, 10) + ".txt", el.querySelector("[data-prep-msg]")); }
-      else if (d.prepPrint !== undefined) { try { root.print?.(); } catch (_) { el.querySelector("[data-prep-msg]").textContent = "Printing is blocked here. Save as text instead."; } }
+      else if (d.prepPrint !== undefined) { try { const x = fit(); if (x) printIt(x.el); } catch (_) { el.querySelector("[data-prep-msg]").textContent = "Printing is blocked here. Save as text instead."; } }
       else if (d.prepBrief !== undefined) {
         // WC-047: a timed pregame brief. Say the card aloud; the clock only paces you.
         const msg = el.querySelector("[data-prep-msg]"); stopTimer(); ui.left = 60;
@@ -278,12 +317,13 @@
       } else if (d.expDel) { R().removeExperiment(d.expDel); draw(); }
     };
     el.onchange = e => {
+      if (e.target.closest("[data-prep-paper]")) { if (e.target.dataset.prepSize !== undefined) try { root.localStorage.setItem("wh-card-paper", e.target.value); } catch (_) {} checkFit(); return; }
       const s = e.target.closest("[data-exp-status]");
       if (s) { const x = R().experiments(c.game).find(y => y.id === s.dataset.expStatus); if (x) { R().saveExperiment({...x, status: s.value}); ui.expOpen = x.id; draw(); } }
     };
     draw();
   }
-  const api = {render, missing, diff, cardText, planArmy, refFight, BRANCH, NAZ};
+  const api = {render, missing, diff, cardText, printCard, planArmy, refFight, BRANCH, NAZ};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHPrep = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

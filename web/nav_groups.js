@@ -41,14 +41,37 @@
     const close = doc.createElement("button");
     close.type = "button"; close.className = "nav-more-close"; close.textContent = "Close";
     more.querySelector(".nav-more-list").append(close);
+    const list = more.querySelector(".nav-more-list"), summary = more.querySelector("summary");
+    // On a phone the list is a sheet over the page, so the keyboard stays in it (burndown 146). On a wide screen it is a plain menu.
+    const sheet = () => !!doc.defaultView?.matchMedia?.("(max-width:700px)").matches;
+    const stops = () => [...list.querySelectorAll("a[href],button")].filter(x => !x.hidden);
+    const shut = back => { more.open = false; if (back) summary.focus(); };
+    more.addEventListener("toggle", () => { if (more.open && sheet() && !list.contains(doc.activeElement)) (list.querySelector('a[aria-current="page"]') || stops()[0])?.focus(); });
     // Choosing a section, Close, a tap outside the list or Escape closes the menu.
     more.addEventListener("click", e => {
-      if (e.target.closest("a") || e.target === close) { more.open = false; return; }
-      if (more.open && !e.target.closest(".nav-more-list, summary")) { e.preventDefault(); more.open = false; }
+      const a = e.target.closest("a");
+      if (a) { const phone = sheet(); shut(false); 
+        if (phone) { const w = doc.defaultView, go = () => w.setTimeout(() => focusSection(doc, a.dataset.view), 0);
+          if (a.getAttribute("href") === w.location.hash) go(); else w.addEventListener("hashchange", go, {once: true}); }
+        return; }
+      if (e.target === close) { shut(true); return; }
+      if (more.open && !e.target.closest(".nav-more-list, summary")) { e.preventDefault(); shut(sheet()); }
     });
-    doc.addEventListener("click", e => { if (more.open && !more.contains(e.target)) more.open = false; });
-    doc.addEventListener("keydown", e => { if (e.key === "Escape" && more.open) { more.open = false; more.querySelector("summary").focus(); } });
+    doc.addEventListener("click", e => { if (more.open && !more.contains(e.target)) shut(false); });
+    doc.addEventListener("keydown", e => {
+      if (!more.open) return;
+      if (e.key === "Escape") { shut(true); return; }
+      if (e.key !== "Tab" || !sheet()) return;
+      const all = stops(), at = all.indexOf(doc.activeElement), next = e.shiftKey ? at <= 0 ? all.length - 1 : -1 : at < 0 || at === all.length - 1 ? 0 : -1;
+      if (next >= 0) { e.preventDefault(); all[next].focus(); }
+    });
     return true;
+  }
+  // Put the reader where the link led: the section's heading, or the section itself.
+  function focusSection(doc, view) {
+    const s = doc.getElementById("v-" + view); if (!s) return;
+    const h = s.querySelector("h2,h1,h3") || s; if (!h.hasAttribute("tabindex")) h.tabIndex = -1;
+    h.focus({preventScroll: true}); s.scrollIntoView?.({block: "start"});
   }
   function mark(nav, hash) {
     const act = activity(hash), tab = act && (act[3] || act[0]);
@@ -58,11 +81,14 @@
     const inMore = [...nav.querySelectorAll(".nav-more a")].some(a => a.getAttribute("aria-current") === "page" && !activity(hash));
     nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", inMore);
   }
-  // Open the Pip mode for an activity hash once the page is ready.
-  function open(hash, tries = 40) {
+  /* Open the Pip mode for an activity hash once the page is ready. Only the latest request waits: moving on, or coming back
+   * before the page is ready, drops the earlier ones (burndown 147). */
+  let latest = 0;
+  function open(hash, tries = 240, mine = ++latest) {
+    if (mine !== latest || root.location.hash !== hash) return;
     const act = activity(hash), L = root.WHLearning, start = root.document?.getElementById("pip-start");
     if (!act) return;
-    if (!L?.open || !start || start.hidden) { if (tries > 0) setTimeout(() => open(hash, tries - 1), 250); return; }
+    if (!L?.open || !start || start.hidden) { if (tries > 0) setTimeout(() => open(hash, tries - 1, mine), 250); return; }
     if (L.arrived?.(hash)) return; // the page is already there: a button on it set this address
     L.open(act[2]);
   }
@@ -77,8 +103,9 @@
     if (!nav) return;
     build(nav, doc);
     const onHash = () => {
-      mark(nav, root.location.hash);
-      if (activity(root.location.hash)) setTimeout(() => open(root.location.hash), 0);
+      const hash = root.location.hash, mine = ++latest;
+      mark(nav, hash);
+      if (activity(hash)) setTimeout(() => open(hash, 240, mine), 0);
       root.WHTabletop?.route?.(root.location.hash);
     };
     root.addEventListener("hashchange", onHash);

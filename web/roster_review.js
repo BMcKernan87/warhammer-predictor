@@ -20,8 +20,14 @@
       else if (!(c.issues || []).some(t => t.includes(x.text) || x.text.includes(t))) out.need.push({kind: "unit", key, text: `${key.split("#")[0]}: ${x.text}`});
     }
     for (const x of m.loose || []) out.price.push({kind: "line", line: x.line, text: `Read by one word only: “${x.line}” as ${x.unit}`});
-    if (c.cost) for (const nm of new Set(c.cost.missing)) out.price.push({kind: "unit", key: nm + "#1", text: `No price for ${nm}; the total leaves it out`});
-    for (const x of d.prices || []) out.price.push({kind: "unit", key: x.key, text: `${x.name}: ${x.supplied} pts in the list, ${x.priced == null ? "no catalog price" : x.priced + " in the catalog"}`});
+    // one entry for each squad without a price, with its own line: three Boyz squads share a name but not a row
+    const all = c.cost?.rows || [], sizes = e => e.models > 1 ? ` (${e.models} models)` : "";
+    for (const {e} of all.filter(r => r.amount == null)) { const nm = e.unit.name, same = all.filter(r => r.e.unit.name === nm);
+      out.price.push({kind: "unit", at: e.at, key: e.key || nm + "#1", text: `No price for ${nm}${same.length > 1 ? `, squad ${same.findIndex(r => r.e === e) + 1} of ${same.length}` : ""}${sizes(e)}; the total leaves it out`}); }
+    if (!all.length && c.cost) for (const nm of new Set(c.cost.missing)) out.price.push({kind: "unit", key: nm + "#1", text: `No price for ${nm}; the total leaves it out`});
+    // a pasted price with nothing in the catalog to hold it against is a check the page can't make, not a question for the player
+    for (const x of d.prices || []) if (x.priced == null) out.open.push({kind: "note", text: `Not checked: ${x.name} at ${x.supplied} pts, because the catalog has no price for it`});
+      else out.price.push({kind: "unit", at: x.at, key: x.key, text: `${x.name}: ${x.supplied} pts in the list, ${x.priced} in the catalog`});
     for (const t of c.open || []) out.open.push({kind: "note", text: `Not checked: ${t}`});
     return out;
   }
