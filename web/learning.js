@@ -3,7 +3,7 @@
 (function (root) {
   "use strict";
   const q = id => document.getElementById(id);
-  const modes = {today:"Today",plans:"Prepare",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions"};
+  const modes = {today:"Today",plans:"Prepare",learn:"Learn my army",prepare:"Prepare a matchup",practice:"Practice decisions",review:"Review"};
   const safe = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const opt = (id,label,current) => `<option value="${safe(id)}"${id===current?" selected":""}>${safe(label)}</option>`;
   const best = (list,score) => list.slice().sort((a,b)=>score(b)-score(a))[0];
@@ -73,14 +73,13 @@
         abilities:g.members.flatMap(e=>(e.unit.abilities||[]).map(a=>({...a,source:e.unit.name})))};
     });
   }
-  /* Each view of this page has its own address, so the URL, the selected tab and what is shown agree (burndown 20).
-   * #review shows Today at "After a game". */
-  const HASH={"":"#predict",today:"#today",learn:"#armies",plans:"#prepare",prepare:"#matchup",practice:"#practice"};
-  const modeAt=hash=>hash==="#review"?"today":Object.keys(HASH).find(k=>k&&HASH[k]===hash)||"";
+  /* Each view of this page has its own address, so the URL, the selected tab and what is shown agree (burndown 20). */
+  const HASH={"":"#predict",today:"#today",learn:"#armies",plans:"#prepare",prepare:"#matchup",practice:"#practice",review:"#review"};
+  const modeAt=hash=>Object.keys(HASH).find(k=>k&&HASH[k]===hash)||"";
   let landed="";
   function address(){
     const want=HASH[mode];
-    if(location.hash===want||mode==="today"&&location.hash==="#review"||!mode&&!location.hash)return;
+    if(location.hash===want||!mode&&!location.hash)return;
     landed=want;location.hash=want;
   }
   const arrived=hash=>{const was=landed===hash;if(was)landed="";return was;};
@@ -412,10 +411,11 @@
     const c=context(s),el=q("pip-session");
     el.onchange=null;el.replaceChildren();
     q("pip-title").textContent=modes[mode]+" · "+c.ownName;
-    if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans"&&mode!=="learn")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
+    if(!c.own.length&&mode!=="practice"&&mode!=="today"&&mode!=="plans"&&mode!=="learn"&&mode!=="review")el.innerHTML='<p class="note">Add a matched list for this side in setup to begin.</p>';
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
-    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy});
+    else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy,now:()=>context(state())});
+    else if(mode==="review")root.WHToday?.renderReview(el,c,{start});
     else if(mode==="plans"){
       const pair=document.createElement("div"),library=document.createElement("div");
       pair.id="pip-pair";el.append(pair,library);

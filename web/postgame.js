@@ -40,10 +40,19 @@
   // M5: the plan this game was played with, from the game's linked playbook, so the review starts from it.
   function planHTML(g) {
     const mu = root.WHRecord?.matchup?.(g.id), pb = mu?.playbook;
-    if (!pb) return "";
+    if (!pb && !mu?.plan) return "";
+    const P = mu.plan;
     const row = (label, v) => v ? '<li><b>' + esc(label) + '</b> · ' + esc(v) + '</li>' : "";
-    return '<div class="pip-postgame-plan" data-pg-plan><p><b>Your plan going in</b> (playbook vs ' + esc(pb.opponent) + ')</p><ul class="plan">' +
-      row("Plan", pb.plan) + row("If it failed", pb.failure) + row("Endgame task", pb.endgame) + row("Facts you had not checked", pb.unverified) + '</ul>' +
+    const names = {plan: "Plan", firstOpen: "Opening, going first", firstReply: "Their reply", firstRevise: "Your answer", secondOpen: "Opening, going second", secondReply: "Their reply, going second",
+      secondRevise: "Your answer, going second", failure: "If it failed", endgame: "Endgame task", unverified: "Facts you had not checked", keyUnits: "Their key units", threats: "What they threatened"};
+    const rows = x => Object.entries(names).map(([k, label]) => row(label, x[k])).join("");
+    if (P && !P.kept) return '<div class="pip-postgame-plan" data-pg-plan><p class="note">No copy of the plan was kept when this game began, so Pip can\'t show what you went in with.</p>' +
+      (pb ? '<details><summary>The playbook as it reads now</summary><ul class="plan">' + rows(pb) + '</ul></details>' : '<p class="src">Its playbook has been deleted.</p>') + '</div>';
+    const x = P?.kept || pb;
+    return '<div class="pip-postgame-plan" data-pg-plan><p><b>' + (P?.late ? "Plan linked after the game began" : "Your plan going in") + '</b> (playbook vs ' + esc(x.opponent) + (x.mission ? ' · ' + esc(x.mission) : '') + ')</p><ul class="plan">' +
+      rows(x) + '</ul>' +
+      (P?.edits.length ? '<details data-pg-edits><summary>Playbook edited since this game · ' + P.edits.length + '</summary><ul class="plan">' + P.edits.map(e => '<li><b>' + esc(names[e.k]) + '</b> now reads · ' + (e.now ? esc(e.now) : "empty") + '</li>').join("") + '</ul></details>' : "") +
+      (P?.deleted ? '<p class="src">The playbook has since been deleted. This is the copy kept with the game.</p>' : "") +
       '<p class="src">Compare each decision with this plan: did you follow it, change it on its trigger, or drop it?</p></div>';
   }
   function html(g, items, seen) {

@@ -47,7 +47,7 @@ test("setup check: your pinned version and the opponent", () => {
   assert.equal(r.ok, false);
   assert.match(r.why.join(" "), /not My Necrons v1/);
   assert.match(r.why.join(" "), /opponent in setup is Orks/);
-  r = MP.readiness(mu, {k: "a", opp: "b", setup: {fa: "Necrons", la: "10 Immortals", fb: r.opponentPlan.faction}});
+  r = MP.readiness(mu, {k: "a", opp: "b", setup: {fa: "Necrons", la: "10 Immortals", fb: r.opponentPlan.faction, lb: r.opponentPlan.list}});
   assert.equal(r.ok, true);
 });
 
@@ -95,7 +95,9 @@ test("the session card starts a decision and loads your pinned version", async (
   assert.equal(calls.pop()[1], "b");
   host.querySelector("[data-mp-start]").click();
   assert.deepEqual(calls.pop(), ["start", picks[0].q.id]);
-  assert.equal(MP.tagFor("40k", picks[0].q.id), g.id);
+  assert.equal(MP.tagFor("40k", picks[0].q.id), null, "setup holds another game, so this is general practice");
+  Object.assign(c.setup, {la: "10 Immortals", fb: "T’au Empire", lb: "Riptide Battlesuit"});
+  assert.equal(MP.tagFor("40k", picks[0].q.id), g.id, "the planned pairing is back");
   assert.equal(MP.tagFor("aos", picks[0].q.id), null);
   MP.clear();
   assert.equal(nec.game, "40k");
@@ -114,7 +116,7 @@ test("Today offers Practice this matchup on the planned game and opens the sessi
     g0.WHPractice = require("../../web/practice.js");
     const TD = require("../../web/today.js"), el = dom.window.document.getElementById("s"), calls = [];
     const c = {game: "40k", side: "A", k: "a", opp: "b", deck: require("../../web/missions_40k.json"), ownName: "Necrons", enemyName: "Orks",
-      setup: {fa: "Necrons", fb: "Orks", la: "10 Immortals", lb: "20 Boyz", da: "", db: "", ma: "Take and Hold", mb: "Take and Hold"},
+      setup: {fa: "Necrons", fb: "T’au Empire", la: "10 Immortals", lb: "Riptide Battlesuit", da: "", db: "", ma: "Take and Hold", mb: "Take and Hold"},
       own: [{name: "Immortals"}], enemy: [{name: "Boyz"}]};
     TD.render(el, c, {start: id => calls.push(id), loadArmy: () => {}, open: () => {}});
     const b = el.querySelector(`[data-today-mp="${g.id}"]`);

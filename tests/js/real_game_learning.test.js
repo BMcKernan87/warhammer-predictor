@@ -32,25 +32,25 @@ test("an experiment: games with the same army since it started, and with the new
   const x = s.saveExperiment({game: "40k", faction: "Necrons", hypothesis: "Destroyers trade better", before: "10 Immortals\n5 Lychguard", after: NEW});
   let r = s.experimentRecord(x.id);
   assert.equal(r.version, null);assert.equal(r.since.n, 0);assert.equal(r.enough, false);
-  s.saveGame({game: "40k", date: "2026-12-14", opponent: "Tau", result: "win"}); // still v1
+  s.saveGame({game: "40k", date: "2026-12-19", opponent: "Tau", result: "win"}); // still v1
   s.saveArmy({game: "40k", faction: "Necrons", text: "10 Immortals\n3   Lokhust Heavy Destroyers"}); // v2, whitespace differs
-  s.saveGame({game: "40k", date: "2026-12-15", opponent: "Orks", result: "draw"});
-  s.saveGame({game: "40k", date: "2026-12-16", opponent: "Orks", result: "win"});
+  s.saveGame({game: "40k", date: "2026-12-20", opponent: "Orks", result: "draw"});
+  s.saveGame({game: "40k", date: "2026-12-21", opponent: "Orks", result: "win"});
   r = s.experimentRecord(x.id);
   assert.equal(r.army.id, a.id);assert.equal(r.version, 2);
-  assert.deepEqual(r.since, {n: 3, win: 2, loss: 0, draw: 1});
-  assert.deepEqual(r.withList, {n: 2, win: 1, loss: 0, draw: 1});
+  assert.deepEqual(r.since, {n: 3, win: 2, loss: 0, draw: 1, played: 3, scheduled: 0, graded: 0});
+  assert.deepEqual(r.withList, {n: 2, win: 1, loss: 0, draw: 1, played: 2, scheduled: 0, graded: 0});
   assert.equal(r.enough, false, "two games with the list are too few");
   // another army's games are not counted
   s.saveArmy({game: "40k", faction: "Orks", text: "20 Boyz"});
-  s.saveGame({game: "40k", date: "2026-12-17", opponent: "Necrons", result: "loss"});
+  s.saveGame({game: "40k", date: "2026-12-21", opponent: "Necrons", result: "loss"});
   assert.equal(s.experimentRecord(x.id).since.n, 3);
   assert.equal(s.experimentRecord("nope"), null);
 });
 
 test("pages say how many games and when they are too few", () => {
   const src = f => require("node:fs").readFileSync(require.resolve("../../web/" + f), "utf8");
-  assert.match(src("prep.js"), /Too few games to tell whether the change helps/);
-  assert.match(src("prep.js"), /The new list is saved as v\$\{T\.version\}/);
+  assert.match(src("prep.js"), /Too few finished games with the new list to tell whether the change helps/);
+  assert.match(src("prep.js"), /With the new list \(v\$\{T\.version\}\)/);
   assert.match(src("today.js"), /new positions: " \+ r\.newRight \+ " of " \+ r\.newAnswers/);
 });

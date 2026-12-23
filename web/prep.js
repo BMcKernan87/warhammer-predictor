@@ -149,11 +149,11 @@
       return `<p class="src">Since this experiment started · ${games} game${games === 1 ? "" : "s"} logged · ${answers} practice answer${answers === 1 ? "" : "s"}. Add an observation after each game.</p>`;
     }
     // M10: games with this army since the experiment started, and with the new list itself when it is a saved version
-    const t = r => `${r.n} game${r.n === 1 ? "" : "s"}${r.n ? " · " + r.win + "-" + r.loss + "-" + r.draw + " (win-loss-draw)" : ""}`;
-    return `<p class="src">Since this experiment started${T.army ? " (" + esc(T.army.faction) + ")" : ""} · ${t(T.since)} · ${answers} practice answer${answers === 1 ? "" : "s"}.</p>
-      ${T.version != null ? `<p class="src">The new list is saved as v${T.version} · played in ${t(T.withList)}.</p>` : `<p class="src">The new list is not a saved army version yet. Save it as your army to see the games played with it.</p>`}
+    const t = r => `${r.n} finished game${r.n === 1 ? "" : "s"}${r.n ? " · " + r.win + "-" + r.loss + "-" + r.draw + " (win-loss-draw)" : ""}${r.played > r.n ? ` · ${r.played - r.n} played without a result` : ""}${r.scheduled ? ` · ${r.scheduled} still to play` : ""}`;
+    return `${T.version != null ? `<p data-exp-games><b>With the new list (v${T.version})</b> · ${t(T.withList)}${T.withList.graded ? ` · goal rated in ${T.withList.graded}` : ""}.</p>` : `<p class="src">The new list is not a saved army version yet. Save it as your army to see the games played with it.</p>`}
+      <p class="src">Wider context, not evidence for this change${T.army ? " · any " + esc(T.army.faction) + " list" : ""} since it started · ${t(T.since)} · ${answers} practice answer${answers === 1 ? "" : "s"}.</p>
       ${T.lessons.length ? `<p class="src">Lessons since: ${T.lessons.map(l => esc(l.date + ": " + l.lesson)).join(" · ")}</p>` : ""}
-      <p class="src">${T.enough ? "Results are what happened in these games; turn order, opponents and dice differ from game to game." : "Too few games to tell whether the change helps. Add an observation after each game."}</p>`;
+      <p class="src">${T.enough ? "Results are what happened in these games; turn order, opponents and dice differ from game to game." : "Too few finished games with the new list to tell whether the change helps (" + (T.withList?.n || 0) + " of at least " + T.need + "). Add an observation after each game."}</p>`;
   }
   function experimentsHTML(c) {
     const list = R().experiments(c.game), active = R().active(c.game);

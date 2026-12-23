@@ -17,7 +17,8 @@
     {id: "unfamiliar", label: "Unfamiliar", rule: "One or no first answers on new positions in this skill."}
   ];
   const disputed = a => a?.dispute && a.dispute.status === "open";
-  const firstSeen = a => a.seen === "new" || a.seen === "unknown";
+  // Only a position the record knows was new counts toward a pattern. "unknown" has no history to say so.
+  const firstSeen = a => a.seen === "new";
   const day = t => new Date(t).toISOString().slice(0, 10);
 
   // Which saved army an attempt belongs to: its saved army id, or for army
@@ -38,6 +39,7 @@
       answers: graded.length,
       firstNew: fresh.length, firstNewRight: freshOk.length,
       familiar: graded.filter(a => a.seen === "familiar" || a.seen === "viewed").length,
+      unknown: graded.filter(a => !["new", "familiar", "viewed", "retry"].includes(a.seen)).length,
       retries: graded.filter(a => a.seen === "retry").length,
       confidentMisses: graded.filter(a => !a.ok && (a.confidence ?? 0) >= 75).length,
       cuesUsed: cues.filter(c => c === "used").length, cuesMissed: cues.filter(c => c === "missed").length,

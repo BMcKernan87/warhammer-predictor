@@ -600,6 +600,19 @@
       trend+(skills?'<details><summary>First attempts by skill</summary><ul class="plan">'+skills+'</ul></details>':'')+
       (list?'<details><summary>Recent decisions</summary><ul class="plan">'+list+'</ul></details>':'')+'</div>';
   }
+  // The picker: decisions grouped by skill, each named by its question and variant. The answer is never in the name.
+  function menuGroups(items){
+    const axes=reasoning()?.axes||{},groups=new Map(),used=new Map();
+    items.forEach((q,index)=>{
+      const label=q.focus?"Separate tests of one check":q.skill;
+      const variant=q.focus?axes[q.focus]?.[0]||"Separate test":!q.variant?"first position":+q.variant===1?"one fact changed":"another fact changed";
+      let name=q.title+" · "+variant;
+      const n=(used.get(name)||0)+1;used.set(name,n);
+      if(n>1)name+=" ("+n+")";
+      (groups.get(label)||groups.set(label,[]).get(label)).push({index,label:name});
+    });
+    return [...groups].map(([label,rows])=>({label,rows}));
+  }
   function suggest(items,rows,game) {
     const S=store();
     if(S&&game){
@@ -681,7 +694,7 @@
       const q=items[i], checks=(!q.focus&&R&&root.WHReasoningCases?.forDrill(q,c))||[];
       const tested=q.focus&&history(game).some(r=>r.id===q.id);
       const exercise=q.focus?'<p class="src">'+(tested?"Repeat test":"New position in this history")+' · '+R.axes[q.focus][0]+'</p>':"";
-      const menu=items.map((x,j)=>'<option value="'+j+'"'+(i===j?" selected":"")+'>'+(x.focus?"Separate test · "+R.axes[x.focus][0]:esc(x.skill)+" · "+(x.variant?"Changed fact":"First position"))+"</option>").join("");
+      const menu=menuGroups(items).map(g=>'<optgroup label="'+esc(g.label)+'">'+g.rows.map(r=>'<option value="'+r.index+'"'+(i===r.index?" selected":"")+'>'+esc(r.label)+"</option>").join("")+"</optgroup>").join("");
       const choices=q.choices.map((label,k)=>'<label><input type="radio" name="pip-choice" required value="'+k+'">'+esc(label)+'</label>').join("");
       el.innerHTML=style+'<p class="src"><a href="#predict" data-open-live="practise">Practise a move and the opponent\'s reply with your two lists</a></p><form class="pip-drill"><label>Practice a decision<select name="position">'+menu+'</select></label>'+exercise+
         '<p class="src">Hypothetical position · accept the stated reach and outcomes. Check legal moves on the table.</p>'+

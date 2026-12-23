@@ -9,7 +9,7 @@
   const node = typeof module !== "undefined" && module.exports;
   const ACTIVITIES = [
     ["today", "Today", "today"], ["armies", "My armies", "learn"], ["prepare", "Prepare", "plans"],
-    ["practice", "Practice", "practice"], ["review", "Review", "today"]
+    ["practice", "Practice", "practice"], ["review", "Review", "review"]
   ];
   // The matchup plan has its own address under the Prepare tab.
   const INNER = [["matchup", "Matchup plan", "prepare", "prepare"]];
@@ -64,12 +64,7 @@
     if (!act) return;
     if (!L?.open || !start || start.hidden) { if (tries > 0) setTimeout(() => open(hash, tries - 1), 250); return; }
     if (L.arrived?.(hash)) return; // the page is already there: a button on it set this address
-    Promise.resolve(L.open(act[2])).then(() => {
-      if (act[0] !== "review") return;
-      const h = [...root.document.querySelectorAll(".pip-today h3")].find(x => /After a game/.test(x.textContent));
-      const card = h?.closest(".pip-card");
-      if (card) { card.tabIndex = -1; card.focus({preventScroll: true}); card.scrollIntoView?.({block: "start"}); }
-    });
+    L.open(act[2]);
   }
   // Same hash, new content: a tap on the link you are already on, or a game switch, fires no hashchange.
   function reopen() {
