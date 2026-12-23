@@ -558,14 +558,15 @@ function alertish(t) { const el = $("#gx-status"); if (el) el.textContent = t; }
 function simCheck(sim, g) {
   const fin = g.final || {}, verifiedScore=sim.scoreStatus==="adjudicated"&&Number.isFinite(sim.vp?.A)&&Number.isFinite(sim.vp?.B);
   const sw=verifiedScore?(sim.vp.A>sim.vp.B?"A":sim.vp.B>sim.vp.A?"B":"draw"):null;
-  const winner=verifiedScore&&fin.verified&&fin.winner?sw===fin.winner:null;
-  const vpErr=verifiedScore&&fin.verified&&fin.a!=null&&fin.b!=null?(Math.abs(sim.vp.A-fin.a)+Math.abs(sim.vp.B-fin.b))/2:null;
+  const result = typeof WHGameRecord !== "undefined" && WHGameRecord.verifiedWinner(fin);
+  const winner=verifiedScore&&result?sw===result:null;
+  const vpErr=verifiedScore&&result&&fin.a!=null&&fin.b!=null?(Math.abs(sim.vp.A-fin.a)+Math.abs(sim.vp.B-fin.b))/2:null;
   const simDead = Object.values(sim.units || {}).filter(u => u.status === "destroyed").map(u => ({side: u.side, n: norm(u.name)}));
   const realDead = (g.destroyed || []).map(d => ({side: d.side, n: norm(d.unit || "")})).filter(d => d.n);
   const same = (x, y) => x.side === y.side && (x.n === y.n || x.n.includes(y.n) || y.n.includes(x.n));
   const used = new Set(); let tp = 0;
   for (const d of simDead) { const k = realDead.findIndex((r, i) => !used.has(i) && same(d, r)); if (k >= 0) { used.add(k); tp++; } }
-  return {sw, winner, vpErr, tp, simN: simDead.length, realN: realDead.length, precision: simDead.length ? tp / simDead.length : null, recall: realDead.length ? tp / realDead.length : null, verified: !!fin.verified};
+  return {sw, winner, vpErr, tp, simN: simDead.length, realN: realDead.length, precision: simDead.length ? tp / simDead.length : null, recall: realDead.length ? tp / realDead.length : null, verified: !!result};
 }
 function renderSimChecks() {
   const el = $("#lsim"); if (!el || typeof GAMES === "undefined") return;

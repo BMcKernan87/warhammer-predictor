@@ -67,8 +67,23 @@
   }
   const objective = o => ["objective-position","control"].includes(o.kind);
   const group = (frame,o) => objective(o) ? frame.objectives : frame.units;
+  // Evidence for an automatic grade. A concession needs a named winner and a recorded reason.
+  function verifiedWinner(f) {
+    if (!obj(f) || f.verified !== true) return null;
+    if (f.winner != null && !["A","B","draw"].includes(f.winner)) return null;
+    const score = v => Number.isSafeInteger(v) && v >= 0;
+    if ([f.a,f.b].some(v => v != null && !score(v))) return null;
+    if (["A","B"].includes(f.winner) && typeof f.note === "string" && f.note.trim() &&
+        (f.concession === true || f.method === "concession" || /\b(?:concedes?|conceded|concession)\b/i.test(f.note) &&
+        !/\b(?:no|never|not|without|possible|if)\b/i.test(f.note))) return f.winner;
+    if (!score(f.a) || !score(f.b)) return null;
+    const result = f.a === f.b ? "draw" : f.a > f.b ? "A" : "B";
+    return f.winner == null || f.winner === result ? result : null;
+  }
   function validate(g, edits = empty()) {
     check(obj(g) && ["40k","aos"].includes(g.game) && obj(g.armies) && obj(g.armies.A) && obj(g.armies.B), "Missing game system or armies.");
+    check(g.final == null || (obj(g.final) && (g.final.verified === undefined || typeof g.final.verified === "boolean") &&
+      (g.final.verified !== true || verifiedWinner(g.final))), "Invalid verification or inconsistent final result. Confirm the score and winner or document a concession.");
     const rows = (v, n, type = obj) => v == null || (Array.isArray(v) && v.length <= n && v.every(type));
     check(rows(g.events,2000) && rows(g.reserves,160) && rows(g.destroyed,160) && rows(g.round_vp,2000) &&
       rows(g.decisive,200,v => typeof v === "string") && [g.armies.A,g.armies.B].every(a => rows(a.list,160,v => typeof v === "string")),
@@ -138,7 +153,7 @@
   }
   const mapId = id => typeof id === "string" && /^map-[a-zA-Z0-9-]{1,90}$/.test(id);
   function restore(text) {
-    check(typeof text === "string" && text.length <= 16000000, "Backup too large.");
+    check(typeof text === "string", "Expected a replay backup.");
     const v = JSON.parse(text);
     check(v?.format === "pip-reviewed-game" && v.version === 1 && obj(v.record) && obj(v.edits), "Unsupported replay backup.");
     const ref = identity(v.record);
@@ -151,7 +166,7 @@
     }
     // Every saved map of this replay, so bookmarks made on an earlier one still open.
     if (v.maps !== undefined) {
-      check(Array.isArray(v.maps) && v.maps.length <= 500, "Invalid saved maps.");
+      check(Array.isArray(v.maps), "Invalid saved maps.");
       const seen = new Set();
       result.maps = v.maps.map(m => {
         check(obj(m) && mapId(m.id) && !seen.has(m.id) && obj(m.edits) && Array.isArray(m.parents) &&
@@ -162,6 +177,6 @@
     }
     return result;
   }
-  const api = {empty,identity,eventIds,revision,apply,validate,reconcile,exportText,restore,fingerprint};
+  const api = {verifiedWinner,empty,identity,eventIds,revision,apply,validate,reconcile,exportText,restore,fingerprint};
   if (node) module.exports = api; else root.WHGameRecord = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

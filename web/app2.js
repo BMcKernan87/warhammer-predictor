@@ -552,14 +552,7 @@ function replayRecords() {
 async function backupMap(state,out) {
   try {
     const text = state.backup(), filename = "pip-" + state.ref.revisionId + ".json";
-    const downloads = await Promise.resolve().then(() => window.claude?.use?.("downloads")).catch(() => null);
-    if (downloads) await downloads.save({filename,data:text});
-    else {
-      const url = URL.createObjectURL(new Blob([text],{type:"application/json"}));
-      const a = document.createElement("a"); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url),5000);
-    }
-    out.textContent = "Backup offered. Keep the file private.";
+    out.textContent = await window.WHFullBackup.download(text, filename, WHGameInterchange.MAX_BYTES) + " Keep the files private.";
   } catch (e) { out.textContent = "Could not export this replay. " + e.message; }
 }
 const actionAtPin = (list, pin) => list.findIndex((event, i) =>
@@ -903,8 +896,9 @@ async function restoreReplay(e) {
   const file = e.target.files[0], out = $("#gx-restore-status");
   if (!file || !mapReviews) return;
   try {
-    if (file.size > WHGameInterchange.MAX_BYTES) throw new Error("Replay exceeds 16 MB.");
-    const text = await file.text(), data = JSON.parse(text);
+    const files = Array.from(e.target.files);
+    if (files.some(f=>f.size > WHGameInterchange.MAX_BYTES)) throw new Error("Replay exceeds 16 MB.");
+    const text = window.WHFullBackup.combine(await Promise.all(files.map(f=>f.text())), WHGameInterchange.MAX_BYTES), data = JSON.parse(text);
     if (data?.format === "coach-replay") {
       const game = WHGameRecord.revision(WHGameInterchange.convert(text));
       WHGameRecord.validate(game);
@@ -931,7 +925,7 @@ function renderGames() {
     const A = g.armies?.A || {}, B = g.armies?.B || {}, fin = g.final || {};
     const byR = Object.create(null); (g.events || []).forEach(e => (byR[e.round ?? "?"] ||= []).push(e));
     return `<details class="card game" data-archive-game="${esc(g.id)}"><summary><b>${esc(g.title || g.id)}</b> <span class="src">${esc(A.faction || "?")} vs ${esc(B.faction || "?")} · ${(g.events || []).length} events · Show results</span></summary>
-      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${fin.verified ? "" : " (unverified)"}</p>
+      <p>${fin.a != null ? `Final ${esc(fin.a)}–${esc(fin.b)}` : "Final score not stated"}${WHGameRecord.verifiedWinner(fin) ? "" : " (unverified)"}</p>
       <p><b>Deployment.</b> ${esc(g.deployment || "—")}</p>
       ${(g.decisive || []).length ? `<b>Decisive decisions</b><ul class="plan">${g.decisive.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}
       ${(g.round_vp || []).length ? `<div class="scroll"><table><thead><tr><th>Round</th><th class="num">${esc(A.faction || "A")}</th><th class="num">${esc(B.faction || "B")}</th></tr></thead><tbody>${WHGameStepper.roundScores(g).map(r => `<tr><td>${esc(r.round)}</td><td class="num">${esc(r.a ?? "—")}</td><td class="num">${esc(r.b ?? "—")}${r.conflict ? ' <span class="miss">two different scores recorded; check it</span>' : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -1032,6 +1026,7 @@ async function gradeWithClaude(fid) {
   const msg = document.querySelector(`[data-gs="${fid}"]`);
   if (!g) { msg.textContent = "Choose the game record to grade against first (extract it on the Games tab)."; return; }
   if (!map) { msg.textContent = "That record is a different system or pairing, so it can't grade this forecast."; return; }
+  if (!WHGameRecord.verifiedWinner(g.final)) { msg.textContent = "Unresolved result. Verify the score and winner or document a concession before grading."; return; }
   const side = map === "mirror" ? document.querySelector(`[data-gm="${fid}"]`).value : map;
   if (!side) { msg.textContent = "Both armies are " + (f.setup?.fa || "the same") + ". Say which side of the record is Army A first."; return; }
   const reversed = side === "reversed", ref = WHGameRecord.identity(g), mark = {};

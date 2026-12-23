@@ -74,3 +74,25 @@ test("reviewed backup round-trips and rejects stale identities, timing, invalid 
   assert.throws(()=>R.restore(text.replace("Wraiths","Wrong")));
   assert.throws(()=>R.validate({...g,events:[{...move,eventId:"e"},{...move,eventId:"e"}]}));
 });
+
+test("63: every saved revision including the two bookmarked endpoints survives restore", async () => {
+  const g=R.revision(game()), ref=R.identity(g);
+  const maps=Array.from({length:501},(_,i)=>({id:"map-"+i,edits:R.empty(),parents:[i?"map-"+(i-1):"original"],at:i}));
+  const text=R.exportText(g,R.empty(),maps.at(-1).id,maps);
+  const reviews=require("../../web/game_reviews.js").create();
+  await reviews.restore(text);
+  for(const id of ["map-0","map-500"]) assert.ok(reviews.has(ref,id));
+  assert.equal(R.restore(text).maps.length,501);
+});
+test("70: only boolean verification and consistent outcomes or documented concessions earn a grade", () => {
+  const ledger=require("../../web/forecast_ledger.js");
+  const final={a:54,b:66,winner:"A",verified:true};
+  for(const f of [final,{...final,verified:"false",winner:"B"},{...final,note:"No concession"}]) {
+    const g={...game(),final:f};
+    assert.throws(()=>R.validate(g),/verification/);
+    assert.equal(ledger.resultFrom(g,false),null);
+  }
+  assert.equal(ledger.resultFrom({final:{...final,note:"B conceded on turn four"}},false),"A");
+  assert.equal(ledger.resultFrom({final:{...final,winner:"B"}},true),"A");
+  assert.equal(ledger.resultFrom({final:{...final,a:66,winner:"draw"}},false),"draw");
+});
