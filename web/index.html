@@ -494,6 +494,7 @@ fieldset.ot-pick{display:block}
       <div id="import-a" aria-live="polite" hidden></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div id="variant-a" aria-live="polite" hidden></div>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-a" class="pip-roster"></div>
       <details id="pip-sheet-a" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ua"></div></details>
@@ -510,6 +511,7 @@ fieldset.ot-pick{display:block}
       <div id="import-b" aria-live="polite" hidden></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div id="variant-b" aria-live="polite" hidden></div>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-b" class="pip-roster"></div>
       <details id="pip-sheet-b" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ub"></div></details>
@@ -2024,6 +2026,27 @@ function selectImported(side,item) {
   }
   if(item.mission)setMission($("#m"+side),item.mission);
 }
+function showVariants(side,s,m) {
+  const el=$("#variant-"+side), entries=m.ambiguous||[];
+  el.hidden=!entries.length;
+  el.innerHTML=entries.map((entry,i)=>`<fieldset class="whatif">
+    <legend>Choose a weapon variant · line ${entry.lineIndex+1}</legend>
+    <p>${esc(entry.line)}</p><p class="src">This unit stays out of damage calculations until you choose a profile.</p>
+    ${entry.choices.map((name,j)=>`<button type="button" class="sm" data-variant="${i}" data-choice="${j}">${esc(name)}</button>`).join(" ")}
+  </fieldset>`).join("");
+  el.querySelectorAll("[data-variant]").forEach(button=>button.onclick=async()=>{
+    const input=$("#l"+side), entry=entries[+button.dataset.variant];
+    if(input.value!==s["l"+side] || $("#f"+side).value!==s["f"+side]){await refreshMatches();render();return;}
+    const lines=input.value.split("\n"), line=lines[entry.lineIndex]||"";
+    const offset=line.replace(/[’‘`]/g,"'").toLowerCase().indexOf(entry.name.toLowerCase());
+    if(offset<0){input.focus();return;}
+    lines[entry.lineIndex]=line.slice(0,offset)+entry.choices[+button.dataset.choice]+line.slice(offset+entry.name.length);
+    input.value=lines.join("\n");
+    clearMatchAdvice();
+    await refreshMatches();render();
+    (el.querySelector("button")||input).focus();
+  });
+}
 function showImport(side) {
   const el=$("#import-"+side),diff=pendingImport(side);
   el.hidden=!diff;
@@ -2057,6 +2080,7 @@ function reconcileImport(side,s,m) {
   if(pastedSettings[side]?.kept)m.importKept=true;
   LASTLIST[side]=text;
   showImport(side);
+  showVariants(side,s,m);
 }
 // Keep the user's original text intact. Setup headers already appear in the prompt from the selectors.
 function promptList(s,side){

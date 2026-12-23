@@ -48,3 +48,38 @@ for(const use of [true,false])test('Import conflict · '+(use?'pasted':'current'
     assert.equal(run('pendingImport("a")'),null,'a gear edit should preserve the decision');
   }finally{w.close();}
 });
+
+const variants=['Solarite Power Gauntlets','Solarite Power Talons'].map(gear=>
+  X.unit('Aquilon Terminators with '+gear,{weapons:[X.wpn(gear,{}),X.wpn('Shared gun',{})]}));
+test('Choosing the second identical short name edits only its line and preserves costs and extra gear',async()=>{
+  const {w,run,q}=await fixture(variants);
+  try{
+    const raw='3 Aquilon Terminators (200 pts)\n• 3x Shared gun';
+    q('la').value=raw+'\n'+raw;
+    await run('refreshMatches()');
+    assert.equal(run('MATCH.a.found.length'),0);
+    assert.equal(q('variant-a').querySelectorAll('button').length,4);
+    await q('variant-a').querySelector('[data-variant="1"][data-choice="1"]').onclick();
+    assert.equal(q('la').value,raw+'\n3 '+variants[1].name+' (200 pts)\n• 3x Shared gun');
+    assert.equal(run('MATCH.a.found[0].unit.name'),variants[1].name);
+    assert.equal(run('MATCH.a.found[0].pts'),200);
+    assert.equal(run('MATCH.a.ambiguous.length'),1);
+    assert.equal(run('MATCH.a.ambiguous[0].lineIndex'),0);
+  }finally{w.close();}
+});
+test('A unique gear line or full name resolves the variant regardless of catalog order',()=>{
+  const LP=require('../../web/listparse.js');
+  for(const units of [variants,[...variants].reverse()]){
+    const parse=text=>LP.parse({faction:'Blue',units},text);
+    const raw='Aquilon Terminators';
+    for(const line of [raw, raw+'\n• Shared gun',raw+'\n• Solarite Power Talons\n• Solarite Power Gauntlets']){
+      const m=parse(line);
+      assert.equal(m.found.length,0);
+      assert.deepEqual(m.ambiguous[0].choices,variants.map(u=>u.name));
+    }
+    for(const unit of units){
+      assert.equal(parse(unit.name).found[0].unit.name,unit.name);
+      assert.equal(parse(raw+'\n• 3x '+unit.weapons[0].name).found[0].unit.name,unit.name);
+    }
+  }
+});

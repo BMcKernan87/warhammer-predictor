@@ -19,7 +19,34 @@
     const words = {};
     for (const u of units) for (const w of new Set(nameKey(u.name))) if (w.length >= 6) words[w] = (words[w] || 0) + 1;
     const models = units.map(u => ({u, names: [...new Set([u.name, ...(u.models || []).map(m => m.name)])].map(n => nameKey(n).join(" "))}));
-    return {units, words, models};
+    // A split datasheet uses the same short name for several loadouts.
+    const variants = new Map();
+    for (const unit of units) {
+      const parts = unit.name.split(/\s+with\s+/i);
+      if (parts.length < 2) continue;
+      const key = nameKey(parts[0]).join(" ");
+      if (!variants.has(key)) variants.set(key, []);
+      variants.get(key).push(unit);
+    }
+    for (const choices of variants.values()) choices.sort((a,b) => a.name.localeCompare(b.name));
+    return {units, words, models, variants};
+  }
+  function variantsOf(idx, raw) {
+    return idx.variants.get(nameKey(raw).join(" ")) || [];
+  }
+  function fromGear(variants, gear) {
+    const key = s => nameKey(s).join(" ");
+    const hints = gear.map(g => key(String(g).replace(/^\s*\d+\s*x?\s+/i, ""))).filter(Boolean);
+    const matched = new Set();
+    for (const hint of hints) {
+      const named = variants.filter(u => {
+        const suffix = u.name.split(/\s+with\s+/i).slice(1).join(" ");
+        const labels = [suffix,...(u.weapons || []).map(w => w.name.split(/\s+[–-]\s+|:\s+/)[0])];
+        return labels.some(label => key(label) === hint);
+      });
+      if (named.length === 1) matched.add(named[0]);
+    }
+    return matched.size === 1 ? [...matched][0] : null;
   }
   // info.loose is set when the name was read only by one distinctive word (M1, 2026-12-19): the caller reports it.
   function matchName(idx, raw, info) {
@@ -27,14 +54,17 @@
     const key = nameKey(raw).join(" ");
     let u = idx.units.find(x => norm(x.name) === n) || idx.units.find(x => nameKey(x.name).join(" ") === key);
     if (u) return u;
+    const variants = variantsOf(idx, raw);
+    if (variants.length === 1) return variants[0];
+    if (variants.length) {
+      if (info) info.variants = variants;
+      return null;
+    }
     const lw = new Set(nameKey(raw));
     u = idx.units.find(x => { const nw = nameKey(x.name); return nw.length && nw.every(w => lw.has(w)); });
     if (u) return u;
     u = idx.units.find(x => (" " + n + " ").includes(" " + norm(x.name) + " "));
     if (u) return u;
-    // a datasheet split by weapon ("Aquilon Terminators with Solarite Power Gauntlets / ... Talons"): take the first variant
-    const variants = idx.units.filter(x => norm(x.name).startsWith(n + " with ")).sort((a, b) => a.name.localeCompare(b.name));
-    if (variants.length) return variants[0];
     u = idx.units.find(x => nameKey(x.name).some(w => w.length >= 6 && idx.words[w] === 1 && lw.has(w))) || null;
     if (u && info) info.loose = true;
     return u;
@@ -42,10 +72,12 @@
   // a strict datasheet match, after dropping a model count and trailing brackets ("1x Stompa (Warlord)")
   function exactUnit(idx, raw) {
     const nm = String(raw).replace(/^\d{1,2}\s*x?\s+/i, "").replace(/(\s*\([^()]*\))+\s*$/, "").trim(), n = norm(nm), key = nameKey(nm).join(" ");
-    return !!n && idx.units.some(x => norm(x.name) === n || nameKey(x.name).join(" ") === key);
+    return !!n && (idx.variants.has(key) || idx.units.some(x => norm(x.name) === n || nameKey(x.name).join(" ") === key));
   }
   function isModelOf(unit, name) {
     const k = nameKey(name).join(" ");
+    // A weapon suffix in the model name is still equipment when listed on its own.
+    if ((unit.weapons || []).some(w => nameKey(w.name).join(" ") === k)) return false;
     const comp = (unit.composition || []).map(c => String(c).replace(/^\s*[\d\-–]+\s*/, "").replace(/\*.*$/, "").trim()).filter(Boolean);
     return [unit.name, ...(unit.models || []).map(m => m.name), ...comp].some(m => { const mk = nameKey(m).join(" "); return mk === k || mk.endsWith(" " + k) || k.endsWith(" " + mk) || (k.length > 3 && mk.startsWith(k)); });
   }
@@ -106,13 +138,30 @@
     let cur = null, group = 0, inGroup = false, seen = new Set(), prevBullet = false;
     const skip = new Set((opts.skipNames || []).map(norm));
     const lines = String(text).replace(/\r/g, "").split("\n");
+    const unresolved = (line, name, lineIndex, variants) => {
+      res.missed.push(line);
+      (res.ambiguous ||= []).push({line, name, lineIndex, choices: variants.map(u => u.name)});
+    };
+    const sourceLines = new WeakMap();
     const finish = () => {
       if (!cur) return;
+      if (cur.variants) {
+        const chosen = fromGear(cur.variants, cur.wargear);
+        if (!chosen) {
+          unresolved(cur.line, cur.unit.name, sourceLines.get(cur), cur.variants);
+          cur = null;
+          return;
+        }
+        delete cur.variants;
+        cur.unit = chosen;
+        cur.dup = seen.has(chosen.name);
+        seen.add(chosen.name);
+      }
       if (!cur.models) cur.models = cur.count || defaultModels(cur.unit, game, cur.reinforced);
       delete cur.count; delete cur.lineCount; res.found.push(cur); cur = null;
     };
     const extraLeaders = [];
-    for (let raw of lines) {
+    for (const [lineIndex,raw] of lines.entries()) {
       const line = raw.trim();
       if (!line) continue;
       // continuation of a wargear bullet ("• 1x Plasma gun" newline "1x Power fist")
@@ -142,7 +191,7 @@
       // ----- bullets belong to the current unit -----
       const unitBullet = isBullet && !/^◦/.test(line) && !/^\d+\s*x\s+/i.test(body) && !/^(attached as|enhancements?|warlord|general|reinforced)\b/i.test(body) && (() => {
         const nm = body.replace(PTS, "").replace(/^\d{1,2}\s+/, "").replace(/\s*\([^)]*\)\s*$/, "").trim(), u = matchName(idx, nm);
-        return u && nameKey(u.name).join(" ") === nameKey(nm).join(" ");
+        return u ? nameKey(u.name).join(" ") === nameKey(nm).join(" ") : variantsOf(idx,nm).length > 1;
       })();
       if ((isBullet || /^◦/.test(line)) && !unitBullet) {
         if (!cur) continue;
@@ -201,7 +250,7 @@
       let isGeneral = false, lineReinforced = false;
       // a warscroll whose own name ends in brackets ("Pusgoyle Blightlords (1 model)") keeps them
       const bracketName = idx.units.some(x => /\)\s*$/.test(x.name) && norm(x.name) === norm(name));
-      for (let k = 0, pm2; !bracketName && k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && matchName(idx, pm2[1].trim()); k++) {
+      for (let k = 0, pm2; !bracketName && k < 2 && (pm2 = name.match(/^(.+?)\s*\(([^()]+)\)\s*$/)) && (matchName(idx, pm2[1].trim()) || variantsOf(idx, pm2[1].trim()).length); k++) {
         if (/^(general|warlord)$/i.test(pm2[2].trim())) isGeneral = true;
         else if (game === "aos" && /^reinforced$/i.test(pm2[2].trim())) lineReinforced = true;
         // AoS: "(Headstompa)" names the role a HERO joins a regiment as; only a known enhancement name is an enhancement
@@ -211,7 +260,9 @@
       }
       const how = {};
       let u = matchName(idx, name, how), ally = null;
-      if (!u) for (const a of allyIdx) { u = matchName(a.idx, name, how); if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
+      if (!u && !how.variants) for (const a of allyIdx) { u = matchName(a.idx, name, how); if (how.variants) { ally = a.faction; break; } if (u && norm(u.name).length >= Math.min(6, norm(name).length)) { ally = a.faction; break; } u = null; }
+      // Keep reading the following equipment lines. Only finish() can admit a variant to found.
+      if (how.variants) u = {name, weapons: how.variants.flatMap(v => v.weapons || []), models: how.variants.flatMap(v => v.models || [])};
       // a Regiment of Renown is not one of the faction's own warscrolls: only an exact name counts there
       if (u && how.loose && regiment === "ror") u = null;
       if (!u) { finish(); if (line.length > 2 && /[a-z]/i.test(line) && !/^https?:/i.test(line)) res.missed.push(line); continue; }
@@ -219,8 +270,10 @@
       // 40K: "Immolator (twin multi-melta)": a bare bracket on a non-CHARACTER that names no known enhancement is wargear
       if (game === "40k" && enhParen && enh && !(u.keywords || []).some(k => /^character$/i.test(k)) && !enh40k(rules, enh)) { extraGear = extraGear ? extraGear + ", " + enh : enh; enh = null; }
       finish();
-      const dup = seen.has(u.name); seen.add(u.name);
+      const dup = seen.has(u.name); if (!how.variants) seen.add(u.name);
       cur = {unit: u, line, models: null, count, wargear: extraGear ? extraGear.split(/,\s*/) : [], enh, warlord: isGeneral, ...(game === "aos" ? {regiment, ...(joinAs ? {joinAs} : {}), ...(lineReinforced ? {reinforced: true} : {}), ...(enh ? {enhs: [enh]} : {})} : {}), lineCount: count != null, role: null, group: inGroup ? group : null, leads, leadsEnh: leadsEnh || undefined, pts: pts || ptsAos, dup, ally, joinLead: support || undefined, support: support || undefined};
+      if (how.variants) cur.variants = how.variants;
+      sourceLines.set(cur,lineIndex);
       for (const x of extraLeaders.splice(0)) {
         let xe = null, xn = x.name; const xm = xn.match(/^(.+?)\s*\(([^()]+)\)\s*$/); if (xm) { xn = xm[1].trim(); xe = xm[2].replace(/^enhancements?\s*[:–\-]?\s*/i, "").trim(); }
         const xu = matchName(idx, xn); if (!xu) continue;
@@ -233,7 +286,16 @@
     // The bodyguard may be listed on its own line or only named inline ("Abaddon leading 5 Chosen").
     for (const e of [...res.found]) if (e.leads && e.group == null) {
       const lc = e.leads.match(/^(\d{1,2})\s*x?\s+(.+)$/i), lname = lc ? lc[2].trim() : e.leads, lcount = lc ? +lc[1] : null;
-      const lu = matchName(idx, lname);
+      const info = {};
+      let lu = matchName(idx, lname, info);
+      if (info.variants) {
+        lu = fromGear(info.variants, e.wargear);
+        if (!lu) {
+          const listed = res.found.filter(o => info.variants.includes(o.unit));
+          if (!lcount && listed.length === 1) lu = listed[0].unit;
+          else { unresolved(e.line, lname, sourceLines.get(e), info.variants); continue; }
+        }
+      }
       // a model count after "leading" defines the bodyguard here; without one, it refers to a unit listed elsewhere
       let t = lu && !lcount ? res.found.find(o => o !== e && o.group == null && !o.leads && o.unit === lu) : null;
       if (!t && lu && e.joinLead) { const g = res.found.find(o => o !== e && o.group != null && o.role === "bodyguard" && o.unit === lu); if (g) { e.group = g.group; e.role = e.support ? "support" : "leader"; continue; } }
