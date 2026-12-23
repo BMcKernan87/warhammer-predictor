@@ -433,6 +433,19 @@
     let units = fieldable(rules, game), byName = new Map(units.map(u => [u.name, u]));
     const S = shareFn(opts.freq, rules.faction);
     let all = opts.interactions || interactions(rules, game, opts);
+    const lock = [...new Set(opts.locked || [])], exclude = new Set(opts.excluded || []);
+    const conflict = lock.find(n => !byName.has(n) || exclude.has(n));
+    if (conflict) return {ok:false, reason:"Cannot lock " + conflict + ". Check exclusions and available units."};
+    const minimum = lock.reduce((total, n) => total + cost(byName.get(n), game), 0);
+    if (minimum > points) return {ok:false, reason:`Locked units need at least ${minimum} points. Increase the ${points} point limit or release a unit.`};
+    if (exclude.size) {
+      units = units.filter(u => !exclude.has(u.name));
+      byName = new Map(units.map(u => [u.name, u]));
+      all = all.filter(it => !it.units.some(n => exclude.has(n)));
+      if (opts.seedId && !all.some(it => it.id === opts.seedId) && (opts.interactions || []).some(it => it.id === opts.seedId && it.units.some(n => exclude.has(n))) && !opts.scope)
+        return {ok:false, reason:"That interaction requires an excluded unit. Choose another interaction or release the unit."};
+      if (opts.theme?.lead && exclude.has(opts.theme.lead)) return {ok:false, reason:"The theme leader is excluded."};
+    }
     // models you own (opts.owned: unit name -> models, from the collection): only units with at least one unit's
     // worth of models, and never more copies or reinforcements than the models allow
     // An empty stock is still a constraint (e.g. an unsaved faction in Every army).
@@ -513,7 +526,7 @@
     if (ror) picks.push(ror);
     const count = n => picks.filter(p => p.unit.name === n).length;
     const ownLeft = u => own ? (own[u.name] || 0) - picks.filter(p => p.unit.name === u.name).reduce((a, p) => a + p.models, 0) : Infinity;
-    const canAdd = u => u && count(u.name) < maxCopies(u, game, points) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
+    const canAdd = u => u && !exclude.has(u.name) && count(u.name) < maxCopies(u, game, points) && spent() + cost(u, game) <= points && ownLeft(u) >= models(u, game) && (!roster || RN.canTake(roster, picks.map(p => p.unit), u));
     const addUnit = (u, reason) => { if (!canAdd(u)) return null; const p = {unit: u, pts: cost(u, game), models: models(u, game), reason}; picks.push(p); return p; };
 
     // AoS regiments: each HERO leads one; units join a HERO whose options take them
@@ -523,7 +536,7 @@
       if (!AL) return true;
       const lim = reg.general ? 4 : 3, rest = picks.filter(p => p.reg === reg && p !== reg.hero);
       if (rest.length >= lim) return false;
-      return AL.assign([...rest.map(p => p.unit), u], AL.options(reg.hero.unit), rules.faction).ok;
+      return AL.assign([...rest.map(p => p.unit), u], AL.options(reg.hero.unit), rules.faction, {partial:true}).ok;
     };
     // a HERO with regiment options can lead its own regiment, even if it could also join another as a role
     const leads = u => has(u, "HERO") && (!AL || AL.options(u).length > 0);
@@ -537,7 +550,7 @@
         const p = addUnit(u, reason); const r = {hero: p}; p.reg = r; regs.push(r);
         // units its battle profile says the regiment must have ("X (required)") come with it, or the hero stays out
         for (const o of AL ? AL.options(u).filter(o => o.required) : []) {
-          const z = byName.get(o.label) || (rules.units || []).find(x => x.name === o.label && !cost(x, game) && (!roster || RN.allowed(roster, x)));
+          const z = byName.get(o.label) || (rules.units || []).find(x => x.name === o.label && !exclude.has(x.name) && !cost(x, game) && (!roster || RN.allowed(roster, x)));
           const q = z && own && ownLeft(z) < models(z, game) ? null : z && !cost(z, game) ? (picks.push({unit: z, pts: 0, models: models(z, game), reason: "comes with " + u.name, reg: r}), picks[picks.length - 1]) : z ? addUnit(z, "comes with " + u.name) : null;
           if (q) { q.reg = r; continue; }
           for (let i = picks.length - 1; i >= 0; i--) if (picks[i].reg === r) picks.splice(i, 1);
@@ -548,7 +561,7 @@
       return null;
     };
     const place = game === "aos" ? placeAoS : addUnit;
-    const leaderFor = n => units.filter(u => leads(u) && AL && AL.assign([byName.get(n)], AL.options(u), rules.faction).ok);
+    const leaderFor = n => units.filter(u => leads(u) && AL && AL.assign([byName.get(n)], AL.options(u), rules.faction, {partial:true}).ok);
 
     // 0. the units an Army of Renown requires (its general first)
     if (roster) for (const n of [roster.general, ...(roster.must || [])].filter((x, i, a) => x && a.indexOf(x) === i)) {
@@ -564,14 +577,27 @@
     }
     if (theme && theme.lead && byName.get(theme.lead) && !picks.some(p => p.unit.name === theme.lead)) place(byName.get(theme.lead), "leads the theme");
     for (const g of roster && roster.mustOne || []) if (!picks.some(p => g.includes(p.unit.name))) { const u = units.find(x => g.includes(x.name)); if (u) place(u, "required by " + roster.name); }
+    // Reserve one minimum-sized copy per lock before spending points on optional picks.
+    for (const n of lock) if (!byName.has(n)) return {ok:false, reason:"Locked unit " + n + " is unavailable with this collection, theme or roster."};
+    const lockedUnits = lock.map(n => byName.get(n));
+    if (game === "aos") lockedUnits.sort((a,b) => Number(leads(b)) - Number(leads(a)));
+    for (const u of lockedUnits) {
+      if (count(u.name) || place(u, "locked by you")) continue;
+      if (game === "aos" && AL && !leads(u)) {
+        const candidates = leaderFor(u.name).sort((a,b) => cost(a, game) - cost(b, game));
+        for (const h of candidates) if (place(h, "leads " + u.name)) break;
+        if (count(u.name) || place(u, "locked by you")) continue;
+      }
+      return {ok:false, reason:`Cannot place ${u.name}. Locks alone need ${minimum} points. Check required units, leaders and owned models.`};
+    }
     // 1. the seed's units (AoS: a HERO first, so the others have a regiment to join)
     const seedUnits = seed.units.map(n => byName.get(n)).filter(Boolean);
     if (game === "aos") {
       const heroes = seedUnits.filter(leads);
-      if (!heroes.length) { const L = leaderFor((seedUnits[0] || {}).name || "").sort((a, b) => nicheOf(S, b.name) - nicheOf(S, a.name)); if (L[0]) place(L[0], "leads the regiment for the key pieces"); }
-      for (const u of heroes) place(u, "key piece");
+      if (!heroes.length && seedUnits.length && !(lock.length && regs.length)) { const L = leaderFor((seedUnits[0] || {}).name || "").sort((a, b) => nicheOf(S, b.name) - nicheOf(S, a.name)); if (L[0]) place(L[0], "leads the regiment for the key pieces"); }
+      for (const u of heroes) if (!lock.includes(u.name)) place(u, "key piece");
     }
-    for (const u of seedUnits) if (!picks.some(p => p.unit === u && p.reason === "key piece")) place(u, "key piece");
+    for (const u of seedUnits) if (!lock.includes(u.name) && !picks.some(p => p.unit === u && p.reason === "key piece")) place(u, "key piece");
     // 40K enhancement or AoS heroic trait / artefact in the seed: put it on a character that can take it
     const enhs = [];
     const enhSource = s => s && (s.kind === "enhancement" || s.kind === "heroic" || s.kind === "artefact" || s.kind === "monstrous");
@@ -706,6 +732,8 @@
       ror: ror ? {name: ror.unit.name, pts: ror.pts, home: ror.unit.home || null, abilities: (ror.unit.abilities || []).map(a => a.name)} : null, rorNote};
     if (theme) { const cp = picks.filter(p => core.has(p.unit.name)).reduce((a, p) => a + p.pts + (p.enhCost || 0), 0); res.theme = {id: theme.id, kind: theme.kind, title: theme.title, why: theme.why}; res.themeShare = res.total ? +(cp / res.total).toFixed(2) : 0; }
     Object.defineProperty(res, "rules", {value: rules, writable: true, enumerable: false, configurable: true});
+    if (lock.some(n => !count(n)) || picks.some(p => exclude.has(p.unit.name)))
+      return {ok:false, reason:"The required attachments or roster conflict with your locks and exclusions."};
     res.text = listText(res);
     res.checkNotes = game === "aos" && points !== 2000 ? ["Custom points limit. Check format-specific regiment limits with your event pack."] : [];
     res.issues = game === "40k" ? check40k(res) : [];
@@ -990,6 +1018,13 @@
           <button type="button" class="go sm" id="lc-go">Build a list</button>
           <button type="button" class="lnk" id="lc-again">Another list</button>
         </div>
+        <details><summary>Lock or exclude units for this army</summary>
+          <p class="note">Keep at least one unit across rerolls or leave it out. Changing armies clears these choices.</p>
+          <label>Unit <select id="lc-unit" style="max-width:100%"></select></label>
+          <button type="button" class="lnk" id="lc-lock">Lock</button>
+          <button type="button" class="lnk" id="lc-exclude">Exclude</button>
+          <div id="lc-locks" aria-live="polite"></div>
+        </details>
         <div class="rm-bar lc-gals" role="group" aria-label="Galleries">
           <span class="note">Galleries:</span>
           <button type="button" class="lnk" id="lc-dive">Deep dive this army</button>
@@ -1003,6 +1038,7 @@
       <div id="lc-gallery"></div>
       <div id="lc-out"></div>
       <div id="lc-opp"></div>
+      <div id="lc-manage"></div>
       <div id="lc-saved"></div>
       <h3>Interactions in this army's rules</h3>
       <p class="note">Found by reading the rules text for five stated patterns. Pick one to build a list around it. Check the quoted wording before you rely on it: a text match is not a rules ruling.</p>
@@ -1015,15 +1051,27 @@
       q("lc-kind").querySelector('option[value="leader"]').hidden = g === "aos";
       st.army = null; load();
     };
+    const choices = new Map();
+    function restrictions(army = q("lc-f").value) {
+      if (army !== q("lc-f").value) return {};
+      const names = kind => [...choices].filter(([,v]) => v === kind).map(([n]) => n);
+      return {locked:names("Lock"), excluded:names("Exclude")};
+    }
+    function renderChoices() {
+      q("lc-locks").innerHTML = [...choices].map(([name,kind]) =>
+        `<div>${kind} · ${esc(name)} <button type="button" class="lnk" data-lc-release="${esc(name)}">Remove</button></div>`).join("");
+    }
     async function load() {
       const g = ctx.game(), army = q("lc-f").value;
       if (st.army === g + "|" + army) return;
-      resetResults(); discardReview(); st.rules = null;
+      resetResults(); discardReview(); st.rules = null; choices.clear(); renderChoices(); q("lc-unit").replaceChildren();
       st.army = g + "|" + army; q("lc-st").textContent = "Reading the rules…";
       const [rules, f] = await Promise.all([Promise.resolve(ctx.rulesFor(army)).catch(() => null), freq(g), g === "aos" ? renown() : null]);
       if (st.army !== g + "|" + army) return;
       st.rules = rules; st.freqData = f;
       if (!rules) { q("lc-st").textContent = "This army's rules file did not load."; q("lc-list").innerHTML = ""; return; }
+      q("lc-unit").innerHTML = fieldable(rules,g).sort((a,b)=>a.name.localeCompare(b.name)).map(u =>
+        `<option value="${esc(u.name)}">${esc(u.name)} (${cost(u,g)} pts)</option>`).join("");
       st.its = interactions(rules, g, {freq: f});
       st.themes = themes(rules, g, {renown: st.renown});
       const grp = (k, label) => { const ts = st.themes.filter(t => t.kind === k); return ts.length ? `<optgroup label="${label}">${ts.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join("")}</optgroup>` : ""; };
@@ -1050,7 +1098,7 @@
       // an unset theme or interaction type is picked by the tool, from this list's seed, and the list says what it picked
       const pick = choose(st.its, st.themes, {seed: st.seedNo, kind: seedId ? "" : q("lc-kind").value, theme: byTheme ? q("lc-theme").value || "auto" : "", friendly: q("lc-friendly").checked, game: g});
       const opts = {points: +q("lc-pts").value, seed: st.seedNo, seedId, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, freq: st.freqData, renown: st.renown, theme: pick.theme, scope: pick.theme && pick.theme.scope, ror: g === "aos" ? q("lc-ror").value : "",
-        owned: stockFor()};
+        owned: stockFor(), ...restrictions()};
       let res = build(st.rules, g, {...opts, interactions: pick.kind ? st.its.filter(it => it.kind === pick.kind) : st.its});
       // a picked interaction type that can't make a list here gives way to every type
       if (!res.ok && pick.kind && pick.auto.kind) { res = build(st.rules, g, {...opts, interactions: st.its}); pick.kind = ""; }
@@ -1084,8 +1132,38 @@
     }
     // ---- saved lists: kept in this browser only (localStorage), never sent anywhere ----
     const store = () => { try { const S = ctx.storage || root.localStorage; S.getItem(SAVE_KEY); return S; } catch (e) { return null; } };
-    const savedAll = () => { try { return JSON.parse((store() || {getItem: () => null}).getItem(SAVE_KEY) || "[]"); } catch (e) { return []; } };
-    const savedPut = xs => { const S = store(); if (!S) return false; try { S.setItem(SAVE_KEY, JSON.stringify(xs.slice(0, SAVE_MAX))); return true; } catch (e) { return false; } };
+    const savedAll = () => {
+      try {
+        const rows = JSON.parse(store().getItem(SAVE_KEY) ?? "[]");
+        if (Array.isArray(rows) && rows.every(x => x && typeof x.text === "string")) return rows;
+      } catch (_) {}
+      return null;
+    };
+    function savedPut(before, after, message) {
+      const status = q("lc-st");
+      if (JSON.stringify(savedAll()) !== JSON.stringify(before)) {
+        status.textContent = "Saved lists changed or cannot be read. Refresh and review before trying again.";
+        return false;
+      }
+      try {
+        const S = store(), text = JSON.stringify(after);
+        S.setItem(SAVE_KEY, text);
+        if (S.getItem(SAVE_KEY) !== text) throw Error();
+      } catch (_) { status.textContent = "Storage failed. Could not confirm the change to saved lists. Try again."; return false; }
+      status.textContent = message;
+      q("lc-manage").replaceChildren();
+      renderSaved();
+      return true;
+    }
+    function removeSaved(i) {
+      const before = st.savedRows, gone = before?.[i];
+      if (!gone) return;
+      const after = before.filter((_, j) => i !== j);
+      if (!savedPut(before, after, "Deleted: " + gone.title + ".")) return;
+      q("lc-manage").innerHTML = '<button type="button" class="lnk" id="lc-undo">Undo deletion</button>';
+      q("lc-undo").onclick = () => savedPut(after, before, "Restored: " + gone.title + ".");
+      q("lc-undo").focus();
+    }
     // ---- your collection (COLL_KEY), per game and army ----
     function collAll() {
       try {
@@ -1111,6 +1189,7 @@
       return `<p class="note lc-exploratory">Exploratory list.${esc(allies + gap)}</p>`;
     }
     function resetResults() {
+      if (q("lc-replace")) q("lc-manage").replaceChildren();
       st.gallery = []; st.res = st.opp = null; st.searchId = (st.searchId || 0) + 1;
       for (const id of ["lc-out", "lc-opp", "lc-gallery"]) q(id).replaceChildren();
     }
@@ -1137,7 +1216,7 @@
       all.at = new Date().toISOString().slice(0, 10);
       try { store().setItem(COLL_KEY, JSON.stringify(all)); }
       catch (e) { status.textContent = "Storage failed. Your saved models and draft are unchanged."; return; }
-      discardReview(); resetResults(); renderColl();
+      discardReview(); resetResults(); renderColl(); root.WHGauntlet?.refresh?.();
       q("lc-own-only").checked = n > 0;
       status.textContent = (n ? `Saved ${n} unit${n === 1 ? "" : "s"} for ${army}.` : `Cleared saved models for ${army}.`)
         + (missed.length ? " Not matched to a unit with points: " + missed.join("; ") + "." : "");
@@ -1203,30 +1282,48 @@
     }
     function saveCurrent() {
       const r = st.res; if (!r || !r.text) return;
-      const xs = savedAll().filter(x => x.text !== r.text);
+      const before = savedAll();
+      if (!before) { q("lc-st").textContent = "Cannot read saved lists. Your draft is unchanged."; return; }
+      const xs = before.filter(x => x.game !== ctx.game() || x.text !== r.text);
       const title = [r.army || r.faction, r.theme && r.theme.title, r.ror && r.ror.name, r.scope].filter(Boolean).join(" · ");
       xs.unshift({game: ctx.game(), army: r.army || r.faction, scope: r.scope || "", title, text: r.text, total: r.total, points: r.points, fun: r.fun != null ? r.fun : funScore(r), at: new Date().toISOString().slice(0, 10)});
-      q("lc-st").textContent = savedPut(xs) ? `Saved: ${title}.` : "This browser won't keep saved lists (storage is off).";
-      renderSaved();
+      const message = "Saved: " + title + ".";
+      if (xs.length <= SAVE_MAX || xs.length <= before.length) return savedPut(before, xs, message);
+      const box = q("lc-manage");
+      box.innerHTML = `<div class="card"><label>Storage holds ${SAVE_MAX} lists across both games. Choose a list to replace
+        <select id="lc-replace-row"><option value="">Select a saved list</option>${before.map((x, i) => `<option value="${i}">${i+1}. ${esc(x.game)} · ${esc(x.title)} · ${esc(x.at)} · ${esc(x.total)} pts</option>`).join("")}</select></label>
+        <button class="go sm" type="button" id="lc-replace" disabled>Replace selected list</button>
+        <button class="lnk" type="button" id="lc-cancel">Cancel</button></div>`;
+      const select = q("lc-replace-row");
+      select.onchange = () => { q("lc-replace").disabled = !select.value; };
+      q("lc-replace").onclick = () => {
+        if (select.value && st.res === r) savedPut(before, [xs[0], ...before.filter((_, i) => i !== +select.value)], message);
+      };
+      q("lc-cancel").onclick = () => { box.replaceChildren(); q("lc-st").textContent = "Cancelled. All saved lists and your draft are unchanged."; q("lc-save")?.focus(); };
+      select.focus();
     }
     function renderSaved() {
-      const g = ctx.game(), xs = savedAll().map((x, i) => ({...x, i})).filter(x => x.game === g);
+      st.savedRows = savedAll();
+      if (!st.savedRows) { q("lc-saved").textContent = "Cannot read saved lists."; return; }
+      const g = ctx.game(), xs = st.savedRows.map((x, i) => ({...x, i})).filter(x => x.game === g);
       q("lc-saved").innerHTML = xs.length ? `<details class="card lc-saved"${st.savedOpen ? " open" : ""}><summary><b>Saved lists (${xs.length})</b></summary>
         <p class="note">Kept in this browser only. At most ${SAVE_MAX} lists for both games together.</p>
-        <ol class="lc-gal">${xs.map(x => `<li class="lc-card"><b>${esc(x.title)}</b> <span class="tag">fun ${x.fun}</span><br><span class="note">${x.total} / ${x.points} points · saved ${esc(x.at)}</span><br>
+        <ol class="lc-gal">${xs.map(x => `<li class="lc-card"><b>${esc(x.title)}</b> <span class="tag">fun ${esc(x.fun)}</span><br><span class="note">${esc(x.total)} / ${esc(x.points)} points · saved ${esc(x.at)}</span><br>
           <button type="button" class="lnk" data-lc-saved-open="${x.i}">Open</button> <button type="button" class="lnk" data-lc-saved-del="${x.i}">Delete</button></li>`).join("")}</ol></details>` : "";
       const d = q("lc-saved").querySelector("details"); if (d) d.addEventListener("toggle", () => { st.savedOpen = d.open; });
     }
     function openSaved(i) {
-      const x = savedAll()[i]; if (!x) return;
+      if (q("lc-replace")) q("lc-manage").replaceChildren();
+      const x = savedAll()?.[i]; if (!x) return;
       x.text = AR.withTarget(x.text,x.points);
       st.res = {...x, ok: true, saved: true};
-      q("lc-out").innerHTML = `<div class="card lc-res"><h3>${esc(x.title)} · ${x.total} / ${x.points} points</h3>
+      q("lc-out").innerHTML = `<div class="card lc-res"><h3>${esc(x.title)} · ${esc(x.total)} / ${esc(x.points)} points</h3>
         <p class="note">A saved list, as it was built on ${esc(x.at)}. Rules changes since then aren't applied: use it in Matchup to check it against the current rules.</p>
         <textarea id="lc-text" readonly spellcheck="false" aria-label="Saved list">${esc(x.text)}</textarea>
         <div class="rm-bar"><button type="button" class="go sm" id="lc-use-a">Use as Army A in Matchup</button><button type="button" class="lnk" id="lc-use-b">Use as Army B</button><button type="button" class="lnk" id="lc-copy">Copy list</button></div></div>`;
     }
     function show(res) {
+      if (q("lc-replace")) q("lc-manage").replaceChildren();
       const g = ctx.game(), rules = res.rules || st.rules;
       st.res = res; st.opp = null; q("lc-opp").innerHTML = "";
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
@@ -1280,7 +1377,7 @@
           <button type="button" class="lnk" id="lc-widen">Search beyond my collection</button>`);
       }
     }
-    const diveOpts = army => ({owned: stockFor(army), points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
+    const diveOpts = army => ({...restrictions(army), owned: stockFor(army), points: +q("lc-pts").value, friendly: q("lc-friendly").checked, rare: q("lc-rare").checked ? 1 : 0.15, seed: st.seedNo, renown: st.renown});
     async function dive() {
       if (!st.rules) return;
       const g = ctx.game(), army = q("lc-f").value, search = st.searchId;
@@ -1341,6 +1438,11 @@
     host.addEventListener("click", e => {
       const t = e.target.closest("button"); if (!t) return;
       if (["lc-dive", "lc-dive-all", "lc-themes", "lc-rors"].includes(t.id)) { st.searchId++; st.searchButton = t.id; }
+      if (t.id === "lc-lock" || t.id === "lc-exclude" || t.dataset.lcRelease) {
+        if (t.dataset.lcRelease) choices.delete(t.dataset.lcRelease);
+        else if (q("lc-unit").value) choices.set(q("lc-unit").value, t.id === "lc-lock" ? "Lock" : "Exclude");
+        resetResults(); renderChoices(); q("lc-st").textContent = "Build again to use these choices."; return;
+      }
       if (t.id === "lc-widen") { q("lc-own-only").checked = false; resetResults(); q(st.searchButton).click(); return; }
       if (t.id === "lc-go") { run(null); }
       else if (t.id === "lc-dive") { st.seedNo += 1; dive(); }
@@ -1353,7 +1455,7 @@
       else if (t.id === "lc-vs" || t.id === "lc-vs-again") { st.seedNo += 1; opponent(); }
       else if (t.id === "lc-play" && st.res && st.opp && ctx.use) { (async () => { await ctx.use("a", st.res); await ctx.use("b", st.opp); })(); }
       else if (t.dataset.lcSavedOpen) { openSaved(+t.dataset.lcSavedOpen); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
-      else if (t.dataset.lcSavedDel) { const xs = savedAll(); const [gone] = xs.splice(+t.dataset.lcSavedDel, 1); savedPut(xs); renderSaved(); if (gone) q("lc-st").textContent = `Deleted: ${gone.title}.`; }
+      else if (t.dataset.lcSavedDel) removeSaved(+t.dataset.lcSavedDel);
       else if (t.dataset.lcOpen) { const r = st.gallery && st.gallery[+t.dataset.lcOpen]; if (r) { show(r); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); } }
       else if (t.id === "lc-again") { st.seedNo += 1; run(null); }
       else if (t.dataset.lcSeed) { st.seedNo += 1; run(t.dataset.lcSeed); host.querySelector("#lc-out").scrollIntoView?.({block: "start"}); }
