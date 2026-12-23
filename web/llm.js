@@ -127,15 +127,19 @@ function llmModal(prompt, wantJson, reason, signal) {
     const active = document.activeElement, launcher = active && active !== document.body && !active.closest(".llm-wrap") ? active : llmLauncher;
     document.body.appendChild(wrap);
     const P = wrap.querySelector(".llm-p"), A = wrap.querySelector(".llm-a"), err = wrap.querySelector("[data-err]");
+    // everything behind the dialog is out of reach while it is open, for screen readers as well
+    const behind = [...document.body.children].filter(x => x !== wrap && !x.matches("script,style,link,[inert]"));
+    behind.forEach(x => x.setAttribute("inert", ""));
     P.value = prompt; A.focus();
     const fail = t => { err.textContent = t; A.setAttribute("aria-invalid", "true"); A.setAttribute("aria-describedby", "llm-err"); A.focus(); };
     A.addEventListener("input", () => { err.textContent = ""; A.removeAttribute("aria-invalid"); });
-    const done = () => { wrap.remove(); llmReturnFocus(launcher); signal && signal.removeEventListener("abort", onAbort); };
+    const done = () => { behind.forEach(x => x.removeAttribute("inert")); wrap.remove(); llmReturnFocus(launcher); signal && signal.removeEventListener("abort", onAbort); };
     const onAbort = () => { done(); reject({code: "aborted", name: "AbortError"}); };
+    if (signal?.aborted) return onAbort();
     signal && signal.addEventListener("abort", onAbort);
     wrap.querySelector("[data-c]").addEventListener("click", () => {
       const cs = wrap.querySelector("[data-cs]");
-      const manual = () => { P.focus(); P.select(); P.setSelectionRange(0, P.value.length);
+      const manual = () => { if (!wrap.isConnected) return; P.focus(); P.select(); P.setSelectionRange(0, P.value.length);
         let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
         cs.textContent = ok ? "Copied." : "The prompt is selected: press Ctrl+C (Cmd+C) to copy it."; };
       try { navigator.clipboard.writeText(prompt).then(() => cs.textContent = "Copied.").catch(manual); } catch (e) { manual(); }

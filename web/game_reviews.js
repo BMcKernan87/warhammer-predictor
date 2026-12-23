@@ -155,6 +155,12 @@
         if (docs.has(row.id)) return;
         docs.set(row.id,row); cache(row); await sync(row);
       };
+      // One map id can't stand for two corrections: refuse the file before anything is changed.
+      for (const m of [...maps,...(mapRevision ? [{id:mapRevision,edits}] : [])]) {
+        const here = docs.get(m.id);
+        if (here && (here.gameId !== ref.gameId || here.revisionId !== ref.revisionId || R.fingerprint(here.edits) !== R.fingerprint(m.edits)))
+          throw Error("A map in this backup has the same id as a different replay or correction saved here. Nothing was changed.");
+      }
       for (const m of maps) await add({...ref,...clone(m)});
       // Backups made before every map was included name only the open one. Undone maps count too: a bookmark can point at them.
       const edited = edits.board || edits.observations.length;

@@ -43,12 +43,32 @@ async function urTargets() {
 
 // ---------- profile helpers ----------
 const urNum = v => parseInt(String(v || "").replace(/[^\d]/g, "")) || 0;
-function urPoints(u, n, entry) {
-  if (entry && entry.pts) return +entry.pts;
-  if (GAME === "aos") { const size = urNum(u.stats && u.stats.UnitSize) || 1; return urNum(u.stats && u.stats.Cost) * Math.max(entry && entry.reinforced ? 2 : 1, Math.ceil((n || size) / size)) || 0; } // reinforced units cost double
-  const ps = (u.points || []).filter(p => /model/i.test(p.models));
-  const hit = ps.find(p => urNum(p.models) === n) || ps.find(p => urNum(p.models) >= n) || ps[ps.length - 1];
-  return hit ? urNum(hit.cost) : 0;
+// Catalog and pasted prices are separate. An export's amount already includes
+// equipment and upgrades. A missing price must never turn into a free unit.
+function urCost(e, rules, game = GAME) {
+  const p = WHArmyRules.priceOf(e,rules,game);
+  return {...p,single:p.base,n:e.models||p.size||1,extra:p.upgrade,
+    multiplier:game==="aos"?Math.max(e.reinforced?2:1,Math.ceil((e.models||p.size)/p.size)):1,
+    base:p.base==null?null:p.base+p.reinforce};
+}
+function urCostDetail(entry,rules) {
+  const c=urCost(entry,rules);
+  const fmt=v=>v==null?"unknown":v+" pts";
+  const parts=["Base "+fmt(c.single)];
+  if(c.multiplier>1)parts.push("Reinforced ×"+c.multiplier);
+  if(c.multiplier===1&&c.base!==c.single)parts.push("Selected size "+fmt(c.base));
+  if(entry.enh&&GAME==="40k")parts.push("Upgrade "+fmt(c.extra));
+  if(c.supplied){
+    parts.push("Pasted "+fmt(c.amount));
+    if(c.priced!=null&&c.priced!==c.amount)
+      parts.push("Catalog "+fmt(c.priced)+" · difference "+(c.amount>c.priced?"+":"")+(c.amount-c.priced)+" pts");
+  }
+  return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+fmt(c.amount)+'</summary>'+
+    '<span class="src">'+parts.join(" · ")+(c.notes.length?" · "+esc(c.notes.join(" · ")):"")+'</span></details>';
+}
+function urPoints(u,n,entry) {
+  // Review callers without a rules pack need just the unit price.
+  return urCost({...(entry||{}),unit:u,models:n,enh:null}).amount;
 }
 function urDefaultModels(u) {
   if (GAME === "aos") return urNum(u.stats && u.stats.UnitSize) || 1;
@@ -97,6 +117,8 @@ function urLoadout(u, n, entry) {
     // "1 Nob and 9 Boyz models", "1 Szarekh – EPIC HERO", "2 Triarchal Menhirs"
     const comp = (u.composition || []).map(c => { const m = String(c).replace(/\s*[–—-]\s*(?:EPIC HERO|[A-Z][A-Z ]+)$/, "").match(/^\s*(\d+)(?:\s*-\s*(\d+))?\s+(.+?)(?:\s+models?)?\s*$/i); return m ? {lo: +m[1], hi: +(m[2] || m[1]), name: norm(m[3])} : null; }).filter(Boolean);
     const countFor = subj => {
+      // "1 other Cadian Veteran Guardsman is equipped with": the datasheet states the number itself
+      const own = subj.trim().match(/^(\d+|one|two)\s+/i); if (own) return Math.min(n, {one: 1, two: 2}[own[1].toLowerCase()] || +own[1]);
       if (/\b(this|every|each) model\b/i.test(subj) || !comp.length) return /\bthis model\b/i.test(subj) ? 1 : n;
       if (/\s+and\s+/.test(subj) && !/\band\b/i.test(comp.map(c => c.name).join("|"))) return Math.min(n, subj.replace(/^(every|each|the|all)\s+/i, "").split(/\s+and\s+/).reduce((t, part) => t + countFor(part), 0));
       const sn = norm(subj.replace(/^(every|each|the|all)\s+/i, "")).replace(/s$/, "");
@@ -114,31 +136,88 @@ function urLoadout(u, n, entry) {
   }
   if (!counts.size && !listed.size) ws.forEach(w => counts.set(w.name, n));
   if (listed.size) {
-    // a listed weapon the loadout doesn't have replaces the one the options text names ("... have their Storm Bolter replaced with 1 Assault Cannon")
+    // Work in equipment slots, then project the resolved quantity onto every profile.
+    // A listed default is the quantity remaining after swaps. Never subtract swaps twice.
     const base = x => norm(String(x).split(/\s+[–-]\s+|:\s+/)[0]);
-    const opts = (u.options || []).map(o => String(o)).filter(o => /replaced with/i.test(o));
-    const melee = new Map(ws.map(w => [w.name, urIsMelee(w)]));
-    // how many of a weapon one model can take ("replaced with 2 lascannons"): 1 unless the options say more
-    const each = w => Math.max(1, ...(u.options || []).flatMap(o => [...norm(o).matchAll(/\b(\d+) ([a-z' ]+)/g)].filter(m => (m[2] + " ").startsWith(base(w))).map(m => +m[1])).filter(x => x <= 6));
-    // a single model's own list is taken at its word (a Forgefiend with 3 ectoplasma cannons)
-    const cap = w => n === 1 && !melee.get(w) ? 6 : n * each(w);
-    // the weapons the list adds to the datasheet loadout: one row per gun, so "Multi-melta" and "Multi-melta – Hunter" are one
-    const added = new Map();
-    for (const [w, k] of listed) if (!counts.has(w) && !added.has(base(w))) added.set(base(w), {w, k: Math.min(k, cap(w))});
-    const start = new Map(counts);
-    for (const [d, had] of start) {
-      let gone = 0, linked = false;
-      for (const x of added.values()) {
-        const o = opts.find(o => norm(o.split(/replaced with/i)[1] || "").includes(base(x.w)) && norm(o.split(/replaced with/i)[0]).includes(base(d)));
-        if (o) { gone += x.k; linked = true; }
-      }
-      const said = listed.get(d);
-      if (linked) counts.set(d, Math.max(0, had - gone, said > 1 ? Math.min(said, had) : 0));
-      // no option text to go on: a written count that adds up with the new weapons to one per model is taken at its word
-      else if (said != null && said < had && said + [...added.values()].filter(x => melee.get(x.w) === melee.get(d)).reduce((t, x) => t + x.k, 0) === had) counts.set(d, said);
-      else if (said != null) counts.set(d, Math.max(had, Math.min(said, cap(d))));
+    const slots = new Map();
+    for (const w of ws) {
+      const key = base(w.name);
+      if (!slots.has(key)) slots.set(key, {names: new Set(), initial: 0, named: 0, removed: 0, ranged: false, per: 1});
+      const slot = slots.get(key);
+      slot.names.add(w.name);
+      if (!urIsMelee(w)) slot.ranged = true;
+      slot.initial = Math.max(slot.initial, counts.get(w.name) || 0);
+      slot.named = Math.max(slot.named, listed.get(w.name) || 0);
     }
-    for (const [w] of listed) if (!start.has(w)) counts.set(w, added.get(base(w)).k);
+    // The compiled rules run list items together: "one of the following:1 fusion pistol1 neuro disruptor".
+    const options = (u.options || []).map(raw => String(raw).replace(/\s+/g, " ").replace(/([a-z’'*).:])(\d+ )/g, "$1 $2"));
+    const swapOf = option => option.match(/^(.*?)\breplaced with:?\s+(.+)$/i) || option.match(/\breplace\s+(.+?)\s+with:?\s+(.+)$/i);
+    // Shields and similar kit have no profile but still take a weapon's place, so they get a slot without a name.
+    for (const option of options) for (const item of String((swapOf(option) || [])[2] || "").split(/,|\band\b|\s(?=\d+ )/)) {
+      const key = norm(item.replace(/^\s*\d+\s+/, "")); if (!key || slots.has(key) || slots.has(key.replace(/s$/, ""))) continue;
+      const named = ((entry && entry.wargear) || []).reduce((t, g) => { const m = String(g).match(/^\s*(\d+)\s*x?\s+(.+)$/i); return norm(m ? m[2] : g) === key ? t + (m ? +m[1] : 1) : t; }, 0);
+      if (named) slots.set(key, {names: new Set(), initial: 0, named, removed: 0, ranged: null, per: 1});
+    }
+    // Match whole weapon names, longest first, so "heavy rifle" does not also consume "rifle".
+    const keys = [...slots.keys()].filter(Boolean).sort((a,b) => b.length - a.length);
+    const mentions = text => {
+      let rest = " " + norm(text) + " ";
+      return keys.filter(key => {
+        const phrase = [" " + key + " ", " " + key + "s "].find(s => rest.includes(s));
+        if (!phrase) return false;
+        rest = rest.replaceAll(phrase, " ");
+        return true;
+      });
+    };
+    const copiesOf = (key, text) => { const m = (" " + norm(text) + " ").match(new RegExp(" ([1-6]) " + key + "s? ")); return m ? +m[1] : 1; };
+    const swaps = []; // one entry per alternative: what comes off, and what goes on in its place
+    for (const option of options) {
+      const m = swapOf(option);
+      // A swap can give a model several copies of one gun, for example two lascannons.
+      const supplied = m ? m[2] : option;
+      for (const key of mentions(supplied)) slots.get(key).per = Math.max(slots.get(key).per, copiesOf(key, supplied));
+      if (!m) continue; // Equipment carried in addition leaves the default slot intact.
+      const off = mentions(m[1]).filter(key => slots.get(key).initial).map(key => [key, copiesOf(key, m[1])]);
+      if (off.length) for (const alt of supplied.split(/(?<!\band)\s+(?=\d+ )/i)) {
+        const on = mentions(alt).map(key => [key, copiesOf(key, alt)]);
+        if (on.length) swaps.push({off, on});
+      }
+    }
+    for (const slot of slots.values()) {
+      // Single vehicles often list multiple copies of a ranged weapon explicitly.
+      const cap = n === 1 && slot.ranged ? 6 : n * slot.per;
+      slot.named = Math.min(slot.named, Math.max(slot.initial, cap));
+      slot.need = Math.max(0, slot.named - slot.initial);
+    }
+    // A gun offered in several places takes a slot the list has not already accounted for,
+    // so settle the guns with the fewest possible places first.
+    const room = key => { const x = slots.get(key); return Math.max(0, x.initial - x.removed - x.named); };
+    const places = key => swaps.filter(x => x.on.some(([k]) => k === key));
+    const settle = () => {
+      for (const key of [...slots.keys()].filter(k => slots.get(k).need).sort((a,b) => places(a).length - places(b).length)) {
+        for (const {off, on} of places(key)) {
+          const copies = on.find(([k]) => k === key)[1];
+          const times = Math.min(Math.ceil(slots.get(key).need / copies), Math.max(...off.map(([k,c]) => Math.ceil(room(k) / c))));
+          if (!times) continue;
+          for (const [k,c] of off) slots.get(k).removed += Math.min(times * c, room(k));
+          for (const [k,c] of on) slots.get(k).need = Math.max(0, slots.get(k).need - times * c);
+        }
+      }
+    };
+    settle();
+    // Some exports name the full squad's default beside the swap. Both can't be right; the swap is.
+    if (n > 1) for (const [key, slot] of slots) if (slot.need && slot.need < n)
+      for (const {off} of places(key)) for (const [k] of off) { const x = slots.get(k); if (x.named === n && x.initial === n) x.named = 0; }
+    settle();
+    const extras = [...slots.values()].filter(x => !x.initial && x.named);
+    for (const {names, initial, named, removed, ranged} of slots.values()) {
+      // Some exports list only one model's defaults. Reduce a default only for a linked
+      // replacement or an explicit count which accounts for the whole slot.
+      const other = extras.filter(x => x.ranged === ranged).reduce((t,x) => t + x.named, 0);
+      const quantity = n > 2 && named && named === initial - 1 ? named : removed ? Math.max(named, initial - removed) : // the list's own count of a default is what is left
+        named && named + other === initial ? named : Math.max(named, initial);
+      for (const name of names) counts.set(name, quantity);
+    }
     for (const [w, c] of [...counts]) if (!c) counts.delete(w);
   }
   return counts;
@@ -254,12 +333,14 @@ function urGroups(rows, rules) {
     if (!groups.has(key)) groups.set(key,{members:[], pts:0, priced:true});
     const group = groups.get(key);
     group.members.push(r);
-    group.pts += r.pts || 0;
-    if (!r.pts) group.priced = false;
-    if (GAME==="40k" && r.e?.enh && !r.e.pts) {
-      const enh = rules?.enhancements?.find(x=>norm(x.name)===norm(r.e.enh));
-      if (enh && Number.isFinite(parseInt(enh.cost))) group.pts += parseInt(enh.cost);
-      else group.priced = false;
+    // Review rows include upgrades. A caller supplying only a base price
+    // can still price an upgrade from the selected rules snapshot.
+    group.pts += r.pts ?? 0;
+    if (r.pts == null) group.priced = false;
+    if (!r.price && GAME==="40k" && r.e?.enh && r.e.pts==null) {
+      const {extra}=urCost({...r.e,unit:r.e.unit||{}},rules);
+      if (extra==null) group.priced=false;
+      else group.pts+=extra;
     }
   }
   const labels = new Map();
@@ -308,7 +389,7 @@ async function urReview(side, opts = {}) { // opts.ref: score against the refere
   const pool = await urPool(f, rules, targets, tkey);
   const rows = [];
   for (const [i, e] of m.found.entries()) {
-    const n = e.models || urDefaultModels(e.unit), pts = urPoints(e.unit, n, e);
+    const n = e.models || urDefaultModels(e.unit), price = urCost(e,rules), pts = price.amount;
     const lead = leadersOf(m, e).map(l => { const en = enhAbility(rules, l); return {...l.unit, abilities: [...(l.unit.abilities || []), ...(en ? [en] : [])]}; });
     const me = urMeasure(e.unit, n, pts, e, targets, lead);
     if (GAME === "40k" && e.role === "bodyguard" && lead.length) targets.forEach((t, k) => { for (const ml of [false, true]) { const g = urGroupAttack(m, e, t, ml); if (g) me.perT[k][ml ? "melee" : "ranged"] = Math.max(me.perT[k][ml ? "melee" : "ranged"], g.share); } });
@@ -319,7 +400,7 @@ async function urReview(side, opts = {}) { // opts.ref: score against the refere
     const better = r => pool.filter(p => p.name !== e.unit.name && p.pts <= Math.max(pts, 1) * 1.25 && urPct(pool, r, p.m.raw[r]) >= pcts[r] + 10)
       .map(p => ({name: p.name, pts: p.pts, pct: urPct(pool, r, p.m.raw[r]), leadable: m.found.some(o => (o.unit.leads || []).some(x => norm(x) === norm(p.name)))}))
       .sort((a, b) => b.pct - a.pct).slice(0, 3);
-    rows.push({i, e, name: e.unit.name, n, pts, me, pcts, syn, score, ranked, better, seen: urInLists(f, e.unit.name)});
+    rows.push({i, e, name: e.unit.name, n, pts, price, me, pcts, syn, score, ranked, better, seen: urInLists(f, e.unit.name)});
   }
   const coverage = urCoverage(rows,rules);
   // what a typical faction unit scores in its best role, with neutral synergy: the yardstick for "average pick"
@@ -817,7 +898,7 @@ function urSuggestHtml(G) {
 // ---------- Pip's judgement ----------
 function urPrompt(R) {
   const s = state(), side = R.side, fo = side === "a" ? s.fb : s.fa, list = side === "a" ? s.la : s.lb;
-  const lines = R.rows.map(r => `#${r.i} ${r.name} (${r.n} model${r.n > 1 ? "s" : ""}, ${r.pts} pts)${r.e.enh ? " [Enhancement " + r.e.enh + "]" : ""}
+  const lines = R.rows.map(r => `#${r.i} ${r.name} (${r.n} model${r.n > 1 ? "s" : ""}, ${r.pts ?? "unknown"} pts)${r.e.enh ? " [Enhancement " + r.e.enh + "]" : ""}
   role percentiles within ${R.f}'s ${R.poolN} datasheets: ${Object.entries(r.pcts).map(([k, v]) => `${k} ${v}`).join(", ")}
   measured: melee ${pct(r.me.mel)} and ranged ${pct(r.me.rng)} of target wounds removed on average; ${fx(r.me.vol[0], 1)} anti-infantry / ${fx(r.me.vol[1], 1)} anti-tank volleys to destroy it; OC ${r.me.oc}; mobility ${Object.entries(r.me.mob.f).filter(([, v]) => v).map(([k]) => k).join(", ") || "none"} (Move ${urMove(r.e.unit)}); buffs others: ${r.me.sup.names.join(", ") || "none"}
   synergy in this list ${r.syn.score}/100: ${r.syn.notes.join("; ") || "none found"}
@@ -889,7 +970,7 @@ async function urRender() {
     const {cur, html} = urRoleSel(R, r), pu = P && P.units.find(x => x.i === r.i), sc = r.score(cur);
     const group = groups.find(g=>g.members.includes(r));
     const label = group.members.length>1 ? r.name : group.name;
-    return `<details class="card urrow"><summary><span class="urname"><b>${esc(label)}</b> <span class="src">${r.n} model${r.n > 1 ? "s" : ""} · ${r.pts || "?"} pts${group.members.length>1 ? " · "+(group.priced ? group.pts+" pts together" : "group cost incomplete") : ""}</span></span>
+    return `<details class="card urrow"><summary><span class="urname"><b>${esc(label)}</b> <span class="src">${r.n} model${r.n > 1 ? "s" : ""} · ${r.pts ?? "?"} pts${group.members.length>1 ? " · "+(group.priced ? group.pts+" pts together" : "group cost incomplete") : ""}</span></span>
       <span class="urscore"><b>${sc}/100</b> ${urBar(sc)} <small>role score · ${esc(UR_ROLES[cur].label)}</small></span></summary>
       <div class="urgrid">
         <div><label>Role in this list ${html}</label>
@@ -979,7 +1060,9 @@ B: ${X.b.rows.map(r => `${r.name} ${r.score(urRoleOf(X.b, r))}/100 ${urRoleOf(X.
 }
 async function urRenderComposition() {
   const el = $("#listcomp"); if (!el) return;
+  const rev=JSON.stringify([GAME,state()]);
   let X; try { X = await urBoth(); if (X) UR.keys = urKeyMaths(X); } catch (e) { X = null; }
+  if (rev!==JSON.stringify([GAME,state()])) return;
   urRenderListAdj();
   if (!X) { el.innerHTML = ""; return; }
   const s = state(), lv = l => `<span class="anslvl ${l === "Answered" ? "ok" : l === "Partial" ? "mid" : "no"}">${l}</span>`;

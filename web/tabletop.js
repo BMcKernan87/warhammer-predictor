@@ -51,7 +51,7 @@
   // The list this game is played with: the saved army version, else the army you train.
   function armyText(R, game, g) {
     const all = R.armies(game), a = (g?.army?.id && all.find(x => x.id === g.army.id)) || R.active(game);
-    const v = a && (a.versions.find(x => x.v === g?.army?.v && a.id === g?.army?.id) || a.versions.at(-1));
+    const v = a && (a.versions.find(x => x.v === g?.army?.v && a.id === g?.army?.id) || a.versions.find(x => x.v === a.current) || a.versions.at(-1));
     return v ? {game, faction: a.faction, detachments: v.detachments || "", text: v.text, mission: g?.mission || ""} : null;
   }
   const step = (path, value, label) => '<div class="tt-step"><button type="button" data-tt-add="' + path + '" data-by="-1" aria-label="' + esc(label) + ', one less">−</button>' +

@@ -122,3 +122,15 @@ assert.ok(gun&&boyz,"attached unit and target found");
   assert.match(AC.html(r,s=>String(s)),/Precision is applied/);
 }
 console.log("Attack calculator: base, buffed and debuffed attacks match hand-worked values");
+
+// The two modes share five plasma guns. The carbine has its own allowance.
+{
+  const squad=X.unit('Squad',{weapons:['Plasma – standard','Plasma – supercharge','Carbine'].map(n=>X.wpn(n,{}))});
+  const U=AC.units({found:[{unit:squad,models:5}]},deps)[0],ps=AC.profiles(U);
+  const split=(a,b,c=0)=>Object.fromEntries(ps.map((p,i)=>[p.key,[a,b,c][i]]));
+  const run=(a,b,c)=>AC.compute(U,boyz,{sel:split(a,b,c)},deps);
+  assert.match(run(5,5).reason,/5 shared uses/);
+  assert.equal(run(5,5).full,undefined);
+  for(const [a,b] of [[5,0],[0,5],[2,3]])assert.equal(run(a,b,5).volley.reduce((t,p)=>t+p.firers,0),10);
+  assert.match(C.profileAllowances(ps,split(1,3)).messages[0],/1 of 5 uses remaining/);
+}

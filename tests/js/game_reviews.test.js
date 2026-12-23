@@ -97,3 +97,22 @@ test("a bookmarked cutoff reopens the pinned map after a newer edit and on a fre
   assert.ok(b.session(record).pinned(pin.mapRevision));
   assert.equal(b.session(record).pinned("missing"),false);
 });
+test("undoing the first board edit retains a bookmarked empty revision through repeated restores",async()=>{
+  const source={...game,game:"40k",source_hash:"source"};
+  const state=create(storage()).session(source);
+  await state.save({board:{game:"40k",width:60,height:44,orientation:"upper-left",evidence:"Synthetic board"},observations:[]},step);
+  await state.undo();
+  const pin=S.reference(source,source.events[1],state.current.id);
+  const archive=state.backup(),store=create(storage());
+  const {record}=await store.restore(archive);
+  await store.restore(archive);
+  assert.equal(store.heads(record).length,1);
+  const review=store.session(record);
+  assert.ok(review.pinned(pin.mapRevision));
+  assert.deepEqual(review.current.edits,R.empty());
+  assert.equal(S.steps(review.reviewed())[2].eventId,pin.eventId);
+  const changed=JSON.parse(archive);
+  changed.edits.board={game:"40k",width:60,height:44,orientation:"upper-left",evidence:"New board"};
+  await assert.rejects(store.restore(JSON.stringify(changed)),/different replay/);
+  assert.deepEqual(review.current.edits,R.empty(),"the saved copy is kept");
+});

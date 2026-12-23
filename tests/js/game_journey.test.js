@@ -140,7 +140,11 @@ for (const game of ["40k","aos"]) test(game+" a table report returns to the same
 
   const skill = game === "aos" ? "Priority" : "Counterplay";
   const items = [{id:"reply",skill,title:"Anticipate a reply"}];
-  S.addAttempt({game,source:"drill",skill,id:"first",ok:true,at:a.at+1});
+  const unknown = S.addAttempt({game,source:"drill",skill,id:"legacy",ok:true,at:a.at+1});
+  assert.equal(unknown.seen,"unknown");
+  assert.ok(S.recommend(game,items).some(x=>x.kind==="replay"),"an unverified encounter does not clear a cue");
+  const first = S.addAttempt({game,source:"drill",skill,id:"first",ok:true,at:a.at+2},{title:"Screen a flank"});
+  assert.equal(first.seen,"new");
   assert.ok(!S.recommend(game,items).some(x=>x.kind==="replay"));
   w.WHToday.renderTable($("#pip-session"), game);
   const form = $("[data-today-game]");
@@ -160,7 +164,7 @@ for (const game of ["40k","aos"]) test(game+" a table report returns to the same
   assert.equal(logged.goal,"A separate goal");
   assert.equal(logged.goalMet,"");
   assert.equal(S.recommend(game,items)[0].kind,"table");
-  assert.equal(S.attempts(game).length,2);
+  assert.equal(S.attempts(game).length,3);
   const revision={...g,events:[{...g.events[0],result:"REVISED"},g.events[1]]};
   w.load(revision);
   $("[data-today-retry]").click();
@@ -180,7 +184,8 @@ for (const game of ["40k","aos"]) test(game+" a table report returns to the same
   $("[data-decision-reveal]").click();
   assert.match($("#replay-open").textContent,/FIRST RESULT/);
   assert.doesNotMatch($("#replay-open").textContent,/REVISED/);
-  S.addAttempt({game,source:"drill",skill,id:"reply",ok:true,at:logged.tableLesson.updated+1});
+  const fresh = S.addAttempt({game,source:"drill",skill,id:"reply",ok:true,at:logged.tableLesson.updated+1},{title:items[0].title});
+  assert.equal(fresh.seen,"new");
   assert.ok(!S.recommend(game,items).some(x=>x.kind==="table"));
   assert.equal(S.games(game)[0].tableLesson.outcome,"missed");
   w.close();

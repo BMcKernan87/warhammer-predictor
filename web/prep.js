@@ -157,7 +157,7 @@
   }
   function experimentsHTML(c) {
     const list = R().experiments(c.game), active = R().active(c.game);
-    const before = active?.versions?.[active.versions.length - 1]?.text || "", after = c.setup?.["l" + c.k] || "";
+    const before = (active?.versions?.find(v => v.v === active.current) || active?.versions?.at(-1))?.text || "", after = c.setup?.["l" + c.k] || "";
     return `<div class="pip-card"><h3>List experiments</h3>
       <p class="src">Test one change at a time. Write what should improve and what would make you change back. Pip shows every difference between the two lists, so changes outside the one you meant stay visible.</p>
       ${list.map(x => {
@@ -270,7 +270,7 @@
       }
       else if (d.expSave !== undefined) {
         const v = k => el.querySelector('[data-exp="' + k + '"]').value;
-        const x = R().saveExperiment({game: c.game, faction: c.ownName, title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
+        const x = R().saveExperiment({game: c.game, faction: c.ownName, detachments: c.setup?.["d" + c.k] || "", title: v("title"), target: v("target"), hypothesis: v("hypothesis"), context: v("context"), reversal: v("reversal"), before: v("before"), after: v("after")});
         if (x) draw(); else el.querySelector("[data-exp-msg]").textContent = "Add a hypothesis and both lists.";
       } else if (d.expObserve) {
         const t = el.querySelector('[data-exp-note="' + d.expObserve + '"]').value, r = el.querySelector('[data-exp-result="' + d.expObserve + '"]').value;

@@ -23,6 +23,7 @@ function harness(width=400) {
     TAG_LEGEND:()=>"", pipSay:s=>s
   });
   w.eval(read("listparse.js"));
+  w.eval(read("army_rules.js"));
   w.eval(read("unitreview.js")+"\n"+read("kte.js")+"\nwindow.urEval=window.ktEval=s=>eval(s)");
   w.$("#kte-f").innerHTML="<option>Focus</option>";
   return w;

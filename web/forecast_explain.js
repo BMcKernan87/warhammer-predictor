@@ -49,13 +49,13 @@
     const p = k / games, z2 = Z * Z, d = 1 + z2 / games, mid = (p + z2 / (2 * games)) / d, half = Z * Math.sqrt(p * (1 - p) / games + z2 / (4 * games * games)) / d;
     return {lo: Math.max(0, mid - half), hi: Math.min(1, mid + half)};
   }
-  /* bands: [{band: "0.55-0.60", n, accuracy, mean?}] for one model on games it had not seen. A band conflicts with its
+  /* bands: [{band: "0.55-0.60", n, accuracy, mean or mean_pred?}] for one model on games it had not seen. A band conflicts with its
    * forecast only when the 95% range of what happened misses the band (or the mean forecast in it, when known). */
   function calibration(bands) {
     const rows = (bands || []).map(b => {
       const [lo, hi] = b.band.split("-").map(Number), games = b.n || 0;
       if (!games || b.accuracy == null) return {lo, hi, n: 0, verdict: "empty", text: "No games"};
-      const r = wilson(b.accuracy * games, games), at = b.mean ?? null;
+      const r = wilson(b.accuracy * games, games), at = b.mean ?? b.mean_pred ?? null;
       const over = r.hi < (at ?? lo), under = r.lo > (at ?? hi);
       const verdict = games < MIN ? "few" : over ? "over" : under ? "under" : "fits";
       return {lo, hi, n: games, mean: at, right: b.accuracy, range: r, verdict,

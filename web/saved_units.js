@@ -44,13 +44,29 @@
     return {list,add,remove,get};
   }
 
+  // Include gear and upgrades, but avoid storing the entire rules bundle in a pin.
+  function rosterKey(match) {
+    return JSON.stringify(["A","B"].map(side=>(match[side]?.found||[]).map(({unit,...entry})=>[unit?.name,entry])));
+  }
+  function unitKey(U) {
+    return JSON.stringify((U.members||[U.e]).map(e=>[e?.unit?.name,e?.models,e?.wargear,e?.enh,e?.role]));
+  }
+  function validSelection(sel,ps){
+    const next=Object.fromEntries(ps.map(p=>[p.key,Math.min(p.max,Math.max(0,Math.floor(+sel?.[p.key]||0)))]));
+    return Object.values(next).some(Boolean)?next:null;
+  }
+
   /* An Attack calculator pin against the loaded units ({A:[{name}],B:[{name}]}): the side, attacker and target
    * indexes, trying the side it was saved on first. null when either unit isn't in the lists. */
   function findPin(pin,U){
     const d=pin&&pin.data||{},sides=d.side==="B"?["B","A"]:["A","B"];
     for(const side of sides){
       const own=U[side]||[],opp=U[side==="A"?"B":"A"]||[];
-      const att=own.findIndex(u=>u.name===d.attacker),tgt=opp.findIndex(u=>u.name===d.target);
+      const index=(list,name,key)=>{
+        const exact=key?list.findIndex(u=>u.name===name&&unitKey(u)===key):-1;
+        return exact>=0?exact:list.findIndex(u=>u.name===name);
+      };
+      const att=index(own,d.attacker,d.attackerKey),tgt=index(opp,d.target,d.targetKey);
       if(att>=0&&tgt>=0)return {side,att,tgt};
     }
     return null;
@@ -73,7 +89,7 @@
     const a=el.querySelector("[data-pin-add]");if(a&&on.add)a.addEventListener("click",()=>on.add());
   }
   // a pin's data for the calculator's state {side, att, tgt, mode, sel}
-  function pinData(st,A,T){return {side:st.side,attacker:A.name,target:T.name,mode:st.mode,sel:{...(st.sel||{})}};}
+  function pinData(st,A,T){return {side:st.side,attacker:A.name,attackerKey:unitKey(A),target:T.name,targetKey:unitKey(T),mode:st.mode,sel:{...(st.sel||{})}};}
   function pinLabel(d,melee){return d.attacker+" → "+d.target+" ("+(d.mode===melee?"melee":"shooting")+")";}
   /* Apply a pin to the calculator's state. Returns "" when applied, or why not. */
   function applyPin(store,id,U,st){
@@ -83,7 +99,7 @@
     return "";
   }
 
-  const api={KEY,FIELDS,create,pickFields,findPin,chipsHtml,pinBar,wire,pinData,pinLabel,applyPin};
+  const api={KEY,FIELDS,create,pickFields,rosterKey,validSelection,findPin,chipsHtml,pinBar,wire,pinData,pinLabel,applyPin};
   Object.defineProperty(api,"shared",{get(){return api._s||(api._s=create());}});
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.WHSaved=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

@@ -30,7 +30,7 @@
   function position({frame, known}, title, unit) {
     const vp = known.vp;
     const parts = [frame.simulation ? "VTT training simulation · " + title : title, "A · " + frame.names.A + ", B · " + frame.names.B,
-      vp?.snapshot || vp?.rounds ? (vp.snapshot ? "Simulated VP totals A " : "Reported VP totals A ") + vp.a + ", B " + vp.b + (vp.partial ? " (partial)" : "") : "VP unknown"];
+      vp?.snapshot || vp?.rounds ? (vp.snapshot ? "Simulated VP totals A " : "Reported VP totals A ") + (vp.a ?? "unknown") + ", B " + (vp.b ?? "unknown") + (vp.partial ? " (partial)" : "") : "VP unknown"];
     if (unit) {
       const loc = unit.pos ? inches(unit.pos) : unit.region;
       const age = frame.stepIndex - unit.observedAt;

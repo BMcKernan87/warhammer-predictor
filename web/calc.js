@@ -950,6 +950,31 @@
   // P(at least one success in n independent attempts)
   const atLeastOnce = (p, n) => 1 - Math.pow(1 - p, n);
 
-  const api = {dicePmf, parseWeapon, profileEligible, parseTarget, parseDefence, attachedTarget, notModelled, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
+  // All modes of one weapon share the physical copies on this member of an attached unit.
+  // A separate weapon (or a second member with the same weapon) keeps its own allowance.
+  function profileAllowances(profiles, selection) {
+    const groups = new Map(), counts = {}, messages = [];
+    let error = "";
+    for (const p of profiles) {
+      const key = JSON.stringify([p.member, p.melee, p.base || p.name]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(p);
+      counts[p.key] = Math.max(0, Math.min(p.max, Math.floor(+selection[p.key] || 0)));
+    }
+    for (const modes of groups.values()) {
+      if (modes.length < 2) continue;
+      const capacity = Math.max(...modes.map(p => p.max));
+      const used = modes.reduce((sum, p) => sum + counts[p.key], 0);
+      const name = [modes[0].unit, modes[0].base].filter(Boolean).join(" · ");
+      if (used > capacity) {
+        error = error || name + " has " + capacity + " shared uses. Reduce the selected profiles by " + (used - capacity) + ".";
+      } else {
+        messages.push(name + " · " + (capacity - used) + " of " + capacity + " uses remaining across profiles.");
+      }
+    }
+    return {counts, error, messages};
+  }
+
+  const api = {profileAllowances, dicePmf, parseWeapon, profileEligible, parseTarget, parseDefence, attachedTarget, notModelled, resolve, toDestroy, atLeastOnce, woundTarget40k, modelAllocation, totalWounds};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHCalc = api;
 })(typeof window !== "undefined" ? window : globalThis);

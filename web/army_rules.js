@@ -16,18 +16,25 @@
   const has = (u, k) => (u && u.keywords || []).some(x => norm(x) === norm(k));
 
   // ---------- points limit ----------
-  const sizeFor = pts => Object.keys(SIZES).find(k => SIZES[k].pts === +pts) || null;
+  const sizeFor = (pts, rules) => rules?.edition != null && !/\b11(?:th)?\b/i.test(String(rules.edition))
+    ? null : Object.keys(SIZES).find(k => SIZES[k].pts === +pts) || null;
+  // Older builder saves kept the chosen target outside the exported text.
+  function withTarget(text, limit) {
+    if (!Number.isSafeInteger(limit) || limit <= 0 || /^\W*points limit\s*[:–-]?\s*\d/im.test(text)) return text;
+    return text.trimEnd() + "\nPoints limit: " + limit;
+  }
   /* The limit an army is built to, kept apart from what it spends. `chosen` is the page's own selector and wins.
    * {limit, source: "chosen" | "list" | "assumed", size: format name or null} */
-  function limitOf(text, game, chosen) {
-    const out = (limit, source) => ({limit, source, size: game === "40k" ? sizeFor(limit) : null});
+  function limitOf(text, game, chosen, rules) {
+    const out = (limit, source) => ({limit, source, size: game === "40k" ? sizeFor(limit, rules) : null});
     if (num(chosen)) return out(num(chosen), "chosen");
     const t = String(text || ""), L = t.split(/\r?\n/).map(x => x.trim());
     let m = t.match(/^\W*points limit\s*[:–-]?\s*(\d[\d,]*)/im) || t.match(/\d[\d,]*\s*\/\s*(\d[\d,]{2,})\s*(?:points|pts)\b/i);
     if (m && num(m[1])) return out(num(m[1]), "list");
     if (game === "40k") {
-      if (L.some(x => /^incursion\b/i.test(x)) || /(^|[^\d,])1,?000 points/i.test(t)) return out(1000, "list");
-      if (L.some(x => /^strike force\b/i.test(x))) return out(2000, "list");
+      if (L.some(x => /^incursion\b/i.test(x))) return out(SIZES.Incursion.pts, "list");
+      if (L.some(x => /^strike force\b/i.test(x))) return out(SIZES["Strike Force"].pts, "list");
+      if (L.some(x => /^1,?000 points$/i.test(x))) return out(SIZES.Incursion.pts, "list");
     }
     return out(DEFAULT, "assumed");
   }
@@ -35,24 +42,39 @@
   // ---------- prices ----------
   /* One reading of what a unit costs. A printed 0 (faction terrain) is free; a missing price is null, never 0.
    * {amount, supplied, priced, base, size, reinforce, upgrade, notes[]} — amount is the pasted price when there is one. */
+  function points(v) {
+    const m = String(v ?? "").match(/^\s*\+?(\d+|\d{1,3}(?:,\d{3})+)\s*(?:points?|pts?)?\s*$/i);
+    const n = m && Number(m[1].replace(/,/g, ""));
+    return Number.isSafeInteger(n) ? n : null;
+  }
   function priceOf(e, rules, game) {
-    const u = e.unit || {}, notes = []; let base = null, size = 1, step = 0;
+    const u = e.unit || {}, notes = [];
+    let base = null, size = 1, step = null, multiplier = 1;
     if (game === "aos") {
-      base = num(u.stats && u.stats.Cost); size = num(u.stats && u.stats.UnitSize) || 1;
-      if (base != null) step = base * (Math.max(e.reinforced ? 2 : 1, Math.ceil((e.models || size) / size)) - 1);
+      base = points(u.stats?.Cost); size = num(u.stats?.UnitSize) || 1;
+      multiplier = Math.max(e.reinforced ? 2 : 1, Math.ceil((e.models || size) / size));
+      if (base != null) step = base * (multiplier - 1);
     } else {
-      const rows = (u.points || []).filter(p => /model/i.test(p.models)).map(p => ({n: num(p.models), c: num(p.cost)})).filter(p => p.c != null);
-      const n = e.models || (rows[0] && rows[0].n) || 1, hit = rows.find(p => p.n === n) || rows.find(p => p.n >= n) || rows[rows.length - 1];
-      if (hit) { base = rows[0].c; size = rows[0].n; step = hit.c - base; }
-      if (hit && rows.some(p => p.n === hit.n && p.c > hit.c)) notes.push("the datasheet also lists a higher price for further copies");
-      const per = [...new Set((u.points || []).filter(p => /^per /i.test(p.models)).map(p => `+${num(p.cost)} ${p.models}`))];
+      const rows = (u.points || []).filter(p => /model/i.test(p.models) && !/^per /i.test(p.models))
+        .map(p => ({n: num(p.models), c: points(p.cost)})).filter(p => p.n > 0).sort((a,b) => a.n - b.n);
+      size = rows[0]?.n || 1;
+      base = rows[0]?.c ?? null;
+      const hit = rows.find(p => p.n >= (e.models || size));
+      if (hit?.c != null && base != null) step = hit.c - base;
+      if (step == null) notes.push("no catalog price for this squad size");
+      if (hit?.c != null && rows.some(p => p.n === hit.n && p.c > hit.c)) notes.push("the datasheet also lists a higher price for further copies");
+      const per = [...new Set((u.points || []).filter(p => /^per /i.test(p.models)).map(p => `+${points(p.cost) ?? "?"} ${p.models}`))];
       if (per.length) notes.push("equipment prices not added: " + per.join(", "));
     }
     let upgrade = 0;
-    if (game === "40k" && e.enh) { const x = enhRule(rules, e.enh); upgrade = x ? num(x.cost) : null; if (upgrade == null) notes.push(`no price found for ${e.enh}`); }
-    const priced = base == null || upgrade == null ? null : base + step + upgrade;
-    const supplied = e.pts != null && e.pts !== "" && Number.isFinite(+e.pts);
-    return {amount: supplied ? +e.pts : priced, supplied, priced, base, size, reinforce: base == null ? null : step, upgrade, notes};
+    if (game === "40k" && e.enh) {
+      upgrade = points(enhRule(rules, e.enh)?.cost);
+      if (upgrade == null) notes.push(`no price found for ${e.enh}`);
+    }
+    const priced = base == null || step == null || upgrade == null ? null : base + step + upgrade;
+    const pasted = points(e.pts), supplied = pasted != null;
+    return {amount: supplied ? pasted : priced, supplied, priced, base, size, reinforce: step, upgrade, notes,
+      single: base, n: e.models || size, multiplier, extra: upgrade};
   }
   /* The army's total: {total, rows, missing: [unit names without a price], complete}. total counts the known prices only. */
   function totalOf(found, rules, game, surcharge = 0) {
@@ -65,7 +87,12 @@
   // ---------- enhancements ----------
   function enhRule(rules, name) {
     const k = norm(name), xs = rules && rules.enhancements || []; if (!k) return null;
-    return xs.find(z => norm(z.name) === k) || xs.find(z => k.includes(norm(z.name))) || xs.find(z => norm(z.name).includes(k)) || null;
+    const exact = xs.filter(z => norm(z.name) === k);
+    // Some exports add a detachment or price to a name. Require whole words
+    // and one matching catalog row before applying a partial match.
+    const contains = (a,b) => !!b && (" " + a + " ").includes(" " + b + " ");
+    const matches = exact.length ? exact : xs.filter(z => contains(k, norm(z.name)) || contains(norm(z.name), k));
+    return matches.length === 1 ? matches[0] : null;
   }
   // an "X unit only" enhancement carries the Upgrade tag; "X model only" goes on a CHARACTER
   const isUpgrade = x => !!x && (/^[^.]{0,80}\bunit only\b/i.test(x.text || "") || /^\W*upgrade\b/i.test(x.text || ""));
@@ -128,7 +155,7 @@
   /* The whole 40K check, for either screen. entries: [{unit, models, enh, warlord, on: bodyguard entry or null, group}]
    * opts: {limit, rules, dets: [names]}. Returns {issues, open, size, choices}. Points and DP are the caller's. */
   function check40k(entries, opts = {}) {
-    const size = opts.size !== undefined ? opts.size : sizeFor(opts.limit), issues = [], open = [];
+    const size = opts.size !== undefined ? opts.size : sizeFor(opts.limit, opts.rules), issues = [], open = [];
     const enhs = entries.filter(e => e.enh).map(e => ({e, name: e.enh, rule: enhRule(opts.rules, e.enh)}));
     const use = enhUse(enhs, size), c = copyIssues(entries.map(e => e.unit), size);
     issues.push(...use.issues); open.push(...use.open);
@@ -149,6 +176,6 @@
     for (const e of entries) if (isSupport(e.unit) && !e.on) issues.push(`${e.unit.name} is a Support unit and must be attached to a unit`);
     return {issues: [...new Set(issues)], open: [...new Set(open)], size, choices: use.choices, cap: use.cap};
   }
-  const api = {VERSION, SOURCE, SIZES, UPGRADE_COPIES, DEFAULT, sizeFor, limitOf, priceOf, totalOf, label, enhRule, isUpgrade, enhUse, copies, copyIssues, isSupport, leaderRule, attachProblems, canJoin, check40k};
+  const api = {VERSION, SOURCE, SIZES, UPGRADE_COPIES, DEFAULT, sizeFor, withTarget, limitOf, priceOf, totalOf, label, enhRule, isUpgrade, enhUse, copies, copyIssues, isSupport, leaderRule, attachProblems, canJoin, check40k};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.WHArmyRules = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

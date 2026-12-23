@@ -28,6 +28,8 @@
   function tagFor(game, id) { return active && active.game === game && active.ids.has(id) && (!active.check || active.check()) ? active.gameId : null; }
   function clear() { active = null; }
 
+  const roster = x => String(x || "").replace(/\r/g, "").trim();
+  const faction = x => norm(x).replace(/[’`]/g, "'");
   const dets = x => String(x || "").split(" + ").map(norm).filter(Boolean).sort().join("+");
   // The mission a game names, against the one in setup. "" when they agree or the name can't be looked up.
   function missionGap(mu, c, k, opp) {
@@ -48,7 +50,8 @@
   // opponent's faction; and the mission, when the game names one the deck knows. Otherwise answers stay general.
   function readiness(mu, c) {
     if (!mu) return {ok: false, why: ["No game is planned."]};
-    const why = [], k = c?.k || "a", opp = c?.opp || "b";
+    const why = [], k = c?.k || "a", opp = c?.opp || (k === "a" ? "b" : "a");
+    if (c?.game && c.game !== mu.game.game) return {ok: false, why: [`Setup holds ${c.game === "aos" ? "an Age of Sigmar" : "a 40K"} game, and this one is ${mu.game.game === "aos" ? "Age of Sigmar" : "40K"}.`], ownFaction: "", canLoadOwn: !!mu.army?.text, opponentPlan: null};
     const ownText = String(c?.setup?.["l" + k] || "").trim(), ownFaction = c?.setup?.["f" + k] || "";
     if (mu.army?.text) {
       if (norm(ownFaction) !== norm(mu.army.faction)) why.push(`Your side in setup is ${ownFaction || "empty"}, not ${mu.army.faction}.`);
@@ -58,10 +61,17 @@
     const pid = mu.playbook?.opponentId, plan = pid && PF()?.byId(pid);
     const want = plan ? plan.faction : mu.opponent;
     const enemyFaction = c?.setup?.["f" + opp] || "";
-    const fits = norm(enemyFaction) && (norm(want).includes(norm(enemyFaction)) || norm(enemyFaction).includes(norm(String(want).split(" · ").pop())));
+    // the whole faction name, so Chaos Space Marines never pass for Space Marines
+    const fits = faction(enemyFaction) && [want, ...String(want || "").split(/ · |[(),/]/)].some(x => faction(x) === faction(enemyFaction));
     if (!want) why.push("This game doesn't name the opponent's army.");
     else if (!fits) why.push(`The opponent in setup is ${enemyFaction || "empty"}, not ${want}.`);
     else if (!String(c?.setup?.["l" + opp] || "").trim()) why.push(`There is no opponent list in setup for ${want}.`);
+    else if (plan?.list && roster(c.setup["l" + opp]) !== roster(plan.list)) why.push(`The opponent list in setup is not the practice list for ${plan.plan || plan.faction}.`);
+    else if (plan?.detachment && dets(c.setup["d" + opp]) !== dets(plan.detachment)) why.push(`The opponent's detachment in setup is ${c.setup["d" + opp] || "not chosen"}, not ${plan.detachment}.`);
+    for (const x of c?.match ? [k, opp] : []) {
+      const m = c.match[x.toUpperCase()], n = (m?.missed?.length || 0) + (m?.loose?.length || 0);
+      if (n) why.push(`${n} line${n === 1 ? "" : "s"} of Army ${x.toUpperCase()}'s list ${n === 1 ? "is" : "are"} not read for certain. Settle ${n === 1 ? "it" : "them"} in setup first.`);
+    }
     const gap = missionGap(mu, c, k, opp);
     if (gap) why.push(gap);
     return {ok: !why.length, why, ownFaction, canLoadOwn: !!mu.army?.text, opponentPlan: plan || null};

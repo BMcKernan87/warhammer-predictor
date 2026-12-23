@@ -9,7 +9,7 @@
   // a practice question opened and not answered yet, one per game system
   const drill = {
     get(store, game) { const x = load(store)[game]; return x && x.id ? x : null; },
-    set(store, game, q, at) { try { store.setItem(KEY, JSON.stringify({...load(store), [game]: {id: q.id, title: q.title || "Practice question", at}})); } catch (_) {} },
+    set(store, game, q, at, side) { try { store.setItem(KEY, JSON.stringify({...load(store), [game]: {id: q.id, title: q.title || "Practice question", at, ...(side ? {side} : {})}})); } catch (_) {} },
     clear(store, game, id) { const all = load(store); if (!all[game] || id && all[game].id !== id) return; delete all[game]; try { store.setItem(KEY, JSON.stringify(all)); } catch (_) {} }
   };
   // what the player left open, newest first: [{kind, at, text, id}]

@@ -4,7 +4,7 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const W = require("../../web/coach_record.js");
 const mem = () => { const m = new Map(); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)}; };
-function store() { let t = Date.UTC(2026, 11, 19, 12); const s = W.create({storage: mem(), now: () => (t += 1000)}); s.init(); return s; }
+function store() { let t = Date.UTC(2026, 11, 19, 12); const s = W.create({storage: mem(), now: () => (t += 1000)}); s.init(); s.setDay = d => { t = Date.UTC(2026, 11, d, 12); }; return s; }
 const NEW = "10 Immortals\n3 Lokhust Heavy Destroyers";
 
 test("each version: new-position first answers, results and lessons", () => {
@@ -36,6 +36,8 @@ test("an experiment: games with the same army since it started, and with the new
   s.saveArmy({game: "40k", faction: "Necrons", text: "10 Immortals\n3   Lokhust Heavy Destroyers"}); // v2, whitespace differs
   s.saveGame({game: "40k", date: "2026-12-20", opponent: "Orks", result: "draw"});
   s.saveGame({game: "40k", date: "2026-12-21", opponent: "Orks", result: "win"});
+  assert.equal(s.experimentRecord(x.id).since.n, 1, "a result dated in the future does not count yet");
+  s.setDay(22);
   r = s.experimentRecord(x.id);
   assert.equal(r.army.id, a.id);assert.equal(r.version, 2);
   assert.deepEqual(r.since, {n: 3, win: 2, loss: 0, draw: 1, played: 3, scheduled: 0, graded: 0});

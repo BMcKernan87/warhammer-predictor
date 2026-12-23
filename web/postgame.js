@@ -57,7 +57,7 @@
   }
   function html(g, items, seen) {
     const marks = g.bookmarks || [], r = g.review || {};
-    if (!marks.length) return "";
+    if (!marks.length) return planHTML(g);
     const chosen = new Set(r.decisions?.length ? r.decisions : marks.slice(0, 3).map(b => b.at));
     const diceFor = at => (r.dice || []).find(d => d.at === at) || {};
     const ex = exercises(items, marks.filter(b => chosen.has(b.at)).map(b => b.skill), seen);

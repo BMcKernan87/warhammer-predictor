@@ -258,6 +258,10 @@
     if (!Object.keys(moved).length) return b;
     const nb = clone(b), fix = ref => { const to = ref && moved[ref.id]?.[ref.v]; if (to !== undefined) ref.v = to; };
     for (const kind of ["attempts", "games", "playbooks"]) for (const row of Object.values(nb[kind] || {})) fix(row?.army);
+    for (const [game, id] of Object.entries(nb.profile?.active || {})) {
+      const to = moved[id]?.[nb.profile.activeVersion?.[game]];
+      if (to !== undefined) nb.profile.activeVersion[game] = to;
+    }
     for (const [id, map] of Object.entries(moved)) {
       const x = nb.armies[id], y = out.armies[id], taken = new Set();
       x.versions = x.versions.map(v => {
@@ -399,6 +403,8 @@
   const NEAR = {priority: "counterplay", counterplay: "priority", denial: "scoring", timing: "delivery", trading: "delivery", resources: "timing"};
   // An open challenge takes an answer out of progress, evidence and recommendations.
   const disputed = a => isObj(a && a.dispute) && a.dispute.status === "open";
+  // Only a first answer on a position the record knows was new settles a miss or a follow-up.
+  const confirmedNew = a => a.seen === "new" && !a.retry && !a.legacy;
   function recommend(rec, game, items, now = Date.now(), limit = 6, opts = {}) {
     const rows = Object.values(rec.attempts).filter(a => a.game === game && a.source === "drill" && !a.focus && typeof a.ok === "boolean" && !disputed(a)).sort((a, b) => a.at - b.at);
     const seenId = new Set(Object.values(rec.attempts).filter(a => a.game === game).map(a => a.id));
@@ -413,7 +419,7 @@
       if (i < 0 && alt && !items.some(q => lc(q.skill) === s)) i = pick(x => x === alt);
       return i;
     };
-    const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && lc(x.skill) === lc(r.skill));
+    const laterOk = r => rows.some(x => x !== r && x.at >= r.at && rows.indexOf(x) > rows.indexOf(r) && x.ok && confirmedNew(x) && lc(x.skill) === lc(r.skill));
     // 1. Follow-ups from a recorded game come first.
     for (const a of Object.values(rec.assignments).filter(a => a.game === game && !a.done).sort((a, b) => a.created - b.created)) {
       const g = rec.games[a.gameId];
@@ -433,7 +439,7 @@
         reports.set(cue.attemptId, g);
     }
     const needsPractice = (a, since) => a?.replay && !disputed(a) && Object.hasOwn(skills, a.gap) &&
-      !rows.some(r => r.at > since && r.ok && r.skill === skills[a.gap]);
+      !rows.some(r => r.at > since && r.ok && confirmedNew(r) && r.skill === skills[a.gap]);
     const missed = [...reports.values()].filter(g => g.tableLesson.outcome === "missed")
       .sort((a,b) => b.tableLesson.updated - a.tableLesson.updated)
       .find(g => needsPractice(rec.attempts[g.tableLesson.attemptId], g.tableLesson.updated));
@@ -452,7 +458,7 @@
     for (const r of misses.filter(r => now - r.at >= DUE_AFTER))
       push(bySkill(r.skill, r.id), "due", "You missed “" + (r.title || r.skill) + "” on " + day(r.at) + ". A revisit is due.");
     // 4. A solved first position earns its changed fact after a delay.
-    for (const r of rows.filter(r => r.ok && !r.variant && now - r.at >= DUE_AFTER).reverse()) {
+    for (const r of rows.filter(r => r.ok && confirmedNew(r) && !r.variant && now - r.at >= DUE_AFTER).reverse()) {
       const want = [norm(r.skill), norm(r.title), 1].join("|");
       if (rec.exposure["f:" + want]) continue;
       push(fam.indexOf(want), "variant", "You solved “" + (r.title || r.skill) + "” on " + day(r.at) + ". Try it with one fact changed.");
@@ -466,7 +472,7 @@
       if (skill) push(bySkill(skill), "next-game", "Your next game is on " + next.date + ". You have practised " + items.find(q => lc(q.skill) === skill).skill + " " + n + (n === 1 ? " time." : " times."));
     }
     // 6. Position types never seen, then 7. the least recent skill.
-    fam.forEach((f, i) => { if (!items[i].focus && !rec.exposure["f:" + f]) push(i, "new", "New position type: " + items[i].skill + (items[i].variant ? " with a changed fact." : ".")); });
+    fam.forEach((f, i) => { if (!items[i].focus && !seenId.has(items[i].id) && !rec.exposure["f:" + f]) push(i, "new", "New position type: " + items[i].skill + (items[i].variant ? " with a changed fact." : ".")); });
     const last = new Map();
     for (const r of rows) last.set(lc(r.skill), r.at);
     items.map((q, i) => [i, last.get(lc(q.skill)) ?? 0]).filter(([i]) => !items[i].focus).sort((a, b) => a[1] - b[1])
@@ -502,12 +508,17 @@
 
   // ---------- the store ----------
   // one key for a set of detachments, whatever order they were picked in
-  const detKey = d => String(d || "").split(" + ").map(norm).filter(Boolean).sort().join("+");
+  const detKey = d => String(d || "").split(/\s*\+\s*/).map(norm).filter(Boolean).sort().join("+");
   function create(opts = {}) {
     const now = opts.now || (() => Date.now());
     let rec = empty(), storage = opts.storage === undefined ? (() => { try { return root.localStorage; } catch (_) { return null; } })() : opts.storage;
     let remote = null, remoteState = "off", lastSync = null, localSaved = false;
     const dirty = new Set(), deleted = new Set();
+    // The version you train with; a missing or removed choice falls back to the latest.
+    function activeVersion(game) {
+      const army = rec.armies[rec.profile.active?.[game]], v = rec.profile.activeVersion?.[game];
+      return (army?.versions.find(x => x.v === v) || army?.versions.at(-1))?.v;
+    }
     const listeners = new Set();
     const notify = () => { listeners.forEach(f => { try { f(); } catch (_) {} }); if (root.dispatchEvent && typeof root.Event === "function") root.dispatchEvent(new root.Event("pip-record")); };
 
@@ -743,7 +754,7 @@
     // Link a game to a playbook ("" clears it). Fills an empty opponent and mission from the playbook, and
     // takes the playbook's army and version while the game has nothing recorded yet. A playbook for another
     // system, or written for a different saved army once the game has started, is refused.
-    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet); }
+    function started(g) { return !!(g.result || g.goalMet || g.bookmarks?.length || g.review || g.sheet || g.tableLesson?.outcome || g.tableLesson?.note); }
     function applyPlaybook(g, playbookId) {
       if (!playbookId) { delete g.playbookId; return true; }
       const pb = rec.playbooks?.[playbookId];
@@ -1018,7 +1029,8 @@
       disputes(game) { return Object.values(rec.attempts).filter(a => a.game === game && disputed(a)).map(clone); },
       // Armies
       armies(game) { return Object.values(rec.armies).filter(a => !game || a.game === game).map(clone); },
-      active(game) { const id = rec.profile.active?.[game]; return id && rec.armies[id] ? clone(rec.armies[id]) : null; },
+      // The army you train, with current: the version you chose to train with (the latest until you choose).
+      active(game) { const id = rec.profile.active?.[game]; return id && rec.armies[id] ? {...clone(rec.armies[id]), current: activeVersion(game)} : null; },
       saveArmy({game, faction, detachments = "", name = "", text}) {
         if (!GAMES.includes(game) || !str(faction, 80) || !str(text, 20000)) return null;
         const entries = parseLines(text);
@@ -1035,6 +1047,7 @@
         army.name = str(name, 80) || army.name || str(faction, 80);
         army.updated = t;
         rec.profile.active = {...rec.profile.active, [game]: army.id};
+        rec.profile.activeVersion = {...rec.profile.activeVersion, [game]: army.versions.at(-1).v};
         rec.profile.updated = t;
         dirty.add("profile"); save();
         return clone(army);
@@ -1060,7 +1073,15 @@
         rec.profile.rulesSeen = all; rec.profile.updated = now(); dirty.add("profile"); save();
         return true;
       },
-      setActive(game, id) { if (!rec.armies[id] || rec.armies[id].game !== game) return false; rec.profile.active = {...rec.profile.active, [game]: id}; rec.profile.updated = now(); dirty.add("profile"); save(); return true; },
+      setActive(game, id, version) {
+        const army = rec.armies[id];
+        if (!army || army.game !== game) return false;
+        const v = version ?? army.versions.at(-1)?.v;
+        if (!army.versions.some(x => x.v === v)) return false;
+        rec.profile.active = {...rec.profile.active, [game]: id};
+        rec.profile.activeVersion = {...rec.profile.activeVersion, [game]: v};
+        rec.profile.updated = now(); dirty.add("profile"); save(); return true;
+      },
       // Saved versions whose list is the text on screen. opts.detachments narrows them to the same build; a version
       // saved without detachments, or a setup with none chosen, can't rule anything out.
       armiesFor(game, faction, text, opts = {}) {
@@ -1122,7 +1143,7 @@
           opponent: str(x.opponent ?? old.opponent, 80), mission: str(x.mission ?? old.mission, 80),
           goal: str(x.goal ?? old.goal, 200), result: ["win", "loss", "draw", ""].includes(x.result) ? x.result : old.result || "",
           goalMet: ["yes", "partly", "no", "unsure", ""].includes(x.goalMet) ? x.goalMet : old.goalMet || "",
-          army: prior && !x.fixArmy ? old.army : x.army === false ? null : x.army ? clone(x.army) : active ? {id: active, v: rec.armies[active]?.versions.at(-1)?.v} : null,
+          army: prior && !x.fixArmy ? old.army : x.army === false ? null : x.army ? clone(x.army) : active ? {id: active, v: activeVersion(x.game)} : null,
           updated: Math.max(t, (old.updated ?? -1) + 1)};
         if (old.tableLesson && (g.date !== old.date ||
             (x.tableLesson && x.tableLesson.attemptId !== old.tableLesson.attemptId))) return null;
@@ -1234,7 +1255,7 @@
         if (!x) return null;
         const flat = t => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
         const armies = Object.values(rec.armies).filter(a => a.game === x.game && (!x.faction || norm(a.faction) === norm(x.faction)));
-        const tested = a => a.versions.filter(v => flat(v.text) === flat(x.after));
+        const tested = a => a.versions.filter(v => flat(v.text) === flat(x.after) && (!x.detachments || !v.detachments || detKey(v.detachments) === detKey(x.detachments)));
         const army = armies.find(a => tested(a).length) || armies[0], same = army ? tested(army) : [], version = same.at(-1) || null;
         const start = day(x.created), today = day(now());
         const games = Object.values(rec.games).filter(g => g.game === x.game && (g.date || day(g.created || 0)) >= start &&
@@ -1242,7 +1263,7 @@
         const withList = version ? games.filter(g => g.army?.id === army.id && same.some(v => v.v === g.army.v)) : [];
         // n: finished games with a result. played: also those whose date has come or that have notes. graded: goal rated.
         const tally = gs => {
-          const w = r => gs.filter(g => g.result === r).length, n = w("win") + w("loss") + w("draw");
+          const w = r => gs.filter(g => g.result === r && g.date <= today).length, n = w("win") + w("loss") + w("draw");
           const played = gs.filter(g => g.result || started(g) || g.date < today).length;
           return {n, win: w("win"), loss: w("loss"), draw: w("draw"), played, scheduled: gs.length - played,
             graded: gs.filter(g => g.goalMet && g.goalMet !== "unsure").length};
@@ -1259,6 +1280,7 @@
         if (!old && Object.keys(rec.experiments).length >= 40) return null;
         const e = {id: old ? old.id : newId("x"), game: x.game, faction: str(x.faction, 80), title: str(x.title, 120) || str(x.hypothesis, 60),
           hypothesis: str(x.hypothesis, 400), target: str(x.target, 400), before: str(x.before, 20000), after: str(x.after, 20000),
+          ...(x.detachments != null ? {detachments: str(x.detachments, 200)} : {}), ...(x.opponent ? {opponent: str(x.opponent, 30000)} : {}),
           context: str(x.context, 300), reversal: str(x.reversal, 300), status: ["open", "kept", "reverted"].includes(x.status) ? x.status : old?.status || "open",
           observations: old ? old.observations : [], created: old ? old.created : t, updated: t};
         rec.experiments[e.id] = e; dirty.add("profile"); save();
@@ -1277,7 +1299,7 @@
       savePlaybook(x) {
         if (!isObj(x) || !GAMES.includes(x.game) || !str(x.opponent, 120) || !str(x.plan, 600)) return null;
         rec.playbooks = rec.playbooks || {};
-        const old = x.id && rec.playbooks[x.id], t = now();
+        const old = x.id && rec.playbooks[x.id], t = Math.max(now(), (old?.updated ?? -1) + 1); // two edits in one clock tick keep their order
         if (!old && Object.keys(rec.playbooks).length >= 40) return null;
         const f = k => str(x[k], 600);
         const b = {id: old ? old.id : newId("p"), game: x.game, opponent: str(x.opponent, 120), opponentId: str(x.opponentId, 40), army: isObj(x.army) ? {id: str(x.army.id, 80), v: num(x.army.v)} : null,

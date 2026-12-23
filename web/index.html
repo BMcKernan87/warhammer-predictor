@@ -446,7 +446,7 @@ fieldset.ot-pick{display:block}
     <span class="src" id="evidence-status" aria-live="polite"></span>
     <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
   </div>
-  <p id="glance" class="glance" hidden></p>
+  <div id="glance" class="glance" hidden></div>
   <div id="answer">
   <div class="coach" id="coach" hidden aria-live="polite"></div>
   <div id="fcline" hidden></div>
@@ -484,10 +484,15 @@ fieldset.ot-pick{display:block}
       <label for="fa">Army A<select id="fa"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="da-sum">Not specified</summary><div id="da" class="detopts" role="group" aria-label="Army A detachments"></div></details></div>
       <label for="ma"><span class="mlbl">Force disposition (mission)</span><select id="ma"></select></label>
-      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sa-up" hidden></button> <button type="button" class="lnk" id="sa">Save this list</button><span class="src" id="sa-st"></span></div>
+      <div class="listbar"><select class="preset" id="pa" aria-label="Load a saved list for Army A"><option value="">Load a saved list…</option></select><label>Variant name for Army A<input id="variant-a" maxlength="100" placeholder="Optional name"></label>
+        <button type="button" class="lnk" id="sa">Save as new</button>
+        <button type="button" class="lnk" id="sa-up" hidden disabled>Update saved variant</button>
+        <span class="src" role="status" id="sa-st"></span></div>
+      <div id="import-a" aria-live="polite" hidden></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="pla">Points limit <span class="src deph">blank reads it from the list</span><input id="pla" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="la">Army list<textarea id="la" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div id="weapon-variants-a" aria-live="polite" hidden></div>
       <label for="ra">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="ra" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-a" class="pip-roster"></div>
       <details id="pip-sheet-a" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ua"></div></details>
@@ -497,10 +502,15 @@ fieldset.ot-pick{display:block}
       <label for="fb">Army B<select id="fb"></select></label>
       <div class="detfield"><span class="lbl detlbl">Detachments</span><details class="detpick"><summary id="db-sum">Not specified</summary><div id="db" class="detopts" role="group" aria-label="Army B detachments"></div></details></div>
       <label for="mb"><span class="mlbl">Force disposition (mission)</span><select id="mb"></select></label>
-      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><button type="button" class="lnk" id="sb-up" hidden></button> <button type="button" class="lnk" id="sb">Save this list</button><span class="src" id="sb-st"></span></div>
+      <div class="listbar"><select class="preset" id="pb" aria-label="Load a saved list for Army B"><option value="">Load a saved list…</option></select><label>Variant name for Army B<input id="variant-b" maxlength="100" placeholder="Optional name"></label>
+        <button type="button" class="lnk" id="sb">Save as new</button>
+        <button type="button" class="lnk" id="sb-up" hidden disabled>Update saved variant</button>
+        <span class="src" role="status" id="sb-st"></span></div>
+      <div id="import-b" aria-live="polite" hidden></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="plb">Points limit <span class="src deph">blank reads it from the list</span><input id="plb" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
       <label for="lb">Army list<textarea id="lb" placeholder="Paste the full army list: units, models, wargear, enhancements"></textarea></label>
+      <div id="weapon-variants-b" aria-live="polite" hidden></div>
       <label for="rb">Deployment &amp; reserves <span class="src deph">optional</span><textarea id="rb" class="deptxt" rows="3" placeholder="What starts in reserves, in a transport or on the table, e.g. Terminators with the Captain in Deep Strike; Incursors in the Impulsor"></textarea></label>
       <div id="pip-roster-b" class="pip-roster"></div>
       <details id="pip-sheet-b" class="mdet"><summary>Matched units and attachments</summary><div class="units" id="ub"></div></details>
@@ -1155,8 +1165,8 @@ const keepKey = side => { const s = state(); return JSON.stringify([GAME, s["l" 
 function pastedConflicts(side) {
   const s = state(), m = MATCH[side], out = []; if (!m || KEPT[side] === keepKey(side)) return out;
   const want = [...new Set((m.dets || []).map(detAlias))], now = s["d" + side].split(" + ").filter(Boolean);
-  if (want.length && (want.length !== now.length || want.some(d => !now.some(x => norm(x) === norm(d))))) out.push({id: "det", label: GAME === "aos" ? "Battle formation" : "Detachments", pasted: want.join(" + "), current: now.join(" + ") || "none"});
-  if (m.disposition && norm(m.disposition) !== norm(s["m" + side])) out.push({id: "mission", label: GAME === "aos" ? "Battle tactics" : "Force disposition", pasted: m.disposition, current: s["m" + side] || "none"});
+  if (!m.importKept && want.length && (want.length !== now.length || want.some(d => !now.some(x => norm(x) === norm(d))))) out.push({id: "det", label: GAME === "aos" ? "Battle formation" : "Detachments", pasted: want.join(" + "), current: now.join(" + ") || "none"});
+  if (!m.importKept && m.disposition && norm(m.disposition) !== norm(s["m" + side])) out.push({id: "mission", label: GAME === "aos" ? "Battle tactics" : "Force disposition", pasted: m.disposition, current: s["m" + side] || "none"});
   const L = WHArmyRules.limitOf(s["l" + side], GAME, ""); if (s["pl" + side] && L.source === "list" && L.limit !== +s["pl" + side]) out.push({id: "limit", label: "Points limit", pasted: String(L.limit), current: s["pl" + side]});
   return out;
 }
@@ -1166,6 +1176,11 @@ async function usePasted(side, take) {
     if (has("mission")) setMission($("#m" + side), has("mission").pasted);
     if (has("limit")) $("#pl" + side).value = "";
   }
+  if (pastedSettings[side]) {
+    if (take) pastedSettings[side]=null;
+    else pastedSettings[side].kept=true;
+  }
+  clearMatchAdvice();
   KEPT[side] = take ? "" : keepKey(side); await refreshMatches(); render();
 }
 // open an army's card and show the exact line, unit row or list check
@@ -1194,10 +1209,10 @@ function enhAbility(rules, e) {
   return x ? {name: "Enhancement: " + x.name, text: x.text} : null;
 }
 
-function statLine(u) {
-  if (GAME === "aos") { const s = u.stats; return `Move ${s.Move} · Save ${s.Save} · Control ${s.Control} · Health ${s.Health}${s.Ward ? " · Ward " + s.Ward : ""}${s.Cost ? " · " + s.Cost + " pts" : ""}`; }
+function statLine(u, prices = true) {
+  if (GAME === "aos") { const s = u.stats; return `Move ${s.Move} · Save ${s.Save} · Control ${s.Control} · Health ${s.Health}${s.Ward ? " · Ward " + s.Ward : ""}${prices && s.Cost ? " · " + s.Cost + " pts" : ""}`; }
   return u.models.map(m => `${m.name !== u.name && u.models.length > 1 ? m.name + ": " : ""}M${m.M} T${m.T} Sv${m.Sv}${m.inv_sv ? " " + m.inv_sv + "++" : ""} W${m.W} Ld${m.Ld} OC${m.OC}`).join(" | ") +
-    (u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
+    (prices && u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
 }
 
 // ---------- list check: points and army-building rules ----------
@@ -1206,9 +1221,13 @@ const BATTLE_SIZES = WHArmyRules.SIZES;
 // `tot` counts the known prices only; `cost.missing` names what it leaves out, and `open` what the page can't check
 function listCheck(m, side, s = state()) {
   if (!m || !m.found.length) return null;
-  const rs = RS[side], text = s["l" + side] || "", AR = WHArmyRules, lim = AR.limitOf(text, GAME, s["pl" + side]), limit = lim.limit;
+  const rs = RS[side], text = s["l" + side] || "", AR = WHArmyRules, lim = AR.limitOf(text, GAME, s["pl" + side],rs), limit = lim.limit;
   const n = x => x.toLocaleString("en-US");
+  const priceLabel = c => c.complete ? n(c.total) : n(c.total)+" known · missing "+c.missing.join(", ");
   const issues = [], notes = [];
+  if (GAME==="40k") notes.push(AR.SOURCE);
+  if(s["m"+side])notes.push("Mission · "+s["m"+side]);
+  if(s["d"+side])notes.push((GAME==="aos"?"Formation":"Detachment")+" · "+s["d"+side]);
   if (GAME === "aos") {
     // regiments, general, reinforced, UNIQUE, enhancements and auxiliary units: aos_listcheck.js
     const L = typeof WHAoSList !== "undefined" ? WHAoSList.check(m.found, rs, {faction: s["f" + side]}) : null;
@@ -1228,10 +1247,10 @@ function listCheck(m, side, s = state()) {
       if (others > heroes * 3 + 1) issues.push(`${others} non-Hero units for ${heroes} Heroes: each regiment is a Hero plus up to 3 units (4 for your general's), Regiments of Renown aside`);
     }
     const gen = m.found.filter(e => e.warlord).length; if (!gen && !L) notes.push("no General marked");
-    return {tot, limit, limitSource: lim.source, cost, open, issues, notes, summary: `${cost.complete ? "" : "at least "}${n(tot)} / ${n(limit)} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
+    return {tot, limit, limitSource: lim.source, missing:cost.missing, cost, open, issues, notes, summary: `${priceLabel(cost)} / ${n(limit)} pts · ${heroes} Hero${heroes === 1 ? "" : "es"}`};
   }
   const size = lim.size, B = size ? AR.SIZES[size] : null, label = size || `${n(limit)} points`;
-  if (m.found.some(e => e.pts)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
+  if (m.found.some(e => e.pts != null)) notes.push("Pasted prices count as supplied. Check current costs including upgrades and equipment.");
   const cost = AR.totalOf(m.found, rs, GAME), tot = cost.total;
   if (tot > limit) issues.push(`${tot - limit} pts over ${n(limit)}`);
   const dets = String(s["d" + side] || "").split(" + ").filter(Boolean), dobj = dets.map(n => rs && (rs.detachments || []).find(d => d.name === n)).filter(Boolean);
@@ -1245,7 +1264,7 @@ function listCheck(m, side, s = state()) {
   if (!B) open.unshift(`Detachment Points, for a ${n(limit)}-point game (the rules source covers 1,000 and 2,000)`);
   if (!m.found.some(e => e.warlord)) notes.push("no Warlord marked");
   if (typeof WHFreeGear !== "undefined") notes.push(...WHFreeGear.undeclared(m.found));
-  return {tot, limit, limitSource: lim.source, cost, open, size, dp, issues, notes, summary: `${label}: ${cost.complete ? "" : "at least "}${n(tot)} / ${n(limit)} pts · ${dp || "?"}${B ? " / " + B.dp : ""} DP · ${chk.choices}${B ? " / " + B.enh : ""} enhancements`};
+  return {tot, limit, limitSource: lim.source, missing:cost.missing, cost, open, size, dp, issues, notes, summary: `${label}: ${priceLabel(cost)} / ${n(limit)} pts · ${dp || "?"}${B ? " / " + B.dp : ""} DP · ${chk.choices}${B ? " / " + B.enh : ""} enhancements`};
 }
 // One list against the eight practice opponents, and legal swaps (gauntlet.js); mounted by prep.js
 function gauntletCtx(h = {}) {
@@ -1286,7 +1305,9 @@ function unitShareChip(f, name, short) {
   const s = unitShare(f, name), w = unitShareWorld(f, name);
   let out = "";
   if (s) {
-    const tip = `${s.n} of ${s.of} ${f} ${GAME === "aos" ? "Age of Sigmar" : "40K"} lists from Tabletop Herald events in Germany (${D?.meta?.events ? D.meta.events + " events, Jul–Dec 2026" : "2026"}) include ${name}${s.of < 20 ? " (small sample)" : ""}`;
+    const dataSource = typeof UR !== "undefined" && UR.freqs?.[GAME]?.source;
+    const source = dataSource ? String(dataSource).split(", collected")[0] : (GAME === "aos" ? "Age of Sigmar tournament lists" : "40K tournament lists");
+    const tip = `${s.n} of ${s.of} ${f} lists from ${source} include ${name}${s.of < 20 ? " (small sample)" : ""}`;
     out += `<span class="chip j" title="${esc(tip)}">${short ? s.pct + "%" : `In ${s.pct}% of ${s.of} tournament lists`}</span>`;
   }
   if (w) {
@@ -1296,7 +1317,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -1304,18 +1325,11 @@ function showMatches(el, m, side) {
     const curB = e.group != null ? m.found.find(b => b.group === e.group && b.role === "bodyguard") : null;
     return `<label class="lead">${isSupport(e.unit) ? "Supports" : "Leads"} <select data-lead="${side}|${esc(e.key)}"><option value="none">no unit</option>${bgs.map(b => `<option value="${esc(b.key)}"${b === curB ? " selected" : ""}>${esc(b.unit.name)}${b.models > 1 ? " (" + b.models + ")" : ""}${b.key.endsWith("#1") ? "" : " " + esc(b.key.split("#")[1])}</option>`).join("")}</select></label>`;
   };
-  // the price of this group at its own size, with how it is made up
-  const price = e => {
-    const p = WHArmyRules.priceOf(e, RS[side], GAME), one = p.size > 1 ? `${p.base} for ${p.size}` : `${p.base}`;
-    const parts = [p.base == null ? "no price in the catalog" : `Base ${one}`, p.reinforce ? `${p.reinforce > 0 ? "+" : ""}${p.reinforce} for ${GAME === "aos" ? "reinforcing" : "the larger size"}` : "", p.upgrade ? `+${p.upgrade} ${e.enh}` : "", p.supplied ? `the list says ${p.amount}${p.priced == null ? "" : p.priced === p.amount ? ", the same as the catalog" : `, the catalog ${p.priced}`}` : "", ...p.notes].filter(Boolean);
-    return `<details class="ucost"><summary><b>${p.amount == null ? "Price unknown" : p.amount + " pts"}</b> for ${e.models > 1 ? e.models + " models" : "1 model"}</summary><span class="src">${esc(parts.join(" · "))}</span></details>`;
-  };
-  const stats = u => statLine(u).replace(/ · [\d/]+ pts$/, "");
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
-  el.innerHTML = (m.found.map((x, i) => `<div data-ukey="${esc(x.key)}" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}${price(x)}<span class="st">${esc(stats(x.unit))}</span>${x.choose ? `<span class="chip warn">Which one? ${esc(x.choose.join(" or "))}</span>` : ""}${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+  el.innerHTML = (m.found.map((x, i) => `<div tabindex="-1" id="matched-${side}-${i}" data-ukey="${esc(x.key)}" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}${urCostDetail(x,RS[side])}<span class="st">${esc(statLine(x.unit,false))}</span>${x.choose ? `<span class="chip warn">Which one? ${esc(x.choose.join(" or "))}</span>` : ""}${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
     (m.found.length ? listCheckHtml(m, side) : "") +
-    (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(esc).join("; ")}</div>` : "") +
+    (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(line=>{const hint=m.suggestions?.find(x=>x.line===line);return esc(line)+(hint?" — did you mean "+esc(hint.suggestion)+"?":"");}).join("; ")}</div>` : "") +
     ((m.loose || []).length ? `<div class="miss">Read by one word only, check these: ${m.loose.map(x => esc(x.line) + " → " + esc(x.unit)).join("; ")}</div>` : "");
 }
 function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) + "…" : s; }
@@ -1381,7 +1395,7 @@ function renderDets() {
 function renderMethod() {
   const w = D.walk;
   ["#armyacc", "#baseacc", "#eloacc"].forEach((id, i) => $(id).textContent = w ? pct(w.models[["army_only", "base_rate", "elo_only"][i]].accuracy) : "—");
-  if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; return; }
+  if (!w) { $("#mstats").innerHTML = `<p class="empty">No tournament results for this game yet.</p>`; $("#mtable").innerHTML = ""; $("#btable").innerHTML = ""; $("#bnote").textContent = "Calibration unknown."; return; }
   const names = {base_rate:"Always pick the common result", faction_only:"Faction strength only", elo_only:"Player ratings only", full:"With player ratings (not used here)", army_only:"German army model"};
   $("#mstats").innerHTML = `<div>${w.n}<small>Games predicted</small></div><div>${pct(w.models.army_only.accuracy)}<small>Army model accuracy</small></div><div>${D.meta.games}<small>Games in data</small></div>`;
   $("#mtable").innerHTML = Object.entries(w.models).map(([k, v]) => `<tr><td>${names[k] || k}</td><td class="num">${pct(v.accuracy)}</td><td class="num">${v.brier.toFixed(3)}</td></tr>`).join("");
@@ -1406,7 +1420,7 @@ function pipSay(html, label = "Pip") { return `<div class="pipsay">${PIP_SVG}<di
 const PIP_PERSONA = `Pip is this page's coaching assistant: an original character, a small, cheerful six-sided die who has watched thousands of competitive games. Pip is plain-spoken, confident and kind, explains the why in one breath, and allows itself at most one light dice pun per reply. Pip never quotes, imitates or attributes opinions to real people; it cites source games only by their IDs.`;
 function armyHasSkill() { const m = D.walk && D.walk.models; return !!m && m.army_only.accuracy > m.base_rate.accuracy + 0.005; }
 function band(conf) {
-  for (const b of D.walk.bands) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
+  for (const b of D.walk?.bands || []) { const [lo, hi] = b.band.split("-").map(Number); if (conf >= lo && conf < hi + (hi >= 1 ? .011 : 0)) return b; }
 }
 function predict(x) {
   const m = D.model, z = m.coef.map((row, c) => m.intercept[c] + row.reduce((t, w, j) => t + w * x[m.features[j]], 0));
@@ -1430,11 +1444,20 @@ function entryFor(fac) {
 }
 // ---------- saved army lists (shared db collection "lists") ----------
 let LISTS = [];
+const variantId = {a:null,b:null};
+function selectVariant(side,id,name) {
+  variantId[side]=id;
+  $("#variant-"+side).value=name || "";
+  $("#s"+side+"-up").hidden=!id;
+  $("#s"+side+"-up").disabled=!id;
+  $("#s"+side+"-up").textContent=id ? "Update "+name : "Update saved variant";
+}
 async function initLists() {
   for (const side of ["a", "b"]) {
     $("#p" + side).addEventListener("change", e => { const id = e.target.value; e.target.value = ""; loadSavedList(side, id); });
     $("#s" + side).addEventListener("click", () => saveList(side));
-    $("#s" + side + "-up")?.addEventListener("click", () => saveList(side, true));
+    $("#s"+side+"-up").addEventListener("click", () => saveList(side,true));
+    $("#f"+side).addEventListener("change", () => selectVariant(side,null,""));
   }
   const db = await DBP; if (!db) { document.querySelectorAll(".listbar").forEach(b => b.hidden = true); return; }
   db.collection("lists").onSnapshot(s => {
@@ -1446,8 +1469,11 @@ async function loadSavedList(side, id) {
   const x = LISTS.find(l => l.id === id); if (!x) return;
   if (x.game && x.game !== GAME) await setGame(x.game);
   $("#f" + side).value = x.faction; await fillDets($("#d" + side), x.faction, x.detachments || "");
-  ATTACH[side] = {...(x.attach || {})}; $("#l" + side).value = x.text; $("#r" + side).value = x.reserves || ""; $("#pl" + side).value = x.limit || "";
-  LOADED[side] = id; savedButtons();
+  ATTACH[side] = {...(x.attach ?? x.attachments ?? {})};
+  $("#l" + side).value = x.text; $("#r" + side).value = x.reserves ?? x.deployment ?? ""; $("#pl" + side).value = x.limit || "";
+  LASTLIST[side]=x.text;
+  selectVariant(side,x.id,x.name || x.faction);
+  $("#s"+side+"-st").textContent="Loaded "+(x.name || x.faction)+".";
   if(typeof WHLearning!=="undefined") WHLearning.saved(side, x);
   await refreshMatches(); render();
 }
@@ -1456,30 +1482,46 @@ function fillListPickers() {
   const mine = LISTS.filter(l => (l.game || "40k") === GAME);
   const opts = `<option value="">Load a saved list…</option>` + mine.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
   $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
-  savedButtons();
+  for (const side of ["a","b"]) if (variantId[side] && !mine.some(x => x.id===variantId[side])) selectVariant(side,null,"");
   const box = $("#saved-lists"); if (!box || typeof WHSavedItems === "undefined") return;
   box.hidden = !LISTS.length; $("#saved-lists-n").textContent = mine.length; $("#saved-lists-body").innerHTML = WHSavedItems.listsHtml(mine);
 }
-// Each saved list keeps its own id, so two builds of the same text (other detachments, leaders or notes) stay apart (17).
-// Lists saved before 2026-12-23 have an id made from the text; they load and update like any other.
-const LOADED = {a: null, b: null};
-function savedButtons() {
-  for (const side of ["a", "b"]) { const b = $("#s" + side + "-up"), x = LISTS.find(l => l.id === LOADED[side] && (l.game || "40k") === GAME && l.faction === $("#f" + side).value);
-    if (!b) continue; b.hidden = !x; if (x) { b.textContent = "Update “" + x.name + "”"; } $("#s" + side).textContent = x ? "Save as new" : "Save this list"; }
-}
-const sameSaved = (x, d) => ["faction", "detachments", "text", "reserves"].every(k => (x[k] || "") === (d[k] || "")) && (x.limit || null) === (d.limit || null) && JSON.stringify(x.attach || {}) === JSON.stringify(d.attach || {});
-async function saveList(side, update) {
+async function saveList(side,update=false) {
   const db = await DBP, st = $("#s" + side + "-st"), text = $("#l" + side).value.trim(), fac = $("#f" + side).value;
   if (!db || !text) { st.textContent = text ? "Saving needs you signed in." : "Paste a list first."; return; }
-  const m = side === "a" ? MATCH.a : MATCH.b, n = m.found.length;
-  const data = {game: GAME, faction: fac, detachments: detVal($("#d" + side)), limit: +$("#pl" + side).value || null, text, attach: {...ATTACH[side]}, reserves: $("#r" + side).value.trim(), saved: new Date().toISOString()};
-  const old = update ? LISTS.find(l => l.id === LOADED[side]) : null, twin = !old && LISTS.find(l => (l.game || "40k") === GAME && sameSaved(l, data));
-  if (twin) { LOADED[side] = twin.id; savedButtons(); st.textContent = `Already saved as “${twin.name}”.`; return; }
-  const base = `${fac}${data.detachments ? " · " + data.detachments : ""} (${n} units)`, taken = new Set(LISTS.map(l => l.name));
-  let name = base; for (let i = 2; taken.has(name); i++) name = `${base} · ${i}`;
-  const id = old ? old.id : slug(fac) + "-" + (await sha256(JSON.stringify([data, Math.random()]))).slice(0, 12);
-  try { await db.doc("lists/" + id).set({name: old ? old.name : name, ...data}); LOADED[side] = id; if (!LISTS.some(l => l.id === id)) LISTS.push({name, ...data, id}); savedButtons(); st.textContent = old ? "Updated." : "Saved."; }
+  const prior=LISTS.find(x=>x.id===variantId[side]);
+  if (update && (!prior || (prior.game || "40k")!==GAME || prior.faction!==fac)) {
+    st.textContent="Load a saved variant for this army before updating.";
+    return;
+  }
+  const detachments=detVal($("#d"+side)), deployment=$("#r"+side).value;
+  const requested=$("#variant-"+side).value.trim();
+  const base=requested || `${fac}${detachments ? " · "+detachments : ""} (${MATCH[side].found.length} units)`;
+  const data={game:GAME,faction:fac,detachments,text,reserves:deployment,limit:+$("#pl"+side).value||null,attach:{...ATTACH[side]}};
+  const twin=!update && LISTS.find(x=>(x.game||"40k")===GAME && x.faction===fac &&
+    x.text===text && (x.detachments||"")===detachments && (x.reserves??x.deployment??"")===deployment &&
+    (x.limit||null)===data.limit && JSON.stringify(x.attach??x.attachments??{})===JSON.stringify(data.attach) &&
+    (!requested || requested===x.name));
+  if(twin){selectVariant(side,twin.id,twin.name);st.textContent="Already saved as "+twin.name+".";return;}
+  const names=new Set(LISTS.filter(x=>!update||x.id!==prior.id).map(x=>x.name));
+  let name=base;
+  for(let i=2;names.has(name);i++)name=base+" · "+i;
+  const controls=[$("#s"+side),$("#s"+side+"-up")];
+  controls.forEach(b=>b.disabled=true);
+  try {
+    const id=update ? prior.id : "list-"+(crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"));
+    const row={name,...data,saved:new Date().toISOString()};
+    await db.doc("lists/"+id).set(row);
+    const existing=LISTS.find(x=>x.id===id);
+    if(existing)Object.assign(existing,row);
+    else LISTS.push({...row,id});
+    if (GAME===row.game && $("#f"+side).value===fac) {
+      selectVariant(side,id,name);
+      st.textContent=(update?"Updated ":"Saved ")+name+".";
+    }
+  }
   catch (e) { st.textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
+  finally { controls[0].disabled=false; controls[1].disabled=!variantId[side]; }
 }
 let GP = null; // Pip's generated game plans for one matchup: {key, A, B}
 function matchKey(s) { return JSON.stringify([GAME,!!s.benchmark,s.fa,s.fb,s.da,s.db,s.ma,s.mb,s.ft,s.lay,s.la.trim(),s.lb.trim(),s.ra||"",s.rb||"",s.ska||"",s.skb||"",s.pla||"",s.plb||"",ATTACH]); }
@@ -1878,9 +1920,9 @@ Generate from the units actually listed; do not copy any reference game's plan, 
 
 GAME: ${GAME === "aos" ? "Warhammer Age of Sigmar 4th edition" : "Warhammer 40,000 11th edition"}.
 Army A: ${s.fa}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.da) || "not given"}, mission ${s.ma || "not given"}. List:
-${s.la || "(none)"}
+${promptList(s,"a") || "(none)"}
 Army B: ${s.fb}, ${GAME === "aos" ? "battle formation" : "detachment"} ${detName(s.db) || "not given"}, mission ${s.mb || "not given"}. List:
-${s.lb || "(none)"}
+${promptList(s,"b") || "(none)"}
 
 PARSED ROSTERS:
 Army A:
@@ -1942,9 +1984,9 @@ Cover every distinct unit in unit_jobs. Use concrete numbers from the datasheets
 async function askPlans() {
   const sample = await askFor(), st = $("#gp-status"), btn = $("#gp-go");
   if (!sample) { st.textContent = "Claude isn't available in this view."; return; }
+  await refreshMatches();
   const s = state();
   if (!s.la.trim() && !s.lb.trim()) { st.textContent = "Paste at least one army list first."; return; }
-  await refreshMatches();
   btn.disabled = true; st.textContent = "Pip is working through both lists… (about a minute)"; await loadMeta(); if(typeof loadDeck==="function")await loadDeck(GAME); try { const X = await urBoth(); UR.keys = urKeyMaths(X); } catch (e) {}
   try {
     const j = await sample.json(gamePlanPrompt(s), {modelTier: "default"});
@@ -1956,6 +1998,85 @@ async function askPlans() {
 let RS = {};
 let MATCH = {a: {found: [], missed: []}, b: {found: [], missed: []}};
 let LASTLIST = {a: null, b: null};
+const pastedSettings = {a:null,b:null};
+function pendingImport(side) {
+  const item=pastedSettings[side];
+  if(!item || item.kept || item.text!==$("#l"+side).value || item.faction!==$("#f"+side).value)return null;
+  const current=detVal($("#d"+side)), mission=$("#m"+side).value, diff={};
+  const key=value=>value.split(" + ").map(x=>norm(detAlias(x))).sort().join("|");
+  if(item.dets && key(current)!==key(item.dets))diff.detachment={current,pasted:item.dets};
+  if(item.mission && norm(mission)!==norm(item.mission))diff.mission={current:mission,pasted:item.mission};
+  return Object.keys(diff).length?diff:null;
+}
+function selectImported(side,item) {
+  if(item.dets){
+    const box=$("#d"+side), names=item.dets.split(" + ").map(x=>norm(detAlias(x)));
+    for(const input of box.querySelectorAll("input"))input.checked=names.includes(norm(input.value));
+    detSummary(box);
+  }
+  if(item.mission)setMission($("#m"+side),item.mission);
+}
+function showVariants(side,s,m) {
+  const el=$("#weapon-variants-"+side), entries=m.ambiguous||[];
+  el.hidden=!entries.length;
+  el.innerHTML=entries.map((entry,i)=>`<fieldset class="whatif" id="weapon-variant-${side}-${i}">
+    <legend>Choose a weapon variant · line ${entry.lineIndex+1}</legend>
+    <p>${esc(entry.line)}</p><p class="src">This unit stays out of damage calculations until you choose a profile.</p>
+    ${entry.choices.map((name,j)=>`<button type="button" class="sm" data-variant="${i}" data-choice="${j}">${esc(name)}</button>`).join(" ")}
+  </fieldset>`).join("");
+  el.querySelectorAll("[data-variant]").forEach(button=>button.onclick=async()=>{
+    const input=$("#l"+side), entry=entries[+button.dataset.variant];
+    if(input.value!==s["l"+side] || $("#f"+side).value!==s["f"+side]){await refreshMatches();render();return;}
+    const lines=input.value.split("\n"), line=lines[entry.lineIndex]||"";
+    const offset=line.replace(/[’‘`]/g,"'").toLowerCase().indexOf(entry.name.toLowerCase());
+    if(offset<0){input.focus();return;}
+    lines[entry.lineIndex]=line.slice(0,offset)+entry.choices[+button.dataset.choice]+line.slice(offset+entry.name.length);
+    input.value=lines.join("\n");
+    clearMatchAdvice();
+    await refreshMatches();render();
+    (el.querySelector("button")||input).focus();
+  });
+}
+function showImport(side) {
+  const el=$("#import-"+side),diff=pendingImport(side);
+  el.hidden=!diff;
+  if(!diff){el.replaceChildren();return;}
+  const row=(label,x)=>x?`<div>${label} · current <b>${esc(x.current||"unspecified")}</b> · pasted <b>${esc(x.pasted)}</b></div>`:"";
+  el.innerHTML=`<div class="warn">${row(GAME==="aos"?"Formation":"Detachment",diff.detachment)}${row("Mission",diff.mission)}
+    <button type="button" class="sm" data-paste="use">Use pasted values</button>
+    <button type="button" class="sm" data-paste="keep">Keep current settings</button></div>`;
+  el.querySelectorAll("[data-paste]").forEach(button=>button.onclick=async()=>{
+    if(JSON.stringify(diff)!==JSON.stringify(pendingImport(side)))return showImport(side);
+    const item=pastedSettings[side];
+    if(button.dataset.paste==="use"){selectImported(side,item);pastedSettings[side]=null;}
+    else item.kept=true;
+    showImport(side);
+    clearMatchAdvice();
+    await refreshMatches();render();
+    $("#m"+side).focus();
+  });
+}
+function reconcileImport(side,s,m) {
+  const text=s["l"+side],old=pastedSettings[side],faction=s["f"+side];
+  if(LASTLIST[side]===null || old?.faction!==faction)pastedSettings[side]=null;
+  if(LASTLIST[side]!==null && LASTLIST[side]!==text){
+    const item={text,faction,dets:(m.dets||[]).join(" + "),mission:m.disposition};
+    // Editing a unit line does not revoke an explicit decision on unchanged headers.
+    const kept=pastedSettings[side]?.kept && old.dets===item.dets && old.mission===item.mission;
+    if(!kept)selectImported(side,{dets:s["d"+side]?"":item.dets,mission:s["m"+side]?"":item.mission});
+    pastedSettings[side]={...item,kept};
+    if(!pendingImport(side) && !kept)pastedSettings[side]=null;
+  }
+  if(pastedSettings[side]?.kept)m.importKept=true;
+  LASTLIST[side]=text;
+  showImport(side);
+  showVariants(side,s,m);
+}
+// Keep the user's original text intact. Setup headers already appear in the prompt from the selectors.
+function promptList(s,side){
+  const headers=new Set(MATCH[side]?.setupLines||[]);
+  return (s["l"+side]||"").split(/\r?\n/).filter(line=>!headers.has(line.trim())).join("\n").trim();
+}
 let rosterRevision=0;
 async function refreshMatches() {
   const revision=++rosterRevision;
@@ -1965,15 +2086,7 @@ async function refreshMatches() {
   if(revision!==rosterRevision) return;
   MATCH = {a: matchUnits(ra, s.la, aa, "a"), b: matchUnits(rb, s.lb, ab, "b")};
   RS = {a: ra, b: rb};
-  // pick up detachments / force disposition written in a freshly pasted list
-  for (const side of ["a", "b"]) {
-    const m = MATCH[side];
-    if (LASTLIST[side] !== s["l" + side] && LASTLIST[side] !== null) {
-      if (m.dets.length && !detVal($("#d" + side))) { await fillDets($("#d" + side), s["f" + side], m.dets.join(" + ")); }
-      if (m.disposition && !$("#m" + side).value) $("#m" + side).value = m.disposition;
-    }
-    LASTLIST[side] = s["l" + side];
-  }
+  for(const side of ["a","b"])reconcileImport(side,s,MATCH[side]);
   showMatches($("#ua"), MATCH.a, "a"); showMatches($("#ub"), MATCH.b, "b");
   if(typeof lvRender==="function") lvRender();
   if(location.hash==="#scouting" && typeof kteReadPanel==="function") kteReadPanel();
@@ -2012,9 +2125,12 @@ function render() {
     bar[2].style.flexBasis = (eb * 100) + "%"; bar[2].textContent = pct(eb);
     const conf = Math.max(r.pdec, 1 - r.pdec), bd = band(conf), favA = ea >= eb;
     const WC = WORLD_CHECK[GAME];
-    if (useW) {
+    if (s.fa !== s.fb && armyHasSkill() && pct(ea) === pct(eb)) {
+      $("#call").innerHTML = `<b>Even game</b> at this precision. Each side shows ${pct(ea)} to win and the draw chance is ${pct(ed)}.`;
+      if (useW) $("#vnote").textContent = "Worldwide faction history, with any selected skill adjustment.";
+    } else if (useW) {
       const favA = ea >= eb, h = wfc.h;
-      $("#call").innerHTML = s.fa === s.fb ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `from ${esc(s.fa)} v ${esc(s.fb)} worldwide: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}${wfc.sk ? " and the player skill set below" : ""}</span>`;
+      $("#call").innerHTML = s.fa === s.fb && !wfc.sk ? "Mirror match: an even game on army alone." : `<b>${esc(favA ? s.fa : s.fb)}</b> is favoured: ${pct(favA ? ea : eb)} to win, ${pct(ed)} draw. <span class="chip">${h && h.games ? `worldwide head to head: ${pct(h.wr)} over ${h.games} games` : "from worldwide faction win rates"}</span>`;
       $("#vnote").textContent = `Forecast from worldwide results (${worldPeriod(GAME, WORLD_SYNC[GAME])}; ${WORLD_SYNC[GAME].events.toLocaleString()} events): the head-to-head win rate, pulled toward each army's overall win rate when there are few games. Tested on ${WC.n.toLocaleString()} German games it never saw, it picked ${pct(WC.acc)} of winners (the German army model: ${pct(WC.acc_army)}). Assumes evenly matched players; who plays still matters most.`;
       if (wfc.sk) { const SK = SKILL[GAME].check; $("#vnote").textContent = $("#vnote").textContent.replace(/Assumes evenly matched players[^.]*\.\s*/, "") + ` Player skill applied (${wfc.sk.la} vs ${wfc.sk.lb}): ${pct(wfc.p0 * (1 - wfc.draw))} for ${s.fa} on armies alone becomes ${pct(wfc.A)}. Adding skill picked ${pct(SK.acc)} of ${SK.n.toLocaleString()} German games it never saw, against ${pct(SK.acc_world)} on armies alone.`; }
     } else
@@ -2030,12 +2146,12 @@ function render() {
       : FW.localHtml(r, names, LBL, cohort, {noSkill: !armyHasSkill()});
     const fx = (f, v) => `<b>${esc(f)}</b>: ${pct(v.wr)} over ${v.n} games (95% range ${pct(v.lo)}–${pct(v.hi)})${v.adj != null ? `; ${pct(v.adj)} against an average army after adjusting for player skill` : ""}.`;
     const h = D.h2h[`${s.fa} vs ${s.fb}`];
-    $("#evidence").innerHTML = `<p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
+    $("#evidence").innerHTML = `<p class="src">German tournament data through ${esc(D.meta.through || "unknown date")}</p><p>${fx(s.fa, fa)}</p><p>${fx(s.fb, fb)}</p><p><b>Head to head</b>: ${s.fa === s.fb ? "mirror match." : h ? `${esc(s.fa)} won ${pct(h.wr)} of ${h.n} games (range ${pct(h.lo)}–${pct(h.hi)})${h.n < 15 ? ". Too few games to rely on." : "."}` : "no recorded games between these armies."}</p>`;
   }
   renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B");
   if(typeof wiRefresh==="function") wiRefresh();
+  renderRosterReview();
   if(typeof WHLearning!=="undefined") WHLearning.refresh();
-  try { renderRosterReview(); } catch (e) {}
   if(typeof WHReminders!=="undefined" && location.hash==="#reminders") WHReminders.render();
   if (D.framework) { $("#fw-about").textContent = D.framework.about; $("#fw-list").innerHTML = D.framework.principles.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)}</li>`).join("") + (COACH() ? COACH().PRINCIPLES.map(x => `<li><b>${esc(x.area)}.</b> ${esc(x.principle)} <span class="gtag t-judgement">Judgement</span></li>`).join("") + `<li class="src">${esc(COACH().SOURCE)}</li>` : ""); }
 }
@@ -2073,11 +2189,11 @@ Army A: ${s.fa}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detNam
 Army B: ${s.fb}; ${GAME === "aos" ? "battle formation" : "detachment"}: ${detName(s.db) || "not specified"}; mission: ${s.mb || "not given"}.
 First turn: ${s.ft ? "Army " + s.ft : "not decided"}. Battleplan/terrain: ${s.lay || "not given"}.
 
-ARMY A LIST (as pasted)
-${s.la || "(not provided)"}
+ARMY A LIST (setup above)
+${promptList(s,"a") || "(not provided)"}
 
-ARMY B LIST (as pasted)
-${s.lb || "(not provided)"}
+ARMY B LIST (setup above)
+${promptList(s,"b") || "(not provided)"}
 
 PARSED ROSTERS (models per unit, wargear, enhancements, attached leaders; read from the lists above)
 Army A:
@@ -2240,6 +2356,9 @@ async function setGame(g) {
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
   const facs = Object.keys(D.factions).filter(f => f !== "Unknown").sort();
   $("#dfac").innerHTML = `<option value="">All factions</option>` + facs.map(f => `<option>${esc(f)}</option>`).join("");
+  for (const id of ["#ra", "#rb"]) $(id).placeholder = g === "aos"
+    ? "Where will each unit start? For example, Blood Knights on the table and a unit in reserve under its deployment ability."
+    : "Terminators with the Captain in Deep Strike, Incursors in the Impulsor";
   const sub = (id, a, b) => { const e = $(id); if (e) e.textContent = g === "aos" ? b : a; };
   sub("#rip-sub", "Precision exposure, Heroic Intervention, reserves, opening tempo, secondaries", "strike order, charges and turn-1 reach, wards and mortal damage, reserves, battle formation, battleplan, battle tactics");
   sub("#ab-sub", "roles, points efficiency, key pieces, durability, secondary fit, threat ranges, unit swaps", "roles, points efficiency, kill pieces, durability, threat ranges, unit swaps");
@@ -2302,14 +2421,19 @@ async function boot() {
   DATA = {"40k": d40, "aos": daos}; D = d40;
   RELEASE = await fetch("release.json").then(r=>r.ok?r.json():null).catch(()=>null); showProvenance();
 
-  $("#fa").addEventListener("change", async () => { ATTACH.a={}; savedButtons(); await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
-  $("#fb").addEventListener("change", async () => { ATTACH.b={}; savedButtons(); await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
+  $("#fa").addEventListener("change", async () => { ATTACH.a={}; await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
+  $("#fb").addEventListener("change", async () => { ATTACH.b={}; await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
   $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});
   ["#ska", "#skb"].forEach(id => $(id).addEventListener("change", render));
   ["#pla", "#plb"].forEach(id => $(id).addEventListener("change", () => refreshMatches().then(render)));
-  ["#ma", "#mb", "#lay"].forEach(id => $(id).addEventListener("change", render)); // missions reweight the composition suggestions
+  for(const side of ["a","b"])$("#m"+side).addEventListener("change",()=>{
+    showImport(side);
+    showMatches($("#u"+side),MATCH[side],side);
+    render();
+  });
+  $("#lay").addEventListener("change", render); // missions reweight the composition suggestions
   document.addEventListener("change", async e => { const t = e.target.closest && e.target.closest("[data-lead]"); if (!t) return; const [side, k] = t.dataset.lead.split("|"); ATTACH[side][k] = t.value; await refreshMatches(); render(); });
   if (typeof WHSavedItems !== "undefined") WHSavedItems.init({db: () => DBP, load: loadSavedList, graded: id => Object.keys(GRADES[id]?.items || {}).length > 0,
     local: {

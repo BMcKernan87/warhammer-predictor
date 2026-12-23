@@ -46,7 +46,7 @@ THE ANALYSIS TO CONVERT:
 ${analysis}
 
 Reply with only one JSON object of this shape:
-{"forecast":{"winner":"A"|"B","p_a":0.55,"p_b":0.42,"p_draw":0.03,"adjustments":[{"points_for_a":5,"why":"<reason with tag>"}]},
+{"forecast":{"winner":"A"|"B"|"draw","p_a":0.55,"p_b":0.42,"p_draw":0.03,"adjustments":[{"points_for_a":5,"why":"<reason with tag>"}]},
  "moves":[{"round":0,"side":"A","phase":"Deployment","unit":"<unit name>","action":"<what to do, one line>","target":"<enemy unit or empty>","objective":"<objective/board area or empty>",
    "purpose":"<why this move wins the game, one sentence>","reasoning":"<2-4 sentences of the analytical case, citing stats or mission rules>",
    "alternatives":[{"option":"<other move>","why_not":"<why it is worse here>"}],
@@ -66,7 +66,7 @@ RULES
   Use only modifiers the official rules in the analysis grant in that situation (detachment rules, leader abilities, stratagems); list the source in "reasoning". "repeats": number of independent attempts in the deadline (e.g. 2 fight phases). "negate": true when the statement is that the attack FAILS (e.g. "Knights do not kill the C'tan").
 - An attached unit (bodyguard plus its characters) is one target: name the bodyguard to aim at the unit, and name the CHARACTER only when Precision weapons pick it out or everything in front of it dies first. The page resolves the whole attached unit either way.
 - "forecast" is Pip's separate experimental list-adjusted forecast from the analysis's Verdict (not the data forecast). In rules-only benchmark mode it is the unvalidated judgement, with no data adjustment.
-- Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction uses the stated forecast.
+- Predictions: keep the analysis's graded predictions, their ids, wording and probabilities. The winner prediction names the most probable of A, draw and B, and the three probabilities add up to 1.
 - "score_after": omit numerical cumulative scores. The tactical planner requires observed scoring facts, and a hypothetical plan cannot adjudicate them.
 - "ranked_moves": copy the analysis's "Ranked moves" section: for each side, round 0 twice (decision "Deployment" and "Reserves") and rounds 1-5 once each, 2-4 options per decision from likeliest to least likely. "p" is the chance that player chooses it (judgement; at most 1.0 in total per decision). Exactly one option per decision has "recommended": true (Pip's pick, the one marked ★). "units": roster references from the list above. "candidate": the MOVE CANDIDATES id the analysis gave, or "".
 - "game_plans": each army's plan for THIS matchup, consistent with the analysis, in Pip's voice, generated from these lists (never copied from a reference game). Its "identity" is the exception: how that list functions in any matchup, from its own units and LIST PROFILE, without mentioning the opponent.
@@ -335,6 +335,7 @@ async function buildPlan(s, analysis, evidence = null) {
     if (wfc && WORLD_CHECK[GAME]) PLAN.forecast_data = {winner: wfc.A >= wfc.B ? "A" : "B", p_a: wfc.A, p_b: wfc.B, p_draw: wfc.draw, source: "worldwide data model"};
     else if (!s.benchmark && priorModel) { const r = predict(features(s)); PLAN.forecast_data = {winner: r.p.A >= r.p.B ? "A" : "B", p_a: r.p.A, p_b: r.p.B, p_draw: r.p.draw, source: "data model"}; }
     if (PLAN.forecast && PLAN.forecast.p_a != null) PLAN.forecast.source=s.benchmark?"Pip, rules-only judgement":"Pip, list-adjusted"; else PLAN.forecast = PLAN.forecast_data || null;
+    for (const fc of [PLAN.forecast_data, PLAN.forecast]) { const p = fc && WHForecastLedger.probs(fc), top = p && WHForecastLedger.pick(p); if (top) fc.winner = top; }
     if (UR.both) PLAN.composition = {a: UR.both.sa.eff, b: UR.both.sb.eff};
     if (false && UR.listAdj) PLAN.forecast_list = {p_a: UR.listAdj.p * (1 - (PLAN.forecast_data ? PLAN.forecast_data.p_draw || 0.03 : 0.03)), source: "page list estimate", factors: UR.listAdj.factors.map(x => ({label: x.label, pts: Math.round(x.pts * 10) / 10}))};
     if (j.game_plans && j.game_plans.A) { PLAN.game_plans = j.game_plans; GP = {key: matchKey(s), A: j.game_plans.A, B: j.game_plans.B}; renderPlan($("#plan-a"), s.fa, "Army A", "A"); renderPlan($("#plan-b"), s.fb, "Army B", "B"); }
@@ -397,7 +398,7 @@ async function lockForecast() {
   } catch (e) { btn.disabled = false; btn.textContent = "Lock forecast for grading"; $("#plan-status").textContent = "Couldn't save (" + (e.code || e.message) + ")."; }
 }
 
-function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}` : "—"; }
+function forecastText(fc, s) { return fc && fc.p_a != null ? `${esc(s.fa)} ${pct(fc.p_a)} · ${esc(s.fb)} ${pct(fc.p_b)}${fc.p_draw != null ? ` · draw ${pct(fc.p_draw)}` : ""}` : "—"; }
 function renderForecastLine() {
   const el = $("#fcline"); if (!el || !PLAN) return;
   const s = PLAN.setup, f = PLAN.forecast, d = PLAN.forecast_data, adj = (f && Array.isArray(f.adjustments)) ? f.adjustments : [];
@@ -566,7 +567,8 @@ const actionAtPin = (list, pin) => list.findIndex((event, i) =>
 
 // A history backup can travel without the corresponding replay or map edits.
 // Only open the exact source and preceding action that the player saw.
-window.retryTableLesson = function(game, attemptId) {
+// study: open the replay at the move after the decision, with nothing to answer
+window.retryTableLesson = function(game, attemptId, study = false) {
   if (!mapReviews || benchmarkMode()) return "Decision practice is unavailable here.";
   if (activeReplay) return "Go back to Games and close the open replay before retrying.";
   const a = window.WHRecord?.attempts(game).find(row => row.attemptId === attemptId);
@@ -579,13 +581,14 @@ window.retryTableLesson = function(game, attemptId) {
   });
   const target = source && actionAtPin(WHGameStepper.steps(source),pin);
   if (!source || target < 1) return "Restore the original replay backup in Games to retry this decision.";
-  if (!replayTools(source,true,() => window.retryTableLesson(game,attemptId))) return "Opening the replay…";
-  if (!openReplay(source,true,target,pin.mapRevision))
+  if (!replayTools(source,!study,() => window.retryTableLesson(game,attemptId,study))) return "Opening the replay…";
+  if (!openReplay(source,!study,target,pin.mapRevision))
     return "Restore the saved map revision in Games to retry this decision.";
+  if (study) activeReplay.go(target);
   if ($("#v-predict") && location.hash !== "#games") {
     window.addEventListener("hashchange", () => {
       if (location.hash !== "#games") return;
-      $("#replay-open [data-decision-plan] select")?.focus({preventScroll:true});
+      $(study ? "#replay-open .pip-stepper" : "#replay-open [data-decision-plan] select")?.focus({preventScroll:true});
       $("#replay-open").scrollIntoView?.({block:"start"});
     }, {once:true});
     location.hash = "#games";
@@ -1035,21 +1038,25 @@ async function gradeWithClaude(fid) {
   gradeWithClaude.run = {...gradeWithClaude.run, [fid]: mark};
   const sample = await askFor(); if (!sample) { msg.textContent = "Claude isn't available in this view."; return; }
   msg.textContent = "Grading each prediction against the game record…";
-  const rec = {...g}; delete rec.id;
+  // the grader sees what happened, not where the record came from
+  const rec = {...g}; for (const k of ["id", "title", "source"]) delete rec[k];
   const prompt = `Grade locked Warhammer predictions against a game record extracted from a battle report. Be strict: a prediction is "hit" only if the record shows every success condition; "miss" if the record shows a failure condition; "untestable" if the record lacks the evidence (missing events, unverified final score for a result prediction, or a stated untestable condition). Never infer events the record doesn't contain. Army A in the forecast is ${f.setup?.fa}, which is side ${reversed ? "B" : "A"} of the record. Army B in the forecast is ${f.setup?.fb}, which is side ${reversed ? "A" : "B"} of the record.
 
 PREDICTIONS:
 ${JSON.stringify((f.predictions || []).map(p => ({id: p.id, statement: p.statement, success: p.success, failure: p.failure, deadline: p.deadline})))}
 
 GAME RECORD:
-${JSON.stringify(rec).slice(0, 200000)}
+${JSON.stringify(rec)}
 
 Reply with only a JSON object: {"<prediction id>":{"outcome":"hit"|"miss"|"untestable","evidence":"<one sentence citing the record, with round and timestamp if present>"}}`;
   try {
+    const room = (await sample.limits?.())?.inputBytes || 262144;
+    if (new TextEncoder().encode(prompt).length > room) throw {message: "the whole record doesn't fit in one request; grade by hand"};
     const j = await sample.json(prompt, {modelTier: "complex", cache: false});
     const items = {};
     for (const p of f.predictions || []) { const r = j && j[p.id]; if (r && ["hit", "miss", "untestable"].includes(r.outcome) && gradeOf(fid, p.id)?.by !== "you") items[p.id] = {outcome: r.outcome, evidence: String(r.evidence || ""), by: "Claude vs " + (g.title || gid), revisionId: ref.revisionId}; }
     if (gradeWithClaude.run[fid] !== mark) return; // a newer run replaced this one
+    if (document.querySelector(`[data-g="${fid}"]`)?.value !== gid) throw {message: "another record was chosen meanwhile; grade again"};
     const result = WHForecastLedger.resultFrom(g, reversed), keep = GRADES[fid]?.outcome?.by === "you";
     await saveGrade(fid, items, {record: {...ref, id: g.id || null, label: WHForecastLedger.gameLabel(g, ref), reversed},
       ...(result && !keep ? {outcome: {result, by: "the record's verified result", revisionId: ref.revisionId, at: new Date().toISOString()}} : {})});

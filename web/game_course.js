@@ -253,7 +253,7 @@
   function active(store,q) {
     const a = store.active(q.game);
     if (!a || identify(q.game,a.faction) !== q.army) return null;
-    const v = a.versions.at(-1), units = v?.units;
+    const v = a.versions.find(row=>row.v===a.current) || a.versions.at(-1), units = v?.units;
     if (!Array.isArray(units)) return null;
     const matches = units.filter(u => u?.name === norm(q.unit));
     const unit = matches.length === 1 && matches[0].uid ? matches[0] : null;

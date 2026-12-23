@@ -17,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from merge_results import NOT_ARMIES, detachment_name, faction_name, forecast  # noqa: E402
 from whpredict.importers.tabletop_herald import load_all  # noqa: E402
 
+from whpredict.walkforward import favourite_bands  # noqa: E402
+
 ALIAS = {k: "spacemarines" for k in ("ultramarines", "imperialfists", "ironhands", "ravenguard", "salamanders", "whitescars", "spacemarinesastartes")}
 norm = lambda s: "".join(c for c in s.lower().replace("’", "'") if c.isalnum())
 lg = lambda p: math.log(p / (1 - p))
@@ -54,12 +56,14 @@ def main(root, data_path, world_path, since=None):
     rng = np.random.default_rng(1)
     brier = {k: np.array([sum((x - t) ** 2 for x, t in zip(r[k], r["y"])) for r in rows]) for k in ("world", "german", "even")}
     for k in ("world", "german"):
-        hit = np.array([(r[k][0] > r[k][1]) == (r["y"][0] == 1) for r in rows if r["y"][2] == 0 and abs(r[k][0] - r[k][1]) > 1e-9], dtype=float)
+        decisive = [r for r in rows if r["y"][2] == 0 and abs(r[k][0] - r[k][1]) > 1e-9]
+        hit = np.array([(r[k][0] > r[k][1]) == (r["y"][0] == 1) for r in decisive], dtype=float)
+        confidence = np.array([max(r[k][:2]) / sum(r[k][:2]) for r in decisive])
         n, p = len(hit), hit.mean()
         half = 1.96 * math.sqrt(p * (1 - p) / n)
         diff = brier[k] - brier["even"]
         boot = [diff[rng.integers(0, len(diff), len(diff))].mean() for _ in range(4000)]
-        out[k] = {"right": int(hit.sum()), "of": n, "accuracy": round(p, 3), "ci95": [round(p - half, 3), round(p + half, 3)], "brier": round(brier[k].mean(), 4),
+        out[k] = {"bands": favourite_bands(confidence, hit), "right": int(hit.sum()), "of": n, "accuracy": round(p, 3), "ci95": [round(p - half, 3), round(p + half, 3)], "brier": round(brier[k].mean(), 4),
                   "brier_vs_even": round(diff.mean(), 4), "brier_ci95": [round(float(np.quantile(boot, q)), 4) for q in (.025, .975)]}
     out["even_brier"] = round(brier["even"].mean(), 4)
     return out

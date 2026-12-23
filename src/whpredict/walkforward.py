@@ -70,11 +70,7 @@ def run(records: list[GameRecord], min_train: int = 200, n_boot: int = 5000) -> 
     p_army = preds["army_only"][scored]
     acc_army = accuracy_per_game(p_army, ys)
     conf_a = np.maximum(p_army[:, 0], p_army[:, 1]) / (p_army[:, 0] + p_army[:, 1])
-    out["army_by_confidence"] = []
-    for lo, hi in ((0.5, 0.55), (0.55, 0.6), (0.6, 0.7), (0.7, 1.01)):
-        m = (conf_a >= lo) & (conf_a < hi) & ~np.isnan(acc_army)
-        out["army_by_confidence"].append({"band": f"{lo:.2f}-{min(hi, 1):.2f}", "n": int(m.sum()),
-                                          "accuracy": float(acc_army[m].mean()) if m.any() else None})
+    out["army_by_confidence"] = favourite_bands(conf_a, acc_army)
 
     p_full = preds["full"][scored]
     acc_full = accuracy_per_game(p_full, ys)
@@ -85,10 +81,17 @@ def run(records: list[GameRecord], min_train: int = 200, n_boot: int = 5000) -> 
         for v, lbl in ((0, "neither_player_has_3plus_games"), (1, "one_player"), (2, "both_players"))
     }
     conf = np.maximum(p_full[:, 0], p_full[:, 1]) / (p_full[:, 0] + p_full[:, 1])
-    out["by_confidence"] = []
-    for lo, hi in ((0.5, 0.55), (0.55, 0.6), (0.6, 0.7), (0.7, 1.01)):
-        m = (conf >= lo) & (conf < hi) & ~np.isnan(acc_full)
-        out["by_confidence"].append({"band": f"{lo:.2f}-{min(hi, 1):.2f}", "n": int(m.sum()),
-                                     "accuracy": float(acc_full[m].mean()) if m.any() else None})
+    out["by_confidence"] = favourite_bands(conf, acc_full)
     out["calibration_full"] = reliability_table(p_full[:, 0], ys)
     return out
+
+
+def favourite_bands(confidence: np.ndarray, hits: np.ndarray) -> list[dict]:
+    """Summarise the same decisive games for forecast confidence and observed wins."""
+    bands = []
+    for lo, hi in ((0.5, 0.55), (0.55, 0.6), (0.6, 0.7), (0.7, 1.01)):
+        mask = (confidence >= lo) & (confidence < hi) & np.isfinite(hits)
+        bands.append({"band": f"{lo:.2f}-{min(hi, 1):.2f}", "n": int(mask.sum()),
+                      "mean_pred": float(confidence[mask].mean()) if mask.any() else None,
+                      "accuracy": float(hits[mask].mean()) if mask.any() else None})
+    return bands

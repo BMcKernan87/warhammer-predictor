@@ -1,0 +1,47 @@
+"use strict";
+const {JSDOM} = require("jsdom");
+const test = require("node:test"), assert = require("node:assert/strict");
+const source = require("node:fs").readFileSync(__dirname + "/../../web/llm.js","utf8");
+test("Manual answers have a keyboard loop, accessible prompts and focus return on all exits", async t => {
+  const {window:w} = new JSDOM('<main><button id="open">Ask</button></main><section inert></section>',{runScripts:"outside-only"});
+  t.after(() => w.close());
+  w.esc = String;
+  w.eval(source + "\nwindow.ask = llmModal;");
+  const d=w.document, q=s=>d.querySelector(s);
+  const key=(key,shiftKey=false)=>d.activeElement.dispatchEvent(new w.KeyboardEvent("keydown",{key,shiftKey,bubbles:true,cancelable:true}));
+  q("#open").focus();
+  const dialog=w.ask("prompt",true,"Paste");
+  assert.equal(d.activeElement,q(".llm-a"));
+  assert.ok(q("main[inert]"));
+  q("[data-x]").focus();
+  key("Tab");
+  assert.equal(d.activeElement,q("[data-c]"));
+  key("Tab",true);
+  assert.equal(d.activeElement,q("[data-x]"));
+  q("[data-c]").click();
+  assert.match(q('[role="status"]').textContent,/Ctrl\+C/);
+  q("[data-ok]").click();
+  assert.match(q('[role="alert"]').textContent,/Paste/);
+  assert.equal(d.activeElement,q('[aria-invalid="true"]'));
+  q(".llm-a").value="bad";
+  q("[data-ok]").click();
+  assert.match(q('[role="alert"]').textContent,/JSON/);
+  key("Escape");
+  await assert.rejects(dialog,e=>e.code==="cancelled");
+  assert.ok(!q("main[inert]") && q("section[inert]"));
+  assert.equal(d.activeElement,q("#open"));
+  const success=w.ask("prompt",false,"Paste");
+  q(".llm-a").value="answer";
+  q("[data-ok]").click();
+  assert.equal((await success).text,"answer");
+  assert.equal(d.activeElement,q("#open"));
+  for (const pre of [true,false]) {
+    const abort=new w.AbortController();
+    if(pre) abort.abort();
+    const pending=w.ask("prompt",false,"Paste",abort.signal);
+    abort.abort();
+    await assert.rejects(pending,e=>e.code==="aborted");
+    assert.equal(d.activeElement,q("#open"));
+    assert.equal(q('[role="dialog"]'),null);
+  }
+});
