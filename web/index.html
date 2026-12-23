@@ -1701,13 +1701,61 @@ function lvRender(){
   const w=$("#lv-wrap"),p=$("#lv-panel");if(!w||!p||typeof WHLive==="undefined")return;
   const on=GAME==="40k"||AOS_ON();w.hidden=!on;if(!on||!w.open)return;
   if(LV){LV.draw();return;}
+  LV=WHLive.mount(p,()=>liveBoardContext(state(), {A:MATCH.a,B:MATCH.b}));
+}
+function liveBoardContext(s, match, event = null){
   const cards=()=>GAME==="aos"?DEPLOYAOS:DEPLOY40K;
-  LV=WHLive.mount(p,()=>{const s=state();return {game:GAME,esc,inside:bdIn,
-    key:JSON.stringify([GAME,...["a","b"].map(k=>MATCH[k].found.map(e=>[e.unit.name,e.models,e.group,e.wargear]))]),
-    names:{A:s.fa||"Army A",B:s.fb||"Army B"},match:{A:MATCH.a,B:MATCH.b},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},
+  return {game:GAME,esc,inside:bdIn,event,
+    key:JSON.stringify([GAME, event?.pair, ...["A","B"].map(k=>match[k].found.map(e=>[e.unit.name,e.models,e.group,e.wargear,e.enh]))]),
+    names:{A:s.fa||"Army A",B:s.fb||"Army B"},match,deps:{loadout:typeof urLoadout==="function"?urLoadout:null},
     layouts:Object.keys(cards()),layout:bdLayout(s.lay),practice:b=>typeof WHRoundSetup==="undefined"?[]:WHRoundSetup.preset(b),
     board:n=>{const c=cards()[n],g=bdGeo(n);return {width:g.W,height:g.H,er:g.er,gap:g.dsGap,zones:{A:c.A,B:c.D},markers:c.obj.map(([l,x,y],i)=>({id:"M"+(i+1),name:c.obj.filter(o=>o[0]===l).length>1?l+" "+(c.obj.slice(0,i+1).filter(o=>o[0]===l).length):l,pos:[x,y]}))};},
-    copy:t=>navigator.clipboard?.writeText?navigator.clipboard.writeText(t).then(()=>true,()=>false):Promise.resolve(false)};});
+    copy:t=>navigator.clipboard?.writeText?navigator.clipboard.writeText(t).then(()=>true,()=>false):Promise.resolve(false)};
+}
+// Table mode is an isolated board. Only an explicit choice can replace a saved
+// draft. Opening one never rewrites the lists in Matchup.
+async function openTableBoard(host, e) {
+  if (!e || GAME !== e.game) return;
+  const s = state(), old = WHLive.draft(GAME, e.id)?.pair;
+  const mine = e.army?.text ? e.army : null;
+  const asSetup = k => ({faction:s["f"+k], text:s["l"+k], detachments:s["d"+k], attach:ATTACH[k],
+    ...WHRecord.armyFor(GAME,s["f"+k],s["l"+k],s["d"+k])});
+  const side = old?.side || (mine && s.fb === mine.faction && s.fa !== mine.faction ? "B" :
+    mine && s.fa === mine.faction && s.fb !== mine.faction ? "A" : $("#pip-side").value);
+  const k = side.toLowerCase(), opp = k === "a" ? "b" : "a";
+  const current = {side, mine:mine || asSetup(k), enemy:e.opponentList || asSetup(opp), opponent:e.opponent, mission:e.mission};
+  const describe = a => a.faction + (a.v ? " v" + a.v : "") + " · " + (a.detachments || "unspecified formation");
+  const same = (a,b) => a?.faction === b?.faction && a?.v === b?.v && a?.text === b?.text && a?.detachments === b?.detachments && a?.id === b?.id && JSON.stringify(a?.attach) === JSON.stringify(b?.attach);
+  const render = async pair => {
+    host.textContent = "Reading the two rosters…";
+    const read = async (a,k) => {
+      const [rules, allies] = await Promise.all([rulesFor(a.faction),alliesFor(a.faction)]);
+      if (!rules || GAME !== e.game) throw Error("Rules unavailable");
+      return matchUnits(rules, a.text, allies, a.faction === s["f"+k] ? k : null, a.attach || {});
+    };
+    const [us, them] = await Promise.all([read(pair.mine,k),read(pair.enemy,opp)]);
+    if (!host.isConnected || GAME !== e.game) return;
+    const a = side === "A", left = a ? pair.mine : pair.enemy, right = a ? pair.enemy : pair.mine;
+    const event = {id:e.id, pair, round:e.round, turn:(e.turn === "your") === a ? "A" : "B",
+      score:a ? {A:e.score.me,B:e.score.opp} : {A:e.score.opp,B:e.score.me}};
+    const missed = [...us.missed,...them.missed,...us.loose,...them.loose].length;
+    host.innerHTML = '<p><b>You are ' + side + '</b> · ' + esc(describe(pair.mine)) + ' vs ' + esc(describe(pair.enemy)) +
+      '</p><p class="src">' + esc([pair.mission, e.phase].filter(Boolean).join(" · ")) +
+      ' · Edit scores and turn at the table. Positions stay in this browser.</p>' +
+      (missed ? '<p class="warn">' + missed + ' uncertain roster lines. Check setup before relying on moves.</p>' : '') + '<div data-event-board></div>';
+    const c = liveBoardContext({fa:left.faction,fb:right.faction,lay:s.lay},a?{A:us,B:them}:{A:them,B:us},event);
+    WHLive.mount(host.querySelector("[data-event-board]"),()=>c);
+  };
+  if (old && same(old.mine,current.mine) && same(old.enemy,current.enemy) && old.mission === current.mission && old.opponent === current.opponent) return render(old);
+  if (!old && mine && e.opponentList) return render(current);
+  host.innerHTML = '<p role="status">' + esc(old ? "This setup differs from the saved board." : "Verify the rosters for this game. Some details come from Matchup.") +
+    ' ' + esc(e.opponent || "Opponent not recorded") + ' · ' + esc(e.mission) + '</p>' +
+    (old ? '<button type="button" class="lnk" data-resume-board>Resume ' + esc(describe(old.mine)+" vs "+describe(old.enemy)) + '</button>' : "") +
+    '<details><summary>Check ' + esc(describe(current.mine)+" vs "+describe(current.enemy)) + '</summary><pre>' + esc(current.mine.text+"\n\n"+current.enemy.text) + '</pre></details>' +
+    '<button type="button" class="lnk" data-bind-board>' + (old ? 'Replace positions with these rosters' : 'Use these rosters') + '</button> · <a href="#predict">Edit setup</a>';
+  const choose = pair => render(pair).catch(()=>{host.textContent = "Could not read these lists. Check both armies in setup.";});
+  if (old) host.querySelector("[data-resume-board]").onclick = () => choose(old);
+  host.querySelector("[data-bind-board]").onclick = () => choose(current);
 }
 // List profile (army_profile.js): matchup-independent measures of each list on its own, for Pip's "how this list functions".
 // One kernel cache per side: unit ids repeat across the two lists.

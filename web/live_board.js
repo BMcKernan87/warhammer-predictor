@@ -207,8 +207,16 @@
 
   // ---------- the panel ----------
   /* ctx(): {game, key, names, match: {A, B}, deps, layouts: [names], layout (chosen name), board(name) -> {width, height, er, gap, zones: {A, B}, markers}, inside, esc, copy(text)} */
+  // Table mode keeps a frozen pair of rosters for each game. Its score and clock
+  // come from the score sheet on every visit, never from another board draft.
+  const slot = c => c.event ? c.game + ":" + c.event.id : c.game;
+  function draft(game, id) {
+    try { return JSON.parse(root.localStorage.getItem(KEY) || "{}")[game + ":" + id] || null; }
+    catch (_) { return null; }
+  }
   function mount(host, ctx) {
-    const c0 = ctx(), esc = c0.esc, doc = host.ownerDocument, store = root.localStorage;
+    const c0 = ctx(), esc = c0.esc, doc = host.ownerDocument;
+    let store; try { store = root.localStorage; } catch (_) {}
     let S = null, sel = null, res = null, fk = null, F = null, msg = "", drill = null, seed = Math.floor(Date.now() / 1000) % 100000;
     const boards = new Map();
     // the deployment card's board with the terrain chosen for it (one object per choice, so its routes are worked out once)
@@ -221,14 +229,19 @@
     }
     const full = (c, state, lay) => ({game: c.game, E: F.E, units: F.units, board: table(c, lay), state});
     const load = () => { try { return JSON.parse(store.getItem(KEY) || "{}"); } catch (_) { return {}; } };
-    const save = () => { try { const a = load(); a[ctx().game] = {...S, key: ctx().key}; store.setItem(KEY, JSON.stringify(a)); } catch (_) {} };
+    const save = () => { try { const a = load(); a[slot(ctx())] = {...S, key: ctx().key}; store.setItem(KEY, JSON.stringify(a)); } catch (_) { msg = "Board changes could not be saved in this browser."; } };
     function facts(c) {
       if (fk === c.key) return F;
       const E = root.WHGauntlet.engine(c.game, c.deps); F = {E, units: {A: E.units(c.match.A), B: E.units(c.match.B)}}; fk = c.key; return F;
     }
     function start(c) {
-      const old = load()[c.game];
+      const old = load()[slot(c)];
       S = old && old.key === c.key ? old : {lay: c.layout || c.layouts[0], round: 1, turn: "A", score: {A: 0, B: 0}, units: {}};
+      if (c.event) {
+        const e = c.event;
+        Object.assign(S, {gameId: e.id, pair: e.pair, round: e.round, turn: e.turn, score: {...e.score}});
+        save();
+      }
       if (!c.layouts.includes(S.lay)) S.lay = c.layouts[0];
       if (c.layout && c.layout !== S.lay && !(old && old.key === c.key)) S.lay = c.layout;
     }
@@ -295,6 +308,11 @@
         <p class="src" role="status">${esc(msg || (sel ? `Tap the table where ${sel} is.` : "Choose a group, then tap the table where it is. Or start from the deployment zones and correct it."))}</p>
         <div class="lv-grid"><div>${map(c)}<div class="tools"><button type="button" class="go sm" data-lv-go>Rank my moves</button><button type="button" class="lnk" data-lv-spread>Place the rest in their zones</button><button type="button" class="lnk" data-lv-clear>Clear the table</button></div><div data-lv-res>${results(c)}</div></div><div>${rows("A", c)}${rows("B", c)}</div></div>
         <p class="src">${esc(SCOPE)}</p>`;
+      if (c.event) {
+        for (const input of host.querySelectorAll("[data-lv-set]")) {
+          if (["A","B","round","turn"].includes(input.dataset.lvSet)) input.disabled = true;
+        }
+      }
       msg = "";
     }
     const changed = () => { res = null; save(); draw(); };
@@ -333,7 +351,7 @@
     draw();
     return {draw, state: () => S, practise() { const c = ctx(); if (!S) draw(); if (S) { deal(c); draw(); } }};
   }
-  const api = {VERSION, SCOPE, WEIGHTS: W, walksThrough, pCharge, unit, hit, control, rank, apply, reply, exercise, text, spread, p2d6, mount};
+  const api = {VERSION, SCOPE, WEIGHTS: W, walksThrough, pCharge, draft, unit, hit, control, rank, apply, reply, exercise, text, spread, p2d6, mount};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WHLive = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
