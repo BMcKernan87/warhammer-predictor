@@ -1447,7 +1447,7 @@
         deleted.add("profile");
         rec = empty(); rec.migrated = {at: now(), count: 0, erased: true, resetId: newId("reset")};
         dirty.clear();
-        if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) storage.removeItem("pip-practice-v1-" + g); } catch (_) {} }
+        if (storage) { try { storage.removeItem(LOCAL_KEY); for (const g of GAMES) { storage.removeItem("pip-practice-v1-" + g); storage.removeItem("pip-session-v1-" + g); } storage.removeItem("wh-open-drill-v1"); } catch (_) {} }
         writeLocal(true); flush(); notify();
         return {ok: true, copy};
       }

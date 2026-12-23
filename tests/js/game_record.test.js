@@ -87,7 +87,7 @@ test("63: every saved revision including the two bookmarked endpoints survives r
 test("70: only boolean verification and consistent outcomes or documented concessions earn a grade", () => {
   const ledger=require("../../web/forecast_ledger.js");
   const final={a:54,b:66,winner:"A",verified:true};
-  for(const f of [final,{...final,verified:"false",winner:"B"},{...final,note:"No concession"}]) {
+  for(const f of [final,{...final,verified:"false",winner:"B"},{...final,note:"No concession"},{...final,note:"A conceded"},{...final,note:"Concession discussed"}]) {
     const g={...game(),final:f};
     assert.throws(()=>R.validate(g),/verification/);
     assert.equal(ledger.resultFrom(g,false),null);

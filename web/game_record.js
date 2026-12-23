@@ -73,9 +73,14 @@
     if (f.winner != null && !["A","B","draw"].includes(f.winner)) return null;
     const score = v => Number.isSafeInteger(v) && v >= 0;
     if ([f.a,f.b].some(v => v != null && !score(v))) return null;
-    if (["A","B"].includes(f.winner) && typeof f.note === "string" && f.note.trim() &&
-        (f.concession === true || f.method === "concession" || /\b(?:concedes?|conceded|concession)\b/i.test(f.note) &&
-        !/\b(?:no|never|not|without|possible|if)\b/i.test(f.note))) return f.winner;
+    if (typeof f.note === "string" && f.note.trim()) {
+      const named = [...f.note.matchAll(/\b([AB])\s+(?:conceded|concedes)\b/gi)].map(m=>m[1].toUpperCase());
+      const documented = named.length || f.concession === true || f.method === "concession";
+      if (documented) {
+        if (!["A","B"].includes(f.winner) || named.includes(f.winner) || /\b(?:no|never|not|without|possible|if)\b/i.test(f.note)) return null;
+        return f.winner;
+      }
+    }
     if (!score(f.a) || !score(f.b)) return null;
     const result = f.a === f.b ? "draw" : f.a > f.b ? "A" : "B";
     return f.winner == null || f.winner === result ? result : null;

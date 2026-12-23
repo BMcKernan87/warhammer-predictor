@@ -108,6 +108,10 @@
         valid = typeof x.id === "string" && k.endsWith(":" + x.id) &&
           (x.id.startsWith("source-") ? (R.validate(x.record), x.id === "source-" + R.identity(x.record).revisionId) :
             /^map-[a-zA-Z0-9-]+$/.test(x.id) && typeof x.revisionId === "string" && object(x.edits) && Array.isArray(x.edits.observations) &&
+            x.edits.observations.length <= 2000 && x.edits.observations.every(o => object(o) && typeof o.id === "string" &&
+              typeof o.subjectId === "string" && typeof o.occurredAtEventId === "string" && typeof o.availableAtEventId === "string" &&
+              typeof o.kind === "string" && typeof o.sourceHash === "string" && o.sourceHash === x.sourceHash) &&
+            (x.edits.board == null || (object(x.edits.board) && (node ? require("./game_map_editor.js") : root.WHGameMapEditor).context(x.edits.board))) &&
             Array.isArray(x.parents) && x.parents.every(p => typeof p === "string"));
       }
     }
@@ -128,7 +132,18 @@
       writes:[], conflicts:[], same:0, lists:[], before:new Map(), app:data.app, exportedAt:data.exportedAt};
     for (const [k,v] of Object.entries(full ? data.local : {})) {
       let incoming, here;
-      try { incoming = section(k,v); } catch (_) { return fail("Damaged backup section " + k + "."); }
+      try {
+        incoming = section(k,v);
+        if (k.startsWith("pip-replay-v1:") && incoming.id.startsWith("map-")) {
+          const source = data.local[k.slice(0,-incoming.id.length) + "source-" + incoming.revisionId];
+          if (source !== undefined) {
+            const game = JSON.parse(source).record;
+            const R = node ? require("./game_record.js") : root.WHGameRecord, ref = R.identity(game);
+            if (ref.gameId !== incoming.gameId || ref.sourceHash !== incoming.sourceHash) throw Error();
+            R.validate(game,incoming.edits);
+          }
+        }
+      } catch (_) { return fail("Damaged backup section " + k + "."); }
       try { here = storage.getItem(k); } catch (_) { return fail("Cannot read " + k + " on this device."); }
       p.before.set(k,here);
       if (k === LISTS) {
@@ -136,7 +151,7 @@
         const known = p.current.slice();
         for (const item of incoming) {
           const equal = known.some(r => r.game === item.game && r.text === item.text);
-          const variant = known.find(r => r.game === item.game && (r.title || r.army) === (item.title || item.army));
+          const variant = p.current.find(r => r.game === item.game && (r.title || r.army) === (item.title || item.army));
           p.lists.push({item, status:equal ? "shared" : variant ? "conflict" : "new", other:variant});
           if (!equal) known.push(item);
         }

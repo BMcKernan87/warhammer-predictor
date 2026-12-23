@@ -74,7 +74,7 @@ assert.equal(g.WHRecord.assignments("40k").length, 1, "an empty bookmark is igno
 // progress shows denominators
 g.WHRecord.addAttempt({game: "40k", id: items[0].id, source: "drill", skill: items[0].skill, ok: false, confidence: 90}, {title: items[0].title, variant: items[0].variant});
 T.render(el, c, h);
-const row = [...el.querySelectorAll(".pip-table tbody tr")].map(r => [...r.children].map(x => x.textContent).join(" "));
+const row = [...el.querySelectorAll("[data-today-progress] tbody tr")].map(r => [...r.children].map(x => x.textContent).join(" "));
 assert.deepEqual(row, [items[0].skill + " 0 / 1 – 0 1"]);
 assert.match(el.querySelector(".pip-today-main li .src").textContent, /Follow-up/);
 
@@ -222,6 +222,13 @@ submit(older.form);
 assert.match(counts(), /Used 1 · Missed 0 · No chance 0/);
 assert.equal(el.querySelector("[name=lessonOutcome]").closest("details").open, true);
 
+// 98: a direct recommendation opens its exact record, even when another game is newer.
+const named = S.saveGame({game:"40k",opponent:"First opponent"});
+S.saveGame({game:"40k",opponent:"Second opponent"});
+T.renderReview(el,c,{gameId:named.id});
+assert.equal(el.querySelector("[data-review-game]").dataset.reviewGame,named.id);
+T.renderReview(el,c,{gameId:"no-longer-here"});
+assert.match(el.textContent,/no longer saved/);
 // benchmark mode hides personal history
 T.render(el, {...c, benchmark: true}, h);
 assert.match(el.textContent, /off in benchmark mode/);

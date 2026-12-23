@@ -282,16 +282,43 @@
       army:act?{name:act.name,v:act.current}:null,drill:N.drill.get(store(),GAME),
       games:S?.games?.(GAME)||[],followUps:(S?.assignments?.(GAME)||[]).filter(x=>!x.done),today:S?.today?.()||""});
     const html=N.html(pick);
-    if(el.dataset.last!==html){el.innerHTML=html;el.dataset.last=html;el.dataset.id=pick.open?.id||"";}
+    if(el.dataset.last!==html){el.innerHTML=html;el.dataset.last=html;}
+    el.dataset.id=pick.open?.id||"";
   }
   const store=()=>{try{return root.localStorage;}catch(_){return null;}};
-  function takeStep(key){
+  let requestedGame=null;
+  async function takeStep(key){
     const side=q("pip-side").value.toLowerCase();
     if(key==="paste"){root.WHCompact?.open?.(side);const box=q("l"+side);box.scrollIntoView?.({block:"center"});box.focus({preventScroll:true});box.select?.();}
     else if(key==="ask"){q("go").scrollIntoView?.({block:"center"});q("go").focus({preventScroll:true});}
     else if(key==="issues"){const r=q("roster-review"),d=r.querySelector("details");if(d)d.open=true;r.scrollIntoView?.({block:"start"});(r.querySelector("button")||r).focus?.({preventScroll:true});}
     else if(key==="drill"){const x=root.WHNextStep.drill.get(store(),GAME);if(x&&["A","B"].includes(x.side))q("pip-side").value=x.side;start(q("pip-next").dataset.id);}
-    else if(key==="game")location.hash="#review";
+    else if(key==="game"||key==="follow"){
+      const id=q("pip-next").dataset.id,S=root.WHRecord;
+      const fresh=async message=>{
+        await open("today");
+        q("pip-session").insertAdjacentHTML("afterbegin",'<p class="note" role="status">'+safe(message)+' Choose a new exercise below.</p>');
+      };
+      if(key==="game"){
+        if(!S.games(GAME).some(g=>g.id===id&&!g.result))return fresh("That unfinished game is no longer available.");
+        requestedGame=id;rendered="";await open("review");
+        const h=q("pip-session").querySelector("[data-review-game] h3");
+        h?.focus({preventScroll:true});h?.scrollIntoView?.({block:"start"});return;
+      }
+      const task=S.assignments(GAME).find(a=>a.id===id&&!a.done);
+      const g=task&&S.games(GAME).find(x=>x.id===task.gameId);
+      if(!g)return fresh("That follow-up is no longer open.");
+      if(g.army){
+        const a=S.armies(GAME).find(a=>a.id===g.army.id), v=a?.versions.find(v=>v.v===g.army.v);
+        if(!v)return fresh("The saved army version for that game is unavailable.");
+        await loadArmy(side,{...a,current:v.v,versions:[v]});
+      }
+      const c=context(state()), exercises=root.WHPractice.cases(c).filter(x=>x.skill.toLowerCase()===task.skill.toLowerCase()&&!x.focus);
+      const seen=new Set(S.attempts(GAME).map(a=>a.id));
+      const choice=exercises.find(x=>!seen.has(x.id))||exercises[0];
+      if(!choice || g.army && (c.army?.id!==g.army.id || c.army.v!==g.army.v))return fresh("No matching drill for the saved setup.");
+      start(choice.id);
+    }
     else open(key==="sample"||key==="matchup"?"prepare":"today");
   }
   function learn(el,c){
@@ -499,7 +526,7 @@
     else if(mode==="learn")learn(el,c);
     else if(mode==="prepare")prepare(el,c);
     else if(mode==="today")root.WHToday?.render(el,c,{start,loadArmy,open,useArmy,now:()=>context(state())});
-    else if(mode==="review")root.WHToday?.renderReview(el,c,{start});
+    else if(mode==="review"){root.WHToday?.renderReview(el,c,{start,gameId:requestedGame});requestedGame=null;}
     else if(mode==="plans"){
       const pair=document.createElement("div"),library=document.createElement("div");
       pair.id="pip-pair";el.append(pair,library);

@@ -697,6 +697,43 @@
     return "Score "+(Number(job)+Number(repair))+"/2 · "+(job?"You identified the lost job.":"Recheck which group you removed.")+
       (repair?" The repair covers it within the cap.":" The repair leaves that job open.");
   }
+  // A short local queue stores question IDs and the original reasons, never a copy of either list.
+  const sessionKey = c => "pip-session-v1-" + c.game;
+  const setupKey = c => fingerprint(JSON.stringify([c.side,c.army?.id,c.army?.v,c.setup?.la,c.setup?.lb,c.setup?.da,c.setup?.db]));
+  const running = new Map();
+  function saveSession(c,s) {
+    const key=sessionKey(c);
+    running.set(key,s);
+    try { if(s)local().setItem(key,JSON.stringify(s)); else local().removeItem(key); }
+    catch (_) { if(s)s.temporary=true; }
+    return s;
+  }
+  function readSession(c,items) {
+    let s=running.get(sessionKey(c));
+    try { if(!s?.temporary)s=JSON.parse(local()?.getItem(sessionKey(c))||"null"); } catch (_) {}
+    if(!s || s.setup!==setupKey(c) || !Array.isArray(s.steps) || !Array.isArray(s.answers) ||
+       !s.steps.length || s.steps.length>6 || s.answers.length>s.steps.length ||
+       s.steps.some(step=>!step || !items.some(q=>q.id===step.id)) || s.answers.some((a,i)=>!a || a.id!==s.steps[i].id))return null;
+    return s;
+  }
+  function startSession(c,items,recs) {
+    if(blocked(c)||!recs.length)return;
+    return saveSession(c,{setup:setupKey(c),answers:[],steps:recs.map(r=>{
+      const q=items[r.index];return {id:q.id,reason:r.reason,title:q.title,skill:q.skill,cue:q.cue};
+    })});
+  }
+  function recap(c,s,items) {
+    const rows=history(c.game), results=s.steps.map((step,i)=>{
+      const answer=s.answers[i], saved=rows.find(a=>a.attemptId===answer.attemptId);
+      return {...step,ok:saved?.dispute?.status==="open"?null:answer.ok};
+    });
+    const miss=results.find(q=>q.ok===false);
+    const rest=items.filter(q=>!q.focus&&!results.some(r=>r.id===q.id));
+    const next=rest.find(q=>q.skill===miss?.skill)||rest[0]||items.find(q=>q.id===s.steps[0].id);
+    return `<section class="pip-card" data-session-recap><h4>Session recap</h4><ol>${results.map(r=>`<li>${esc(r.title)} · ${r.ok==null?"Challenged":r.ok?"Met the goal":"Missed cue · "+esc(r.cue)}</li>`).join("")}</ol>
+      ${next?`<button class="lnk" type="button" data-session-next="${esc(next.id)}">Next exercise · ${esc(next.title)}</button>`:""}</section>`;
+  }
+  const practiceQueue = {read:readSession,start:startSession,clear:c=>saveSession(c,null),recap};
   let clock=0,ticking=null;
   function render(el,c,target="") {
     if(!el)return;
@@ -734,6 +771,8 @@
         '<p class="src">Submit just your move or include the checks. The first submission locks this attempt.</p>'+
         '<div class="tools"><button type="submit" class="go sm">Show feedback</button></div></form>';
       const form=el.querySelector("form");
+      const queue=readSession(c,items), index=queue?.answers.length, step=queue?.steps[index];
+      if(step?.id===q.id)form.insertAdjacentHTML("afterbegin",`<p class="pip-note" data-session-reason>Decision ${index+1} of ${queue.steps.length} · ${esc(step.reason)} ${queue.temporary?"(this visit only)":""}</p>`);
       const input=k=>form.elements.namedItem(k);
       if(q.swap){
         const field=k=>form.querySelector('[data-swap="'+k+'"]');
@@ -789,7 +828,14 @@
             button.onclick=()=>draw(probe,true);
           }
         }
-        const follow=next===i?(i+1)%items.length:next;
+        const active=readSession(c,items);
+        const planned=step?.id===q.id && active?.answers.length===index && active.steps[index]?.id===q.id;
+        if(planned){
+          active.answers.push({id:q.id,ok,attemptId:r.attemptId});
+          saveSession(c,active);
+        }
+        const pending=planned && active.steps[index+1];
+        const follow=pending?items.findIndex(x=>x.id===pending.id):next===i?(i+1)%items.length:next;
         form.querySelector(".tools").outerHTML=
           '<div class="pip-feedback" tabindex="-1" role="status"><p class="src">'+(r.retry?"Retry":"First attempt")+
           (r.label?" · "+esc(r.label):r.saved?" · Saved on this device":" · Session only")+(entry.timed?" · answered in "+entry.timed.used+" s of "+entry.timed.limit:"")+(r.seen==="familiar"?" · You have seen this type of position before":"")+'</p><p><b>'+(ok?"You met the goal.":"Review this choice.")+
@@ -810,15 +856,26 @@
           form.querySelector("[data-last-history]").innerHTML=progressHTML(game);
           return result;
         });
-        form.querySelector("[data-next]").onclick=()=>draw(follow,true);
+        const nextButton=form.querySelector("[data-next]");
+        if(pending)nextButton.textContent="Decision "+(index+2)+" of "+active.steps.length+" · "+pending.title;
+        if(planned&&!pending){
+          nextButton.hidden=true;
+          form.querySelector("[data-test-focus]").hidden=true;
+          form.querySelector(".pip-feedback").insertAdjacentHTML("afterend",recap(c,active,items));
+          const nextTask=form.querySelector("[data-session-next]");
+          if(nextTask)nextTask.onclick=()=>{practiceQueue.clear(c);draw(items.findIndex(x=>x.id===nextTask.dataset.sessionNext),true);};
+        }
+        nextButton.onclick=()=>draw(follow,true);
         form.querySelector("[data-retry]").onclick=()=>draw(i,true);
         form.querySelector(".pip-feedback").focus();
       };
     }
     const preferred=!target?-1:String(target).startsWith("id:")?items.findIndex(item=>item.id===String(target).slice(3)):items.findIndex(item=>item.focus===target);
-    draw(preferred<0?suggest(items,history(game),game):preferred);
+    const queue=!target && readSession(c,items);
+    const resume=queue?items.findIndex(q=>q.id===queue.steps[queue.answers.length]?.id):-1;
+    draw(preferred>=0?preferred:resume>=0?resume:suggest(items,history(game),game));
   }
-  const api={render,record,history,progressHTML,cases,suggest,attachReview,dispute};
+  const api={render,record,history,progressHTML,cases,suggest,attachReview,dispute,session:practiceQueue};
   if(node)module.exports=api;
   else root.WHPractice=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

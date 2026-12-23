@@ -115,22 +115,28 @@
       return `<button type="button" class="lnk" data-today-start="${esc(d.id)}">${esc(q.skill + " · " + q.title)}</button> <span class="src">${d.wasOk ? d.days + "-day revisit" : "retry after a miss"}</span>`;
     }).join(" · ")}</p>` : "";
   }
-  function recsCard(c, items) {
+  function recsCard(c, items, onPlan) {
     const S = R(), count = (LENGTHS.find(l => l[0] === length) || LENGTHS[0])[1];
     const ev = evidence(c, items);
     const recs = S.recommend(c.game, items, count, {focus:ev.focus,army:ev.act});
+    onPlan(recs);
+    const queue = P()?.session?.read(c,items), pending = queue?.steps[queue.answers.length];
+    const session = queue ? `<div class="pip-note">${pending ?
+      `<button class="go sm" type="button" data-session-resume="${esc(pending.id)}">Resume decision ${queue.answers.length+1} of ${queue.steps.length} · ${esc(pending.title)}</button> <p>${esc(pending.reason)}</p>` :
+      P().session.recap(c,queue,items)}
+      <button class="lnk" type="button" data-session-clear>${pending ? "End session" : "Dismiss recap"}</button></div>` : "";
     const top = ev.focus[0], replay = top && ev.act && typeof root.courseReplay === "function" ? root.courseReplay(c.game, ev.act.faction, top.skill) : null;
     replayOpen = typeof replay === "function" ? replay : null;
     // Exercises are built from the army selected as yours in setup. Say so when
     // that is not the army you are training.
     const k = c.k || "a", loaded = ev.act && S.armyFor(c.game, c.setup?.["f" + k], c.setup?.["l" + k], c.armyUse?.(k)), on = loaded?.id === ev.act?.id && loaded?.v === ev.act?.current;
     const mismatch = ev.act && !on ? `<p class="note" data-today-mismatch>The exercises below use Army ${esc(k.toUpperCase())} in setup (${esc(c.setup?.["f" + k] || "no faction")}), not ${esc(ev.act.name)} v${ev.act.current}. <button type="button" class="lnk" data-today-load="${esc(k)}">Load ${esc(ev.act.name)} as Army ${esc(k.toUpperCase())}</button></p>` : "";
-    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}
+    return `<div class="pip-card pip-today-main"><h3>Today's session${ev.act ? " · " + esc(ev.act.name) : ""}</h3>${mismatch}${session}
       <div class="tools" role="group" aria-label="Session length">${LENGTHS.map(([m, n]) => `<button type="button" class="${m === length ? "go sm" : "lnk"}" data-today-length="${m}" aria-pressed="${m === length}">${m} min · ${n} decision${n > 1 ? "s" : ""}</button>`).join("")}</div>
       ${recs.length ? `<ol class="plan">${recs.map((r, i) => {
         const q = items[r.index];
         return `<li><b>${esc(q.skill)} · ${esc(q.title)}</b>${q.variant ? " · changed fact" : ""}<div class="src">${esc(r.reason)}</div>
-          <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}">${i ? "Start this one" : "Start"}</button></li>`;
+          <button type="button" class="${i ? "lnk" : "go sm"}" data-today-start="${esc(q.id)}"${!i && recs.length>1 ? " data-session-start" : ""}>${i ? "Start this one" : recs.length>1 ? "Start session" : "Start"}</button></li>`;
       }).join("")}</ol>` : `<p class="note">Load the mission and tactic tools before practising.</p>`}
       ${revisitHTML(c, items)}
       ${replayOpen ? `<p><button type="button" class="lnk" data-today-replay>Guided replay · a recorded position for ${esc(top.skill)}</button></p>` : ""}
@@ -353,7 +359,7 @@
     const rows = p.skills.map(s => `<tr><th scope="row">${esc(s.skill)}</th><td>${pct(s.newOk, s.newN)}</td><td>${pct(s.famOk, s.famN)}</td><td>${s.retries}</td><td>${s.confidentMiss}</td>${unknown ? `<td>${pct(s.unknownOk, s.unknownN)}</td>` : ""}${p.legacy ? `<td>${pct(s.legacyOk, s.legacyN)}</td>` : ""}</tr>`).join("");
     const retention = root.WHRetention ? root.WHRetention.html(R().attempts(c.game)) : "";
     return `<div class="pip-card"><h3>My progress · ${sys(c.game)}</h3>
-      ${rows ? `<div style="overflow-x:auto"><table class="pip-table"><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${unknown ? "<th>Not known if new</th>" : ""}${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
+      ${rows ? `<div style="overflow-x:auto"><table class="pip-table" data-today-progress><thead><tr><th>Skill</th><th>New type met</th><th>Seen type met</th><th>Retries</th><th>Confident misses</th>${unknown ? "<th>Not known if new</th>" : ""}${p.legacy ? "<th>Older practice met</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">No decisions recorded yet for ${sys(c.game)}.</p>`}
       <p class="src">Counts only, not a rating. “New position type” counts first answers on a type you had not seen. Older practice from before this record cannot show whether a type was new. Confident misses are wrong answers given at 75% confidence or more.${p.disputed ? " " + p.disputed + " challenged answer" + (p.disputed === 1 ? " is" : "s are") + " left out until withdrawn." : ""}</p>
       <p>Games ${p.games} · goals set ${p.goals} · goals you rated kept ${pct(p.goalsMet, p.goalsRated)} · bookmarks ${p.bookmarks} · follow-ups done ${pct(p.followUpsDone, p.followUps)}</p>
       <p class="src">Goal ratings are your own view after the game. They show what you noticed, not proof that a skill carried over.</p>${retention}</div>`;
@@ -462,6 +468,12 @@
     if (!el) return;
     if (!S || c.benchmark) { el.innerHTML = `<p class="${S ? "src" : "note"}">${S ? "Practice and personal history are off in benchmark mode." : "The coaching record did not load."}</p>`; return; }
     const ui = reviewing[game] ||= {query: "", open: "", all: false, message: ""};
+    if (h.gameId) {
+      ui.open = S.games(game).some(g=>g.id===h.gameId) ? h.gameId : "";
+      ui.query = ""; ui.all = true;
+      if (!ui.open) ui.message = "That game is no longer saved. Choose another game.";
+      h.gameId = null;
+    }
     const items = P()?.cases(c) || [], skills = [...new Set(items.filter(q => !q.focus).map(q => q.skill))];
     const attempts = new Map(S.attempts(game).map(a => [a.attemptId, a]));
     el.innerHTML = V.html(S, game, ui, {loss: lossCard(c), review: g => gameReview(S, g, game, skills, S.today(), attempts, true)});
@@ -499,7 +511,8 @@
     if (!R()) { el.innerHTML = '<p class="note">The coaching record did not load.</p>'; return; }
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
-    el.innerHTML = `<div class="pip-today">${recsCard(c, items)}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
+    let plan;
+    el.innerHTML = `<div class="pip-today">${recsCard(c, items,recs=>{plan=recs;})}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
       ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
     // M7: the open matchup session, for the planned game
@@ -514,6 +527,13 @@
       const d = b.dataset;
       if (d.todayMp) { mpOpen = d.todayMp; redraw(); const m = el.querySelector("[data-mp] h3"); if (m) { m.tabIndex = -1; m.focus({preventScroll: true}); m.scrollIntoView?.({block: "start"}); } return; }
       if (b.closest("[data-mp]")) return; // handled by the matchup session
+      if (d.sessionResume) { h.start?.(d.sessionResume); return; }
+      if (d.sessionClear!==undefined || d.sessionNext) {
+        P().session.clear(c);
+        if (d.sessionNext) h.start?.(d.sessionNext); else redraw();
+        return;
+      }
+      if (d.sessionStart!==undefined) P()?.session?.start(c,items,plan);
       if (d.todayLength) { length = +d.todayLength; redraw(); }
       else if (d.todayStart) h.start?.(d.todayStart);
       else if (d.todayReplay !== undefined) { if (!replayOpen?.()) el.querySelector("[data-today-msg]").textContent = "Replay unavailable. Check the original replay and map in Games."; }

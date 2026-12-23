@@ -737,6 +737,11 @@
     res.text = listText(res);
     res.checkNotes = game === "aos" && points !== 2000 ? ["Custom points limit. Check format-specific regiment limits with your event pack."] : [];
     res.issues = game === "40k" ? check40k(res) : [];
+    if (game === "aos" && AL?.check) {
+      const entries = picks.map(p=>({unit:p.unit,models:p.models,warlord:!!p.warlord,
+        regiment:p.ror ? "ror" : p.reg ? regs.indexOf(p.reg)+1 : null}));
+      res.issues.push(...AL.check(entries,rules).issues);
+    }
     if (roster) res.issues.push(...RN.check(roster, picks.map(p => ({unit: p.unit, warlord: !!p.warlord, regiment: p.ror ? "ror" : p.reg ? regs.indexOf(p.reg) + 1 : null}))).issues);
     return res;
   }
@@ -1328,7 +1333,7 @@
       st.res = res; st.opp = null; q("lc-opp").innerHTML = "";
       if (!res.ok) { q("lc-out").innerHTML = `<p class="warn">${esc(res.reason)}</p>`; return; }
       let issues = res.issues.slice();
-      if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(rules, res.text, g); issues = issues.concat(root.WHAoSList.check(m.found, rules).issues); }
+      if (g === "aos" && ctx.parse && root.WHAoSList) { const m = ctx.parse(rules, res.text, g); issues = [...new Set([...issues,...root.WHAoSList.check(m.found, rules).issues])]; }
       const RNs = root.WHRenown, rosterS = String(res.scope || "").startsWith(AOR) && RNs ? RNs.rosterFor(st.renown, rules.id, res.scope.slice(AOR.length)) : null;
       if (rosterS && ctx.parse) issues = RNs.waive(rosterS, issues, ctx.parse(rules, res.text, g).found);
       const parsed = ctx.parse ? ctx.parse(rules, res.text, g) : null, missed = parsed ? parsed.missed : [];

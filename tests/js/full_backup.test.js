@@ -57,7 +57,7 @@ test("older record backups and damaged files", () => {
 test("64–65: damaged sections never write, failed reads abort export", () => {
   const st=storage(), s=record(st), base=JSON.parse(FB.build(s.exportText(),st));
   for (const local of [null,{"wh-collection-v1":"{"},{"wh-collection-v1":'{"v":1,"armies":{"40k|Foo":{"X":-1}}}'},
-      {"wh-table-v1":"[]"},{"rem40k-v1":"null"},{"pip-replay-v1:map-1":"bad"}]) {
+      {"wh-table-v1":"[]"},{"rem40k-v1":"null"},{"pip-replay-v1:map-1":"bad"},{"pip-replay-v1:map-1":JSON.stringify({...JSON.parse(mapRow(1)),edits:{observations:[null]}})}]) {
     const p=FB.plan(JSON.stringify({...base,local}),st);
     assert.equal(p.ok,false); assert.match(p.error,/local|wh-|rem40|pip-replay/);
     assert.equal(FB.apply(p,st,()=>assert.fail("wrote coaching record")).ok,false);
@@ -80,6 +80,7 @@ test("67: one shared, one new, one conflicting list, idempotent keep both and co
   const a=storage({[k]:JSON.stringify([row("Orks","a"),row("Orks","c"),row("Necrons","d")])});
   const b=storage({[k]:JSON.stringify([row("Orks","a"),row("Orks","b")])});
   const s=record(b), text=FB.build(s.exportText(),a), p=FB.plan(text,b);
+  assert.deepEqual(FB.plan(text,storage()).lists.map(x=>x.status),["new","new","new"]);
   assert.deepEqual(p.lists.map(x=>x.status),["shared","conflict","new"]);
   const restore=plan=>FB.apply(plan,b,t=>s.importText(t),[1]);
   assert.equal(restore(p).listsAdded,2);
