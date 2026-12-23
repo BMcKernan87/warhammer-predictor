@@ -56,8 +56,10 @@
         const turn = Math.atan2(target[1] - from[1], target[0] - from[0]) + i * 2 * Math.PI / STEPS;
         const p = [from[0] + r * Math.cos(turn), from[1] + r * Math.sin(turn)], d = dist(p, target);
         if (best && d >= best.d - eps || p[0] < MARGIN || p[1] < MARGIN || p[0] > width - MARGIN || p[1] > height - MARGIN) continue;
-        if (!walks && blocks.some(w => holds(w, p, MARGIN)) || !sees(p, target) || walk(from, p, walks) > move + 1e-6) continue;
-        best = {pos: p, d, moved: r};
+        if (blocks.some(w => holds(w, p, MARGIN)) || !sees(p, target)) continue;
+        const moved = walk(from, p, walks);
+        if (moved > move + 1e-6) continue;
+        best = {pos: p, d, moved};
       }
       memo.set(key, best); return best;
     }

@@ -80,3 +80,21 @@ test("a reserve point clears every screen, the table edge and terrain, with a fo
   assert.equal(go(A, B, units, board({width: 23})).moves.length, 0);
   assert.equal(go(A, B, units, board({blocks: [{x: 23, y: 37, w: 3, h: 6}]})).moves.length, 0);
 });
+
+test("the shot, marker loss and return fire share a 6-inch firing move", () => {
+  const o = {game: "40k", E, board: board({markers: [{id:"M1", name: "Home", pos: [22, 10]}]}),
+    units: {A: [u("Gun", {range:24, ranged:1, oc:1})], B: [u("Target"), u("Reply", {range:24, ranged:.4, move:0})]},
+    state: {turn: "A", units: {A1: at([22,10]), B1: at([22,40]), B2: at([22,40])}}};
+  const shot = L.rank(o).moves.find(x => x.act.target === "B1");
+  assert.deepEqual(shot.act.to, [22,16]); assert.equal(shot.act.distance,24);
+  assert.match(shot.why,/Move 6.*Reply/); assert.ok(shot.factors.some(f=>f.label.includes("gives up Home")));
+  assert.deepEqual(L.apply(o,shot).units.A1.pos, [22,16]);
+  const reply=L.reply(o,shot);
+  assert.equal(reply.markers[0].holder,null);
+  assert.ok(reply.moves.some(m=>m.act.how==="shoot" && m.id==="B2"));
+  o.state.units.B1.pos=[22,34];
+  assert.match(L.rank(o).moves.find(x=>x.act.target==="B1").why,/Stay at/);
+  o.units.A[0].U.weapons[0].list.push({range:18});
+  o.E={volley:(a,t,d)=>({ranged:a.name==="Gun" && d>18 ? .6 : a.ranged, melee:0})};
+  assert.match(L.rank(o).moves.find(x=>x.act.target==="B1").why,/Standing still.*60%/);
+});

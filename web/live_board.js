@@ -49,7 +49,7 @@
   // expected share of what is left of T that one activation of U removes
   // (shooting: only the weapons that reach that far after a normal move)
   function hit(E, U, T, how, d = 0) {
-    const v = E.volley(U.x, T.x, how === "ranged" ? Math.max(0, d - (U.move || 0)) : 0)[how];
+    const v = E.volley(U.x, T.x, how === "ranged" ? Math.max(0, d - 1e-9) : 0)[how];
     return T.body > 0 ? Math.max(0, Math.min(1, v * U.guns / T.body)) : 0;
   }
   const coordinates = p => "(" + p.map(v => Math.round(v * 100) / 100).join(", ") + ') inches';
@@ -84,7 +84,7 @@
     let best = null;
     for (const T of foes) {
       if (T.move == null) continue;
-      const {d, seen} = aim(g, T, p), shoot = seen && T.range && d <= T.move + T.range ? hit(E, T, U, "ranged", d) : 0;
+      const {d, seen} = aim(g, T, p), shoot = seen && T.range && d <= T.range + 1e-9 ? hit(E, T, U, "ranged", d) : 0;
       const pc = pCharge(chargeNeed((g ? g.walk(T.pos, p, T.walks) : dist(T.pos, p)) - T.move, game, er), T.dice), fight = pc * hit(E, T, U, "melee"), v = Math.max(shoot, fight);
       if (v > 0 && (!best || v > best.v)) best = {v, by: T.name, from: T.pos};
     }
@@ -93,11 +93,30 @@
   // 40K charge odds elsewhere on the page use the full gap; AoS ends within 1/2"
   const chargeNeed = (gap, game, er) => Math.max(0, Math.ceil((game === "aos" ? gap - er : gap) - 1e-9));
 
-  /* How far U is from shooting at p: d = the distance once it has moved as close as it can while seeing p, plus its Move, so open
-   * ground gives the plain distance. seen: false when no place within its Move sees p. */
+  // All distances here are measured from the actual firing point.
   function aim(g, U, p) {
-    const d = dist(U.pos, p); if (!g) return {d, seen: true};
-    const f = g.firing(U.pos, p, U.move || 0, U.walks); return f ? {d: Math.max(d, f.d + (U.move || 0)), seen: true, moved: f.moved, stay: g.sees(U.pos, p)} : {d, seen: false};
+    const d = dist(U.pos, p), move = U.move || 0;
+    if (g) {
+      const f = g.firing(U.pos, p, move, U.walks);
+      return f ? {...f, seen: true, stay: g.sees(U.pos, p)} : {seen: false, d: Math.max(0, d - move)};
+    }
+    const moved = Math.max(0, Math.min(move, d));
+    return {pos: U.pos.map((v, i) => v + (p[i] - v) * moved / (d || 1)), d: d - moved, seen: true, moved, stay: true};
+  }
+  // Prefer staying put if all the same damage is available. On an open
+  // table stop as soon as the shortest contributing weapon can fire.
+  function firePlan(g, U, T, E, look, share, game) {
+    const from = dist(U.pos, T.pos);
+    const stay = look.stay && from <= U.range ? hit(E, U, T, "ranged", from) : 0;
+    if (stay >= share) return {to: U.pos, moved: 0, distance: from, stay};
+    if (!g) {
+      const guns = game === "aos" ? U.x.U.weapons : U.x.U.weapons.flatMap(w => w.list);
+      const ranges = new Set(guns.filter(w => !w.melee && w.range >= look.d - 1e-9 && w.range < from).map(w => w.range));
+      for (const d of [...ranges].sort((a, b) => b - a)) if (hit(E, U, T, "ranged", d) >= share) {
+        return {to: U.pos.map((v, i) => v + (T.pos[i] - v) * (from - d) / from), moved: from - d, distance: d, stay};
+      }
+    }
+    return {to: look.pos, moved: look.moved, distance: look.d, stay};
   }
   /* o: {game, E, units: {A: [engine units], B: [...]}, board: {markers: [{id, name, pos}], gap, er}, state} */
   function rank(o) {
@@ -131,15 +150,35 @@
       }
       // 2. at an enemy group
       for (const T of foes) {
-        const look = aim(g, U, T.pos), d = look.d, far = way(U, T.pos), gap = far - (U.move || 0), can = U.range && d <= (U.move || 0) + U.range ? hit(E, U, T, "ranged", d) : 0, sh = look.seen ? can : 0;
+        const look = aim(g, U, T.pos), d = look.d, far = way(U, T.pos), gap = far - (U.move || 0), can = U.range && d <= U.range + 1e-9 ? hit(E, U, T, "ranged", d) : 0, sh = look.seen ? can : 0;
         if (can >= .15 && !look.seen) unseen.push({id: U.id, unit: U.name, target: T.id, name: T.name});
         const pc = U.move ? pCharge(chargeNeed(gap, game, board.er), U.dice) : 0, fi = pc * hit(E, U, T, "melee"), v = Math.max(sh, fi); if (v < .15) continue;
         const shoot = sh >= fi, m = marks.find(k => dist(T.pos, k.pos) <= CONTROL), f = [];
         f.push({label: `removes about ${pct(shoot ? sh : hit(E, U, T, "melee"))} of what is left${shoot ? "" : `, if the charge works (${pct(pc)})`}`, pts: v * W.damage});
         if (T.points) f.push({label: `${T.name} is ${T.points} points`, pts: v * T.points / 100});
         if (m && m.holder === foe && m[foe] - T.oc <= m[side]) f.push({label: `clearing it frees ${m.name}`, pts: v * W.clear * push});
-        if (losing && !shoot) f.push({label: `gives up ${standing.name}`, pts: -W.leave * pc});
-        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, shoot ? `${r1(dist(U.pos, T.pos))}" away, with the weapons that reach that far after a ${U.move || 0}" move.${g ? look.stay ? " It has a clear line now." : " It has to move first to see it past the terrain." : ""}` : `${r1(far)}" away${bends(U, T.pos)}: a ${U.move}" move, then a charge${U.dice === 3 ? " on three dice" : ""} that works ${pct(pc)} of the time.`, f, {target: T.id, how: shoot ? "shoot" : "charge", share: shoot ? sh : hit(E, U, T, "melee"), p: shoot ? 1 : pc, near: shoot ? null : T.pos});
+        const action = {target: T.id, how: shoot ? "shoot" : "charge", share: shoot ? sh : hit(E, U, T, "melee"), p: shoot ? 1 : pc, near: shoot ? null : T.pos};
+        let why;
+        if (shoot) {
+          const {to, moved, distance, stay} = firePlan(g, U, T, E, look, sh, game);
+          Object.assign(action, {to, moved, distance, stationaryShare: stay});
+          why = `${moved ? 'Move ' + r1(moved) + '″ to ' : 'Stay at '}${coordinates(to)} and fire from ${r1(distance)}″.`;
+          if (!look.stay) why += " It has to move first to see it past the terrain.";
+          if (stay && moved) why += ` Standing still would remove about ${pct(stay)} instead.`;
+          if (moved) {
+            if (losing && dist(to, standing.pos) > CONTROL + 1e-9) f.push({label: `gives up ${standing.name}`, pts: -W.leave * push});
+            const survivors = foes.filter(t => t !== T || sh < 1).map(t => t !== T || t.single ? t : {...t, guns: t.guns * (1 - sh)});
+            const risk = danger(E, U, to, survivors, game, board.er, g);
+            if (risk) {
+              why += ` From here ${risk.by} can remove about ${pct(risk.v)} in reply.`;
+              f.push({label: `exposed to ${risk.by} from the firing point`, pts: -risk.v * W.exposed * guard});
+            }
+          }
+        } else {
+          if (losing) f.push({label: `gives up ${standing.name}`, pts: -W.leave * pc});
+          why = `${r1(far)}" away${bends(U, T.pos)}: a ${U.move}" move, then a charge${U.dice === 3 ? " on three dice" : ""} that works ${pct(pc)} of the time.`;
+        }
+        add("attack", U, `${shoot ? "Shoot" : "Charge"} ${T.name} with ${U.name}`, why, f, action);
       }
       // 3. out of danger
       if (here && here.v >= .5 && !losing && U.move && U.points / total >= .08)
@@ -277,8 +316,8 @@
       const tok = ["A", "B"].flatMap(s => list(s).map(({x, id}) => { const u = st(id); if (u.where !== "table" || !u.pos) return "";
         return `<g data-lv-tok="${id}" class="lv-t lv-${s.toLowerCase()}${sel === id ? " on" : ""}" transform="translate(${u.pos.join(" ")})"><title>${esc(id + " " + x.name)}</title><circle r="1.7"/><text y=".55" text-anchor="middle">${id}</text></g>`; })).join("");
       const mk = b.markers.map(m => { const h = marks && marks.find(k => k.id === m.id); return `<g transform="translate(${m.pos.join(" ")})" class="lv-m"><title>${esc(m.name)}</title><circle r="${CONTROL}"/><circle r=".5" class="dot"/>${h && h.holder ? `<text y="-1" text-anchor="middle">${h.holder}</text>` : ""}</g>`; }).join("");
-      const pins = !still && res ? res.moves.filter(m => m.kind === "arrive").map(m =>
-        `<path transform="translate(${m.act.to.join(" ")})" d="M0 -1L1 0 0 1 -1 0Z" fill="#ffcc56" stroke="#251f0e" stroke-width=".16"><title>${esc(m.label)}</title></path>`).join("") : "";
+      const pins = !still && res ? res.moves.filter(m => m.kind === "arrive" || m.act.moved).map(m =>
+        `<path transform="translate(${m.act.to.join(" ")})" d="M0 -1L1 0 0 1 -1 0Z" fill="${m.kind === "arrive" ? "#ffcc56" : "#78dbe2"}" stroke="#251f0e" stroke-width=".16"><title>${esc(m.label)}</title></path>`).join("") : "";
       return `<svg class="lv-map${still ? " lv-still" : ""}" viewBox="0 0 ${b.width} ${b.height}" role="img" aria-label="Table from above, ${b.width} by ${b.height} inches.${still ? "" : " Choose a group in the lists, then tap where it is."}"><g class="lv-za">${zone(b.zones.A)}</g><g class="lv-zb">${zone(b.zones.B)}</g>${(b.blocks || []).map(w => `<rect class="lv-wall" x="${w.x}" y="${w.y}" width="${w.w}" height="${w.h}"><title>Terrain block, ${w.w} by ${w.h} inches</title></rect>`).join("")}${mk}${tok}${pins}</svg>`;
     }
     function rows(s, c) {
