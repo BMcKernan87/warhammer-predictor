@@ -43,6 +43,50 @@ async function urTargets() {
 
 // ---------- profile helpers ----------
 const urNum = v => parseInt(String(v || "").replace(/[^\d]/g, "")) || 0;
+// Catalog and pasted prices are separate. An export's amount already includes
+// equipment and upgrades. A missing price must never turn into a free unit.
+function urCost(e, rules, game = GAME) {
+  const u=e.unit;
+  const number = v => {
+    const hit = String(v ?? "").match(/^\s*(\d[\d,]*)\s*(?:points?|pts?)?\s*$/i);
+    return hit ? Number(hit[1].replace(/,/g,"")) : null;
+  };
+  const n = e.models || (game==="aos" ? urNum(u.stats?.UnitSize) : urNum(u.points?.[0]?.models)) || 1;
+  let base=null, single=null, multiplier=1, extra=0;
+  if (game==="aos") {
+    const size=urNum(u.stats?.UnitSize)||1;
+    multiplier=Math.max(e.reinforced?2:1,Math.ceil(n/size));
+    single=number(u.stats?.Cost);
+    if(single!=null)base=single*multiplier;
+  } else {
+    const ps=(u.points||[]).filter(p=>/model/i.test(p.models)).sort((a,b)=>urNum(a.models)-urNum(b.models));
+    const tier=ps.find(p=>urNum(p.models)>=n);
+    single=number(ps[0]?.cost);
+    base=number(tier?.cost);
+    if(e.enh) {
+      const upgrade=(rules?.enhancements||[]).find(x=>x.name.toLowerCase()===e.enh.toLowerCase());
+      extra=number(upgrade?.cost);
+    }
+  }
+  const priced=base!=null&&extra!=null?base+extra:null;
+  const pasted=number(e.pts),supplied=pasted!=null;
+  return {n,single,multiplier,base,extra,priced,supplied,amount:supplied?pasted:priced};
+}
+function urCostDetail(entry,rules) {
+  const c=urCost(entry,rules);
+  const fmt=v=>v==null?"unknown":v+" pts";
+  const parts=["Base "+fmt(c.single)];
+  if(c.multiplier>1)parts.push("Reinforced ×"+c.multiplier);
+  if(c.multiplier===1&&c.base!==c.single)parts.push("Selected size "+fmt(c.base));
+  if(entry.enh&&GAME==="40k")parts.push("Upgrade "+fmt(c.extra));
+  if(c.supplied){
+    parts.push("Pasted "+fmt(c.amount));
+    if(c.priced!=null&&c.priced!==c.amount)
+      parts.push("Catalog "+fmt(c.priced)+" · difference "+(c.amount>c.priced?"+":"")+(c.amount-c.priced)+" pts");
+  }
+  return '<details class="unit-cost"><summary>'+c.n+' model'+(c.n===1?'':'s')+' · '+fmt(c.amount)+'</summary>'+
+    '<span class="src">'+parts.join(" · ")+'</span></details>';
+}
 function urPoints(u, n, entry) {
   if (entry && entry.pts) return +entry.pts;
   if (GAME === "aos") { const size = urNum(u.stats && u.stats.UnitSize) || 1; return urNum(u.stats && u.stats.Cost) * Math.max(entry && entry.reinforced ? 2 : 1, Math.ceil((n || size) / size)) || 0; } // reinforced units cost double

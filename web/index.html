@@ -1167,10 +1167,10 @@ function enhAbility(rules, e) {
   return x ? {name: "Enhancement: " + x.name, text: x.text} : null;
 }
 
-function statLine(u) {
-  if (GAME === "aos") { const s = u.stats; return `Move ${s.Move} · Save ${s.Save} · Control ${s.Control} · Health ${s.Health}${s.Ward ? " · Ward " + s.Ward : ""}${s.Cost ? " · " + s.Cost + " pts" : ""}`; }
+function statLine(u, prices = true) {
+  if (GAME === "aos") { const s = u.stats; return `Move ${s.Move} · Save ${s.Save} · Control ${s.Control} · Health ${s.Health}${s.Ward ? " · Ward " + s.Ward : ""}${prices && s.Cost ? " · " + s.Cost + " pts" : ""}`; }
   return u.models.map(m => `${m.name !== u.name && u.models.length > 1 ? m.name + ": " : ""}M${m.M} T${m.T} Sv${m.Sv}${m.inv_sv ? " " + m.inv_sv + "++" : ""} W${m.W} Ld${m.Ld} OC${m.OC}`).join(" | ") +
-    (u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
+    (prices && u.points.length ? ` · ${u.points.map(p => p.cost).join("/")} pts` : "");
 }
 
 // ---------- list check: points and army-building rules ----------
@@ -1276,7 +1276,7 @@ function unitShareChip(f, name, short) {
   return out;
 }
 function showMatches(el, m, side) {
-  const chips = e => [e.models > 1 ? `${e.models} models` : "", e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
+  const chips = e => [e.warlord ? (GAME === "aos" ? "General" : "Warlord") : "", e.enh ? "Enhancement: " + e.enh : "", e.ally ? "Ally: " + e.ally : "", e.gearSource ? `Wargear assumed: most common in real lists (${e.gearSource.n} of ${e.gearSource.of})` : ""].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join(" ") + (e.ally ? "" : " " + unitShareChip(state()["f" + side], e.unit.name));
   const opts = (e, i) => {
     if (GAME !== "40k" || e.role === "bodyguard") return "";
     const bgs = m.found.filter((b, j) => j !== i && canAttach(m,e,b));
@@ -1286,7 +1286,7 @@ function showMatches(el, m, side) {
   };
   const iss = e => ((m.issues || {})[e.key] || []).map(t => `<span class="chip ${/not attached/.test(t) ? "" : "warn"}">${esc(t)}</span>`).join(" ");
   const together = x => x.role === "bodyguard" && leadersOf(m, x).length && typeof urTogether === "function" ? urTogether(side, m, x) : "";
-  el.innerHTML = (m.found.map((x, i) => `<div id="matched-${side}-${i}" tabindex="-1" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit))}</span>${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
+  el.innerHTML = (m.found.map((x, i) => `<div id="matched-${side}-${i}" tabindex="-1" class="u${x.group != null ? " grp g" + (x.group % 6) : ""}"><b>${esc(x.unit.name)}</b> ${chips(x)}${x.role === "bodyguard" && leadersOf(m, x).length ? ` <span class="chip">led by ${esc(leadersOf(m, x).map(l => l.unit.name).join(" + "))}</span>` : ""}<span class="st">${esc(statLine(x.unit,false))}</span>${urCostDetail(x,RS[side])}${x.wargear.length ? `<span class="st">${esc(x.wargear.slice(0, 6).join(", "))}${x.wargear.length > 6 ? "…" : ""}</span>` : ""}${iss(x)}${opts(x, i)}${together(x)}</div>`).join("") || `<span class="empty">Paste a list to see matched units.</span>`) +
     (m.found.length ? listCheckHtml(m, side) : "") +
     (m.missed.length ? `<div class="miss">Not matched, ${m.missed.length} line${m.missed.length === 1 ? "" : "s"} (Claude will reason without official stats): ${m.missed.map(esc).join("; ")}</div>` : "") +
     ((m.loose || []).length ? `<div class="miss">Read by one word only, check these: ${m.loose.map(x => esc(x.line) + " → " + esc(x.unit)).join("; ")}</div>` : "");
