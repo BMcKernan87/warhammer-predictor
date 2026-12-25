@@ -1094,7 +1094,7 @@ function renderLedger() {
         <td class="num">${p.probability != null ? pct(p.probability) : "—"}<div class="src">${esc(p.prob_source || "")}</div></td>
         <td><select data-o="${esc(f.id)}|${esc(p.id)}">${["", "hit", "miss", "untestable"].map(o => `<option value="${o}"${(g.outcome || "") === o ? " selected" : ""}>${o === "" ? "not graded" : o === "hit" ? "right" : o === "miss" ? "wrong" : "untestable"}</option>`).join("")}</select><div class="src">${esc(g.by || "")}</div></td>
         <td class="ev2">${esc(g.evidence || "")}</td></tr>`; }).join("")}</tbody></table></div><p class="src" data-gs="${esc(f.id)}"></p></div>`;
-  }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis on the Matchup tab and press "Lock forecast for grading".</p>`;
+  }).join("") : `<p class="empty">No locked forecasts yet. Run an analysis in Lists and analysis and press "Lock forecast for grading".</p>`;
   document.querySelectorAll("[data-o]").forEach(sel => sel.addEventListener("change", () => { const [fid, pid] = sel.dataset.o.split("|"); saveGrade(fid, {[pid]: {outcome: sel.value || null, by: "you", evidence: shownGrade(fid)?.items?.[pid]?.evidence || ""}}); }));
   const on = (sel, type, f) => document.querySelectorAll(sel).forEach(x => x.addEventListener(type, () => f(x)));
   on("[data-retry-grade]", "click", b => flushGrade(b.dataset.retryGrade));

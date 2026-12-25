@@ -395,7 +395,7 @@ async function wiCompare() {
   const st = $("#wi-st"), out = $("#wi-out"), side = $("#wi-side").value, text = $("#wi-text").value;
   if (WI.busy) return;
   wiClear();
-  if (!MATCH.a || !MATCH.b || !MATCH.a.found.length || !MATCH.b.found.length) { st.textContent = "Paste and match both lists on the Matchup tab first."; return; }
+  if (!MATCH.a || !MATCH.b || !MATCH.a.found.length || !MATCH.b.found.length) { st.textContent = "Paste and match both lists in Lists and analysis first."; return; }
   if (!text.trim()) { st.textContent = "Start from your list, choose a comparison or paste an edited roster."; return; }
   const req={side,text,snapshot:wiSnapshot()};
   WI.busy = true; st.textContent = "Measuring both versions…"; $("#wi-go").disabled=true;

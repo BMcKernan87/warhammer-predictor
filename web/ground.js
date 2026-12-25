@@ -191,7 +191,7 @@ async function renderMetaPanel() {
     await refreshMatches(); render(); location.hash = "#predict";
   }));
 }
-async function metaEvidence(s) { // one line for the Matchup tab
+async function metaEvidence(s) { // one line for Lists and analysis
   const m = await loadMeta(), a = metaFor(s.fa, m), b = metaFor(s.fb, m), h = metaMatchup(s.fa, s.fb, m);
   if (!a && !b) return "";
   return `<p class="src" style="margin-top:8px"><b>Worldwide (Listhammer, ${esc(m.range || "last 4 weeks")}):</b> ${a ? `${esc(s.fa)} ${pct(a.stats.wr)} over ${a.stats.games} games` : ""}${a && b ? "; " : ""}${b ? `${esc(s.fb)} ${pct(b.stats.wr)} over ${b.stats.games}` : ""}${h ? `; head to head ${esc(s.fa)} ${h.wr != null ? pct(h.wr) : "n/a"} in ${h.games} games${h.games < 10 ? " (too few to trust)" : ""}` : ""}. <span class="gtag t-data">Data</span></p>`;

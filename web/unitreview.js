@@ -369,7 +369,7 @@ function urCoverage(rows, rules) {
 async function urReview(side, opts = {}) { // opts.ref: score against the reference units even when the other list is pasted (Compare to winning lists)
   const s = state(), m = side === "a" ? MATCH.a : MATCH.b, f = side === "a" ? s.fa : s.fb;
   const rules = side === "a" ? RS.a : RS.b, other = side === "a" ? MATCH.b : MATCH.a, ors = side === "a" ? RS.b : RS.a;
-  if (!m || !m.found.length) return {error: "Paste a list for this army on the Matchup tab first."};
+  if (!m || !m.found.length) return {error: "Paste a list for this army in Lists and analysis first."};
   if (!rules) return {error: "Official rules for this army aren't loaded yet."};
   await loadMeta();
   let targets, tkey, tdesc;

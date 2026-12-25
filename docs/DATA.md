@@ -2109,3 +2109,15 @@ Four breaks found by comparing the page with similar tools on 24 December:
 - **The Ork sample** states 0 Paired Krumpas, so its price is complete (1,995 points).
 
 Tests: `army_detect.test.js`, `last_setup.test.js`, `main_path.test.js`.
+
+## One menu and a plan in five lines (2026-12-25)
+
+- **One menu** (`nav_groups.js`). Six links lead: Today, My armies, Prepare, Table, Practice and Review. More holds Tactics, List creator, Research and Evidence. Sections that belong together share a row of links under the menu:
+  Prepare (Opponents, Lists and analysis, Plan), Table (At the table, Reminders), Review (My games, Game records), Research (Scouting, Factions, Detachments, Units) and Evidence (How accurate, Ledger).
+  No section was removed and every old `#` link works. The second row of buttons that repeated the menu is gone; "Improve my list" moved to Prepare.
+- **Header.** On a phone the title and the game switch share one line. The build and rules dates are in the footer, and the AI settings sit beside Analyse matchup, where they apply.
+  At 400px a section's own content starts about 310 to 400px down the screen; it was about 670px.
+- **The plan's first five lines** (`learning.js` `brief`). Deal with first, Protect, Score with, Their best play, Your answer. Units are picked by the page's own measurements only: share of the army's damage against the reference targets, printed control and Move.
+  It does not check reach, whether a target can be killed, or special rules, and the page says so. A line with nothing measured is left out. The numbers and arrivals that used to open the plan are folded under it.
+
+Tests: `nav_groups.test.js`, `navigation_movement.test.js`, `plan_brief.test.js`.

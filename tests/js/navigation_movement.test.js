@@ -24,8 +24,8 @@ test("20, 21 and 22 on the page: addresses, saved armies and the pairing agree w
   assert.equal(q("#pip-next").hidden, false); q("[data-next=sample]").click(); await wait(20);
   assert.deepEqual(at(), {hash: "#matchup", setup: false, tabs: ["#prepare"]}); assert.match(q("#pip-title").textContent, /Prepare a matchup/);
   await go("#prepare"); q('#pip-stage [data-pip="close"]').click(); await wait(20);
-  assert.deepEqual(at(), {hash: "#predict", setup: true, tabs: ["#predict"]});
-  await run('setGame("aos")'); await wait(30); assert.deepEqual(at(), {hash: "#predict", setup: true, tabs: ["#predict"]}, "a system switch stays on setup");
+  assert.deepEqual(at(), {hash: "#predict", setup: true, tabs: ["#prepare"]});
+  await run('setGame("aos")'); await wait(30); assert.deepEqual(at(), {hash: "#predict", setup: true, tabs: ["#prepare"]}, "a system switch stays on setup");
   await run('setGame("40k")'); await wait(30);
   await go("#practice"); await run('setGame("aos")'); await wait(30); assert.equal(at().setup, false); assert.equal(at().hash, "#practice"); await run('setGame("40k")'); await wait(30);
   // 22: the pairing first, and it turns round with the side

@@ -94,7 +94,7 @@
   /* Apply a pin to the calculator's state. Returns "" when applied, or why not. */
   function applyPin(store,id,U,st){
     const p=store.get(id);if(!p)return "";
-    const f=findPin(p,U);if(!f)return p.data.attacker+" or "+p.data.target+" isn't in the loaded lists. Match lists with both on the Matchup tab.";
+    const f=findPin(p,U);if(!f)return p.data.attacker+" or "+p.data.target+" isn't in the loaded lists. Match lists with both in Lists and analysis.";
     Object.assign(st,{side:f.side,att:f.att,tgt:f.tgt,mode:p.data.mode,sel:{...(p.data.sel||{})},selKey:f.side+"|"+f.att+"|"+f.tgt+"|"+p.data.mode,pinSel:true});
     return "";
   }
