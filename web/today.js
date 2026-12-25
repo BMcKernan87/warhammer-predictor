@@ -559,7 +559,7 @@
     if (c.benchmark) { el.innerHTML = '<p class="src">Practice and personal history are off in benchmark mode.</p>'; return; }
     const items = P()?.cases(c) || [];
     let plan;
-    el.innerHTML = `<div class="pip-today">${recsCard(c, items,recs=>{plan=recs;})}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
+    el.innerHTML = `<div class="pip-today">${root.WHTabletop?.link ? `<p class="tools">${root.WHTabletop.link(R(), c.game)}</p>` : ""}${recsCard(c, items,recs=>{plan=recs;})}<div class="pip-grid pip-today-grid">${armyCard(c, h)}${nextCard(c, true)}</div><div data-today-mp-host></div>
       ${reviewCard(c, items)}${courseCard(c, items)}${lossCard(c, items)}${progressCard(c)}<div data-today-rules></div>${glossaryCard()}${backupCard()}</div>`;
     rulesCard(el.querySelector("[data-today-rules]"), c);
     // M7: the open matchup session, for the planned game
