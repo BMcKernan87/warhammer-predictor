@@ -2095,3 +2095,17 @@ existed on both sides: Codex's version is kept, with ours where it read more. De
 
 Compared on 160 real tournament lists: 141 read as before (same units, sizes and total), and the changes in the other 19 are the squad sizes, second squads, titles and further-copy prices above.
 Merged as it came, Codex's price step left most units of a 40K list without a price, because the compiled rules had no headings; its tests use made-up units that do.
+
+## The main path, from a list to the table (2026-12-25)
+
+Four breaks found by comparing the page with similar tools on 24 December:
+
+- **At the table** (`tabletop.js` `link`). Today and Prepare have a button to `#table`, which nothing linked to before. A game started there takes the opponent in setup, and a list in setup
+  shows its rules when no army is saved. The page's sample is never used for either.
+- **Lists are remembered** (`last_setup.js`, `wh-last-setup-v1`). The last matchup is kept in this browser for each game system: both lists, detachments, missions, attachments and which side is yours.
+  The untouched sample is not kept. With nothing kept, Army A opens on the army being trained, also when the record arrives later from private storage. Rules-only benchmark setups are not kept.
+- **A pasted list sets its army** (`army_detect.js`). Only header lines above the first unit are read, and only an exact army name counts. The change is announced with a way back; going back, or choosing an army by hand,
+  stands while those header lines stay the same. A newly set 40K army takes the force disposition its detachment names when the list states none. A list with no army line changes nothing.
+- **The Ork sample** states 0 Paired Krumpas, so its price is complete (1,995 points).
+
+Tests: `army_detect.test.js`, `last_setup.test.js`, `main_path.test.js`.

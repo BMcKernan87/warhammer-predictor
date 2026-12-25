@@ -119,6 +119,7 @@ textarea.deptxt{min-height:0;height:auto}
 .deph{text-transform:none;letter-spacing:0;font-weight:400}
 .go{font-family:var(--f-display);font-weight:700;font-size:1.15rem;letter-spacing:.08em;text-transform:uppercase;background:var(--brass);color:var(--panel);border:0;border-radius:4px;padding:12px 22px;cursor:pointer}
 .go:disabled{opacity:.55;cursor:progress}
+a.go{display:inline-block;text-decoration:none}
 .coach{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--brass);border-radius:6px;padding:18px 20px;min-width:0}
 .coach h2{margin-top:18px} .coach h2:first-child{margin-top:0}
 .coach table{margin:8px 0 12px} .coach p,.coach li{max-width:78ch}
@@ -499,6 +500,7 @@ fieldset.ot-pick{display:block}
         <button type="button" class="lnk" id="sa">Save as new</button>
         <button type="button" class="lnk" id="sa-up" hidden disabled>Update saved variant</button>
         <span class="src" role="status" id="sa-st"></span></div>
+      <p class="note" id="armyset-a" role="status" hidden></p>
       <div id="import-a" aria-live="polite" hidden></div>
       <div id="pip-load-a" class="pip-load" hidden></div>
       <label for="pla">Points limit <span class="src deph">blank reads it from the list</span><input id="pla" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
@@ -517,6 +519,7 @@ fieldset.ot-pick{display:block}
         <button type="button" class="lnk" id="sb">Save as new</button>
         <button type="button" class="lnk" id="sb-up" hidden disabled>Update saved variant</button>
         <span class="src" role="status" id="sb-st"></span></div>
+      <p class="note" id="armyset-b" role="status" hidden></p>
       <div id="import-b" aria-live="polite" hidden></div>
       <div id="pip-load-b" class="pip-load" hidden></div>
       <label for="plb">Points limit <span class="src deph">blank reads it from the list</span><input id="plb" type="number" inputmode="numeric" min="500" max="10000" step="5" list="limit-list" placeholder="2000"></label>
@@ -1005,6 +1008,8 @@ fieldset.ot-pick{display:block}
 <script src="trade_test.js"></script>
 <script src="paired_test.js"></script>
 <script src="next_step.js"></script>
+<script src="last_setup.js"></script>
+<script src="army_detect.js"></script>
 <script src="learning.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -2211,6 +2216,7 @@ function render() {
   try { const bn = $("#balnotes"); if (bn) bn.innerHTML = GAME === "40k" && typeof WHBalanceNotes !== "undefined" ? WHBalanceNotes.html(s.fa, s.fb, esc, IDX) : ""; } catch (e) {}
   if (typeof metaEvidence === "function") metaEvidence(s).then(h => { const e = $("#metaline"); if (e) e.innerHTML = h; });
   clearTimeout(render.lc); render.lc = setTimeout(() => urRenderComposition(), 400);
+  keepSetup();
   if (!fa || !fb || !D.model) {
     $("#bar").hidden = true;
     $("#call").innerHTML = "No tournament data for one of these armies, so there's no data-based forecast.";
@@ -2429,7 +2435,7 @@ async function runCoach() {
 }
 const EXAMPLES = {
   "40k": {fa: "Orks", fb: "Necrons", da: "Brute Bosses + Bully Boyz + Green Tide", db: "Awakened Dynasty", ma: "Take and Hold", mb: "Take and Hold", lay: "",
-    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading the 20 Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
+    la: "Ghazghkull Thraka (Warlord)\nNazdreg leading Meganobz\nWarboss (Enhancement: Brutal But Kunnin') leading the 20 Boyz\nBig Mek with Shokk Attack Gun leading Tankbustas\n20 Boyz\n10 Boyz\n10 Boyz\n10 Gretchin\n10 Gretchin\n5 Nobz\n  ◦ 0x Paired Krumpas\n3 Meganobz\n  ◦ 3x Twin Killsaws\n6 Tankbustas\n5 Stormboyz\n3 Deffkoptas\nTrukk\nTrukk\nBattlewagon",
     lb: "C'tan Shard of the Nightbringer\nC'tan Shard of the Void Dragon\nNekrosor Ammentar\nImotekh the Stormlord (Warlord) leading Immortals\nPlasmancer supporting Immortals\nSkorpekh Lord leading Skorpekh Destroyers\nTechnomancer supporting Canoptek Wraiths\nHexmark Destroyer\n10 Immortals\n6 Canoptek Wraiths\n3 Skorpekh Destroyers\n3 Ophydian Destroyers\nCanoptek Reanimator\nLokhust Heavy Destroyer\nLokhust Heavy Destroyer"},
   "40k-tau": {fa: "T'au Empire", fb: "Adeptus Custodes", da: "Kauyon", db: "Lions of the Emperor", ma: "Priority Assets", mb: "Take and Hold", lay: "Crucible of Battle, A",
     la: "Commander Farsight\n3 Crisis Sunforge Battlesuits\nCommander in Coldstar Battlesuit\n3 Crisis Sunforge Battlesuits\nCommander in Enforcer Battlesuit\n3 Crisis Sunforge Battlesuits\nKroot Trail Shaper\nDarkstrider\n5 Kroot Hounds\n5 Kroot Hounds\n5 Kroot Hounds\n10 Pathfinder Team\nRiptide Battlesuit\nRiptide Battlesuit\nBroadside Battlesuits\nBroadside Battlesuits\n5 Stealth Battlesuits\n5 Stealth Battlesuits",
@@ -2445,7 +2451,17 @@ async function applyExample() {
   setMission($("#ma"), e.ma); setMission($("#mb"), e.mb); $("#lay").value = e.lay; $("#la").value = e.la; $("#lb").value = e.lb; $("#ra").value = e.ra || ""; $("#rb").value = e.rb || "";
 }
 const gameForms = new Map();
-let activeGame = null;
+let activeGame = null, SETTLED = false; // false while a game's lists are being put on the page, so a half-filled setup is never kept
+const localStore = () => { try { return window.localStorage; } catch (_) { return null; } };
+function keepSetup() { if (SETTLED && !benchmarkMode() && !["a","b"].some(listPending)) WHLastSetup.keep(localStore(), GAME, state(), ATTACH, $("#pip-side").value, EXAMPLES[GAME]); }
+const keptSetup = g => { const x = WHLastSetup.get(localStore(), g); return x && [x.setup.fa, x.setup.fb].every(f => armyList().includes(f)) ? x : null; };
+const onSample = () => WHLastSetup.isSample(state(), EXAMPLES[GAME]);
+/* With nothing kept from last time, Army A opens on the army being trained. Called when a game opens, and once more when the
+ * record has come from the player's private storage. Anything typed or loaded meanwhile wins. */
+async function openTrainedArmy() {
+  const army = window.WHRecord?.active?.(GAME);
+  if (army && SETTLED && !benchmarkMode() && onSample() && !["a","b"].some(listPending)) await WHLearning.loadArmy("a", army);
+}
 function clearMatchAdvice(){
   GP=null; PLAN=null;
   for (const id of ["#coach","#lock","#fcline","#rip-claims","#ab-claims","#plan-status"]) {
@@ -2455,7 +2471,8 @@ function clearMatchAdvice(){
 }
 async function setGame(g) {
   if (activeGame===g) return;
-  if(activeGame) gameForms.set(activeGame,{setup:state(),attach:ATTACH});
+  if(activeGame) gameForms.set(activeGame,{setup:state(),attach:ATTACH,side:$("#pip-side").value});
+  SETTLED = false;
   activeGame = GAME = g; fillListPickers();
   LASTLIST = {a:null,b:null}; $("#g40k").setAttribute("aria-pressed", g === "40k"); $("#gaos").setAttribute("aria-pressed", g === "aos");
   D = DATA[g] || {factions: {}, dets: {}, flogit: {}, detstats: {}, h2h: {}, walk: null, meta: {games: 0, events: 0}};
@@ -2490,8 +2507,9 @@ async function setGame(g) {
   $("#lay").placeholder = g === "aos" ? "e.g. Into the Fire" : "e.g. Crucible of Battle, A";
   $("#wupd").textContent = String(IDX[g].last_update||"unknown").slice(0, 10) + (IDX[g].points_update ? `; points ${String(IDX[g].points_update.date||"").slice(0, 10)}` : ""); showProvenance();
   clearMatchAdvice();
-  const prior=gameForms.get(g);
+  const prior=gameForms.get(g) || keptSetup(g);
   if(prior){
+    $("#pip-side").value=prior.side || "A";
     ATTACH=prior.attach;
     const s=prior.setup;
     for(const k of ["fa","fb","ra","rb","la","lb","lay","ft","ska","skb","pla","plb"]) $("#"+k).value=s[k]||"";
@@ -2503,7 +2521,8 @@ async function setGame(g) {
     for(const k of ["ft","ska","skb","pla","plb"]) $("#"+k).value="";
     await applyExample();
   }
-  await refreshMatches(); render();
+  await refreshMatches(); if (activeGame !== g) return;
+  SETTLED = true; render(); await openTrainedArmy();
 }
 // mission pickers: 40K = one force disposition; AoS = up to two battle tactic cards ("A + B")
 function missionChoices(g) {
@@ -2528,15 +2547,45 @@ function markPending(side){
   const rr=$("#roster-review"),u=$("#u"+side);if(rr){rr.dataset.sig="";rr.innerHTML='<p class="src">Updating…</p>';}
   if(u)u.innerHTML='<p class="src">Updating…</p>';
 }
-const relist = e => { if(e?.target?.id)markPending(e.target.id.slice(1)); clearTimeout(mt); mt = setTimeout(async () => { await refreshMatches(); render(); }, 300); };
+const relist = e => { if(e?.target?.id)markPending(e.target.id.slice(1)); clearTimeout(mt); mt = setTimeout(async () => { const side = e?.target?.id?.slice(1), set = side && await armyFromList(side); await refreshMatches(); if (set) dispositionFromDetachment(side); render(); }, 300); };
+// 40K: a detachment names its force disposition, so a newly set army takes it when the list states none
+function dispositionFromDetachment(side) {
+  if (GAME !== "40k" || $("#m" + side).value) return;
+  const has = detVal($("#d" + side)).split(" + ").map(norm), all = [...new Set((RS[side]?.detachments || []).filter(d => has.includes(norm(d.name))).map(d => d.force_disposition).filter(Boolean))];
+  if (all.length === 1) setMission($("#m" + side), all[0]);
+}
+/* A pasted list that names another army sets that army, and says so with a way back. Going back, or choosing an army by hand,
+ * stands for as long as the list keeps the same header lines. */
+const ARMYSET = {a: null, b: null}; // {to, before} after a switch, {refused: header lines} after the player's own choice
+const listHead = side => WHArmyDetect.headers($("#l" + side).value).join("\n");
+async function armyFromList(side) {
+  const was = $("#f" + side).value, found = WHArmyDetect.change($("#l" + side).value, was, armyList(), CHAPTERS), old = ARMYSET[side];
+  if (!found) { if (old?.before && old.to !== was) showArmySet(side, null); return; }
+  if (old && old.refused === listHead(side)) return;
+  const before = {f: was, d: detVal($("#d" + side)), m: $("#m" + side).value, r: $("#r" + side).value, pl: $("#pl" + side).value};
+  await setArmy(side, {f: found, d: "", m: "", r: "", pl: ""});
+  showArmySet(side, {to: found, before});
+  return true;
+}
+const armyByHand = side => showArmySet(side, {refused: listHead(side)});
+async function setArmy(side, x) {
+  ATTACH[side] = {}; selectVariant(side, null, ""); clearMatchAdvice();
+  $("#f" + side).value = x.f; $("#r" + side).value = x.r; $("#pl" + side).value = x.pl; setMission($("#m" + side), x.m);
+  await fillDets($("#d" + side), x.f, x.d);
+}
+function showArmySet(side, x) {
+  ARMYSET[side] = x; const el = $("#armyset-" + side); el.hidden = !x?.before; el.replaceChildren(); if (el.hidden) return;
+  el.innerHTML = `Army set to <b>${esc(x.to)}</b>, as the list says. <button type="button" class="lnk">Change back to ${esc(x.before.f)}</button>`;
+  el.querySelector("button").onclick = async () => { clearTimeout(mt); await setArmy(side, x.before); armyByHand(side); await refreshMatches(); render(); $("#f" + side).focus(); };
+}
 async function boot() {
   let d40, daos;
   [d40, daos, IDX] = await Promise.all([fetch("data.json").then(r => r.json()), fetch("data_aos.json").then(r => r.json()).catch(() => null), fetch("rules/index.json").then(r => r.json())]);
   DATA = {"40k": d40, "aos": daos}; D = d40;
   RELEASE = await fetch("release.json").then(r=>r.ok?r.json():null).catch(()=>null); showProvenance();
 
-  $("#fa").addEventListener("change", async () => { ATTACH.a={}; await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
-  $("#fb").addEventListener("change", async () => { ATTACH.b={}; await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
+  $("#fa").addEventListener("change", async () => { armyByHand("a"); ATTACH.a={}; await fillDets($("#da"), $("#fa").value); await refreshMatches(); render(); });
+  $("#fb").addEventListener("change", async () => { armyByHand("b"); ATTACH.b={}; await fillDets($("#db"), $("#fb").value); await refreshMatches(); render(); });
   ["#da", "#db"].forEach(id => $(id).addEventListener("change", e => { detSummary($(id)); refreshMatches().then(render); }));
   $("#ft").addEventListener("change", render);
   $("#benchmark-mode").addEventListener("change",async()=>{clearMatchAdvice();UR.both=null;UR.keys=null;await refreshMatches();render();});
@@ -2584,7 +2633,9 @@ async function boot() {
   window.addEventListener("hashchange", () => { if (location.hash === "#units") urRender(); }); if (location.hash === "#units") urRender();
   $("#kte-f").addEventListener("change", renderMetaPanel); renderMetaPanel();
   document.addEventListener("click", e => { const a = e.target.closest("[data-kte]"); if (!a) return; $("#kte-f").value = a.dataset.kte; kteRender(); renderMetaPanel(); }); $("#gp-go").addEventListener("click", askPlans);
-  await setGame("40k");
+  await setGame(WHLastSetup.lastGame(localStore()));
+  $("#pip-side").addEventListener("change", keepSetup);
+  window.WHRecord?.connected?.then(ok => ok && openTrainedArmy());
   if (typeof initReminders === "function") initReminders();
   initListCreator();
 }

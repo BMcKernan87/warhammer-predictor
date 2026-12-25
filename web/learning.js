@@ -267,7 +267,8 @@
     el.innerHTML=`<div class="pip-card pip-pair"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3>
       <p>${name?`<b>${safe(name)}</b> · `:""}${threat?`on-board threat ${safe(threat.name)}`:"threat unresolved"}${anchor?` · your marker holder ${safe(anchor.name)}`:""}${c.setup.ft?` · Army ${safe(c.setup.ft)} goes first`:""}</p>
       ${threatTiming(c.enemy,c.game)}
-      <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button></div></div>
+      <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button></div>
+      ${root.WHTabletop?`<p class="tools">${root.WHTabletop.link(root.WHRecord,c.game)}</p>`:""}</div>
       <h3 class="pip-other">Practice opponents and saved plans</h3>`;
   }
   // The opening screen's one next step (burndown 19)
@@ -570,6 +571,12 @@
     saved(side,{text:v.text,faction:army.faction,name:army.name+(v.v?" v"+v.v:"")});
     rendered="";await refreshMatches();render();refresh();
   }
+  // What setup holds for the table view: my list and the opponent, or null for a side still on the page's sample.
+  function onScreen(){
+    const s=state(),k=q("pip-side").value.toLowerCase(),opp=k==="a"?"b":"a",e=EXAMPLES[GAME];
+    const own=x=>s["l"+x].trim()&&!(e["f"+x]===s["f"+x]&&e["l"+x].trim()===s["l"+x].trim());
+    return {mine:own(k)?{game:GAME,faction:s["f"+k],detachments:s["d"+k],text:s["l"+k],mission:s["m"+k]}:null,opponent:own(opp)?s["f"+opp]:""};
+  }
   async function open(action){
     if(action==="swap"){
       q("pip-side").value=q("pip-side").value==="A"?"B":"A";
@@ -607,7 +614,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,context,open,openTable,arrived,loadPreset};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,context,open,openTable,arrived,loadPreset,loadArmy,onScreen};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

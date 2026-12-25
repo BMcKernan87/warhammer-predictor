@@ -54,11 +54,13 @@
     const e = act && F ? F.emphasis(act, R.record().profile) : null;
     return {army: act, skill: e?.skills?.[0] || "", why: e?.why || ""};
   }
-  // The list this game is played with: the saved army version, else the army you train.
+  // Setup on the page: my list and the opponent's army, when they are the player's own and not the page's sample.
+  const screen = game => { const x = !node && root.WHLearning?.onScreen?.(); return x && (typeof GAME === "undefined" || GAME === game) ? x : {mine: null, opponent: ""}; };
+  // The list this game is played with: the saved army version, else the army you train, else the list in setup.
   function armyText(R, game, g) {
     const all = R.armies(game), a = (g?.army?.id && all.find(x => x.id === g.army.id)) || R.active(game);
     const v = a && (a.versions.find(x => x.v === g?.army?.v && a.id === g?.army?.id) || a.versions.find(x => x.v === a.current) || a.versions.at(-1));
-    return v ? {game, faction: a.faction, detachments: v.detachments || "", text: v.text, mission: g?.mission || ""} : null;
+    return v ? {game, faction: a.faction, detachments: v.detachments || "", text: v.text, mission: g?.mission || ""} : screen(game).mine;
   }
   const step = (path, value, label) => '<div class="tt-step"><button type="button" data-tt-add="' + path + '" data-by="-1" aria-label="' + esc(label) + ', one less">−</button>' +
     '<input type="number" inputmode="numeric" min="0" max="60" data-tt-set="' + path + '" value="' + (value ?? "") + '" aria-label="' + esc(label) + '">' +
@@ -146,7 +148,7 @@
     const box = host.querySelector("[data-tt-now]"), g = todaysGame(R, game), M = root.WHReminders;
     if (!box || !g) return;
     const army = armyText(R, game, g), my = ++asked;
-    if (!army || !M?.atTable) { box.innerHTML = '<p class="src">Save your army in Today to see its rules here.</p>'; return; }
+    if (!army || !M?.atTable) { box.innerHTML = '<p class="src">Save your army in Today, or paste your list in setup, to see its rules here.</p>'; return; }
     let items = null;
     try { items = await M.atTable(army, state.phase, state.turn); } catch (e) { console.warn("table reminders", e); }
     if (my !== asked || !box.isConnected) return;
@@ -183,7 +185,7 @@
       else if (d.ttAdd) { edit(s => put(s, d.ttAdd, Math.max(0, Math.min(60, read(s, d.ttAdd) + +d.by))), '[data-tt-add="' + d.ttAdd + '"][data-by="' + d.by + '"]'); return; }
       else if (d.ttCp !== undefined) { edit(s => SHEET().cpGrant(s, game, state.round, state.turn, extra), "[data-tt-cpundo]"); extra = ""; return; }
       else if (d.ttCpundo !== undefined) { edit(s => SHEET().cpUndo(s), "[data-tt-cp]"); return; }
-      else if (d.ttStart !== undefined) R.saveGame({game, date: R.today(), next: true});
+      else if (d.ttStart !== undefined) { const o = screen(game).opponent; R.saveGame({game, date: R.today(), next: true, ...(o ? {opponent: o} : {})}); }
       else if (d.ttMark !== undefined) {
         const g = todaysGame(R, game), f = focusSkill(R, game, g);
         if (!g || !f.skill) return;
@@ -206,7 +208,12 @@
     mount(host, typeof GAME !== "undefined" ? GAME : root.GAME || "40k");
     host.querySelector("h3")?.focus?.();
   }
-  const api = {html, mount, route, liveInfo, todaysGame, playbookFor, PHASES, _state: () => state};
+  // The way in: says whether today's game is already saved.
+  function link(R, game) {
+    const g = R ? todaysGame(R, game) : null;
+    return '<a class="go sm tt-open" href="#table">At the table</a> <span class="src">' + (g ? "Opens today\'s game" + (g.opponent ? " into " + esc(g.opponent) : "") + "." : "Score, command points and your rules by phase.") + '</span>';
+  }
+  const api = {html, link, mount, route, liveInfo, todaysGame, playbookFor, PHASES, _state: () => state};
   if (node) module.exports = api;
   else root.WHTabletop = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

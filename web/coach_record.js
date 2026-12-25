@@ -1488,7 +1488,7 @@
     if (typeof root.claude !== "undefined" && root.claude?.use) {
       const dbp = Promise.resolve().then(() => root.claude.use("db")).catch(() => null);
       const up = Promise.resolve().then(() => root.claude.use("user")).catch(() => null);
-      store.connect(dbp, up);
+      root.WHRecord.connected = store.connect(dbp, up);
     }
   }
 })(typeof globalThis !== "undefined" ? globalThis : this);
