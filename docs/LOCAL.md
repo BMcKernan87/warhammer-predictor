@@ -6,7 +6,7 @@ The local copy can call Claude and ChatGPT with your own API keys (see docs/DATA
 
 1. Unzip a staged release that contains `Start Coach.bat`, `serve.ps1`, `README.txt` and a `Coach\` folder.
 2. Double-click `Start Coach.bat`. It runs `serve.ps1` in the Windows PowerShell that ships with Windows. That serves `Coach\` at http://localhost:8000/, for this computer only, and opens the browser. Close the window to stop.
-3. Under "AI answers from", open "Local copy: your API keys", paste an Anthropic and/or OpenAI key, then "Save keys". Keys are kept in that browser's storage for `http://localhost:8000` only.
+3. Open Prepare > Lists and analysis > "AI and prompt settings", then "Local copy: your API keys", paste an Anthropic and/or OpenAI key, then "Save keys". Keys are kept in that browser's storage for `http://localhost:8000` only.
 
 ## Building the folder from the repo
 

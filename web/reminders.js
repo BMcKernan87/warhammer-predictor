@@ -336,8 +336,8 @@
       <div class="seg" role="group" aria-label="Whose turn">${[["your","Your turn"],["opp","Opponent's turn"],["both","Both"]].map(([k, l]) => `<button type="button" data-rm-aosturn="${k}" aria-pressed="${turn === k}">${l}</button>`).join("")}</div>
       <label class="chk"><input type="checkbox" data-rm-aos="aosRecall"${S.aosRecall ? " checked" : ""}> Recall before reveal</label>
       <label class="chk"><input type="checkbox" data-rm-aos="aosOpen"${S.aosOpen ? " checked" : ""}> Show full text</label></div>
-      <p class="src">Age of Sigmar · ${bp ? esc(bp) : "Choose a battleplan in Matchup"} · ${esc(s["d" + side] || "No formation selected")}. Check each trigger, target and cost before acting. Includes matched abilities and command summaries. Check exact timing and restrictions in the current rules.${unknown ? ` ${unknown} reminder${unknown === 1 ? "" : "s"} marked Check timing: the rules data gives the phase but not whose turn, so they show under both.` : ""}</p>
-      ${!MATCH[side]?.found?.length ? '<p class="warn">Add units in Matchup for warscroll reminders.</p>' : ""}
+      <p class="src">Age of Sigmar · ${bp ? esc(bp) : "Choose a battleplan in Lists and analysis"} · ${esc(s["d" + side] || "No formation selected")}. Check each trigger, target and cost before acting. Includes matched abilities and command summaries. Check exact timing and restrictions in the current rules.${unknown ? ` ${unknown} reminder${unknown === 1 ? "" : "s"} marked Check timing: the rules data gives the phase but not whose turn, so they show under both.` : ""}</p>
+      ${!MATCH[side]?.found?.length ? '<p class="warn">Add units in Lists and analysis for warscroll reminders.</p>' : ""}
       <nav class="rm-jump" aria-label="Jump to phase">${groups.map(([i, name]) => `<a href="#reminders" data-jump="rm-aos-${i}">${name}</a>`).join("")}</nav>
       ${groups.map(([i, name, list]) => `<section class="rm-ph" id="rm-aos-${i}"><h3>${name}</h3>${list.map(card).join("")}</section>`).join("")}`;
   }

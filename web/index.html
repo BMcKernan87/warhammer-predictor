@@ -46,7 +46,8 @@ nav{align-items:center;flex-wrap:wrap}
 .nav-more[open]>summary::after{content:" ▴"}
 /* phones: the activity links in one tidy row of chips, and More opens as a sheet from the bottom with big targets */
 @media (max-width:700px){
-  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0}
+  nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;margin-bottom:10px}
+  .wrap{padding-top:10px}header{align-items:center;flex-wrap:nowrap;margin-bottom:4px}header h1{font-size:1.35rem}header .sub{display:none}header .seg button{font-size:.85rem;padding:6px 10px;min-height:40px}
   nav>a,.nav-more>summary{font-size:.8rem;letter-spacing:.04em;padding:0 4px;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center}
   .nav-more>summary{padding-block:0}
   .nav-version{display:none}
@@ -60,6 +61,10 @@ nav{align-items:center;flex-wrap:wrap}
   .nav-more-list .nav-more-close{grid-column:1/-1;min-height:48px;font:inherit;font-weight:600;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink)}
 }
 @media (min-width:701px){.nav-more-close{display:none}}
+.nav-sub{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 12px}.nav-sub[hidden]{display:none}
+.nav-sub a{color:var(--muted);text-decoration:none;min-height:36px;display:inline-flex;align-items:center;border-bottom:2px solid transparent}
+.nav-sub a[aria-current="page"]{color:var(--ink);font-weight:600;border-color:var(--brass)}
+@media (pointer:coarse){.nav-sub a{min-height:44px}}
 #pip-tabletop{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:12px}
 .pip-tabletop section{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0}
 .pip-tabletop .tt-bar{display:flex;justify-content:space-between;align-items:center}
@@ -383,13 +388,50 @@ fieldset.ot-pick{display:block}
   <div>
     <h1>Matchup <span>Coach</span></h1>
     <p class="sub" id="meta">Warhammer 40,000 and Age of Sigmar · army vs army</p>
-    <p class="src" id="release-provenance">Build provenance not loaded</p>
   </div>
   <div class="seg" role="group" aria-label="Game">
     <button type="button" id="g40k" aria-pressed="true">40K</button>
     <button type="button" id="gaos" aria-pressed="false">Age of Sigmar</button>
   </div>
 </header>
+<nav aria-label="Sections">
+  <a href="#predict" data-view="predict">Matchup</a>
+  <a href="#tactics" data-view="tactics">Tactics</a>
+  <a href="#reminders" data-view="reminders">Reminders</a>
+  <a href="#lists" data-view="lists">List creator</a>
+  <a href="#factions" data-view="factions">Factions</a>
+  <a href="#detachments" data-view="detachments">Detachments</a>
+  <a href="#units" data-view="units">Unit review</a>
+  <a href="#scouting" data-view="scouting">Scouting reports</a>
+  <a href="#games" data-view="games">Games</a>
+  <a href="#ledger" data-view="ledger">Ledger</a>
+  <a href="#method" data-view="method">How accurate</a>
+</nav>
+
+<main>
+<div id="nav-sub" class="nav-sub" role="navigation" aria-label="In this section" hidden></div>
+<section id="v-predict">
+  <div id="pip-start" hidden>
+    <div class="pip-heading">
+      <div><h2>Train with Pip</h2><div id="pip-context" class="src"></div></div>
+      <label>My army<select id="pip-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
+    </div>
+    <div id="pip-next" class="pip-next" hidden></div>
+    <div id="pip-stage" hidden>
+      <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Edit lists</button></div>
+      <div id="pip-session"></div>
+    </div>
+  </div>
+  <div id="pip-setup">
+  <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
+  <div id="rules-failed" class="roster-review" role="alert" hidden></div>
+  <div id="roster-review" class="roster-review" hidden></div>
+  <div class="coach-bar">
+    <button class="go sm" id="go" type="button">Analyse matchup</button>
+    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
+    <span class="src" id="evidence-status" aria-live="polite"></span>
+    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
+  </div>
 <details id="assistant-settings">
 <summary>AI and prompt settings</summary>
 <div class="llmset"><label for="llm-mode">AI answers from</label><select id="llm-mode"><option value="auto">Claude (if it's unavailable or at its limit, copy the prompt to ChatGPT and paste its answer)</option><option value="openai" hidden>ChatGPT only, through your OpenAI key</option><option value="manual">ChatGPT (or another assistant): copy each prompt, paste its answer</option></select><span id="llm-note"></span></div>
@@ -407,51 +449,6 @@ fieldset.ot-pick{display:block}
   <div class="coach-bar"><button type="button" class="go sm" id="llm-k-save">Save keys</button><button type="button" class="lnk" id="llm-k-forget">Forget keys</button><span class="src" id="llm-k-status" role="status"></span></div>
 </details>
 </details>
-<nav aria-label="Sections">
-  <a href="#predict" data-view="predict">Matchup</a>
-  <a href="#tactics" data-view="tactics">Tactics</a>
-  <a href="#reminders" data-view="reminders">Reminders</a>
-  <a href="#lists" data-view="lists">List creator</a>
-  <a href="#factions" data-view="factions">Factions</a>
-  <a href="#detachments" data-view="detachments">Detachments</a>
-  <a href="#units" data-view="units">Unit review</a>
-  <a href="#scouting" data-view="scouting">Scouting reports</a>
-  <a href="#games" data-view="games">Games</a>
-  <a href="#ledger" data-view="ledger">Ledger</a>
-  <a href="#method" data-view="method">How accurate</a>
-</nav>
-
-<main>
-<section id="v-predict">
-  <div id="pip-start" hidden>
-    <div class="pip-heading">
-      <div><h2>Train with Pip</h2><div id="pip-context" class="src"></div></div>
-      <label>My army<select id="pip-side"><option value="A">Army A</option><option value="B">Army B</option></select></label>
-    </div>
-    <div id="pip-next" class="pip-next" hidden></div>
-    <div class="pip-shortcuts" role="group" aria-label="Coaching options">
-      <button type="button" data-pip="today" class="pip-today-btn"><b>Today</b><span>One recommended session, my army, my next game and progress</span></button>
-      <button type="button" data-pip="plans" class="pip-plans-btn"><b>Prepare</b><span>This pairing, practice opponents, playbooks</span></button>
-      <button type="button" data-pip="learn"><b>Learn my army</b><span>Jobs and backups</span></button>
-      <button type="button" data-pip="prepare"><b>Matchup plan</b><span>Threats and replies</span></button>
-      <button type="button" data-pip="build"><b>Improve my list</b><span>Compare a change</span></button>
-      <button type="button" data-pip="practice"><b>Practice decisions</b><span>Test your reasoning</span></button>
-    </div>
-    <div id="pip-stage" hidden>
-      <div class="pip-heading"><h2 id="pip-title" tabindex="-1"></h2><button class="lnk" data-pip="close" type="button">Back to setup</button></div>
-      <div id="pip-session"></div>
-    </div>
-  </div>
-  <div id="pip-setup">
-  <div id="pip-field-attached" class="pip-note" hidden><span id="pip-field-label"></span> <button class="lnk" type="button" id="pip-field-clear">Remove</button></div>
-  <div id="rules-failed" class="roster-review" role="alert" hidden></div>
-  <div id="roster-review" class="roster-review" hidden></div>
-  <div class="coach-bar">
-    <button class="go sm" id="go" type="button">Analyse matchup</button>
-    <button class="lnk" id="export-evidence" type="button">Export pregame evidence + exact prompt</button>
-    <span class="src" id="evidence-status" aria-live="polite"></span>
-    <span class="note" id="go-note" style="margin:0">Full analysis uses your chosen assistant. Everything above this button works on this page without one.</span>
-  </div>
   <details id="send-preview" class="coach-extra"><summary>See what is sent to the assistant</summary>
     <p class="src">Analyse sends your two lists, the setup, the rules those units use and the page's own numbers. A second request sends the written analysis back for the step-by-step plan. Saved games and practice history stay on this page.</p>
     <div id="send-notes"></div>
@@ -696,12 +693,12 @@ fieldset.ot-pick{display:block}
 
 <section id="v-reminders" hidden>
   <h2>Reminders</h2>
-  <p class="note" style="margin-top:-4px">Review phase reminders for the selected game and army. For 40K, import a side from Matchup or paste a list and check the selected detachments.</p>
+  <p class="note" style="margin-top:-4px">Review phase reminders for the selected game and army. For 40K, import a side from your lists or paste a list and check the selected detachments.</p>
   <div class="card" id="rm-tools">
     <div class="rm-top">
       <label for="rm-f">Army<select id="rm-f"></select></label>
       <label for="rm-d">Add a detachment<select id="rm-d"></select></label>
-      <div class="rm-from"><button type="button" class="lnk" id="rm-a">Use Army A from Matchup</button><button type="button" class="lnk" id="rm-b">Use Army B</button></div>
+      <div class="rm-from"><button type="button" class="lnk" id="rm-a">Use Army A from my lists</button><button type="button" class="lnk" id="rm-b">Use Army B</button></div>
     </div>
     <div id="rm-dets" class="rm-from" aria-live="polite"></div>
     <label for="rm-list" style="margin-top:10px">Army list or unit names<textarea id="rm-list" spellcheck="false" placeholder="Paste a list, or type unit names one per line, e.g.&#10;Warboss&#10;Boyz&#10;Mek Gunz"></textarea></label>
@@ -750,7 +747,7 @@ fieldset.ot-pick{display:block}
 
 <section id="v-units" hidden>
   <h2>Unit review</h2>
-  <p class="note" style="margin-top:-4px">How well each unit in a list does its job: hammer, anvil, screen, skirmisher, objective holder, support and so on. Each role score compares the unit with every option in its own faction using exact dice maths from the official profiles, then adds the synergy it gets from this list. Pip then reads which job the list needs from each unit, judges it, and names better options. Lists come from the Matchup tab; if both are pasted, damage is measured against the opponent's actual units.</p>
+  <p class="note" style="margin-top:-4px">How well each unit in a list does its job: hammer, anvil, screen, skirmisher, objective holder, support and so on. Each role score compares the unit with every option in its own faction using exact dice maths from the official profiles, then adds the synergy it gets from this list. Pip then reads which job the list needs from each unit, judges it, and names better options. Lists come from Lists and analysis; if both are pasted, damage is measured against the opponent's actual units.</p>
   <div class="tools">
     <label for="ur-side">List<select id="ur-side"><option value="a">Army A</option><option value="b">Army B</option></select></label>
     <button type="button" class="lnk" id="ur-measure">Measure units</button>
@@ -873,6 +870,7 @@ fieldset.ot-pick{display:block}
 </section>
 </main>
 <p class="foot">Rules data powered by Wahapedia (data export, updated <span id="wupd"></span>). Tournament statistics: <span class="datascope"></span>. Not affiliated with Games Workshop.</p>
+<p class="foot" id="release-provenance">Build provenance not loaded</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
@@ -1474,7 +1472,6 @@ function route() {
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   if(typeof WHLearning!=="undefined") WHLearning.route(view);
   if (view === "games" && typeof WHReplayTools !== "undefined") WHReplayTools.ahead();
-  document.querySelectorAll("nav a").forEach(a => { if (a.dataset.view === view && (view !== "predict" || v === "predict" || !window.WHNav?.activity("#" + v))) a.setAttribute("aria-current", "page"); else if (a.dataset.view) a.removeAttribute("aria-current"); });
 }
 const PIP_SVG = `<svg class="pip" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="36" rx="9" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/><circle cx="17.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="30.5" cy="20" r="3.4" fill="var(--ink)"/><circle cx="18.6" cy="19" r="1" fill="var(--panel)"/><circle cx="31.6" cy="19" r="1" fill="var(--panel)"/><path d="M17 29 q7 6 14 0" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="36" cy="27" r="2.2" fill="var(--brass)" opacity=".55"/><circle cx="24" cy="37.5" r="2" fill="var(--ink)" opacity=".8"/></svg>`;
 function pipSay(html, label = "Pip") { return `<div class="pipsay">${PIP_SVG}<div class="bub"><b>${label}</b> ${html}</div></div>`; }
@@ -1953,11 +1950,11 @@ function acRender(){
   if(!AC)AC=WHAttackCalc.mount($("#tp-attack"),()=>{const s=state();return {match:{A:MATCH.a,B:MATCH.b},names:{A:s.fa,B:s.fb},deps:{loadout:typeof urLoadout==="function"?urLoadout:null},trade:TRADE?.game===GAME?TRADE:null,drawn:trRender};},esc);
   try{AC.draw();}catch(e){$("#tp-attack").innerHTML=`<p class="miss">The attack calculator could not run for these lists (${esc(e.message)}).</p>`;}
 }
-// Tactics tab: which lists the planner and calculator are using (matched on the Matchup tab)
+// Tactics tab: which lists the planner and calculator are using (matched in Lists and analysis)
 function tpContext(){
   const el=$("#tp-ctx");if(!el)return;const s=state(),na=(MATCH.a&&MATCH.a.found||[]).length,nb=(MATCH.b&&MATCH.b.found||[]).length;
-  el.innerHTML=na&&nb?`Using the lists matched on the <a href="#predict">Matchup tab</a>: Army A${s.fa?" ("+esc(s.fa)+")":""}, ${na} unit${na>1?"s":""}, against Army B${s.fb?" ("+esc(s.fb)+")":""}, ${nb} unit${nb>1?"s":""}.`
-    :`Paste and match both lists on the <a href="#predict">Matchup tab</a> to use the attack calculator, the planner and the rule checks with your units. The damage odds table and the drill work without lists.`;
+  el.innerHTML=na&&nb?`Using the lists matched in <a href="#predict">Lists and analysis</a>: Army A${s.fa?" ("+esc(s.fa)+")":""}, ${na} unit${na>1?"s":""}, against Army B${s.fb?" ("+esc(s.fb)+")":""}, ${nb} unit${nb>1?"s":""}.`
+    :`Paste and match both lists in <a href="#predict">Lists and analysis</a> to use the attack calculator, the planner and the rule checks with your units. The damage odds table and the drill work without lists.`;
 }
 let OT=null;
 function otRender(){

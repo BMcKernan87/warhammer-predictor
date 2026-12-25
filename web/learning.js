@@ -267,7 +267,7 @@
     el.innerHTML=`<div class="pip-card pip-pair"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3>
       <p>${name?`<b>${safe(name)}</b> · `:""}${threat?`on-board threat ${safe(threat.name)}`:"threat unresolved"}${anchor?` · your marker holder ${safe(anchor.name)}`:""}${c.setup.ft?` · Army ${safe(c.setup.ft)} goes first`:""}</p>
       ${threatTiming(c.enemy,c.game)}
-      <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button></div>
+      <div class="tools"><button type="button" class="go" data-pip="prepare">Open the opening plan</button><button type="button" class="lnk" data-pip="swap">Play the other side</button><button type="button" class="lnk" data-pip="build">Improve my list</button></div>
       ${root.WHTabletop?`<p class="tools">${root.WHTabletop.link(root.WHRecord,c.game)}</p>`:""}</div>
       <h3 class="pip-other">Practice opponents and saved plans</h3>`;
   }
@@ -416,6 +416,24 @@
       <p><b>Damage on board</b> · ${hit?safe(hit.name)+pct(hit):"No measured mobile threat yet."}</p>
       ${later.map(u=>`<p><b>${u.deploy==="reserves"?"In reserve":"Embarked"}</b> · ${safe(u.name)}${pct(u)}. ${u.deploy==="embarked"?"Needs a legal disembarkation and space to deploy.":aos?"Check the warscroll’s set-up ability and its arrival window.":`Ordinary initial reserves need a legal landing zone in rounds 2–3. Check ${u.deepStrike?"Deep Strike spacing":"edge access"}, enemy screens and any timing exceptions.`}</p>`).join("")}</div>`;
   }
+  /* The plan in five lines, from what the page measured: damage against its reference targets, printed control and Move.
+   * A line without a group to name is left out. Unit choice is a suggestion; reach and legality are checked at the table. */
+  function brief(c){
+    const oc=c.game==="aos"?"Control":"OC",on=c.own.filter(available),them=c.enemy.filter(available);
+    const hits=us=>best(us.filter(u=>u.outputShare>0),u=>u.outputShare),holds=us=>best(us.filter(u=>u.oc>0),u=>u.oc);
+    const share=u=>Math.round(100*u.outputShare)+"%",out=[];
+    const kill=hits(them),guard=hits(on),others=on.filter(u=>u!==guard),score=holds(others)||holds(on),deny=holds(them);
+    const quick=best(them.filter(u=>u!==deny&&fast(u)&&(u.oc>0||u.outputShare>0)),u=>u.move||0);
+    const screen=best(others.filter(u=>u!==score&&has(u,"screen")),u=>-(u.points??999));
+    if(kill)out.push(["Deal with first",`${kill.name}. It does the most damage of their groups on the board (${share(kill)} of what their army does). Kill it, or block it if you can't.`]);
+    if(guard)out.push(["Protect",`${guard.name}. It is your hardest hitter (${share(guard)} of your damage), so don't trade it early.`]);
+    if(score)out.push(["Score with",`${score.name}. It brings ${score.oc} ${oc}${score===guard?", and it is also your hardest hitter":""}.`]);
+    const later=best(c.enemy.filter(u=>["reserves","embarked"].includes(u.deploy)&&u.outputShare>(kill?.outputShare||0)),u=>u.outputShare);
+    if(deny||quick||later)out.push(["Their best play",[deny?`Contest your marker with ${deny.name} (${deny.oc} ${oc}).`:"",quick?`Send ${quick.name} round the side${quick.move?` (Move ${quick.move}″)`:""}.`:"",later?`${later.deploy==="reserves"?"Bring in":"Unload"} ${later.name} (${share(later)} of their damage)${later.deploy==="reserves"?" from reserve":""}.`:""].filter(Boolean).join(" ")]);
+    const target=kill||deny||quick;
+    if(target&&guard)out.push(["Your answer",`${screen?`Screen with ${screen.name}. `:""}Hold ${guard.name} back, then hit ${target.name} when it commits.`]);
+    return out;
+  }
   function prepare(el,c){
     const {own,enemy,setup:s}=c,aos=c.game==="aos";
     if(!enemy.length){el.innerHTML='<p class="note">Choose and match an opponent in setup. You can still learn your own army or practise decisions.</p>';return;}
@@ -433,7 +451,9 @@
       `What can ${safe(threat.name)} do if you commit to the centre first?`;
     const branch=(first,title,body)=>`<div class="pip-card"><b>${title}${s.ft&&first===(s.ft===c.side)?" · selected":""}</b><p>${body}</p></div>`;
     el.innerHTML=`<div class="pip-heading"><h3>${safe(c.ownName)} into ${safe(c.enemyName)}</h3><button type="button" class="lnk" data-pip="flip">Play the other side</button></div>
-      ${threatTiming(enemy,c.game)}
+      <dl class="pip-brief" data-brief>${brief(c).map(([k,v])=>`<div><dt>${k}</dt><dd>${safe(v)}</dd></div>`).join("")}</dl>
+      <p class="src">Picked from both lists by measured damage, ${aos?"Control":"OC"} and Move. A starting point: check reach, reserves and special rules at the table.</p>
+      <details><summary>Numbers and arrivals behind these lines</summary>${threatTiming(enemy,c.game)}</details>
       <p class="pip-note"><b>Ask before deployment</b> · ${danger}</p>
       <div class="pip-grid">${primary(c.k,anchor)}${primary(c.opp,strong)}</div>
       <p class="src">${aos?"Check the battleplan twist, tactic conditions and priority separately.":"Use the deck’s caps. Round five moves end-of-Command scoring to your turn end."} ${s.lay?"Setup · "+safe(s.lay):"No layout supplied."}</p>
@@ -474,7 +494,7 @@
     }).join("");
     if(bits!==target.dataset.key){
       target.dataset.key=bits;target.hidden=!bits;
-      target.innerHTML=bits+'<p class="src">Historical labels may be shortened. Compare complete builds from Matchup before drawing conclusions.</p>';
+      target.innerHTML=bits+'<p class="src">Historical labels may be shortened. Compare complete builds in Lists and analysis before drawing conclusions.</p>';
     }
   }
   let requestedTest=null, requestedTable=null;
@@ -517,8 +537,6 @@
   function showSession(s,key){
     q("pip-setup").hidden=!!mode;
     q("pip-stage").hidden=!mode;
-    for(const button of document.querySelectorAll(".pip-shortcuts button"))
-      button.setAttribute("aria-pressed",String(mode===button.dataset.pip));
     if(!mode){rendered="";return;}
     if(rendered===key+mode)return;
     const c=context(s),el=q("pip-session");
@@ -614,7 +632,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,context,open,openTable,arrived,loadPreset,loadArmy,onScreen};
+  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,brief,context,open,openTable,arrived,loadPreset,loadArmy,onScreen};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

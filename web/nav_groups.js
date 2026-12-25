@@ -1,7 +1,7 @@
-/* Navigation by activity (phase 2 R5, review item 14). Five links lead: Today,
- * My armies, Prepare, Practice and Review. Each opens a Train with Pip mode on
- * the Matchup page. The ten research sections move under "More"; every old #
- * link keeps working because the section links and their hashes are unchanged.
+/* Navigation by activity (phase 2 R5, review item 14; one menu since 2026-12-25).
+ * Six links lead: Today, My armies, Prepare, Table, Practice and Review. More holds
+ * Tactics, List creator, Research and Evidence. Sections that belong together share a
+ * row of links under the menu (SUB), and every old # link keeps working.
  * Also adds the version line (app build and rules export dates) to the bar and
  * the #table tabletop view (web/tabletop.js). Exposes WHNav. */
 (function (root) {
@@ -13,6 +13,21 @@
   ];
   // The matchup plan has its own address under the Prepare tab.
   const INNER = [["matchup", "Matchup plan", "prepare", "prepare"]];
+  const TABLE = ["table", "Table"];
+  // What More shows, and the row of sections under each link. The first hash of a row is where its link leads.
+  const MORE = {tactics: "Tactics", lists: "List creator", scouting: "Research", method: "Evidence"};
+  const SUB = {
+    prepare: [["prepare", "Opponents"], ["predict", "Lists and analysis"], ["matchup", "Plan"]],
+    table: [["table", "At the table"], ["reminders", "Reminders"]],
+    review: [["review", "My games"], ["games", "Game records"]],
+    scouting: [["scouting", "Scouting"], ["factions", "Factions"], ["detachments", "Detachments"], ["units", "Units"]],
+    method: [["method", "How accurate"], ["ledger", "Ledger"]]
+  };
+  // The menu link a hash belongs to; the opening page is the lists under Prepare.
+  function home(hash) {
+    const id = String(hash || "#predict").slice(1);
+    return Object.keys(SUB).find(k => SUB[k].some(([h]) => h === id)) || id;
+  }
   const HASHES = new Set([...ACTIVITIES, ...INNER].map(a => a[0]).concat("table"));
   const activity = hash => [...ACTIVITIES, ...INNER].find(a => "#" + a[0] === hash) || null;
   function versionText(release, idx) {
@@ -27,8 +42,11 @@
     const more = doc.createElement("details");
     more.className = "nav-more";
     more.innerHTML = '<summary>More</summary><div class="nav-more-list"></div>';
-    for (const a of old) more.querySelector(".nav-more-list").append(a);
-    for (const [id, label] of ACTIVITIES) {
+    for (const a of old) {
+      const label = MORE[a.dataset.view];
+      if (label) { a.textContent = label; more.querySelector(".nav-more-list").append(a); } else a.remove();
+    }
+    for (const [id, label] of [...ACTIVITIES.slice(0, 3), TABLE, ...ACTIVITIES.slice(3)]) {
       const a = doc.createElement("a");
       a.href = "#" + id; a.dataset.activity = id; a.textContent = label;
       nav.append(a);
@@ -74,12 +92,19 @@
     h.focus({preventScroll: true}); s.scrollIntoView?.({block: "start"});
   }
   function mark(nav, hash) {
-    const act = activity(hash), tab = act && (act[3] || act[0]);
-    for (const a of nav.querySelectorAll("[data-activity]")) {
-      if (a.dataset.activity === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    const tab = home(hash), doc = nav.ownerDocument;
+    for (const a of nav.querySelectorAll("a")) {
+      if ((a.dataset.activity || a.dataset.view) === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
-    const inMore = [...nav.querySelectorAll(".nav-more a")].some(a => a.getAttribute("aria-current") === "page" && !activity(hash));
-    nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", inMore);
+    nav.querySelector(".nav-more")?.classList.toggle("nav-more-current", !!nav.querySelector('.nav-more a[aria-current="page"]'));
+    const row = doc.getElementById("nav-sub"), id = String(hash || "#predict").slice(1); if (!row) return;
+    const links = SUB[tab] || [];
+    row.hidden = !links.length;
+    row.replaceChildren(...links.map(([h, label]) => {
+      const a = doc.createElement("a"); a.href = "#" + h; a.textContent = label;
+      if (h === id) a.setAttribute("aria-current", "page");
+      return a;
+    }));
   }
   /* Open the Pip mode for an activity hash once the page is ready. Only the latest request waits: moving on, or coming back
    * before the page is ready, drops the earlier ones (burndown 147). */
@@ -123,7 +148,7 @@
     };
     ver();
   }
-  const api = {ACTIVITIES, HASHES, activity, versionText, build, mark, init, reopen};
+  const api = {ACTIVITIES, MORE, SUB, HASHES, activity, home, versionText, build, mark, init, reopen};
   if (node) module.exports = api;
   else {
     root.WHNav = api;
