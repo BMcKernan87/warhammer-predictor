@@ -1541,6 +1541,7 @@ function fillListPickers() {
   const opts = `<option value="">Load a saved list…</option>` + mine.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
   $("#pa").innerHTML = opts; $("#pb").innerHTML = opts;
   for (const side of ["a","b"]) if (variantId[side] && !mine.some(x => x.id===variantId[side])) selectVariant(side,null,"");
+  if (typeof WHLearning !== "undefined") WHLearning.savedLists?.();
   const box = $("#saved-lists"); if (!box || typeof WHSavedItems === "undefined") return;
   box.hidden = !LISTS.length; $("#saved-lists-n").textContent = mine.length; $("#saved-lists-body").innerHTML = WHSavedItems.listsHtml(mine);
 }

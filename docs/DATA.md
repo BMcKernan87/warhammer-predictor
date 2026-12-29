@@ -2121,3 +2121,11 @@ Tests: `army_detect.test.js`, `last_setup.test.js`, `main_path.test.js`.
   It does not check reach, whether a target can be killed, or special rules, and the page says so. A line with nothing measured is left out. The numbers and arrivals that used to open the plan are folded under it.
 
 Tests: `nav_groups.test.js`, `navigation_movement.test.js`, `plan_brief.test.js`.
+
+## Saved lists on My armies (2026-12-29)
+
+- **My armies** (`learning.js` `savedLists`) names every shared saved list (`lists` collection) of the game on screen, each with a Load button, below the saved-army switcher. Before, only Lists and analysis offered them,
+  so My armies looked as if it held one list per faction. Loading fills your side only, through the same `loadSavedList` as the setup picker. It does not save an army; "Save the list on screen as my army" still does.
+- The list already on your side reads "On screen". The card follows changes to the collection, is hidden when nothing is saved for the game, and is hidden in rules-only benchmark mode.
+
+Tests: `my_armies_saved_lists.test.js`.
