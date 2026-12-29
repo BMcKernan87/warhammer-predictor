@@ -257,6 +257,27 @@
       const s=c.setup,a=S.saveArmy({game:c.game,faction:s["f"+c.k],detachments:s["d"+c.k],text:s["l"+c.k]});
       if(a)useArmy(c.k,a.id,a.versions.at(-1).v);
     });
+    const shared=document.createElement("div");
+    shared.className="pip-card pip-saved";shared.dataset.k=c.k;el.append(shared);
+    savedLists();
+  }
+  // The page's shared saved lists, by name, on My armies: until 2026-12-29 only Lists and analysis offered them.
+  // Loading one fills your side of setup and nothing else; it is not saved as an army until you press that button.
+  function savedLists(){
+    const box=document.querySelector("#pip-session .pip-saved");if(!box)return;
+    const s=state(),k=box.dataset.k,mine=s.benchmark||typeof LISTS==="undefined"?[]:LISTS.filter(l=>(l.game||"40k")===GAME);
+    box.hidden=!mine.length;
+    const shown=l=>l.faction===s["f"+k]&&String(l.text||"").trim()===s["l"+k].trim();
+    box.innerHTML=mine.length?`<h3>Saved lists</h3><p class="src">Load one as your army (Army ${k.toUpperCase()}). The opponent stays as it is.</p>
+      <ul>${mine.map(l=>`<li><span><b>${safe(l.name||l.faction)}</b><span class="src">${safe(l.faction)}${l.detachments?" · "+safe(l.detachments):""}</span></span>
+        ${shown(l)?'<span class="pip-on">On screen</span>':`<button type="button" class="go sm" data-list-load="${safe(l.id)}" aria-label="Load ${safe(l.name||l.faction)}">Load</button>`}</li>`).join("")}</ul>
+      <p class="src" role="status" data-list-status></p>`:"";
+    box.querySelectorAll("[data-list-load]").forEach(b=>b.addEventListener("click",async()=>{
+      const name=mine.find(l=>l.id===b.dataset.listLoad)?.name||"the list";
+      box.querySelectorAll("button").forEach(x=>x.disabled=true);
+      try{await loadSavedList(k,b.dataset.listLoad);q("pip-title").focus({preventScroll:true});}
+      catch(e){savedLists();const st=document.querySelector("#pip-session [data-list-status]");if(st)st.textContent="Couldn't load "+name+" ("+(e?.message||"unknown error")+").";}
+    }));
   }
   // Prepare opens on the two armies on the table; practice opponents and saved plans come after (burndown 22).
   function pairing(el,c){
@@ -632,7 +653,7 @@
       if(b.dataset.pipTool)tpSub(b.dataset.pipTool);
     });
   }
-  const api={init,saved,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,brief,context,open,openTable,arrived,loadPreset,loadArmy,onScreen};
+  const api={init,saved,savedLists,useArmy,route,refresh,arrange,assess,lossPlan,threatTiming,groupUnits,job,brief,context,open,openTable,arrived,loadPreset,loadArmy,onScreen};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.WHLearning=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

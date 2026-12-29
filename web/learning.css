@@ -19,6 +19,9 @@
 .pip-out{display:flex;align-items:center;gap:6px}
 .pip-out input{width:auto}
 .pip-card .src{display:block;margin-top:7px}
+.pip-saved{margin-top:12px}.pip-saved h3{margin-top:0}.pip-saved ul{list-style:none;margin:8px 0 0;padding:0}
+.pip-saved li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.pip-saved li>span:first-child{min-width:0}.pip-saved li .src{margin-top:2px}.pip-saved li button{flex:none;min-height:44px}.pip-saved .pip-on{flex:none;color:var(--muted)}
 .pip-note{padding:12px 14px;background:var(--panel);border-left:4px solid var(--brass);border-radius:4px;margin:10px 0}
 #pip-stage,#pip-det,#pip-delivery,#game-practice,#player-log,#wi-out{overflow-wrap:anywhere;min-width:0}
 #pip-session .coach-bar,#pip-setup>.coach-bar{margin:10px 0 16px}
