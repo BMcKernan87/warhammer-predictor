@@ -2133,7 +2133,12 @@ Tests: `my_armies_saved_lists.test.js`.
 ## Paint color triangle (2026-12-30)
 
 - **Paint** (`paint.js`, WHPaint, `#paint`, under More). Pick a main color from twelve, on the wheel or by button, and a triangle marks the two supporting colors: the triadic harmony, four places round the wheel each way.
-  The wheel is the traditional red-yellow-blue painter's wheel, so red goes with yellow and blue. Swatches stand for a color family; no paint range or product is named. It is the same for both game systems and uses no army data.
+  The wheel is the traditional red-yellow-blue painter's wheel, so red goes with yellow and blue. Swatches stand for a color family. It is the same for both game systems and uses no army data.
 - The last main color is kept in this browser (`wh-paint-main-v1`).
+- **Schemes and color facts** (2026-12-30). Besides the triangle, the wheel offers the opposite, split opposite, neighbors and square. The scheme is kept in this browser (`wh-paint-scheme-v1`).
+  Each color shows its type and mix on the traditional wheel, temperature, CIELAB lightness, opposite, neighbors, a muted tone and five steps from shadow to edge highlight. The steps are screen mixes, and the page says they are not paint recipes.
+- **Paint matches** (`PAINTS`, 2026-12-30). Every color names one Citadel Base or Layer paint and one Pro Acryl paint (main range or Signature Series). Swatch values were read from Basecoat Lab's charts of both ranges;
+  Citadel names were checked on WarHue's in-production list and Pro Acryl names on Monument Hobbies' store (S35 Ultramarine on retailers' listings). Picks were made by hue first, then overall difference. A paint more than 12 degrees off in CIELAB hue says which way it leans, and a test checks that.
+  Limits: these are digital values, not painted samples, and the Pro Acryl set reads dark (its Bold Titanium White is #CBCBCB).
 
 Tests: `paint.test.js`, `nav_groups.test.js`.
