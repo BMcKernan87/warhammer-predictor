@@ -84,11 +84,11 @@
   }
   // owned is {sets: ids of the sets above, added: paints from the shelf (web/paint_shelf.js)}.
   const all = {sets: OWN.map(o => o.id), added: []};
+  const stockOf = owned => [...inks.filter(p => owned.sets.includes(p.set)), ...owned.added.filter(p => p.kind === "paint").map(p => ink(p.name, p.hex, p.brand))];
   // The best mix of owned paints: an extra paint has to earn its place by a clearly closer color.
   // Third paints are only tried on the best pairs, so a big shelf stays quick.
   function recipe(hex, owned = all) {
-    const target = toLab(toLinear(hex)), stock = [...inks.filter(p => owned.sets.includes(p.set)), ...owned.added.filter(p => p.kind === "paint").map(p => ink(p.name, p.hex, p.brand))];
-    const have = stock.filter(p => belongs(p, target)), pairs = []; let best = null;
+    const target = toLab(toLinear(hex)), have = stockOf(owned).filter(p => belongs(p, target)), pairs = []; let best = null;
     const look = (paints, parts, cost) => { const lab = toLab(blendKs(paints, parts)), d = difference(target, lab), score = d + cost; if (!best || score < best.score) best = {paints, parts, d, score, lab}; return d; };
     have.forEach((a, i) => { look([a], [1], 0); for (const b of have.slice(i + 1)) pairs.push({a, b, d: Math.min(...PAIRS.map(p => look([a, b], p, 1)))}); });
     for (const {a, b} of pairs.sort((x, y) => x.d - y.d).slice(0, 40)) for (const c of have) if (c !== a && c !== b) for (const p of TRIOS) look([a, b, c], p, 3);
@@ -104,6 +104,53 @@
     const best = washes.map(w => ({...w, difference: difference(target, toLab(toLinear(w.hex)))})).sort((a, b) => a.difference - b.difference)[0];
     return {...best, match: rate(best.difference), drift: drift(target, toLab(toLinear(best.hex)))};
   }
+  // What a list of {hex, parts} should come out as, and how far that is from a target.
+  function estimate(list, target) {
+    const lab = toLab(blendKs(list.map(p => ink(p.name, p.hex, p.from)), list.map(p => p.parts))), t = toLab(toLinear(target)), d = difference(t, lab);
+    return {hex: toHex(blendKs(list.map(p => ink(p.name, p.hex, p.from)), list.map(p => p.parts))), difference: d, match: rate(d), drift: drift(t, lab)};
+  }
+  // A real mix came out too dark, light, dull or vivid: which owned paint, added to it, should move it the other way.
+  // Works from the estimate of that mix, so it corrects the direction even where the estimate itself was off.
+  const MOVES = {dark: [5, 1], light: [-5, 1], dull: [0, 1.25], vivid: [0, .78]};
+  function fix(list, result, owned = all) {
+    const move = MOVES[result]; if (!move) return null;
+    const now = list.map(p => ink(p.name, p.hex, p.from)), amounts = list.map(p => p.parts), from = toLab(blendKs(now, amounts));
+    const goal = [Math.min(98, Math.max(4, from[0] + move[0])), from[1] * move[1], from[2] * move[1]], start = difference(goal, from); let best = null;
+    const total = amounts.reduce((a, b) => a + b, 0);
+    for (const p of [...now, ...stockOf(owned).filter(p => !now.some(n => same(n.name, p.name) && n.hex === p.hex))]) {
+      if (!belongs(p, goal)) continue;
+      for (const n of [.5, 1, 2, 3]) {
+        if (n > total * 1.5) continue;
+        const lab = toLab(blendKs([...now, p], [...amounts, n])), raw = difference(goal, lab), d = raw + n * .3 + (now.includes(p) ? 0 : .4);
+        // It has to move the right way, not only land nearer.
+        const right = result === "dark" ? lab[0] > from[0] + 1 : result === "light" ? lab[0] < from[0] - 1 : result === "dull" ? chroma(lab) > chroma(from) + 1 : chroma(lab) < chroma(from) - 1;
+        if (right && (!best || d < best.d)) best = {d, raw, add: n, name: p.name, from: p.from, hex: p.hex};
+      }
+    }
+    return best && best.raw < start * 1.3 ? best : null; // half a part can overshoot a small mix a little; adding it slowly takes care of that
+  }
+  // Buying advice. prepare() scores a target with what is owned; gain() is how much closer or simpler it gets with one more paint.
+  function prepare(hex, owned = all) {
+    const lab = toLab(toLinear(hex)), have = stockOf(owned).filter(p => belongs(p, lab)), pairs = []; let score = 40;
+    const look = (paints, amounts, cost) => { const s = difference(lab, toLab(blendKs(paints, amounts))) + cost; if (s < score) score = s; return s; };
+    have.forEach((a, i) => { look([a], [1], 0); for (const b of have.slice(i + 1)) pairs.push({a, b, s: Math.min(...PAIRS.map(p => look([a, b], p, 1)))}); });
+    pairs.sort((x, y) => x.s - y.s);
+    for (const {a, b} of pairs.slice(0, 12)) for (const c of have) if (c !== a && c !== b) for (const p of TRIOS) look([a, b, c], p, 3);
+    return {hex, lab, have, pairs: pairs.slice(0, 3), score};
+  }
+  function gain(t, paint) {
+    const p = paint.ks ? paint : ink(paint.name, paint.hex, paint.brand); if (!belongs(p, t.lab)) return 0;
+    let score = difference(t.lab, p.lab);
+    const look = (paints, amounts, cost) => { const s = difference(t.lab, toLab(blendKs(paints, amounts))) + cost; if (s < score) score = s; };
+    for (const h of t.have) for (const n of PAIRS) look([p, h], n, 1);
+    for (const {a, b} of t.pairs) for (const n of TRIOS) look([p, a, b], n, 3);
+    return Math.max(0, t.score - score);
+  }
+  // The nearest paints of a list to a color.
+  function nearest(hex, list, n = 3) {
+    const t = toLab(toLinear(hex));
+    return list.map(p => ({...p, difference: difference(t, toLab(toLinear(p.hex)))})).sort((a, b) => a.difference - b.difference).slice(0, n).map(p => ({...p, match: rate(p.difference)}));
+  }
   const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
   // Where this very paint is owned: a set's name, "your added paints", or "".
   function ownedIn(brand, name, owned = all) {
@@ -111,6 +158,6 @@
     if (same(brand, "Citadel")) return owned.sets.includes("contrast") && CONTRAST.some(c => same(c[0], name)) ? "Citadel Contrast" : "";
     return (same(brand, "Pro Acryl") && SETS.find(s => owned.sets.includes(s.id) && s.paints.some(p => same(p[0], name)))?.name) || "";
   }
-  const api = {SETS, CONTRAST, OWN, lift, blend, difference, toLab, toLinear, recipe, contrast, ownedIn};
+  const api = {SETS, CONTRAST, OWN, lift, blend, difference, toLab, toLinear, recipe, contrast, ownedIn, estimate, fix, ink, prepare, gain, nearest, rate};
   if (node) module.exports = api; else root.WHPaintMix = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

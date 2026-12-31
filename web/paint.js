@@ -102,8 +102,10 @@
   const RINGS = [[145, 126, 3], [126, 94, 2], [94, 76, 1]], R = 66;
   const strip = hex => `<ol class="paint-shades">${shades(hex).map(x => `<li><i style="background:${x.hex}"></i><span>${x.name}</span><code>${x.hex}</code></li>`).join("")}</ol>`;
   const hueButton = h => `<button type="button" class="lnk" data-paint-pick="${h.id}">${h.name}</button>`;
+  const TABS = [["colors", "Colors"], ["photo", "Match a photo"], ["recipes", "Recipes"], ["preview", "Preview"], ["batches", "Batches"], ["mine", "My paints"]];
   function html() {
-    return `<div class="card paint-card">
+    return `<div class="paint-tabs" role="tablist" aria-label="Paint tools">${TABS.map(([id, name], n) => `<button type="button" role="tab" id="paint-tab-${id}" aria-controls="paint-p-${id}" aria-selected="${!n}" tabindex="${n ? -1 : 0}" data-paint-tab="${id}">${name}</button>`).join("")}</div>
+    <section id="paint-p-colors" role="tabpanel" aria-labelledby="paint-tab-colors"><div class="card paint-card">
       <svg class="paint-wheel" viewBox="0 0 300 300" aria-hidden="true">
         ${HUES.map((h, i) => { const tones = shades(h.hex); return RINGS.map(([out, inn, t]) => `<path d="${wedge(i, out, inn)}" fill="${tones[t].hex}" data-paint-pick="${h.id}"><title>${h.name}</title></path>`).join(""); }).join("")}
         <polygon class="paint-tri"/>
@@ -122,10 +124,11 @@
       </div>
       <div class="paint-out" aria-live="polite"></div>
     </div>
-    <div class="card paint-shelf" id="paint-shelf"><h3 tabindex="-1">My paints</h3><p class="note paint-shelf-note">Mixes use only what is here, and update as you add paints.</p><div class="paint-stock"></div><h4>Add a paint</h4>${formHtml()}<p class="src paint-saved"></p></div>
     <div class="card paint-facts"></div>
     <p class="note">This is the painter's wheel, built on red, yellow and blue. Its outer ring shows a highlight of each color and its inner ring a shadow. Shadows, highlights and muted tones are mixed on screen to show a direction. They are not paint recipes.</p>
-    <p class="note">Tap any paint to see how to get near it with paints you own. Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl color chart was recorded dark, with its white showing as grey, so its swatches are brightened here to match. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p>`;
+    <p class="note">Tap any paint to see how to get near it with paints you own. Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl color chart was recorded dark, with its white showing as grey, so its swatches are brightened here to match. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p></section>
+    ${["photo", "recipes", "preview", "batches"].map(id => `<section id="paint-p-${id}" role="tabpanel" aria-labelledby="paint-tab-${id}" hidden></section>`).join("")}
+    <section id="paint-p-mine" role="tabpanel" aria-labelledby="paint-tab-mine" hidden><div class="card paint-shelf" id="paint-shelf"><h3 tabindex="-1">My paints</h3><p class="note paint-shelf-note">Mixes use only what is here, and update as you add paints.</p><div class="paint-stock"></div><h4>Add a paint</h4>${formHtml()}<p class="src paint-saved"></p></div><div id="paint-buy"></div></section>`;
   }
   function factsHtml(h) {
     const f = facts(h.id);
@@ -145,20 +148,31 @@
   // Mixing: how to get near one suggested paint with the sets marked as owned.
   const parts = n => n + (n === 1 ? " part" : " parts");
   const cameOut = r => r.drift.length ? `The estimate comes out ${r.drift.join(" and ")}.` : "";
-  function mixHtml(key, owned = everything) {
-    const [id, brand, role] = key.split("|"), p = PAINTS[id] && sets(id).find(s => s.brand === brand)?.paints.find(x => x.role === role); if (!p) return "";
-    const own = Mix.ownedIn(brand, p.name, owned), r = own ? null : Mix.recipe(p.hex, owned), c = Mix.contrast(p.hex, owned);
-    const swatches = (back, label) => `<div class="paint-vs"><div><i style="background:${p.hex}"></i><span class="src">${p.name}</span></div><div><i style="background:${back}"></i><span class="src">${label}</span></div></div>`;
-    const mix = !r ? "" : `<div><h4>${r.parts.length > 1 ? "Mix it" : "Use what you have"} · ${r.match.toLowerCase()}</h4>${swatches(r.hex, "Estimated result")}
-        <ul class="paint-names">${r.parts.map(x => `<li><i style="background:${x.hex}"></i><span><b>${r.parts.length > 1 ? parts(x.parts) + " " : ""}${esc(x.name)}</b><span class="src">${esc(x.from)}</span></span></li>`).join("")}</ul>
-        <p class="note">${r.parts.length > 1 ? `Start with the ${esc(r.parts[0].name)} and add the rest a little at a time.` : "Use it straight from the bottle."} ${cameOut(r)}</p></div>`;
-    const wash = !c ? "" : `<div><h4>Or use one coat · ${c.match.toLowerCase()}</h4>${swatches(`linear-gradient(90deg,${c.pool},${c.hex})`, "Recesses to raised areas")}
+  const RESULT = {worked: "Worked", dark: "Too dark", light: "Too light", dull: "Too dull", vivid: "Too bright"};
+  const partsHtml = list => `<ul class="paint-names">${list.map(x => `<li><i style="background:${x.hex}"></i><span><b>${list.length > 1 ? parts(x.parts) + " " : ""}${esc(x.name)}</b><span class="src">${esc(x.from)}</span></span></li>`).join("")}</ul>`;
+  const versus = (hex, name, back, label) => `<div class="paint-vs"><div><i style="background:${hex}"></i><span class="src">${esc(name)}</span></div><div><i style="background:${back}"></i><span class="src">${label}</span></div></div>`;
+  // The ways to reach one color: a recipe of the person's own that worked, a mix, and a single coat of a Contrast-type paint.
+  function waysHtml(p, owned, recipes = [], own = "") {
+    const near = recipes.filter(x => x.result === "worked").map(x => ({x, d: Mix.difference(Mix.toLab(Mix.toLinear(x.hex)), Mix.toLab(Mix.toLinear(p.hex)))})).filter(o => o.d <= 2).sort((a, b) => a.d - b.d)[0]?.x;
+    const r = own ? null : Mix.recipe(p.hex, owned), c = Mix.contrast(p.hex, owned), attr = `data-paint-save="${p.hex}|${esc(p.name)}"`;
+    const mine = !near ? "" : `<div class="paint-tested"><h4>Your recipe · worked</h4><p class="src">Saved as ${esc(near.name)}</p>${partsHtml(near.parts)}${near.note ? `<p class="note">${esc(near.note)}</p>` : ""}</div>`;
+    const mix = !r ? "" : `<div><h4>${r.parts.length > 1 ? "Mix it" : "Use what you have"} · ${r.match.toLowerCase()}</h4>${versus(p.hex, p.name, r.hex, "Estimated result")}
+        ${partsHtml(r.parts)}
+        <p class="note">${r.parts.length > 1 ? `Start with the ${esc(r.parts[0].name)} and add the rest a little at a time.` : "Use it straight from the bottle."} ${cameOut(r)}</p>
+        <button type="button" class="paint-btn" ${attr}>Save this recipe</button> <span class="src" role="status"></span></div>`;
+    const wash = !c ? "" : `<div><h4>Or use one coat · ${c.match.toLowerCase()}</h4>${versus(p.hex, p.name, `linear-gradient(90deg,${c.pool},${c.hex})`, "Recesses to raised areas")}
         <ul class="paint-names"><li><i style="background:${c.hex}"></i><span><b>${esc(c.name)}</b><span class="src">${esc(c.from)}</span></span></li></ul>
         <p class="note">One coat over a white undercoat. It pools darker in the recesses, so it won't dry to one flat color. ${cameOut(c)}</p></div>`;
+    if (!mine && !mix && !wash) return own ? "" : "<p>Nothing you own is near this color yet. Add paints under My paints to see a mix.</p>";
+    return `<div class="paint-ways">${mine}${mix}${wash}</div><p class="note">These are estimates worked out from color values, not tested mixes. Even published lists disagree on what color a paint is, often by as much as the step from close to near, so treat the rating as a guide. Real paints also vary in strength: mix a small amount and let a swatch dry before you use it. Paint often dries a little darker.</p>`;
+  }
+  function mixHtml(key, owned = everything, recipes = []) {
+    const [id, brand, role] = key.split("|"), p = PAINTS[id] && sets(id).find(s => s.brand === brand)?.paints.find(x => x.role === role); if (!p) return "";
+    const own = Mix.ownedIn(brand, p.name, owned);
     return `<div class="paint-mix" role="region" aria-labelledby="paint-mix-h">
       <div class="paint-mix-top"><h3 id="paint-mix-h" tabindex="-1">Make ${p.name}</h3><button type="button" class="lnk" data-paint-close>Close</button></div>
       <p class="paint-have">${own ? `<b>You already have it.</b> ${p.name} is in ${/^your/.test(own) ? own : "your " + own}.` : `Worked out from <a class="lnk" href="#paint" data-paint-shelf>my paints</a>. Bought this one? <button type="button" class="paint-btn" data-paint-bought="${esc(key)}">I own ${p.name} now</button>`}</p>
-      ${mix || wash ? `<div class="paint-ways">${mix}${wash}</div><p class="note">These are estimates worked out from color values, not tested mixes. Even published lists disagree on what color a paint is, often by as much as the step from close to near, so treat the rating as a guide. Real paints also vary in strength: mix a small amount and let a swatch dry before you use it. Paint often dries a little darker.</p>` : own ? "" : "<p>Nothing you own is near this color yet. Add paints under My paints to see a mix.</p>"}
+      ${waysHtml(p, owned, recipes, own)}
     </div>`;
   }
   // Paints whose color is already known here, so adding one fills in its swatch.
@@ -222,19 +236,29 @@
     if (!harmony(id, scheme)) scheme = "triangle";
     let store = null; try { store = root.localStorage; } catch { /* storage off: the shelf lasts until the page closes */ }
     const shelf = Shelf.create(Mix.OWN.map(o => o.id), store), catalog = known(), $ = q => host.querySelector(q);
+    const log = root.WHPaintLog.create(store), tools = [];
+    // The tools on the other tabs share this: the shelf, the log, the full paint list and the current scheme.
+    const ctx = {host, shelf, log, esc, RESULT, HUES, shades, waysHtml, partsHtml, versus, catalog, load, save, loadList: () => loadList(), scheme: () => harmony(id, scheme), show: (tab, focus) => show(tab, focus),
+      ways: p => waysHtml(p, shelf.owned(), log.list("recipe"), p.brand ? Mix.ownedIn(p.brand, p.name, shelf.owned()) : "")};
+    function show(tab, focus) {
+      for (const b of host.querySelectorAll("[data-paint-tab]")) { const on = b.dataset.paintTab === tab; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus({preventScroll: true}); $("#paint-p-" + b.dataset.paintTab).hidden = !on; }
+      tools.forEach(t => t.shown?.(tab));
+    }
     let open = null;
     const button = () => $(`[data-paint-mix="${open}"]`);
     const showMix = () => {
       $(".paint-mix")?.remove();
       host.querySelectorAll("[data-paint-mix]").forEach(b => b.setAttribute("aria-expanded", String(b.dataset.paintMix === open)));
-      if (open) button().closest(".paint-chip").insertAdjacentHTML("afterend", mixHtml(open, shelf.owned()));
+      if (open) button().closest(".paint-chip").insertAdjacentHTML("afterend", mixHtml(open, shelf.owned(), log.list("recipe")));
     };
     // The shelf changed: redraw the paints, the stock and any open mix, and leave the form as it is.
-    const update = () => { render(host, id, scheme, shelf.owned()); showMix(); $(".paint-saved").textContent = shelf.status(); };
+    const update = () => { render(host, id, scheme, shelf.owned()); showMix(); $(".paint-saved").textContent = shelf.status(); tools.forEach(t => t.update?.()); };
     const say = t => { $("#paint-add-msg").textContent = t; };
     update();
     shelf.onChange(update);
-    if (root.claude?.use) { const use = n => Promise.resolve().then(() => root.claude.use(n)).catch(() => null); shelf.connect(use("db"), use("user")); }
+    for (const [name, at] of [["WHPaintPhoto", "#paint-p-photo"], ["WHPaintRecipes", "#paint-p-recipes"], ["WHPaintFigure", "#paint-p-preview"], ["WHPaintBatch", "#paint-p-batches"], ["WHPaintBuy", "#paint-buy"]]) if (root[name]) tools.push(root[name].mount($(at), ctx) || {});
+    log.onChange(() => tools.forEach(t => t.logged?.()));
+    if (root.claude?.use) { const use = n => Promise.resolve().then(() => root.claude.use(n)).catch(() => null); const db = use("db"), user = use("user"); shelf.connect(db, user); log.connect(db, user); }
     const typed = () => catalog.get(Shelf.idOf($("#paint-brand").value, $("#paint-name").value));
     // Paints this page already has win over the list, so a paint has one color everywhere.
     let loading = null;
@@ -263,6 +287,7 @@
       }
     });
     host.addEventListener("submit", e => {
+      if (!e.target.matches(".paint-add")) return;
       e.preventDefault();
       const brand = $("#paint-brand").value, name = $("#paint-name").value, owned = Mix.ownedIn(brand, name, {...shelf.owned(), added: []});
       if (owned) return say(`${name.trim()} is already in your ${owned}.`);
@@ -270,11 +295,21 @@
       if (!row) return say(shelf.paints().length >= Shelf.MAX ? `The shelf holds ${Shelf.MAX} added paints. Remove one first.` : "Give a brand, a name and a six-digit color code such as #1f5fb0.");
       update(); say(`Added ${row.name}. The mixes now use it.`); $("#paint-name").value = $("#paint-hex").value = ""; $("#paint-name").focus();
     });
+    // Arrow keys move along the tabs, as in any tab list.
+    host.addEventListener("keydown", e => {
+      const at = TABS.findIndex(t => t[0] === e.target.dataset?.paintTab), step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+      if (at >= 0 && step) { e.preventDefault(); show(TABS[(at + step + TABS.length) % TABS.length][0], true); }
+    });
     host.addEventListener("click", e => {
-      const m = e.target.closest?.("[data-paint-mix],[data-paint-own],[data-paint-close],[data-paint-remove],[data-paint-bought],[data-paint-add],[data-paint-shelf]");
+      const m = e.target.closest?.("[data-paint-mix],[data-paint-own],[data-paint-close],[data-paint-remove],[data-paint-bought],[data-paint-add],[data-paint-shelf],[data-paint-save],[data-paint-tab]");
       if (m) {
         const d = m.dataset;
-        if (d.paintShelf !== undefined) { e.preventDefault(); $("#paint-shelf").scrollIntoView?.({block: "start"}); $("#paint-shelf h3").focus({preventScroll: true}); }
+        if (d.paintTab) show(d.paintTab);
+        else if (d.paintSave) {
+          const cut = d.paintSave.indexOf("|"), hex = d.paintSave.slice(0, cut), name = d.paintSave.slice(cut + 1), r = Mix.recipe(hex, shelf.owned()), saved = r && log.add("recipe", {name, hex, parts: r.parts});
+          m.nextElementSibling.textContent = saved ? "Saved under Recipes." : `Could not save. Recipes holds ${root.WHPaintLog.MAX}.`; if (saved) { m.disabled = true; tools.forEach(t => t.logged?.()); }
+        }
+        else if (d.paintShelf !== undefined) { e.preventDefault(); show("mine"); $("#paint-shelf").scrollIntoView?.({block: "start"}); $("#paint-shelf h3").focus({preventScroll: true}); }
         else if (d.paintOwn) { shelf.toggle(d.paintOwn); update(); $(`[data-paint-own="${d.paintOwn}"]`).focus({preventScroll: true}); }
         else if (d.paintAdd) {
           const p = catalog.get(d.paintAdd), row = shelf.add(p);

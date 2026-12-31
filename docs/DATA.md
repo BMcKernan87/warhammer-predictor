@@ -2151,5 +2151,13 @@ Tests: `my_armies_saved_lists.test.js`.
   Paints are found by name or number in `paint_catalog.json`, fetched on first use: about 8,500 water-based acrylics from the MIT-licensed miniature-paints list (`tools/build_paint_catalog.py` rebuilds it; the license is in the file).
   Lacquers, enamels, sprays, primers and mediums are left out. Metallics can be owned but are never mixed. Paints the page already had keep their own color. Anything missing can be added by hand. An added contrast-type paint is assumed to pool at a fifth of its brightness.
   The shelf is kept in this browser (`wh-paint-shelf-v1`) and in the signed-in person's private documents (`data/users/<id>/paint-*` and `paintsets`), one document per paint. The newest change wins and removals leave a marker. It is not in the backup file.
+- **Paint tools** (2026-12-31), on tabs of the Paint view:
+  - **Recipes** (`paint_recipes.js`). A saved mix can be edited, marked worked, too dark, light, dull or bright, and noted. A miss gets one suggested addition from the owned paints (`WHPaintMix.fix`), which moves the estimate the other way.
+    A recipe that worked is shown first for any color within 2 CIEDE2000 of its target. Results never change the mixing estimate itself.
+  - **Match a photo** (`paint_photo.js`). Averages a small spot in linear light. Tapping something white scales the channels to correct the light. The photo is read in the page and never stored or sent.
+  - **What to buy next** (`paint_buy.js`). Scores each unowned paint of a range against 60 wheel colors and shades by how much closer or simpler the best mix gets, counting gains of 3 or more. It carries the limits of the mixing estimate.
+  - **Preview** (`paint_figure.js`). Two generic figures drawn for this page. The last colors are kept in this browser (`wh-paint-figure-v1`).
+  - **Batches** (`paint_batch.js`). Step counts and drying timers. A timer is stored as its end time; the page cannot alert while closed, and it gives no drying advice beyond the bottle.
+  Recipes and batches (`paint_log.js`) are kept in this browser (`wh-paint-log-v1`) and in the signed-in person's private documents (`paintlog-*`), with the same merge rule as the shelf. They are not in the backup file.
 
-Tests: `paint.test.js`, `nav_groups.test.js`.
+Tests: `paint.test.js`, `paint_tools.test.js`, `nav_groups.test.js`.
