@@ -2129,3 +2129,11 @@ Tests: `nav_groups.test.js`, `navigation_movement.test.js`, `plan_brief.test.js`
 - The list already on your side reads "On screen". The card follows changes to the collection, is hidden when nothing is saved for the game, and is hidden in rules-only benchmark mode.
 
 Tests: `my_armies_saved_lists.test.js`.
+
+## Paint color triangle (2026-12-30)
+
+- **Paint** (`paint.js`, WHPaint, `#paint`, under More). Pick a main color from twelve, on the wheel or by button, and a triangle marks the two supporting colors: the triadic harmony, four places round the wheel each way.
+  The wheel is the traditional red-yellow-blue painter's wheel, so red goes with yellow and blue. Swatches stand for a color family; no paint range or product is named. It is the same for both game systems and uses no army data.
+- The last main color is kept in this browser (`wh-paint-main-v1`).
+
+Tests: `paint.test.js`, `nav_groups.test.js`.
