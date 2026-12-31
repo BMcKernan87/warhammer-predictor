@@ -583,6 +583,71 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-vs i{display:block;height:56px}
 .paint-names i{flex:none;width:22px;height:22px;border-radius:50%;margin-top:2px}
 .paint-names b{line-height:1.25}
+.paint-tabs{display:flex;gap:4px;overflow-x:auto;margin:0 0 12px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.paint-tabs button{flex:none;min-height:44px;padding:8px 14px;font:inherit;font-size:.95rem;color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;cursor:pointer}
+.paint-tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--brass)}
+#paint-buy .card,.paint-batches .card,.paint-recipes .card{margin-top:12px}
+.paint-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}
+.paint-bar[role=group]{align-items:center}
+.paint-bar label:not(.paint-btn):not(.paint-any){flex:0 1 260px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.paint-bar select{min-height:44px;width:100%}
+.paint-names i,.paint-buys i,.paint-vs i{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.paint-file{display:inline-flex;align-items:center;height:44px;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400;position:relative;overflow:hidden}
+.paint-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.paint-file:focus-within{outline:2px solid var(--brass);outline-offset:2px}
+.paint-photo{position:relative;width:fit-content;max-width:100%;margin:10px 0}
+.paint-photo canvas{display:block;max-width:100%;max-height:70vh;cursor:crosshair}
+.paint-spot{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #000,inset 0 0 0 1px #000;pointer-events:none}
+.paint-near{margin-top:16px}
+.paint-tested{border-left:0;background:var(--bg);border-radius:6px;padding:12px}
+.paint-tested h4{margin:0}
+.paint-recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:0 12px;align-items:start}
+.paint-recipe .paint-names li>span:first-of-type,.paint-buys li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.paint-recipe textarea,.paint-new textarea{min-height:0;font-family:inherit;font-size:.95rem;text-transform:none;letter-spacing:0;font-weight:400}
+.paint-parts li{align-items:center}
+.paint-step{display:flex!important;align-items:center;gap:6px;flex:none}
+.paint-step b{min-width:68px;text-align:center;font-size:.85rem}
+.paint-step button,.paint-names .paint-step button{display:block;width:44px;min-height:44px;margin:0;padding:0;font:inherit;font-size:1.05rem;text-align:center;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.paint-step button[data-b-all]{width:58px;font-size:.9rem}
+.paint-step button:disabled{opacity:.4;cursor:default}
+.paint-fix{background:var(--bg);border-radius:6px;padding:10px 12px;margin:8px 0}
+.paint-fix p{margin:0 0 8px}
+.paint-buys{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}
+.paint-buys li{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding-top:12px}
+.paint-buys li>i{flex:none;width:40px;height:40px;border-radius:50%}
+.paint-buys b,.paint-buys .src{display:block}
+.paint-helps{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:.82rem}
+.paint-helps i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:5px;vertical-align:-2px}
+.paint-try{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px 28px;align-items:start}
+.paint-stage{position:sticky;top:60px;background:#c9ccd0;border-radius:6px;padding:8px}
+.paint-fig{display:block;width:100%;max-height:62vh}
+.paint-fig [data-fig-area]{cursor:pointer}
+.paint-fig .is-chosen{filter:drop-shadow(0 0 2px #fff)}
+.paint-areas{gap:2px}
+.paint-areas li{align-items:center}
+.paint-areas li>button:first-child{flex:1;margin:0;align-items:center}
+.paint-areas li>button:first-child[aria-pressed="true"]{border-color:var(--ink);background:var(--bg)}
+.paint-areas .lnk{width:auto;flex:none;margin:0;padding:0 10px;align-items:center;color:var(--brass)}
+.paint-swatches{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.paint-swatches button{width:40px;height:40px;padding:0;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.paint-swatches button[aria-pressed="true"]{outline:3px solid var(--ink);outline-offset:1px}
+.paint-any input{width:60px;height:44px;padding:4px}
+.paint-new{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}
+.paint-new .paint-wide,.paint-new button{grid-column:1/-1}
+.paint-new input{min-height:44px}
+.paint-new button{justify-self:start}
+.paint-progress{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.paint-progress i{display:block;height:100%;background:var(--brass)}
+.paint-next{margin:8px 0}
+.paint-steps{list-style:none;margin:0;padding:0}
+.paint-steps li{display:grid;grid-template-columns:minmax(0,1fr) auto 190px;gap:8px 16px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.paint-steps .src{display:block}
+.paint-steps .is-done .paint-s-name b{text-decoration:line-through;color:var(--muted)}
+.paint-steps .is-next .paint-s-name b{color:var(--brass)}
+.paint-dry{display:flex;align-items:center;gap:8px}
+.paint-dry select{width:auto;min-height:44px}
+.paint-dry .lnk{min-height:44px}
+.paint-dry b{font-variant-numeric:tabular-nums;font-size:1.15rem}
 @media (max-width:700px){
   .paint-card{grid-template-columns:minmax(0,1fr)}
   .paint-wheel{max-width:270px}
@@ -593,4 +658,11 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
   .paint-add .paint-btn{grid-column:1/-1}
   .paint-facts dl{grid-template-columns:1fr 1fr}
   .paint-picks{grid-template-columns:1fr 1fr}
+  .paint-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .paint-tabs button{padding:8px 4px;font-size:.9rem}
+  .paint-try{grid-template-columns:minmax(0,1fr)}
+  .paint-stage{position:static}
+  .paint-fig{max-height:46vh}
+  .paint-steps li{grid-template-columns:minmax(0,1fr) auto}
+  .paint-dry{grid-column:1/-1}
 }

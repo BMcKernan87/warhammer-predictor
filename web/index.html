@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warhammer Matchup Coach</title>
-<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Practise decisions, compare whole lists and review phase reminders for both systems. A color wheel suggests supporting colors for a main one, with matching Citadel and Pro Acryl paints and mixes from paints you own.">
+<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Practise decisions, compare whole lists and review phase reminders for both systems. A color wheel suggests supporting colors for a main one, with matching Citadel and Pro Acryl paints and mixes from paints you own, with saved recipes, color matching from a photo, a preview figure and painting checklists.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -724,7 +724,7 @@ fieldset.ot-pick{display:block}
 
 <section id="v-paint" hidden>
   <h2>Paint</h2>
-  <p class="note" style="margin-top:-4px">Pick the main color for your army. The wheel shows the colors that go with it, with matching Citadel and Pro Acryl paints. Tap a paint to see how to mix it from what you own.</p>
+  <p class="note" style="margin-top:-4px">Choose colors for your army, see how to mix them from paints you own, and keep track of what you paint.</p>
   <div id="paint-host"></div>
 </section>
 
@@ -2668,5 +2668,11 @@ boot().catch(e => { document.querySelector("main").innerHTML = `<p class="warn">
 </script>
 <script src="paint_mix.js"></script>
 <script src="paint_shelf.js"></script>
+<script src="paint_log.js"></script>
+<script src="paint_photo.js"></script>
+<script src="paint_recipes.js"></script>
+<script src="paint_buy.js"></script>
+<script src="paint_figure.js"></script>
+<script src="paint_batch.js"></script>
 <script src="paint.js"></script>
 <script src="nav_groups.js"></script>
