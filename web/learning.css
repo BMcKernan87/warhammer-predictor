@@ -589,8 +589,8 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 #paint-buy .card,.paint-batches .card,.paint-recipes .card{margin-top:12px}
 .paint-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}
 .paint-bar[role=group]{align-items:center}
-.paint-bar label{min-width:0;max-width:100%}
-.paint-bar select{min-height:44px;width:auto;max-width:100%}
+.paint-bar label:not(.paint-btn):not(.paint-any){flex:0 1 260px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.paint-bar select{min-height:44px;width:100%}
 .paint-names i,.paint-buys i,.paint-vs i{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
 .paint-file{display:inline-flex;align-items:center;height:44px;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400;position:relative;overflow:hidden}
 .paint-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
