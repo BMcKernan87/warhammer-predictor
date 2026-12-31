@@ -30,7 +30,29 @@
   };
   const BRANDS = ["Citadel", "Pro Acryl"];
   const paints = id => (PAINTS[id] || []).map(([name, code, hex, leans], n) => ({brand: BRANDS[n], name, code, hex, leans: leans || ""}));
-  const paintsHtml = id => `<ul class="paint-names">${paints(id).map(p => `<li><i style="background:${p.hex}"></i><div><span class="src">${p.brand}</span><b>${p.name}</b><span class="src">${p.code}${p.leans ? ` · a bit ${p.leans} than the wheel` : ""}</span></div></li>`).join("")}</ul>`;
+  // The paint below and above each main one: [shadow, highlight] for Citadel, then for Pro Acryl.
+  // The fourth value is the lean when a step is more than 25 degrees in hue from its main paint.
+  const STEPS = {
+    "yellow": [[["Averland Sunset", "Base", "#fbb81c"], ["Dorn Yellow", "Layer", "#fff55a"]], [["Warm Yellow", "072", "#ca8f0b"], ["Pale Yellow", "060", "#ccbc80"]]],
+    "yellow-orange": [[["Zamesi Desert", "Layer", "#d89d1b"], ["Yriel Yellow", "Layer", "#ffd900"]], [["Yellow Ochre", "038", "#9b6a1b"], ["Golden Yellow", "006", "#c8a509"]]],
+    "orange": [[["Jokaero Orange", "Base", "#ed3814"], ["Fire Dragon Bright", "Layer", "#f4874e"]], [["Burnt Orange", "037", "#6c1a13"], ["Warm Yellow", "072", "#ca8f0b", "yellower"]]],
+    "red-orange": [[["Mephiston Red", "Base", "#960c09"], ["Troll Slayer Orange", "Layer", "#f16c23"]], [["Burnt Red", "008", "#511111"], ["Orange", "007", "#c14b0f"]]],
+    "red": [[["Mephiston Red", "Base", "#960c09"], ["Wild Rider Red", "Layer", "#e82e1b"]], [["Burnt Red", "008", "#511111"], ["Orange Red", "S31", "#b31214"]]],
+    "red-violet": [[["Screamer Pink", "Base", "#7a0e44"], ["Emperor's Children", "Layer", "#b74073"]], [["Dark Magenta", "S10", "#530c10"], ["Pink", "071", "#bd6f7b"]]],
+    "violet": [[["Phoenician Purple", "Base", "#440052"], ["Genestealer Purple", "Layer", "#7658a5"]], [["Royal Purple", "S03", "#241132"], ["Faded Plum", "063", "#6f5d83"]]],
+    "blue-violet": [[["Kantor Blue", "Base", "#02134e"], ["Teclis Blue", "Layer", "#3877bf"]], [["Dark Blue", "034", "#0c0e19"], ["Faded Ultramarine", "013", "#355a94"]]],
+    "blue": [[["Night Lords Blue", "Base", "#002b5c"], ["Hoeth Blue", "Layer", "#4c78af"]], [["Blue", "005", "#0b317b"], ["Sky Blue", "012", "#1070a7"]]],
+    "blue-green": [[["Sotek Green", "Layer", "#0b6371", "bluer"], ["Baharroth Blue", "Layer", "#54bdca", "bluer"]], [["Dark Turquoise", "S34", "#0c4e64"], ["Bright Pale Green", "058", "#8aaa9a", "greener"]]],
+    "green": [[["Caliban Green", "Base", "#003d15"], ["Moot Green", "Layer", "#3daf44"]], [["Green", "004", "#08541b"], ["Bright Yellow Green", "039", "#668a12", "yellower"]]],
+    "yellow-green": [[["Elysian Green", "Layer", "#6b8c37"], ["Krieg Khaki", "Layer", "#bcbb7e"]], [["Yellow Green", "065", "#3f4717"], ["Pale Yellow", "060", "#ccbc80"]]]
+  };
+  const ROLES = ["Shadow", "Main", "Highlight"];
+  // Both brands' sets for a color, each from dark to light.
+  const sets = id => paints(id).map((main, n) => ({brand: main.brand, paints: [STEPS[id][n][0], null, STEPS[id][n][1]].map((p, i) =>
+    ({role: ROLES[i], ...(p ? {name: p[0], code: p[1], hex: p[2], leans: p[3] || ""} : {name: main.name, code: main.code, hex: main.hex, leans: main.leans})}))}));
+  const leanText = p => !p.leans ? "" : ` · a bit ${p.leans} than the ${p.role === "Main" ? "wheel" : "main paint"}`;
+  const paintsHtml = id => `<div class="paint-sets">${sets(id).map(s => `<div><h4>${s.brand}</h4><ul class="paint-names">${s.paints.map(p =>
+    `<li><i style="background:${p.hex}"></i><div><b>${p.name}</b><span class="src">${p.role} · ${p.code}${leanText(p)}</span></div></li>`).join("")}</ul></div>`).join("")}</div>`;
   const KEY = "wh-paint-main-v1", SCHEME_KEY = "wh-paint-scheme-v1", START = "red";
   // Steps round the wheel from the main color, one step being 30 degrees.
   const SCHEMES = [
@@ -99,7 +121,7 @@
     </div>
     <div class="card paint-facts"></div>
     <p class="note">This is the painter's wheel, built on red, yellow and blue. Its outer ring shows a highlight of each color and its inner ring a shadow. Shadows, highlights and muted tones are mixed on screen to show a direction. They are not paint recipes.</p>
-    <p class="note">Each paint is a close match by published color values, hue first, not by painted samples, so check it on a model or a swatch first. The Pro Acryl swatches look darker partly because of how they were recorded. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p>`;
+    <p class="note">Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl swatches look darker partly because of how they were recorded. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p>`;
   }
   function factsHtml(h) {
     const f = facts(h.id);
@@ -114,7 +136,7 @@
         <div><dt>Muted</dt><dd><i style="background:${f.muted}"></i>A little ${f.opposite.name.toLowerCase()} dulls it</dd></div>
         <div><dt>Screen code</dt><dd><code>${h.hex}</code></dd></div>
       </dl>
-      <h3>From shadow to highlight</h3>${strip(h.hex)}`;
+      <h3>From shadow to highlight, on screen</h3>${strip(h.hex)}`;
   }
   function render(host, id, scheme = "triangle") {
     const set = harmony(id, scheme); if (!set) return false;
@@ -147,7 +169,7 @@
       if (linked) host.querySelector(`.paint-picks [data-paint-pick="${id}"]`).focus(); // the link that was pressed is gone
     });
   }
-  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, triad, harmony, paints, shades, facts, lightness, render, init};
+  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, STEPS, sets, triad, harmony, paints, shades, facts, lightness, render, init};
   if (node) module.exports = api;
   else {
     root.WHPaint = api;

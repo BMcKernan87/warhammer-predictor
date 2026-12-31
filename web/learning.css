@@ -532,7 +532,7 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-schemes button{min-height:44px;padding:6px 14px;font:inherit;font-size:.9rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
 .paint-schemes button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .paint-facts{margin-top:12px}
-.paint-facts dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px 20px;margin:0 0 16px}
+.paint-facts dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 20px;margin:0 0 16px}
 .paint-facts dt{font-size:.78rem;color:var(--muted)}
 .paint-facts dd{margin:0}
 .paint-facts dd i{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-4px;margin-right:6px}
@@ -542,16 +542,19 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-shades span,.paint-shades code{display:block;font-size:.78rem}
 .paint-shades code{color:var(--muted)}
 .paint-chip span,.paint-chip b{display:block}
-.paint-names{list-style:none;margin:0;padding:0 12px 10px;display:grid;gap:8px}
-.paint-names li{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.paint-sets{padding:0 12px 12px;display:grid;gap:12px}
+.paint-sets>div{border-top:1px solid var(--line);padding-top:8px}
+.paint-sets h4{margin:0 0 6px;font-size:.85rem;font-weight:600;color:var(--muted)}
+.paint-names{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.paint-names li{display:flex;gap:8px}
 .paint-names i{flex:none;width:22px;height:22px;border-radius:50%;margin-top:2px}
 .paint-names b{line-height:1.25}
 @media (max-width:700px){
   .paint-card{grid-template-columns:minmax(0,1fr)}
   .paint-wheel{max-width:270px}
-  .paint-out{order:1;grid-template-columns:1fr 1fr}
-  .paint-main{grid-column:1/-1}
-  .paint-main .paint-names{grid-template-columns:1fr 1fr}
-  .paint-side{order:2}
+  .paint-out{grid-template-columns:minmax(0,1fr)}
+  .paint-sets{grid-template-columns:1fr 1fr}
+  .paint-tones{height:48px}
+  .paint-facts dl{grid-template-columns:1fr 1fr}
   .paint-picks{grid-template-columns:1fr 1fr}
 }
