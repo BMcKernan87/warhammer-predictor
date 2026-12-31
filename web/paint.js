@@ -158,7 +158,7 @@
     return `<div class="paint-mix" role="region" aria-labelledby="paint-mix-h">
       <div class="paint-mix-top"><h3 id="paint-mix-h" tabindex="-1">Make ${p.name}</h3><button type="button" class="lnk" data-paint-close>Close</button></div>
       <p class="paint-have">${own ? `<b>You already have it.</b> ${p.name} is in ${/^your/.test(own) ? own : "your " + own}.` : `Worked out from <a class="lnk" href="#paint" data-paint-shelf>my paints</a>. Bought this one? <button type="button" class="paint-btn" data-paint-bought="${esc(key)}">I own ${p.name} now</button>`}</p>
-      ${mix || wash ? `<div class="paint-ways">${mix}${wash}</div><p class="note">These are estimates worked out from color values, not tested mixes. Real paints vary in strength, so mix a small amount and let a swatch dry before you use it. Paint often dries a little darker.</p>` : own ? "" : "<p>Nothing you own is near this color yet. Add paints under My paints to see a mix.</p>"}
+      ${mix || wash ? `<div class="paint-ways">${mix}${wash}</div><p class="note">These are estimates worked out from color values, not tested mixes. Even published lists disagree on what color a paint is, often by as much as the step from close to near, so treat the rating as a guide. Real paints also vary in strength: mix a small amount and let a swatch dry before you use it. Paint often dries a little darker.</p>` : own ? "" : "<p>Nothing you own is near this color yet. Add paints under My paints to see a mix.</p>"}
     </div>`;
   }
   // Paints whose color is already known here, so adding one fills in its swatch.
@@ -170,19 +170,33 @@
     for (const [name, , hex] of Mix.CONTRAST) put("Citadel", name, hex, "wash");
     return out;
   }
+  const KIND = {wash: " · contrast or wash", metal: " · metallic, not used in mixes"};
   function shelfHtml(owned) {
     return `<div class="paint-own" role="group" aria-label="Sets I own"><span class="src">Sets I own</span>${Mix.OWN.map(o => `<button type="button" class="paint-btn" data-paint-own="${o.id}" aria-pressed="${owned.sets.includes(o.id)}">${o.name}</button>`).join("")}</div>
-      ${owned.added.length ? `<ul class="paint-names paint-added">${owned.added.map(p => `<li><i style="background:${p.hex}"></i><span><b>${esc(p.name)}</b><span class="src">${esc(p.brand)}${p.kind === "wash" ? " · contrast or wash" : ""}</span></span><button type="button" class="lnk" data-paint-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>` : '<p class="src">No single paints added yet.</p>'}`;
+      ${owned.added.length ? `<ul class="paint-names paint-added">${owned.added.map(p => `<li><i style="background:${p.hex}"></i><span><b>${esc(p.name)}</b><span class="src">${esc(p.brand)}${KIND[p.kind] || ""}</span></span><button type="button" class="lnk" data-paint-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>` : '<p class="src">No single paints added yet.</p>'}`;
   }
-  const formHtml = () => `<form class="paint-add" autocomplete="off">
-      <label for="paint-brand">Brand<input id="paint-brand" list="paint-brands" maxlength="40" required placeholder="Any brand"></label>
-      <label for="paint-name">Paint name<input id="paint-name" list="paint-known" maxlength="60" required></label>
-      <label for="paint-kind">Type<select id="paint-kind"><option value="paint">Regular paint</option><option value="wash">Contrast, speed paint or wash</option></select></label>
+  // The search list (web/paint_catalog.json) is only fetched once someone uses the search box.
+  const plain = s => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "");
+  const SHOWN = 25;
+  function search(list, query) {
+    const words = plain(query).split(/\s+/).filter(Boolean); if (!words.length) return [];
+    const rank = p => { const n = plain(p.name), q = words.join(" "); return n === q || plain(p.number || "") === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3; };
+    return list.filter(p => { p.find ||= plain(`${p.brand} ${p.name} ${p.number || ""}`); return words.every(w => p.find.includes(w)); })
+      .map(p => [rank(p), p]).sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].brand.localeCompare(b[1].brand)).map(x => x[1]);
+  }
+  const foundHtml = (found, owned) => found.slice(0, SHOWN).map(p => `<li tabindex="-1" data-paint-found="${Shelf.idOf(p.brand, p.name)}"><i style="background:${p.hex}"></i><span><b>${esc(p.name)}</b><span class="src">${esc(p.brand)}${p.number ? " · " + esc(p.number) : ""}${KIND[p.kind] || ""}</span></span>${Mix.ownedIn(p.brand, p.name, owned) ? '<span class="src">You own this</span>' : `<button type="button" class="paint-btn" data-paint-add="${Shelf.idOf(p.brand, p.name)}" aria-label="Add ${esc(p.name)}, ${esc(p.brand)}">Add</button>`}</li>`).join("");
+  const formHtml = () => `<label for="paint-find">Search over 8,000 paints<input type="search" id="paint-find" maxlength="60" autocomplete="off" placeholder="Name or number, any brand"></label>
+    <p class="src" id="paint-find-msg" role="status"></p><ul class="paint-names paint-added paint-found"></ul>
+    <details class="paint-hand"><summary>Not in the list? Add it by hand</summary><form class="paint-add" autocomplete="off">
+      <label for="paint-brand">Brand<input id="paint-brand" list="paint-brands" maxlength="60" required placeholder="Any brand"></label>
+      <label for="paint-name">Paint name<input id="paint-name" list="paint-known" maxlength="80" required></label>
+      <label for="paint-kind">Type<select id="paint-kind"><option value="paint">Regular paint</option><option value="wash">Contrast, speed paint or wash</option><option value="metal">Metallic</option></select></label>
       <label for="paint-hex">Color code<span class="paint-color"><input type="color" id="paint-color" aria-label="Pick the color" value="#808080"><input id="paint-hex" maxlength="7" required placeholder="#1f5fb0" spellcheck="false"></span></label>
       <button type="submit" class="paint-btn">Add paint</button>
       <datalist id="paint-brands">${BRAND_HINTS.map(b => `<option value="${b}">`).join("")}</datalist><datalist id="paint-known"></datalist>
     </form>
-    <p class="note" id="paint-add-msg" role="status">Color fills in by itself for the Citadel and Pro Acryl paints this page knows. For any other paint, pick the color to match the bottle, or paste the code from the maker's page. The closer the color, the better the mixes.</p>`;
+    <p class="note" id="paint-add-msg" role="status">Pick the color to match the bottle, or paste the code from the maker's page. The closer the color, the better the mixes.</p></details>
+    <p class="src">Colors in the search come from the open <a class="lnk" href="https://github.com/Arcturus5404/miniature-paints" target="_blank" rel="noopener">miniature-paints</a> list by Rick Fleuren. Sprays, primers, mediums, lacquers and enamels are left out.</p>`;
   function render(host, id, scheme = "triangle", owned = everything) {
     const set = harmony(id, scheme); if (!set) return false;
     if (!host.querySelector(".paint-card")) host.innerHTML = html();
@@ -222,7 +236,24 @@
     shelf.onChange(update);
     if (root.claude?.use) { const use = n => Promise.resolve().then(() => root.claude.use(n)).catch(() => null); shelf.connect(use("db"), use("user")); }
     const typed = () => catalog.get(Shelf.idOf($("#paint-brand").value, $("#paint-name").value));
+    // Paints this page already has win over the list, so a paint has one color everywhere.
+    let loading = null;
+    const loadList = () => loading ||= Promise.resolve().then(() => root.fetch("paint_catalog.json")).then(r => { if (r.ok === false) throw Error("HTTP " + r.status); return r.json(); }).then(d => {
+      for (const [name, number, hex, at] of d.paints) { const [brand, kind] = d.ranges[at], key = Shelf.idOf(brand, name), old = catalog.get(key); if (old) old.number ||= number; else catalog.set(key, {brand, name, number, hex, kind}); }
+      return true;
+    }).catch(() => { loading = null; return false; });
+    const showFound = async () => {
+      const box = $("#paint-find"), msg = $("#paint-find-msg"), out = $(".paint-found");
+      if (box.value.trim().length < 2) { msg.textContent = ""; out.innerHTML = ""; return; }
+      if (!loading) msg.textContent = "Loading the paint list…";
+      const ok = await loadList(), found = search([...catalog.values()], box.value);
+      if (box.value.trim().length < 2) return;
+      msg.textContent = (ok ? "" : "The full list could not be loaded, so only the page's own paints are searched. ") + (!found.length ? "No paint found. Try fewer words, or add it by hand below." : found.length > SHOWN ? `Showing ${SHOWN} of ${found.length}. Type more to narrow it.` : `${found.length} found.`);
+      out.innerHTML = foundHtml(found, shelf.owned());
+    };
+    host.addEventListener("focusin", e => { if (e.target.id === "paint-find") loadList(); });
     host.addEventListener("input", e => {
+      if (e.target.id === "paint-find") return void showFound();
       const hex = $("#paint-hex"), pick = $("#paint-color");
       if (e.target === pick) hex.value = pick.value;
       else if (e.target === hex) { const v = hex.value.trim().replace(/^#?/, "#"); if (/^#[0-9a-f]{6}$/i.test(v)) pick.value = v.toLowerCase(); }
@@ -240,12 +271,19 @@
       update(); say(`Added ${row.name}. The mixes now use it.`); $("#paint-name").value = $("#paint-hex").value = ""; $("#paint-name").focus();
     });
     host.addEventListener("click", e => {
-      const m = e.target.closest?.("[data-paint-mix],[data-paint-own],[data-paint-close],[data-paint-remove],[data-paint-bought],[data-paint-shelf]");
+      const m = e.target.closest?.("[data-paint-mix],[data-paint-own],[data-paint-close],[data-paint-remove],[data-paint-bought],[data-paint-add],[data-paint-shelf]");
       if (m) {
         const d = m.dataset;
         if (d.paintShelf !== undefined) { e.preventDefault(); $("#paint-shelf").scrollIntoView?.({block: "start"}); $("#paint-shelf h3").focus({preventScroll: true}); }
         else if (d.paintOwn) { shelf.toggle(d.paintOwn); update(); $(`[data-paint-own="${d.paintOwn}"]`).focus({preventScroll: true}); }
-        else if (d.paintRemove) { shelf.remove(d.paintRemove); update(); $("#paint-shelf h3").focus({preventScroll: true}); }
+        else if (d.paintAdd) {
+          const p = catalog.get(d.paintAdd), row = shelf.add(p);
+          if (!row) { $("#paint-find-msg").textContent = `The shelf holds ${Shelf.MAX} added paints. Remove one first.`; return; }
+          update(); $(".paint-found").innerHTML = foundHtml(search([...catalog.values()], $("#paint-find").value), shelf.owned());
+          $("#paint-find-msg").textContent = `Added ${row.name}. ${row.kind === "metal" ? "Metallics are kept on the shelf but not used in mixes." : "The mixes now use it."}`;
+          $(`[data-paint-found="${d.paintAdd}"]`)?.focus({preventScroll: true});
+        }
+        else if (d.paintRemove) { shelf.remove(d.paintRemove); update(); showFound(); $("#paint-shelf h3").focus({preventScroll: true}); }
         else if (d.paintBought) {
           const [hue, brand, role] = d.paintBought.split("|"), p = sets(hue).find(x => x.brand === brand).paints.find(x => x.role === role);
           shelf.add({brand, name: p.name, hex: p.hex}); update(); $("#paint-mix-h").focus({preventScroll: true});
@@ -262,7 +300,7 @@
       if (linked) host.querySelector(`.paint-picks [data-paint-pick="${id}"]`).focus(); // the link that was pressed is gone
     });
   }
-  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, STEPS, sets, triad, harmony, paints, mixHtml, shades, facts, lightness, render, init};
+  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, STEPS, sets, triad, harmony, paints, mixHtml, search, shades, facts, lightness, render, init};
   if (node) module.exports = api;
   else {
     root.WHPaint = api;

@@ -165,14 +165,44 @@ test("the shelf cleans, saves, removes and merges between devices", async () => 
 
 test("the page: add any brand, buy a suggestion, remove it", async () => {
   const p = await open({hash: "#paint"}), type = (id, v) => { p.q(id).value = v; p.q(id).dispatchEvent(new p.w.Event("input", {bubbles: true})); }, send = () => p.q(".paint-add").dispatchEvent(new p.w.Event("submit", {bubbles: true, cancelable: true}));
+  assert.match(p.q(".paint-shelf").textContent, /Rick Fleuren/);
   type("#paint-brand", "citadel"); type("#paint-name", "Mephiston Red"); assert.equal(p.q("#paint-hex").value, "#960c09"); assert.ok(p.d.querySelectorAll("#paint-known option").length > 80);
   type("#paint-brand", "Pro Acryl"); type("#paint-name", "Orange"); send(); assert.match(p.q("#paint-add-msg").textContent, /already in your Pro Acryl Base Set/);
   type("#paint-brand", "My <b>Brand</b>"); type("#paint-name", "Hot & Red"); type("#paint-hex", "nope"); send(); assert.match(p.q("#paint-add-msg").textContent, /six-digit/);
   p.q('[data-paint-mix="red|Citadel|Highlight"]').click(); type("#paint-hex", "e82e1b"); send();
-  assert.equal(p.q(".paint-added b").textContent, "Hot & Red"); assert.equal(p.q(".paint-added .src").textContent, "My <b>Brand</b>");
+  assert.equal(p.q(".paint-stock .paint-added b").textContent, "Hot & Red"); assert.equal(p.q(".paint-stock .paint-added .src").textContent, "My <b>Brand</b>");
   assert.match(p.q(".paint-mix").textContent, /Use what you have.*Hot & Red/s, "the open mix updates");
-  p.q("[data-paint-bought]").click(); assert.match(p.q(".paint-mix").textContent, /You already have it.*your added paints/s); assert.equal(p.d.querySelectorAll(".paint-added li").length, 2);
+  p.q("[data-paint-bought]").click(); assert.match(p.q(".paint-mix").textContent, /You already have it.*your added paints/s); assert.equal(p.d.querySelectorAll(".paint-stock .paint-added li").length, 2);
   assert.match(p.q('[data-paint-mix="red|Citadel|Highlight"]').textContent, /you own this/);
-  p.d.querySelectorAll("[data-paint-remove]").forEach(() => p.q("[data-paint-remove]").click()); assert.equal(p.q(".paint-added"), null);
+  p.d.querySelectorAll("[data-paint-remove]").forEach(() => p.q("[data-paint-remove]").click()); assert.equal(p.q(".paint-stock .paint-added"), null);
   assert.deepEqual(p.errors, []);
+});
+
+const CAT = JSON.parse(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../web/paint_catalog.json"), "utf8"));
+test("the paint list is clean and carries its license", () => {
+  assert.match(CAT.license, /MIT License[\s\S]*Rick Fleuren/); assert.ok(CAT.paints.length > 8000);
+  const ids = new Set(), kind = {};
+  for (const [name, number, hex, at] of CAT.paints) { const [brand, k] = CAT.ranges[at], row = S.clean({brand, name, hex, kind: k});
+    assert.ok(row && row.brand === brand && row.name === name && row.kind === k && typeof number === "string", brand + " " + name); ids.add(row.id); kind[brand + "|" + name] = k; }
+  assert.ok(CAT.paints.length - ids.size < 40, `${CAT.paints.length - ids.size} ids are shared`);
+  assert.equal(kind["Citadel|Leadbelcher"], "metal"); assert.equal(kind["Citadel|Mephiston Red"], "paint"); assert.equal(kind["Citadel Shade|Agrax Earthshade"], "wash");
+  assert.equal(kind["Vallejo Game Air|Bronze Flesh Tone"], "paint"); assert.equal(kind["Golden Fluid|Green Gold"], "paint"); assert.equal(kind["Pro Acryl|Beige Red"], "paint");
+  assert.ok(!CAT.paints.some(p => /primer|varnish/i.test(p[0]) || /^null$/i.test(p[1])));
+});
+
+test("metallics stay out of mixes", () => {
+  const gold = {brand: "X", name: "Gold", hex: "#0f702a", kind: "metal"};
+  assert.equal(M.recipe("#0f702a", {sets: [], added: [gold]}), null); assert.equal(M.contrast("#0f702a", {sets: [], added: [gold]}), null);
+});
+
+test("the page: search every brand and add from the results", async () => {
+  const p = await open({hash: "#paint"}), find = async v => { p.q("#paint-find").value = v; p.q("#paint-find").dispatchEvent(new p.w.Event("input", {bubbles: true})); await p.wait(50); }, first = () => p.q(".paint-found li").textContent;
+  await find("averland"); assert.match(first(), /Averland Sunset.*Citadel/);
+  const [name, number, , at] = CAT.paints.find((x) => CAT.ranges[x[3]][0] === "Vallejo Model Color" && CAT.ranges[x[3]][1] === "paint"), brand = CAT.ranges[at][0];
+  await find(number + " model color"); assert.ok(p.q(".paint-found").textContent.includes(name));
+  await find("leadbelcher"); p.q("[data-paint-add]").click(); assert.match(p.q("#paint-find-msg").textContent, /not used in mixes/); assert.match(first(), /You own this/); assert.match(p.q(".paint-stock").textContent, /Leadbelcher/);
+  await find("bold pyrrole red"); assert.match(first(), /You own this/, "a paint in an owned set is marked");
+  await find("zzzz"); assert.match(p.q("#paint-find-msg").textContent, /No paint found/);
+  await find("red"); assert.match(p.q("#paint-find-msg").textContent, /Showing 25 of/); await find(""); assert.equal(p.q(".paint-found").innerHTML, "");
+  assert.ok(brand); assert.deepEqual(p.errors, []);
 });
