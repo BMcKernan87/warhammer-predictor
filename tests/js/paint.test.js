@@ -39,6 +39,25 @@ test("every color has a Citadel and a Pro Acryl paint, and one that is off in hu
   const names = Object.values(P.PAINTS).flat().map(p => p[0]); assert.equal(new Set(names).size, 24);
 });
 
+test("each brand's set runs from dark to light, and a step that shifts in hue says so", () => {
+  assert.deepEqual(Object.keys(P.STEPS), P.HUES.map(h => h.id));
+  const seen = {};
+  for (const h of P.HUES) for (const s of P.sets(h.id)) {
+    const at = `${h.id}, ${s.brand}`, [dark, main, light] = s.paints;
+    assert.deepEqual(s.paints.map(p => p.role), ["Shadow", "Main", "Highlight"]);
+    assert.ok(P.lightness(dark.hex) < P.lightness(main.hex) && P.lightness(main.hex) < P.lightness(light.hex), at);
+    for (const p of s.paints) {
+      assert.match(p.code, s.brand === "Citadel" ? /^(Base|Layer)$/ : /^(\d{3}|S\d\d)$/, at);
+      // The same paint has the same number and swatch wherever it appears.
+      const k = s.brand + p.name, v = p.code + p.hex; assert.equal(seen[k] ??= v, v, k);
+    }
+    for (const p of [dark, light]) {
+      const off = ((hue(p.hex) - hue(main.hex) + 540) % 360) - 180;
+      assert.equal(!!p.leans, Math.abs(off) > 25, `${at}: ${p.name} is ${off.toFixed(1)} degrees off`);
+    }
+  }
+});
+
 test("schemes and facts follow the traditional wheel", () => {
   const set = (id, scheme) => P.harmony(id, scheme).map(h => h.id);
   assert.deepEqual(P.SCHEMES.map(s => s.id), ["triangle", "opposite", "split", "neighbors", "square"]);
@@ -61,7 +80,7 @@ test("the page: pick by button or wheel, and the choice is remembered", async ()
   p.q('button[data-paint-pick="green"]').click();
   assert.deepEqual(names(), ["Green", "Orange", "Violet"]);
   assert.deepEqual([...p.d.querySelectorAll('.paint-picks [aria-pressed="true"]')].map(b => b.dataset.paintPick), ["green"]);
-  assert.deepEqual([...p.d.querySelectorAll(".paint-main .paint-names b")].map(b => b.textContent), ["Warpstone Glow", "Bright Green"]);
+  assert.deepEqual([...p.d.querySelectorAll(".paint-main .paint-names b")].map(b => b.textContent), ["Caliban Green", "Warpstone Glow", "Moot Green", "Green", "Bright Green", "Bright Yellow Green"]);
   assert.equal(p.q(".paint-tri").getAttribute("points").split(" ").length, 6);
   p.q('path[data-paint-pick="blue"]').dispatchEvent(new p.w.MouseEvent("click", {bubbles: true}));
   assert.deepEqual(names(), ["Blue", "Yellow", "Red"]);
