@@ -1,6 +1,6 @@
 /* Navigation by activity (phase 2 R5, review item 14; one menu since 2026-12-25).
  * Six links lead: Today, My armies, Prepare, Table, Practice and Review. More holds
- * Tactics, List creator, Research and Evidence. Sections that belong together share a
+ * Tactics, List creator, Paint, Research and Evidence. Sections that belong together share a
  * row of links under the menu (SUB), and every old # link keeps working.
  * Also adds the version line (app build and rules export dates) to the bar and
  * the #table tabletop view (web/tabletop.js). Exposes WHNav. */
@@ -15,7 +15,7 @@
   const INNER = [["matchup", "Matchup plan", "prepare", "prepare"]];
   const TABLE = ["table", "Table"];
   // What More shows, and the row of sections under each link. The first hash of a row is where its link leads.
-  const MORE = {tactics: "Tactics", lists: "List creator", scouting: "Research", method: "Evidence"};
+  const MORE = {tactics: "Tactics", lists: "List creator", paint: "Paint", scouting: "Research", method: "Evidence"};
   const SUB = {
     prepare: [["prepare", "Opponents"], ["predict", "Lists and analysis"], ["matchup", "Plan"]],
     table: [["table", "At the table"], ["reminders", "Reminders"]],

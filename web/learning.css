@@ -512,3 +512,27 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .pip-brief>div{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:2px 12px;padding:8px 0}.pip-brief>div+div{border-top:1px solid var(--line)}
 .pip-brief dt{font-weight:700}.pip-brief dd{margin:0}
 @media(max-width:700px){.pip-brief>div{grid-template-columns:minmax(0,1fr)}#pip-start>.pip-heading{margin:4px 0}#pip-start>.pip-heading h2{display:none}#pip-stage{margin-top:4px}}
+
+/* Paint: the color triangle (web/paint.js) */
+.paint-card{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:16px 28px;align-items:center}
+.paint-wheel{display:block;width:100%;max-width:320px;margin:auto}
+.paint-wheel path{cursor:pointer;stroke:var(--panel);stroke-width:2}
+.paint-tri{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round;pointer-events:none}
+.paint-dots circle{stroke:var(--ink);stroke-width:3;pointer-events:none}
+.paint-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.paint-picks button{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;font:inherit;font-size:.9rem;text-align:left;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.paint-picks button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:600}
+.paint-picks i{flex:none;width:22px;height:22px;border-radius:50%}
+.paint-out{grid-column:1/-1;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.paint-chip{border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.paint-chip>i{display:block;height:72px}
+.paint-chip>div{padding:8px 12px}
+.paint-chip span,.paint-chip b{display:block}
+@media (max-width:700px){
+  .paint-card{grid-template-columns:minmax(0,1fr)}
+  .paint-wheel{max-width:270px}
+  .paint-out{order:1;grid-template-columns:1fr 1fr}
+  .paint-main{grid-column:1/-1}
+  .paint-side{order:2}
+  .paint-picks{grid-template-columns:1fr 1fr}
+}

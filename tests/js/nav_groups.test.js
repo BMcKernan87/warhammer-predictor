@@ -54,5 +54,5 @@ test("More closes on a section, Close, a tap outside or Escape; the nav no longe
 test("every section of the page is one or two taps from the menu", () => {
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../../web/index.html"), "utf8");
   const views = [...html.matchAll(/<a href="#(\w+)" data-view=/g)].map(m => m[1]), reach = new Set([...Object.keys(N.MORE), ...Object.values(N.SUB).flat().map(([h]) => h)]);
-  assert.equal(views.length, 11); assert.deepEqual(views.filter(v => !reach.has(v)), []);
+  assert.equal(views.length, 12); assert.deepEqual(views.filter(v => !reach.has(v)), []);
 });

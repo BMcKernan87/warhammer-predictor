@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Warhammer Matchup Coach</title>
-<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Practise decisions, compare whole lists and review phase reminders for both systems.">
+<meta name="claude:search" content="A Warhammer 40,000 and Age of Sigmar matchup coach: compare two army lists, see win forecasts from tournament data, dice maths and tactical planning. Practise decisions, compare whole lists and review phase reminders for both systems. A color wheel suggests two supporting paint colors for a main one.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -399,6 +399,7 @@ fieldset.ot-pick{display:block}
   <a href="#tactics" data-view="tactics">Tactics</a>
   <a href="#reminders" data-view="reminders">Reminders</a>
   <a href="#lists" data-view="lists">List creator</a>
+  <a href="#paint" data-view="paint">Paint</a>
   <a href="#factions" data-view="factions">Factions</a>
   <a href="#detachments" data-view="detachments">Detachments</a>
   <a href="#units" data-view="units">Unit review</a>
@@ -719,6 +720,12 @@ fieldset.ot-pick{display:block}
   <h2>List creator</h2>
   <p class="note" style="margin-top:-4px">Builds a list around an uncommon interaction in the army's rules: a rule that names another unit, a rule for a rare keyword, a keyword hand-off, a Leader gift or a critical-hit engine. It aims for lists that are fun to play and fun to play against, not for win rate. Uncommon means rarely seen in event lists. A deep dive goes through every detachment, battle formation and Army of Renown and builds a list for each on its own.</p>
   <div id="lc-host"></div>
+</section>
+
+<section id="v-paint" hidden>
+  <h2>Paint</h2>
+  <p class="note" style="margin-top:-4px">Pick the main color for your army. The triangle points to the two supporting colors that go with it.</p>
+  <div id="paint-host"></div>
 </section>
 
 <section id="v-factions" hidden>
@@ -1468,7 +1475,7 @@ function renderMethod() {
 }
 function route() {
   const v = (location.hash || "#predict").slice(1);
-  const view = ["predict", "tactics", "reminders", "lists", "units", "scouting", "factions", "detachments", "games", "ledger", "method"].includes(v) ? v : "predict";
+  const view = ["predict", "tactics", "reminders", "lists", "units", "scouting", "factions", "detachments", "games", "ledger", "method", "paint"].includes(v) ? v : "predict";
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "v-" + view);
   if(typeof WHLearning!=="undefined") WHLearning.route(view);
   if (view === "games" && typeof WHReplayTools !== "undefined") WHReplayTools.ahead();
@@ -2659,4 +2666,5 @@ function initListCreator() {
 window.addEventListener("hashchange", route);
 boot().catch(e => { document.querySelector("main").innerHTML = `<p class="warn">The page data failed to load (${esc(e.message)}). Reload the page; if it persists, ask Claude to republish it.</p>`; });
 </script>
+<script src="paint.js"></script>
 <script src="nav_groups.js"></script>
