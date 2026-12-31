@@ -6,6 +6,9 @@
 (function (root) {
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
+  const Mix = node ? require("./paint_mix.js") : root.WHPaintMix, Shelf = node ? require("./paint_shelf.js") : root.WHPaintShelf;
+  const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+  const everything = {sets: Mix.OWN.map(o => o.id), added: []};
   // Clockwise from the top of the wheel, in painter's order.
   const HUES = [
     ["yellow", "Yellow", "#f5d327"], ["yellow-orange", "Yellow-orange", "#f2a71e"], ["orange", "Orange", "#ec7a1c"],
@@ -29,7 +32,7 @@
     "yellow-green": [["Ogryn Camo", "Layer", "#96a648"], ["Bright Yellow Green", "039", "#668a12"]]
   };
   const BRANDS = ["Citadel", "Pro Acryl"];
-  const paints = id => (PAINTS[id] || []).map(([name, code, hex, leans], n) => ({brand: BRANDS[n], name, code, hex, leans: leans || ""}));
+  const paints = id => (PAINTS[id] || []).map(([name, code, hex, leans], n) => ({brand: BRANDS[n], name, code, hex: n ? Mix.lift(hex) : hex, leans: leans || ""}));
   // The paint below and above each main one: [shadow, highlight] for Citadel, then for Pro Acryl.
   // The fourth value is the lean when a step is more than 25 degrees in hue from its main paint.
   const STEPS = {
@@ -49,10 +52,10 @@
   const ROLES = ["Shadow", "Main", "Highlight"];
   // Both brands' sets for a color, each from dark to light.
   const sets = id => paints(id).map((main, n) => ({brand: main.brand, paints: [STEPS[id][n][0], null, STEPS[id][n][1]].map((p, i) =>
-    ({role: ROLES[i], ...(p ? {name: p[0], code: p[1], hex: p[2], leans: p[3] || ""} : {name: main.name, code: main.code, hex: main.hex, leans: main.leans})}))}));
+    ({role: ROLES[i], ...(p ? {name: p[0], code: p[1], hex: n ? Mix.lift(p[2]) : p[2], leans: p[3] || ""} : {name: main.name, code: main.code, hex: main.hex, leans: main.leans})}))}));
   const leanText = p => !p.leans ? "" : ` · a bit ${p.leans} than the ${p.role === "Main" ? "wheel" : "main paint"}`;
-  const paintsHtml = id => `<div class="paint-sets">${sets(id).map(s => `<div><h4>${s.brand}</h4><ul class="paint-names">${s.paints.map(p =>
-    `<li><i style="background:${p.hex}"></i><div><b>${p.name}</b><span class="src">${p.role} · ${p.code}${leanText(p)}</span></div></li>`).join("")}</ul></div>`).join("")}</div>`;
+  const paintsHtml = (id, owned) => `<div class="paint-sets">${sets(id).map(s => `<div><h4>${s.brand}</h4><ul class="paint-names">${s.paints.map(p =>
+    `<li><button type="button" data-paint-mix="${id}|${s.brand}|${p.role}" aria-expanded="false"><i style="background:${p.hex}"></i><span><b>${p.name}</b><span class="src">${p.role} · ${p.code}${leanText(p)}${Mix.ownedIn(s.brand, p.name, owned) ? " · you own this" : ""}</span></span></button></li>`).join("")}</ul></div>`).join("")}</div>`;
   const KEY = "wh-paint-main-v1", SCHEME_KEY = "wh-paint-scheme-v1", START = "red";
   // Steps round the wheel from the main color, one step being 30 degrees.
   const SCHEMES = [
@@ -119,9 +122,10 @@
       </div>
       <div class="paint-out" aria-live="polite"></div>
     </div>
+    <div class="card paint-shelf" id="paint-shelf"><h3 tabindex="-1">My paints</h3><p class="note paint-shelf-note">Mixes use only what is here, and update as you add paints.</p><div class="paint-stock"></div><h4>Add a paint</h4>${formHtml()}<p class="src paint-saved"></p></div>
     <div class="card paint-facts"></div>
     <p class="note">This is the painter's wheel, built on red, yellow and blue. Its outer ring shows a highlight of each color and its inner ring a shadow. Shadows, highlights and muted tones are mixed on screen to show a direction. They are not paint recipes.</p>
-    <p class="note">Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl swatches look darker partly because of how they were recorded. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p>`;
+    <p class="note">Tap any paint to see how to get near it with paints you own. Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl color chart was recorded dark, with its white showing as grey, so its swatches are brightened here to match. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p>`;
   }
   function factsHtml(h) {
     const f = facts(h.id);
@@ -138,7 +142,48 @@
       </dl>
       <h3>From shadow to highlight, on screen</h3>${strip(h.hex)}`;
   }
-  function render(host, id, scheme = "triangle") {
+  // Mixing: how to get near one suggested paint with the sets marked as owned.
+  const parts = n => n + (n === 1 ? " part" : " parts");
+  const cameOut = r => r.drift.length ? `The estimate comes out ${r.drift.join(" and ")}.` : "";
+  function mixHtml(key, owned = everything) {
+    const [id, brand, role] = key.split("|"), p = PAINTS[id] && sets(id).find(s => s.brand === brand)?.paints.find(x => x.role === role); if (!p) return "";
+    const own = Mix.ownedIn(brand, p.name, owned), r = own ? null : Mix.recipe(p.hex, owned), c = Mix.contrast(p.hex, owned);
+    const swatches = (back, label) => `<div class="paint-vs"><div><i style="background:${p.hex}"></i><span class="src">${p.name}</span></div><div><i style="background:${back}"></i><span class="src">${label}</span></div></div>`;
+    const mix = !r ? "" : `<div><h4>${r.parts.length > 1 ? "Mix it" : "Use what you have"} · ${r.match.toLowerCase()}</h4>${swatches(r.hex, "Estimated result")}
+        <ul class="paint-names">${r.parts.map(x => `<li><i style="background:${x.hex}"></i><span><b>${r.parts.length > 1 ? parts(x.parts) + " " : ""}${esc(x.name)}</b><span class="src">${esc(x.from)}</span></span></li>`).join("")}</ul>
+        <p class="note">${r.parts.length > 1 ? `Start with the ${esc(r.parts[0].name)} and add the rest a little at a time.` : "Use it straight from the bottle."} ${cameOut(r)}</p></div>`;
+    const wash = !c ? "" : `<div><h4>Or use one coat · ${c.match.toLowerCase()}</h4>${swatches(`linear-gradient(90deg,${c.pool},${c.hex})`, "Recesses to raised areas")}
+        <ul class="paint-names"><li><i style="background:${c.hex}"></i><span><b>${esc(c.name)}</b><span class="src">${esc(c.from)}</span></span></li></ul>
+        <p class="note">One coat over a white undercoat. It pools darker in the recesses, so it won't dry to one flat color. ${cameOut(c)}</p></div>`;
+    return `<div class="paint-mix" role="region" aria-labelledby="paint-mix-h">
+      <div class="paint-mix-top"><h3 id="paint-mix-h" tabindex="-1">Make ${p.name}</h3><button type="button" class="lnk" data-paint-close>Close</button></div>
+      <p class="paint-have">${own ? `<b>You already have it.</b> ${p.name} is in ${/^your/.test(own) ? own : "your " + own}.` : `Worked out from <a class="lnk" href="#paint" data-paint-shelf>my paints</a>. Bought this one? <button type="button" class="paint-btn" data-paint-bought="${esc(key)}">I own ${p.name} now</button>`}</p>
+      ${mix || wash ? `<div class="paint-ways">${mix}${wash}</div><p class="note">These are estimates worked out from color values, not tested mixes. Real paints vary in strength, so mix a small amount and let a swatch dry before you use it. Paint often dries a little darker.</p>` : own ? "" : "<p>Nothing you own is near this color yet. Add paints under My paints to see a mix.</p>"}
+    </div>`;
+  }
+  // Paints whose color is already known here, so adding one fills in its swatch.
+  const BRAND_HINTS = ["Citadel", "Pro Acryl", "Vallejo", "Army Painter", "AK Interactive", "Two Thin Coats", "Scale75", "Reaper", "P3", "Kimera"];
+  function known() {
+    const out = new Map(), put = (brand, name, hex, kind = "paint") => { const id = Shelf.idOf(brand, name); if (!out.has(id)) out.set(id, {brand, name, hex, kind}); };
+    for (const h of HUES) for (const s of sets(h.id)) for (const p of s.paints) put(s.brand, p.name, p.hex);
+    for (const s of Mix.SETS) for (const [name, hex] of s.paints) put("Pro Acryl", name, Mix.lift(hex));
+    for (const [name, , hex] of Mix.CONTRAST) put("Citadel", name, hex, "wash");
+    return out;
+  }
+  function shelfHtml(owned) {
+    return `<div class="paint-own" role="group" aria-label="Sets I own"><span class="src">Sets I own</span>${Mix.OWN.map(o => `<button type="button" class="paint-btn" data-paint-own="${o.id}" aria-pressed="${owned.sets.includes(o.id)}">${o.name}</button>`).join("")}</div>
+      ${owned.added.length ? `<ul class="paint-names paint-added">${owned.added.map(p => `<li><i style="background:${p.hex}"></i><span><b>${esc(p.name)}</b><span class="src">${esc(p.brand)}${p.kind === "wash" ? " · contrast or wash" : ""}</span></span><button type="button" class="lnk" data-paint-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>` : '<p class="src">No single paints added yet.</p>'}`;
+  }
+  const formHtml = () => `<form class="paint-add" autocomplete="off">
+      <label for="paint-brand">Brand<input id="paint-brand" list="paint-brands" maxlength="40" required placeholder="Any brand"></label>
+      <label for="paint-name">Paint name<input id="paint-name" list="paint-known" maxlength="60" required></label>
+      <label for="paint-kind">Type<select id="paint-kind"><option value="paint">Regular paint</option><option value="wash">Contrast, speed paint or wash</option></select></label>
+      <label for="paint-hex">Color code<span class="paint-color"><input type="color" id="paint-color" aria-label="Pick the color" value="#808080"><input id="paint-hex" maxlength="7" required placeholder="#1f5fb0" spellcheck="false"></span></label>
+      <button type="submit" class="paint-btn">Add paint</button>
+      <datalist id="paint-brands">${BRAND_HINTS.map(b => `<option value="${b}">`).join("")}</datalist><datalist id="paint-known"></datalist>
+    </form>
+    <p class="note" id="paint-add-msg" role="status">Color fills in by itself for the Citadel and Pro Acryl paints this page knows. For any other paint, pick the color to match the bottle, or paste the code from the maker's page. The closer the color, the better the mixes.</p>`;
+  function render(host, id, scheme = "triangle", owned = everything) {
     const set = harmony(id, scheme); if (!set) return false;
     if (!host.querySelector(".paint-card")) host.innerHTML = html();
     const places = set.map(h => find(h.id)), out = host.querySelector(".paint-out");
@@ -149,8 +194,9 @@
     host.querySelector(".paint-about").textContent = SCHEMES.find(x => x.id === scheme).about;
     out.style.setProperty("--n", set.length);
     out.innerHTML = set.map((h, n) =>
-      `<div class="paint-chip${n ? "" : " paint-main"}"><div class="paint-tones">${shades(h.hex).map(x => `<i style="background:${x.hex}"></i>`).join("")}</div><div><span class="src">${n ? "Supporting color" : "Main color"}</span><b>${h.name}</b></div>${paintsHtml(h.id)}</div>`).join("");
+      `<div class="paint-chip${n ? "" : " paint-main"}"><div class="paint-tones">${shades(h.hex).map(x => `<i style="background:${x.hex}"></i>`).join("")}</div><div><span class="src">${n ? "Supporting color" : "Main color"}</span><b>${h.name}</b></div>${paintsHtml(h.id, owned)}</div>`).join("");
     host.querySelector(".paint-facts").innerHTML = factsHtml(set[0]);
+    host.querySelector(".paint-stock").innerHTML = shelfHtml(owned);
     return true;
   }
   function init() {
@@ -160,16 +206,63 @@
     let id = load(KEY), scheme = load(SCHEME_KEY);
     if (!harmony(id, "triangle")) id = START;
     if (!harmony(id, scheme)) scheme = "triangle";
-    render(host, id, scheme);
+    let store = null; try { store = root.localStorage; } catch { /* storage off: the shelf lasts until the page closes */ }
+    const shelf = Shelf.create(Mix.OWN.map(o => o.id), store), catalog = known(), $ = q => host.querySelector(q);
+    let open = null;
+    const button = () => $(`[data-paint-mix="${open}"]`);
+    const showMix = () => {
+      $(".paint-mix")?.remove();
+      host.querySelectorAll("[data-paint-mix]").forEach(b => b.setAttribute("aria-expanded", String(b.dataset.paintMix === open)));
+      if (open) button().closest(".paint-chip").insertAdjacentHTML("afterend", mixHtml(open, shelf.owned()));
+    };
+    // The shelf changed: redraw the paints, the stock and any open mix, and leave the form as it is.
+    const update = () => { render(host, id, scheme, shelf.owned()); showMix(); $(".paint-saved").textContent = shelf.status(); };
+    const say = t => { $("#paint-add-msg").textContent = t; };
+    update();
+    shelf.onChange(update);
+    if (root.claude?.use) { const use = n => Promise.resolve().then(() => root.claude.use(n)).catch(() => null); shelf.connect(use("db"), use("user")); }
+    const typed = () => catalog.get(Shelf.idOf($("#paint-brand").value, $("#paint-name").value));
+    host.addEventListener("input", e => {
+      const hex = $("#paint-hex"), pick = $("#paint-color");
+      if (e.target === pick) hex.value = pick.value;
+      else if (e.target === hex) { const v = hex.value.trim().replace(/^#?/, "#"); if (/^#[0-9a-f]{6}$/i.test(v)) pick.value = v.toLowerCase(); }
+      else if (e.target.id === "paint-brand" || e.target.id === "paint-name") {
+        if (e.target.id === "paint-brand") { const want = Shelf.idOf(e.target.value, "x"); $("#paint-known").innerHTML = [...catalog.values()].filter(p => Shelf.idOf(p.brand, "x") === want).map(p => `<option value="${esc(p.name)}">`).join(""); }
+        const p = typed(); if (p) { hex.value = pick.value = p.hex; $("#paint-kind").value = p.kind; }
+      }
+    });
+    host.addEventListener("submit", e => {
+      e.preventDefault();
+      const brand = $("#paint-brand").value, name = $("#paint-name").value, owned = Mix.ownedIn(brand, name, {...shelf.owned(), added: []});
+      if (owned) return say(`${name.trim()} is already in your ${owned}.`);
+      const row = shelf.add({brand, name, kind: $("#paint-kind").value, hex: $("#paint-hex").value.trim().replace(/^#?/, "#")});
+      if (!row) return say(shelf.paints().length >= Shelf.MAX ? `The shelf holds ${Shelf.MAX} added paints. Remove one first.` : "Give a brand, a name and a six-digit color code such as #1f5fb0.");
+      update(); say(`Added ${row.name}. The mixes now use it.`); $("#paint-name").value = $("#paint-hex").value = ""; $("#paint-name").focus();
+    });
     host.addEventListener("click", e => {
+      const m = e.target.closest?.("[data-paint-mix],[data-paint-own],[data-paint-close],[data-paint-remove],[data-paint-bought],[data-paint-shelf]");
+      if (m) {
+        const d = m.dataset;
+        if (d.paintShelf !== undefined) { e.preventDefault(); $("#paint-shelf").scrollIntoView?.({block: "start"}); $("#paint-shelf h3").focus({preventScroll: true}); }
+        else if (d.paintOwn) { shelf.toggle(d.paintOwn); update(); $(`[data-paint-own="${d.paintOwn}"]`).focus({preventScroll: true}); }
+        else if (d.paintRemove) { shelf.remove(d.paintRemove); update(); $("#paint-shelf h3").focus({preventScroll: true}); }
+        else if (d.paintBought) {
+          const [hue, brand, role] = d.paintBought.split("|"), p = sets(hue).find(x => x.brand === brand).paints.find(x => x.role === role);
+          shelf.add({brand, name: p.name, hex: p.hex}); update(); $("#paint-mix-h").focus({preventScroll: true});
+        } else if (d.paintMix && d.paintMix !== open) {
+          open = d.paintMix; showMix(); $("#paint-mix-h").focus({preventScroll: true}); $(".paint-mix").scrollIntoView?.({block: "nearest"});
+        } else { const back = button(); open = null; showMix(); back?.focus(); }
+        return;
+      }
       const b = e.target.closest?.("[data-paint-pick],[data-paint-scheme]"); if (!b) return;
+      open = null;
       const linked = b.closest(".paint-facts");
       if (b.dataset.paintPick) save(KEY, id = b.dataset.paintPick); else save(SCHEME_KEY, scheme = b.dataset.paintScheme);
-      render(host, id, scheme);
+      update();
       if (linked) host.querySelector(`.paint-picks [data-paint-pick="${id}"]`).focus(); // the link that was pressed is gone
     });
   }
-  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, STEPS, sets, triad, harmony, paints, shades, facts, lightness, render, init};
+  const api = {HUES, KEY, SCHEME_KEY, SCHEMES, PAINTS, STEPS, sets, triad, harmony, paints, mixHtml, shades, facts, lightness, render, init};
   if (node) module.exports = api;
   else {
     root.WHPaint = api;

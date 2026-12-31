@@ -96,3 +96,83 @@ test("the page: pick by button or wheel, and the choice is remembered", async ()
   const bad = await open({hash: "#paint", storage: {[P.KEY]: "beige"}});
   assert.equal(bad.q(".paint-main b").textContent, "Red");
 });
+
+const M = require("../../web/paint_mix.js"), own = (...sets) => ({sets, added: []}), ALL = own("base", "vince", "contrast"), rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+test("mixing behaves like paint, not light", () => {
+  const [r, g, b] = rgb(M.blend(["Blue", "Golden Yellow"], [1, 3])); assert.ok(g > r && g > b, "blue and yellow make green");
+  const pink = rgb(M.blend(["Bold Pyrrole Red", "Bold Titanium White"], [1, 4])); assert.ok(pink[0] > 200 && pink[1] > 50, "red and white make pink");
+  const grey = rgb(M.blend(["Coal Black", "Bold Titanium White"], [1, 1])); assert.ok(grey[0] < 90, "black overpowers white");
+  assert.equal(M.lift("#cbcbcb"), "#ffffff");
+  // Published CIEDE2000 check pair (Sharma et al., pair 1).
+  assert.equal(M.difference([50, 2.6772, -79.7751], [50, 0, -82.7485]).toFixed(4), "2.0425");
+});
+
+test("the owned sets are the real ones, and recipes use nothing else", () => {
+  assert.deepEqual(M.SETS.map(s => s.paints.length), [24, 6]); assert.equal(new Set(M.CONTRAST.map(c => c[0])).size, 61);
+  const base = new Set(M.SETS[0].paints.map(p => p[0]));
+  for (const h of P.HUES) for (const s of P.sets(h.id)) for (const p of s.paints) {
+    const r = M.recipe(p.hex, ALL), only = M.recipe(p.hex, own("base"));
+    assert.ok(r.parts.length <= 3 && r.difference < 16, `${p.name}: ${r.difference.toFixed(1)}`);
+    assert.ok(only.parts.every(x => base.has(x.name)), p.name);
+    const names = r.parts.map(x => x.name);
+    if (["red", "red-orange", "orange"].includes(h.id)) assert.ok(!names.some(n => /Blue|Green$|^Green|Jade/.test(n)), `${p.name}: ${names}`);
+  }
+  assert.equal(M.recipe("#ff0000", own("contrast")), null); assert.equal(M.contrast("#ff0000", own("base")), null);
+  assert.equal(M.ownedIn("Pro Acryl", "Royal Purple", ALL), "Vince Venturella set"); assert.equal(M.ownedIn("Pro Acryl", "Royal Purple", own("base")), "");
+  assert.equal(M.ownedIn("Citadel", "Green", ALL), "");
+});
+
+test("the page: tapping a paint shows a mix, and the owned sets can be changed", async () => {
+  const p = await open({hash: "#paint"}), key = "red|Citadel|Highlight", btn = () => p.q(`[data-paint-mix="${key}"]`), text = () => p.q(".paint-mix").textContent;
+  btn().click();
+  assert.equal(btn().getAttribute("aria-expanded"), "true"); assert.equal(p.d.activeElement.id, "paint-mix-h");
+  assert.match(text(), /Make Wild Rider Red.*parts? .*Base Set.*Citadel Contrast.*estimates/s);
+  p.q('[data-paint-own="contrast"]').click(); assert.doesNotMatch(text(), /Or use one coat/);
+  assert.deepEqual(JSON.parse(p.w.localStorage.getItem(S.KEY)).sets.on, ["base", "vince"]);
+  p.q('[data-paint-own="base"]').click(); p.q('[data-paint-own="vince"]').click(); assert.match(text(), /Nothing you own is near/);
+  p.q('[data-paint-own="base"]').click();
+  p.q('[data-paint-mix="red|Pro Acryl|Main"]').click(); assert.match(text(), /You already have it.*Pro Acryl Base Set/s); assert.equal(p.d.querySelectorAll(".paint-mix").length, 1);
+  p.q("[data-paint-close]").click(); assert.equal(p.q(".paint-mix"), null); assert.equal(p.d.activeElement.dataset.paintMix, "red|Pro Acryl|Main");
+  btn().click(); p.q('button[data-paint-pick="blue"]').click(); assert.equal(p.q(".paint-mix"), null);
+  assert.deepEqual(p.errors, []);
+});
+
+const S = require("../../web/paint_shelf.js");
+test("an added paint of any brand changes the recipes", () => {
+  const before = M.recipe("#ee8d9c", ALL), pink = {brand: "Vallejo", name: "Rose", hex: "#ec8b9b", kind: "paint"}, added = {...ALL, added: [pink]}, after = M.recipe("#ee8d9c", added);
+  assert.ok(before.difference > 10); assert.ok(after.difference < 2); assert.deepEqual(after.parts.map(p => [p.name, p.from]), [["Rose", "Vallejo"]]);
+  const wash = M.contrast("#ee8d9c", {sets: [], added: [{...pink, kind: "wash"}]}); assert.equal(wash.name, "Rose"); assert.equal(M.recipe("#ee8d9c", {sets: [], added: [{...pink, kind: "wash"}]}), null);
+  assert.equal(M.ownedIn("vallejo", "ROSE", added), "your added paints");
+  const big = Array.from({length: 400}, (_, i) => ({brand: "X", name: "P" + i, hex: "#" + ((i * 7919 * 41) % 0xffffff).toString(16).padStart(6, "0"), kind: "paint"})), t = Date.now();
+  M.recipe("#239489", {...ALL, added: big}); assert.ok(Date.now() - t < 4000, "a full shelf stays usable");
+});
+
+test("the shelf cleans, saves, removes and merges between devices", async () => {
+  const mem = () => { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; }}; };
+  assert.equal(S.clean({brand: "", name: "x", hex: "#ffffff"}), null); assert.equal(S.clean({brand: "a", name: "b", hex: "red"}), null); assert.equal(S.clean(null), null);
+  const docs = {}, col = {doc: k => ({set: async v => { docs[k] = JSON.parse(JSON.stringify(v)); }}), get: async () => ({docs: Object.keys(docs).map(id => ({id, data: () => docs[id]}))})};
+  const db = {collection: path => { assert.equal(path, "data/users/u"); return col; }}, user = {id: async () => "u"};
+  let t = 100; const sets = ["base", "vince", "contrast"], phoneStore = mem(), phone = S.create(sets, phoneStore, () => t), desk = S.create(sets, mem(), () => t);
+  phone.add({brand: "Vallejo", name: "Dead White", hex: "#F0F0F0"}); phone.toggle("vince");
+  docs["att-1"] = {id: "att-1"}; // another feature's private document
+  assert.equal(await phone.connect(db, user), true); assert.equal(await desk.connect(db, user), true);
+  assert.deepEqual(desk.paints().map(p => p.name), ["Dead White"]); assert.deepEqual(desk.owned().sets, ["base", "contrast"]); assert.deepEqual(docs["att-1"], {id: "att-1"});
+  t = 200; desk.remove(desk.paints()[0].id); await new Promise(r => setTimeout(r));
+  const again = S.create(sets, phoneStore, () => t); assert.equal(again.paints().length, 1); await again.connect(db, user); assert.equal(again.paints().length, 0, "a removal on one device reaches the other");
+  assert.ok(again.add({brand: "Vallejo", name: "dead white", hex: "#f0f0f0"})); assert.equal(again.paints().length, 1, "and it can be bought again");
+  assert.equal(await S.create(sets, mem()).connect(null, null), false);
+});
+
+test("the page: add any brand, buy a suggestion, remove it", async () => {
+  const p = await open({hash: "#paint"}), type = (id, v) => { p.q(id).value = v; p.q(id).dispatchEvent(new p.w.Event("input", {bubbles: true})); }, send = () => p.q(".paint-add").dispatchEvent(new p.w.Event("submit", {bubbles: true, cancelable: true}));
+  type("#paint-brand", "citadel"); type("#paint-name", "Mephiston Red"); assert.equal(p.q("#paint-hex").value, "#960c09"); assert.ok(p.d.querySelectorAll("#paint-known option").length > 80);
+  type("#paint-brand", "Pro Acryl"); type("#paint-name", "Orange"); send(); assert.match(p.q("#paint-add-msg").textContent, /already in your Pro Acryl Base Set/);
+  type("#paint-brand", "My <b>Brand</b>"); type("#paint-name", "Hot & Red"); type("#paint-hex", "nope"); send(); assert.match(p.q("#paint-add-msg").textContent, /six-digit/);
+  p.q('[data-paint-mix="red|Citadel|Highlight"]').click(); type("#paint-hex", "e82e1b"); send();
+  assert.equal(p.q(".paint-added b").textContent, "Hot & Red"); assert.equal(p.q(".paint-added .src").textContent, "My <b>Brand</b>");
+  assert.match(p.q(".paint-mix").textContent, /Use what you have.*Hot & Red/s, "the open mix updates");
+  p.q("[data-paint-bought]").click(); assert.match(p.q(".paint-mix").textContent, /You already have it.*your added paints/s); assert.equal(p.d.querySelectorAll(".paint-added li").length, 2);
+  assert.match(p.q('[data-paint-mix="red|Citadel|Highlight"]').textContent, /you own this/);
+  p.d.querySelectorAll("[data-paint-remove]").forEach(() => p.q("[data-paint-remove]").click()); assert.equal(p.q(".paint-added"), null);
+  assert.deepEqual(p.errors, []);
+});

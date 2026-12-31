@@ -2140,6 +2140,14 @@ Tests: `my_armies_saved_lists.test.js`.
 - **Paint matches** (`PAINTS`, 2026-12-30). Every color names one Citadel Base or Layer paint and one Pro Acryl paint (main range or Signature Series). Swatch values were read from Basecoat Lab's charts of both ranges;
   Citadel names were checked on WarHue's in-production list and Pro Acryl names on Monument Hobbies' store (S35 Ultramarine on retailers' listings). Picks were made by hue first, then overall difference. A paint more than 12 degrees off in CIELAB hue says which way it leans, and a test checks that.
   Each main paint also has a shadow and a highlight from the same brand (`STEPS`), which a test keeps in dark-to-light order. A step more than 25 degrees in hue from its main paint says which way it leans.
-  Limits: these are digital values, not painted samples, and the Pro Acryl set reads dark (its Bold Titanium White is #CBCBCB).
+  Limits: these are digital values, not painted samples. The Pro Acryl chart reads dark (its Bold Titanium White is #CBCBCB), so its swatches are scaled in linear light until that white is white.
+- **Mixes from owned paints** (`paint_mix.js`, WHPaintMix, 2026-12-30). Tapping a paint shows a mix of one to three owned Pro Acryl paints (Base Set, Vince Venturella Signature Set 1) and the closest Citadel Contrast paint over white.
+  The blend is the Kubelka-Munk rule on three color channels, ranked by CIEDE2000 with a cost for each extra paint.
+  A shelf of any size is searched the same way, except that third paints are tried only on the 40 closest pairs.
+  Limits: nothing was checked against painted mixes, and the page says so. Three channels cannot judge mixes of opposites, so colored paints far from the target in hue are left out. The low mixing strength of strong yellows was set by judgment.
+  Contrast colors are the official two-tone values (dark where it pools, light on raised areas); the light one is matched. Basecoat Lab lists two Payne's Greys, and the darker, bluer one is used for the Vince Venturella paint.
+- **My paints** (`paint_shelf.js`, WHPaintShelf, 2026-12-30). The three sets can be switched on or off (all on at first), and a paint of any brand can be added with a name, a color and a type. "I own this now" on a suggestion adds it in one tap.
+  Colors fill in only for paints already in the page's Citadel and Pro Acryl data; for other brands the person gives the color. An added contrast-type paint is assumed to pool at a fifth of its brightness.
+  The shelf is kept in this browser (`wh-paint-shelf-v1`) and in the signed-in person's private documents (`data/users/<id>/paint-*` and `paintsets`), one document per paint. The newest change wins and removals leave a marker. It is not in the backup file.
 
 Tests: `paint.test.js`, `nav_groups.test.js`.
