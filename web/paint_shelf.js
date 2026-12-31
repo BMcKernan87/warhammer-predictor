@@ -9,12 +9,12 @@
   const KEY = "wh-paint-shelf-v1", MAX = 400, SETS_DOC = "paintsets";
   const text = (x, n) => typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, n) : "";
   const slug = s => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const idOf = (brand, name) => "paint-" + (slug(brand) + "--" + slug(name)).slice(0, 120);
+  const idOf = (brand, name) => "paint-" + (slug(brand) + "--" + slug(name)).slice(0, 160);
   // A paint someone typed or an older device stored: returned clean, or null when it cannot be used.
   function clean(p) {
-    const brand = text(p?.brand, 40), name = text(p?.name, 60), hex = text(p?.hex, 7).toLowerCase();
+    const brand = text(p?.brand, 60), name = text(p?.name, 80), hex = text(p?.hex, 7).toLowerCase();
     if (!slug(brand) || !slug(name) || !/^#[0-9a-f]{6}$/.test(hex)) return null;
-    return {id: idOf(brand, name), brand, name, hex, kind: p.kind === "wash" ? "wash" : "paint", at: Number.isFinite(p.at) ? p.at : 0, ...(p.removed ? {removed: true} : {})};
+    return {id: idOf(brand, name), brand, name, hex, kind: ["wash", "metal"].includes(p.kind) ? p.kind : "paint", at: Number.isFinite(p.at) ? p.at : 0, ...(p.removed ? {removed: true} : {})};
   }
   function create(allSets, storage, now = Date.now) {
     let rows = {}, sets = {on: [...allSets], at: 0}, remote = null, state = "off", tell = () => {};

@@ -13,7 +13,7 @@
       ["Faded Ultramarine", "#355a94"], ["Dark Grey Blue", "#0d1231"], ["Bright Warm Grey", "#99a18e"], ["Dark Warm Grey", "#1f2024"], ["Golden Brown", "#a37d3f"], ["Light Umber", "#40281c"],
       ["Dark Umber", "#241412"], ["Camo Green", "#24311d"], ["Jade", "#093333"], ["Bright Ivory", "#c7c3ae"], ["Ivory", "#b3a999"], ["Tan Flesh", "#ad8474"]]},
     {id: "vince", name: "Vince Venturella set", short: "Vince Venturella set", paints: [
-      ["Dark Jade", "#10181e"], ["Payne's Grey", "#111224"], ["Royal Purple", "#241132"], ["White Blue", "#91b4b8"], ["Beige Red", "#7e544b"], ["Dark Yellow Green", "#272b12"]]}
+      ["Dark Jade", "#10181e"], ["Payne's Grey", "#202c3a"], ["Royal Purple", "#241132"], ["White Blue", "#91b4b8"], ["Beige Red", "#7e544b"], ["Dark Yellow Green", "#272b12"]]}
   ];
   // Citadel Contrast: how each looks where it pools, then where it runs thin on a raised area.
   const CONTRAST = [
@@ -67,7 +67,7 @@
   const blend = (names, parts) => toHex(blendKs(names.map(n => inks.find(p => p.name === n)), parts));
   const PAIRS = [[1, 1], [2, 1], [1, 2], [3, 1], [1, 3], [4, 1], [1, 4], [6, 1], [1, 6]];
   const TRIOS = [[1, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2], [3, 1, 1], [1, 3, 1], [1, 1, 3], [2, 2, 1], [2, 1, 2], [1, 2, 2], [3, 2, 1], [3, 1, 2], [2, 3, 1], [1, 3, 2], [2, 1, 3], [1, 2, 3], [4, 1, 1], [1, 4, 1], [1, 1, 4], [4, 2, 1], [4, 1, 2], [2, 4, 1], [1, 4, 2], [2, 1, 4], [1, 2, 4]];
-  const rate = d => d <= 5 ? "Close match" : d <= 10 ? "Near match" : d <= 16 ? "Rough match" : "Not close";
+  const rate = d => d <= 5 ? "Should be close" : d <= 10 ? "Should be near" : d <= 16 ? "Rough match" : "Not close";
   // How the result differs from the target, in words.
   function drift(from, to) {
     const words = [], dL = to[0] - from[0], c1 = Math.hypot(from[1], from[2]), dC = Math.hypot(to[1], to[2]) - c1;
@@ -87,7 +87,7 @@
   // The best mix of owned paints: an extra paint has to earn its place by a clearly closer color.
   // Third paints are only tried on the best pairs, so a big shelf stays quick.
   function recipe(hex, owned = all) {
-    const target = toLab(toLinear(hex)), stock = [...inks.filter(p => owned.sets.includes(p.set)), ...owned.added.filter(p => p.kind !== "wash").map(p => ink(p.name, p.hex, p.brand))];
+    const target = toLab(toLinear(hex)), stock = [...inks.filter(p => owned.sets.includes(p.set)), ...owned.added.filter(p => p.kind === "paint").map(p => ink(p.name, p.hex, p.brand))];
     const have = stock.filter(p => belongs(p, target)), pairs = []; let best = null;
     const look = (paints, parts, cost) => { const lab = toLab(blendKs(paints, parts)), d = difference(target, lab), score = d + cost; if (!best || score < best.score) best = {paints, parts, d, score, lab}; return d; };
     have.forEach((a, i) => { look([a], [1], 0); for (const b of have.slice(i + 1)) pairs.push({a, b, d: Math.min(...PAIRS.map(p => look([a, b], p, 1)))}); });

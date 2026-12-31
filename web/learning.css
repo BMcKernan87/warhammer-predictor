@@ -565,6 +565,15 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-added{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px 24px}
 .paint-added li>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .paint-added button{width:auto;margin:0;padding:0 4px;color:var(--brass);border:0}
+.paint-shelf label[for="paint-find"]{display:block;max-width:520px}
+.paint-found{margin:8px 0 14px;max-height:420px;overflow-y:auto}
+.paint-found:empty{display:none}
+.paint-found button{flex:none}
+.paint-found .paint-btn{width:auto;margin:0;padding:6px 14px;color:var(--ink);border:1px solid var(--line);background:var(--bg)}
+.paint-hand{margin:12px 0}
+.paint-found li{align-items:center}
+.paint-found .paint-btn{justify-content:center;align-items:center}
+.paint-hand summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--brass);text-decoration:underline}
 .paint-add{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end}
 .paint-add input,.paint-add select{min-height:44px}
 .paint-color{display:flex;gap:6px}

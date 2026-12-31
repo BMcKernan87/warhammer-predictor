@@ -2145,9 +2145,11 @@ Tests: `my_armies_saved_lists.test.js`.
   The blend is the Kubelka-Munk rule on three color channels, ranked by CIEDE2000 with a cost for each extra paint.
   A shelf of any size is searched the same way, except that third paints are tried only on the 40 closest pairs.
   Limits: nothing was checked against painted mixes, and the page says so. Three channels cannot judge mixes of opposites, so colored paints far from the target in hue are left out. The low mixing strength of strong yellows was set by judgment.
-  Contrast colors are the official two-tone values (dark where it pools, light on raised areas); the light one is matched. Basecoat Lab lists two Payne's Greys, and the darker, bluer one is used for the Vince Venturella paint.
+  Contrast colors are the official two-tone values (dark where it pools, light on raised areas); the light one is matched. Basecoat Lab lists two Payne's Greys; the lighter one is used, because miniature-paints has the Vince Venturella paint close to it.
+  Checked on 2026-12-31 against miniature-paints for the 24 Base Set paints: the median CIEDE2000 gap was 10.7 with the chart as recorded and 5.6 after scaling its white. That remaining gap is wider than the "Should be close" cutoff of 5, so the ratings are worded as expectations.
 - **My paints** (`paint_shelf.js`, WHPaintShelf, 2026-12-30). The three sets can be switched on or off (all on at first), and a paint of any brand can be added with a name, a color and a type. "I own this now" on a suggestion adds it in one tap.
-  Colors fill in only for paints already in the page's Citadel and Pro Acryl data; for other brands the person gives the color. An added contrast-type paint is assumed to pool at a fifth of its brightness.
+  Paints are found by name or number in `paint_catalog.json`, fetched on first use: about 8,500 water-based acrylics from the MIT-licensed miniature-paints list (`tools/build_paint_catalog.py` rebuilds it; the license is in the file).
+  Lacquers, enamels, sprays, primers and mediums are left out. Metallics can be owned but are never mixed. Paints the page already had keep their own color. Anything missing can be added by hand. An added contrast-type paint is assumed to pool at a fifth of its brightness.
   The shelf is kept in this browser (`wh-paint-shelf-v1`) and in the signed-in person's private documents (`data/users/<id>/paint-*` and `paintsets`), one document per paint. The newest change wins and removals leave a marker. It is not in the backup file.
 
 Tests: `paint.test.js`, `nav_groups.test.js`.
