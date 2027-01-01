@@ -31,7 +31,7 @@ WASH_SET = re.compile(r"wash|contrast|shade|\bglaz|\bink|inkt|speedpaint|xpress|
 METAL_SET = re.compile(r"metal|pearl|colorshift|liquid gold|turbo dork", re.I)
 # "Steel Blue" and "Gold Brown" are ordinary colors, so a metal word followed by a color does not count.
 METAL_NAME = re.compile(r"\b(metal|metallic|silver|gold|copper|bronze|brass|steel|chrome|gun ?metal|pewter|platinum|alumini?um|iron|alloy|mithril|iridescent|interference)\b"
-                        r"(?!\s+(blue|gr[ae]y|brown|yellow|green|red|purple|ochre|oxide|black|white|pink|orange|tan|flesh|skin)\b)", re.I)
+                        r"(?!\s+(blue|gr[ae]y|brown|yellow|green|red|purple|ochre|oxide|black|white|pink|orange|tan|flesh|skin|legion)\b)", re.I)
 # Artists' pigments called gold, and paints for painting metal without metallics, are ordinary colors.
 NOT_METAL = re.compile(r"\bnmm\b|^(quinacridone nickel azo|azo|green) gold$", re.I)
 METAL_CITADEL = {"Leadbelcher", "Retributor Armour", "Ironbreaker", "Screaming Bell", "Iron Warriors", "Necron Compound", "Golden Griffon", "Sigmarite"}

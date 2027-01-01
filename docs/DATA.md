@@ -2158,6 +2158,10 @@ Tests: `my_armies_saved_lists.test.js`.
   - **What to buy next** (`paint_buy.js`). Scores each unowned paint of a range against 60 wheel colors and shades by how much closer or simpler the best mix gets, counting gains of 3 or more. It carries the limits of the mixing estimate.
   - **Preview** (`paint_figure.js`). Two generic figures drawn for this page. The last colors are kept in this browser (`wh-paint-figure-v1`).
   - **Batches** (`paint_batch.js`). Step counts and drying timers. A timer is stored as its end time; the page cannot alert while closed, and it gives no drying advice beyond the bottle.
+  - **Armies** (`paint_armies.js`, `paint_armies_data.js`, 2027-01-01). 270 schemes for the 24 40K and 27 Age of Sigmar factions in the rules bundle, in our own words. Each is tagged "From the lore" (colors published for that group) or "Our idea" (suggested by its lore).
+    The lore tag was checked by search on 2027-01-01 for Ork clans, Necron dynasties, hive fleets, septs, leagues, forge worlds, kabals, sororitas orders, knight houses, Stormhosts, cities, sky-ports, enclaves, glades, Bonereaper legions, constellations, Daughters of Khaine sects, Skaven clans and Ironjawz
+    (mainly Lexicanum, Warhammer Community and painting guides quoting the army books). The other lore schemes, such as Space Marine chapters, craftworlds, Guard regiments, Chaos legions and each army's box-art look, are long-established liveries that were written without a fresh lookup. Where sources disagree the page says so.
+    Swatches are plain examples of a named color, not official paint lists. Khazalite Holds is new (autumn 2026) and now includes the Fyreslayers; its hold schemes are our ideas. No published colors were confirmed for Chaos Knights or Genestealer Cults, so all of theirs are ideas. Endless Spells are not an army and are left out.
   Recipes and batches (`paint_log.js`) are kept in this browser (`wh-paint-log-v1`) and in the signed-in person's private documents (`paintlog-*`), with the same merge rule as the shelf. They are not in the backup file.
 
-Tests: `paint.test.js`, `paint_tools.test.js`, `nav_groups.test.js`.
+Tests: `paint.test.js`, `paint_tools.test.js`, `paint_armies.test.js`, `nav_groups.test.js`.

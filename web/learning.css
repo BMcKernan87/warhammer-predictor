@@ -592,6 +592,19 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-bar label:not(.paint-btn):not(.paint-any){flex:0 1 260px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .paint-bar select{min-height:44px;width:100%}
 .paint-names i,.paint-buys i,.paint-vs i{box-shadow:inset 0 0 0 1px rgba(128,128,128,.45)}
+.paint-armies{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;align-items:start;grid-auto-flow:dense}
+.paint-army{margin:0;padding-top:0;overflow:hidden}
+.paint-army.is-open{grid-column:1/-1}
+.paint-army p{margin:4px 0}
+.paint-army h3{margin:0}
+.paint-bands{display:flex;height:44px;margin:0 -16px 12px}
+.paint-tag{flex:none;font-size:.78rem;padding:2px 8px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}
+.paint-tag.is-lore{border-color:var(--brass);color:var(--brass)}
+.paint-plan{margin-top:10px}
+.paint-plan>.paint-names{grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:10px 28px;margin-bottom:10px}
+.paint-plan>.paint-names>li{align-items:center}
+.paint-plan>.paint-names>li>span{flex:1;min-width:0}
+.paint-plan>.paint-names .lnk{width:auto;margin:0;padding:0 8px;color:var(--brass);align-items:center}
 .paint-file{display:inline-flex;align-items:center;height:44px;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400;position:relative;overflow:hidden}
 .paint-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .paint-file:focus-within{outline:2px solid var(--brass);outline-offset:2px}
