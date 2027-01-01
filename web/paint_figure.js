@@ -48,14 +48,14 @@
   }
   function mount(el, ctx) {
     const {esc} = ctx, scheme = () => ctx.scheme();
-    let f = "knight", colors = {}, area = "", own = false, mixing = "";
-    try { const kept = JSON.parse(ctx.load(KEY)); if (FIGURES[kept?.f]) { f = kept.f; own = !!kept.own; for (const k of Object.keys(FIGURES)) { const c = kept.colors?.[k]; if (c && areasOf(k).every(a => isHex(c[a.id]))) colors[k] = Object.fromEntries(areasOf(k).map(a => [a.id, c[a.id]])); } } } catch { /* nothing kept: start from the scheme */ }
+    let f = "knight", colors = {}, area = "", own = false, mixing = "", dress = [];
+    try { const kept = JSON.parse(ctx.load(KEY)); if (FIGURES[kept?.f]) { f = kept.f; own = !!kept.own; if (Array.isArray(kept.dress)) dress = kept.dress.filter(x => typeof x?.[0] === "string" && isHex(x[1])).slice(0, 8).map(x => [x[0].slice(0, 80), x[1]]); for (const k of Object.keys(FIGURES)) { const c = kept.colors?.[k]; if (c && areasOf(k).every(a => isHex(c[a.id]))) colors[k] = Object.fromEntries(areasOf(k).map(a => [a.id, c[a.id]])); } } } catch { /* nothing kept: start from the scheme */ }
     const now = () => own && colors[f] || start(f, scheme());
-    const keep = () => ctx.save(KEY, JSON.stringify({f, own, colors}));
+    const keep = () => ctx.save(KEY, JSON.stringify({f, own, colors, dress}));
     const swatch = ([name, hex], at) => `<button type="button" data-fig-color="${hex}" data-key="${esc(at)}" title="${esc(name)}" aria-label="${esc(name)}" aria-pressed="${now()[area] === hex}" style="background:${hex}"></button>`;
     function draw(key) {
       const c = now(), list = areasOf(f), chosen = list.find(a => a.id === area) || list[0]; area = chosen.id;
-      const groups = [["Your color scheme", scheme().flatMap(h => { const s = ctx.shades(h.hex); return [[h.name + ", shadow", s[1].hex], [h.name, h.hex], [h.name + ", highlight", s[3].hex]]; })], ["Wheel", ctx.HUES.map(h => [h.name, h.hex])], ["Neutrals and metals", PLAIN], ["Paints I added", ctx.shelf.paints().map(p => [`${p.name}, ${p.brand}`, p.hex])]];
+      const groups = [["From the army scheme", dress], ["Your color scheme", scheme().flatMap(h => { const s = ctx.shades(h.hex); return [[h.name + ", shadow", s[1].hex], [h.name, h.hex], [h.name + ", highlight", s[3].hex]]; })], ["Wheel", ctx.HUES.map(h => [h.name, h.hex])], ["Neutrals and metals", PLAIN], ["Paints I added", ctx.shelf.paints().map(p => [`${p.name}, ${p.brand}`, p.hex])]];
       const nameOf = hex => groups.flatMap(g => g[1]).find(x => x[1] === hex)?.[0] || hex;
       el.innerHTML = `<div class="card paint-try"><div class="paint-stage">${svg(f, c, ctx.shades, area)}</div>
         <div><h3>Try your colors</h3><div class="paint-bar" role="group" aria-label="Figure">${Object.entries(FIGURES).map(([id, x]) => `<button type="button" class="paint-btn" data-fig="${id}" data-key="fig-${id}" aria-pressed="${id === f}">${x.name}</button>`).join("")}</div>
@@ -75,7 +75,7 @@
       else if (d.figColor) set(area, d.figColor);
       else if (d.figMix) mixing = mixing === d.figMix ? "" : d.figMix;
       else if (d.figClose !== undefined) { const back = "mix-" + mixing; mixing = ""; draw(back); return; }
-      else if (d.figReset !== undefined) { own = false; colors = {}; keep(); draw("swap"); return; }
+      else if (d.figReset !== undefined) { own = false; colors = {}; dress = []; keep(); draw("swap"); return; }
       else if (d.figSwap !== undefined) { // the areas that take scheme colors pass them round
         const ids = areasOf(f).filter(a => typeof a.from === "number").map(a => a.id), c = now(), uniq = [...new Set(ids.map(i => c[i]))], turn = Object.fromEntries(uniq.map((h, i) => [h, uniq[(i + 1) % uniq.length]]));
         colors[f] = {...c, ...Object.fromEntries(ids.map(i => [i, turn[c[i]]]))}; own = true; keep();
@@ -85,7 +85,9 @@
     el.addEventListener("change", e => { if (e.target.id === "paint-fig-any") { set(area, e.target.value); draw(); el.querySelector("#paint-fig-any").focus({preventScroll: true}); } });
     draw();
     const here = () => el.contains(root.document.activeElement) ? root.document.activeElement.dataset.key : "";
-    return {update: () => draw(here()), logged: () => { if (mixing) draw(here()); }};
+    // Put on a whole scheme from elsewhere. make(start) returns the color of every area.
+    const wear = (figure, make, names) => { f = figure; mixing = ""; area = ""; colors[f] = make(start(f, scheme())); own = true; dress = names; keep(); draw(); };
+    return {wear, update: () => draw(here()), logged: () => { if (mixing) draw(here()); }};
   }
   const api = {FIGURES, KEY, areasOf, start, svg, mount};
   if (node) module.exports = api; else root.WHPaintFigure = api;
