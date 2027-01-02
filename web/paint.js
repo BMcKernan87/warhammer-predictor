@@ -54,16 +54,18 @@
   const sets = id => paints(id).map((main, n) => ({brand: main.brand, paints: [STEPS[id][n][0], null, STEPS[id][n][1]].map((p, i) =>
     ({role: ROLES[i], ...(p ? {name: p[0], code: p[1], hex: n ? Mix.lift(p[2]) : p[2], leans: p[3] || ""} : {name: main.name, code: main.code, hex: main.hex, leans: main.leans})}))}));
   const leanText = p => !p.leans ? "" : ` · a bit ${p.leans} than the ${p.role === "Main" ? "wheel" : "main paint"}`;
-  const paintsHtml = (id, owned) => `<div class="paint-sets">${sets(id).map(s => `<div><h4>${s.brand}</h4><ul class="paint-names">${s.paints.map(p =>
+  // only: one role, for a scheme that gives each tone its own place.
+  const paintsHtml = (id, owned, only) => `<div class="paint-sets">${sets(id).map(s => `<div><h4>${s.brand}</h4><ul class="paint-names">${s.paints.filter(p => !only || p.role === only).map(p =>
     `<li><button type="button" data-paint-mix="${id}|${s.brand}|${p.role}" aria-expanded="false"><i style="background:${p.hex}"></i><span><b>${p.name}</b><span class="src">${p.role} · ${p.code}${leanText(p)}${Mix.ownedIn(s.brand, p.name, owned) ? " · you own this" : ""}</span></span></button></li>`).join("")}</ul></div>`).join("")}</div>`;
   const KEY = "wh-paint-main-v1", SCHEME_KEY = "wh-paint-scheme-v1", START = "red";
   // Steps round the wheel from the main color, one step being 30 degrees.
   const SCHEMES = [
-    {id: "triangle", name: "Triangle", steps: [0, 4, 8], about: "Three colors spaced evenly round the wheel. Bold but balanced: let the main color cover most of the model, and keep the other two for smaller areas and details."},
-    {id: "opposite", name: "Opposite", steps: [0, 6], about: "The color straight across the wheel. It gives the strongest clash of hue, so a small amount on a lens, gem or weapon draws the eye."},
-    {id: "split", name: "Split opposite", steps: [0, 5, 7], about: "The two colors either side of the opposite. It keeps most of the contrast, but is easier to balance than a straight opposite."},
-    {id: "neighbors", name: "Neighbors", steps: [0, 1, 11], about: "The colors next door on each side. Calm and natural looking. Use light and dark to keep areas apart, since the hues are close."},
-    {id: "square", name: "Square", steps: [0, 3, 6, 9], about: "Four colors spaced evenly. The busiest scheme: pick one to lead and use the other three sparingly."}
+    {id: "mono", name: "One color", term: "Monochromatic", steps: [0], about: "One hue, from deep to pale. It always looks united, but nothing stands out by hue, so push your shadows darker and your highlights lighter than usual. A metal or a neutral helps break it up."},
+    {id: "neighbors", name: "Neighbors", term: "Analogous", steps: [0, 1, 11], about: "The colors next door on each side. Calm and natural looking. Use light and dark to keep areas apart, since the hues are close."},
+    {id: "opposite", name: "Opposite", term: "Complementary", steps: [0, 6], about: "The color straight across the wheel. It gives the strongest clash of hue, so a small amount on a lens, gem or weapon draws the eye."},
+    {id: "split", name: "Split opposite", term: "Split-complementary", steps: [0, 5, 7], about: "The two colors either side of the opposite. It keeps most of the contrast, but is easier to balance than a straight opposite."},
+    {id: "triangle", name: "Triangle", term: "Triad", steps: [0, 4, 8], about: "Three colors spaced evenly round the wheel. Bold but balanced: let the main color cover most of the model, and keep the other two for smaller areas and details."},
+    {id: "square", name: "Square", term: "Tetradic", steps: [0, 3, 6, 9], about: "Four colors spaced evenly. The busiest scheme: pick one to lead and use the other three sparingly."}
   ];
   // Traditional mixing on this wheel: three primaries, three secondaries, six in between.
   const PRIMARY = ["yellow", "red", "blue"], SECONDARY = {orange: ["Yellow", "Red"], violet: ["Red", "Blue"], green: ["Blue", "Yellow"]};
@@ -89,7 +91,10 @@
   // The main color, then the colors that go with it; null for a color or scheme that does not exist.
   function harmony(id, scheme) {
     const i = find(id), set = SCHEMES.find(x => x.id === scheme);
-    return i < 0 || !set ? null : set.steps.map(step => HUES[(i + step) % 12]);
+    if (i < 0 || !set) return null;
+    // One hue has no partners, so its own deep and pale versions stand in for them.
+    if (set.id === "mono") { const h = HUES[i], low = h.name.toLowerCase(); return [h, {id, name: "Deep " + low, hex: mix(h.hex, "#0b0d1a", .45), role: "Shadow"}, {id, name: "Pale " + low, hex: mix(h.hex, "#fff6dc", .5), role: "Highlight"}]; }
+    return set.steps.map(step => HUES[(i + step) % 12]);
   }
   const triad = id => harmony(id, "triangle");
   // Point at radius r for a place on the wheel (0 is the top, one step is 30 degrees).
@@ -100,6 +105,10 @@
   const wedge = (i, out, inn) => `M${at(i - .5, out)}A${out} ${out} 0 0 1 ${at(i + .5, out)}L${at(i + .5, inn)}A${inn} ${inn} 0 0 0 ${at(i - .5, inn)}Z`;
   // Outside in: highlight, the color itself, shadow.
   const RINGS = [[145, 126, 3], [126, 94, 2], [94, 76, 1]], R = 66;
+  // A small wheel for each scheme: an arrow from the middle to every color it uses, turned to the main color.
+  const spot = (step, r) => { const a = (step * 30 - 90) * Math.PI / 180; return [32 + r * Math.cos(a), 32 + r * Math.sin(a)].map(n => +n.toFixed(1)).join(" "); };
+  const slices = HUES.map((h, i) => `<path d="M${spot(i - .5, 31)}A31 31 0 0 1 ${spot(i + .5, 31)}L${spot(i + .5, 23)}A23 23 0 0 0 ${spot(i - .5, 23)}Z" fill="${h.hex}"/>`).join("");
+  const mini = x => `<svg class="paint-mini" viewBox="0 0 64 64" aria-hidden="true">${slices}<g class="paint-arrows">${x.steps.map(n => `<path d="M32 32L${spot(n, 17)}"/><path d="M${spot(n, 21.5)}L${spot(n - .33, 15.5)}L${spot(n + .33, 15.5)}Z"/>`).join("")}</g></svg>`;
   const strip = hex => `<ol class="paint-shades">${shades(hex).map(x => `<li><i style="background:${x.hex}"></i><span>${x.name}</span><code>${x.hex}</code></li>`).join("")}</ol>`;
   const hueButton = h => `<button type="button" class="lnk" data-paint-pick="${h.id}">${h.name}</button>`;
   const TABS = [["colors", "Colors"], ["armies", "Armies"], ["cards", "Card deck"], ["photo", "Match a photo"], ["recipes", "Recipes"], ["preview", "Preview"], ["batches", "Batches"], ["mine", "My paints"]];
@@ -118,7 +127,7 @@
         </div>
         <h3 id="paint-scheme-h">Color scheme</h3>
         <div class="paint-schemes" role="group" aria-labelledby="paint-scheme-h">
-          ${SCHEMES.map(x => `<button type="button" data-paint-scheme="${x.id}" aria-pressed="false">${x.name}</button>`).join("")}
+          ${SCHEMES.map(x => `<button type="button" data-paint-scheme="${x.id}" aria-pressed="false">${mini(x)}<span><b>${x.name}</b><span class="src">${x.term}</span></span></button>`).join("")}
         </div>
         <p class="note paint-about"></p>
       </div>
@@ -214,15 +223,16 @@
   function render(host, id, scheme = "triangle", owned = everything) {
     const set = harmony(id, scheme); if (!set) return false;
     if (!host.querySelector(".paint-card")) host.innerHTML = html();
-    const places = set.map(h => find(h.id)), out = host.querySelector(".paint-out");
-    host.querySelector(".paint-tri").setAttribute("points", [...places].sort((a, b) => a - b).map(p => at(p, R)).join(" "));
-    host.querySelector(".paint-dots").innerHTML = set.map((h, n) => { const [x, y] = at(places[n], R).split(" "); return `<circle cx="${x}" cy="${y}" r="${n ? 9 : 13}" fill="${h.hex}"/>`; }).join("");
+    const places = set.map(h => find(h.id)), reach = set.map((h, n) => scheme === "mono" ? [R, 20, 43][n] : R), out = host.querySelector(".paint-out");
+    host.querySelector(".paint-tri").setAttribute("points", [...places].sort((a, b) => a - b).map((p, n) => at(p, reach[n])).join(" "));
+    for (const g of host.querySelectorAll(".paint-arrows")) g.setAttribute("transform", `rotate(${places[0] * 30} 32 32)`);
+    host.querySelector(".paint-dots").innerHTML = set.map((h, n) => { const [x, y] = at(places[n], reach[n]).split(" "); return `<circle cx="${x}" cy="${y}" r="${n ? 9 : 13}" fill="${h.hex}"/>`; }).join("");
     for (const b of host.querySelectorAll(".paint-picks button")) b.setAttribute("aria-pressed", String(b.dataset.paintPick === id));
     for (const b of host.querySelectorAll("[data-paint-scheme]")) b.setAttribute("aria-pressed", String(b.dataset.paintScheme === scheme));
     host.querySelector(".paint-about").textContent = SCHEMES.find(x => x.id === scheme).about;
     out.style.setProperty("--n", set.length);
     out.innerHTML = set.map((h, n) =>
-      `<div class="paint-chip${n ? "" : " paint-main"}"><div class="paint-tones">${shades(h.hex).map(x => `<i style="background:${x.hex}"></i>`).join("")}</div><div><span class="src">${n ? "Supporting color" : "Main color"}</span><b>${h.name}</b></div>${paintsHtml(h.id, owned)}</div>`).join("");
+      `<div class="paint-chip${n ? "" : " paint-main"}"><div class="paint-tones">${shades(h.hex).map(x => `<i style="background:${x.hex}"></i>`).join("")}</div><div><span class="src">${n ? h.role ? "Same color, " + (n === 1 ? "darker" : "lighter") : "Supporting color" : "Main color"}</span><b>${h.name}</b></div>${paintsHtml(h.id, owned, scheme === "mono" ? h.role || "Main" : "")}</div>`).join("");
     host.querySelector(".paint-facts").innerHTML = factsHtml(set[0]);
     host.querySelector(".paint-stock").innerHTML = shelfHtml(owned);
     return true;

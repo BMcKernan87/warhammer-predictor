@@ -60,7 +60,9 @@ test("each brand's set runs from dark to light, and a step that shifts in hue sa
 
 test("schemes and facts follow the traditional wheel", () => {
   const set = (id, scheme) => P.harmony(id, scheme).map(h => h.id);
-  assert.deepEqual(P.SCHEMES.map(s => s.id), ["triangle", "opposite", "split", "neighbors", "square"]);
+  assert.deepEqual(P.SCHEMES.map(s => s.id), ["mono", "neighbors", "opposite", "split", "triangle", "square"]);
+  assert.deepEqual(P.SCHEMES.map(s => s.term), ["Monochromatic", "Analogous", "Complementary", "Split-complementary", "Triad", "Tetradic"]);
+  for (const h of P.HUES) { const [main, deep, pale] = P.harmony(h.id, "mono"); assert.equal(main.hex, h.hex); assert.ok(P.lightness(deep.hex) < P.lightness(h.hex) && P.lightness(h.hex) < P.lightness(pale.hex), h.id); }
   for (const [a, b] of [["red", "green"], ["blue", "orange"], ["yellow", "violet"]]) { assert.deepEqual(set(a, "opposite"), [a, b]); assert.deepEqual(set(b, "opposite"), [b, a]); }
   assert.deepEqual(set("red", "split"), ["red", "blue-green", "yellow-green"]);
   assert.deepEqual(set("red", "neighbors"), ["red", "red-violet", "red-orange"]);
@@ -205,4 +207,13 @@ test("the page: search every brand and add from the results", async () => {
   await find("zzzz"); assert.match(p.q("#paint-find-msg").textContent, /No paint found/);
   await find("red"); assert.match(p.q("#paint-find-msg").textContent, /Showing 25 of/); await find(""); assert.equal(p.q(".paint-found").innerHTML, "");
   assert.ok(brand); assert.deepEqual(p.errors, []);
+});
+
+test("each scheme shows its wheel with an arrow per color, and one color uses one hue's own paints", async () => {
+  const p = await open({hash: "#paint"}), pick = id => p.q(`[data-paint-scheme="${id}"]`);
+  assert.deepEqual(P.SCHEMES.map(s => pick(s.id).querySelectorAll(".paint-arrows path").length / 2), [1, 3, 2, 3, 3, 4]); assert.match(pick("split").textContent, /Split opposite.*Split-complementary/); assert.equal(pick("triangle").getAttribute("aria-pressed"), "true");
+  p.q('button[data-paint-pick="blue"]').click(); assert.ok([...p.d.querySelectorAll(".paint-arrows")].every(g => g.getAttribute("transform") === "rotate(240 32 32)"), "arrows turn to blue");
+  pick("mono").click(); const chips = [...p.d.querySelectorAll(".paint-chip")]; assert.deepEqual(chips.map(c => c.querySelector("div + div b").textContent), ["Blue", "Deep blue", "Pale blue"]); assert.deepEqual(chips.map(c => c.querySelectorAll("[data-paint-mix]").length), [2, 2, 2]);
+  const dots = [...p.d.querySelectorAll(".paint-dots circle")].map(c => c.getAttribute("cx")); assert.equal(new Set(dots).size, 3); chips[1].querySelector("[data-paint-mix]").click(); assert.match(p.q("#paint-mix-h").textContent, /Night Lords Blue/);
+  p.q('[data-paint-tab="preview"]').click(); assert.match(p.q("#paint-p-preview").textContent, /Deep blue/); assert.deepEqual(p.errors, []);
 });
