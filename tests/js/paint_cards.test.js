@@ -35,6 +35,13 @@ test("at least forty regular cards have three strong colors and no near-black", 
   for (const d of ["F", "S"]) assert.ok(rich.filter(c => c.deck === d).length >= 20, `${d}: ${rich.filter(c => c.deck === d).length}`);
 });
 
+test("every color has cards, and the chosen color takes the main job without losing any other", () => {
+  for (const t of Object.keys(C.TONES)) assert.ok(C.CARDS.filter(c => c.colors.some(x => x.tone === t)).length >= 20, t);
+  assert.ok(C.CARDS.every(c => c.colors.every(x => C.TONES[x.tone])));
+  for (const [hex, t] of [["#f5c518", "yellow"], ["#f5d327", "yellow"], ["#c9a566", "tan"], ["#7a4f32", "brown"], ["#c01f2b", "red"], ["#1f5fb0", "blue"], ["#138a8f", "teal"], ["#2f8f46", "green"], ["#5e2f8c", "purple"], ["#ec7a1c", "orange"], ["#101014", "grey"], ["#f4f2ea", "light"]]) assert.equal(C.tone(hex), t, hex);
+  for (const c of C.CARDS) for (const t of new Set(c.colors.map(x => x.tone))) { const l = C.led(c, t); assert.equal(l.colors[0].tone, t); assert.deepEqual(l.colors.map(x => x.hex).sort(), c.colors.map(x => x.hex).sort()); assert.deepEqual(l.colors.map(x => x.role), c.colors.map(x => x.role)); assert.ok(!/undefined|NaN/.test(C.why(l, P.HUES).text)); }
+});
+
 test("wild cards break the rule they name", () => {
   const wild = C.CARDS.filter(c => c.deck === "W"); assert.equal(wild.length, 60); assert.ok(C.CARDS.every(c => (c.deck === "W") === !!C.WILD[c.wild]));
   for (const c of wild) {
@@ -69,7 +76,12 @@ test("the page: draw, keep, match bottles, mix and try on", async () => {
   p.q("[data-c-draw]").click(); await p.wait(60); const name = p.q(".paint-card-now h3").textContent; assert.notEqual(name, "Mossy Shrine"); assert.equal(p.d.activeElement.dataset.cDraw, "");
   p.q("[data-c-keep]").click(); p.q("#paint-which").focus(); p.change("#paint-which", "kept"); assert.equal(p.d.querySelectorAll(box + " .paint-hand-of button").length, 1); assert.equal(p.d.activeElement.id, "paint-which"); p.q("[data-c-keep]").click(); assert.match(p.q(box).textContent, /No cards kept yet/); assert.equal(p.q("[data-c-draw]").disabled, true);
   p.change("#paint-which", "S"); assert.equal(p.d.querySelectorAll(box + " .paint-hand-of button").length, 48); assert.match(p.q(".paint-browse").textContent, /100 cards/);
-  for (const t of Object.keys(C.TONES).slice(1)) { assert.ok(C.CARDS.filter(c => c.tone === t).length >= 8, t); p.change("#paint-tint", t); assert.equal(p.d.querySelectorAll(box + " .paint-hand-of button").length, C.CARDS.filter(c => c.deck === "S" && c.tone === t).length, t); } p.change("#paint-tint", "any");
+  p.q('[data-c-tint="yellow"]').click(); await p.wait(60); assert.equal(p.d.activeElement.dataset.cTint, "yellow"); const count = () => +p.q(".paint-browse").textContent.match(/(\d+) cards?$/)[1], all = count();
+  assert.equal(all, C.CARDS.filter(c => c.deck === "S" && c.colors.some(x => x.tone === "yellow")).length); const mainHex = () => p.q(".paint-card-now .paint-names code").textContent; assert.equal(C.tone(mainHex()), "yellow");
+  for (let i = 0; i < 12; i++) { p.q("[data-c-draw]").click(); assert.equal(C.tone(mainHex()), "yellow"); }
+  p.q('[data-c-show="S01"]')?.click(); const moved = C.CARDS.find(c => c.deck === "S" && c.tone !== "yellow" && c.colors.some(x => x.tone === "yellow")); while (!p.q(`[data-c-show="${moved.id}"]`)) p.q("[data-c-more]").click(); p.q(`[data-c-show="${moved.id}"]`).click(); assert.match(p.q(".paint-card-now").textContent, /Yellow in charge.*trades places/s);
+  const yellow = mainHex(); p.q('[data-c-try="ork"]').click(); assert.ok(p.q(".paint-fig").getAttribute("style").includes("--armor-m:" + yellow)); assert.match(p.q(".paint-fig").getAttribute("style"), /--skin-m:#4f8a2f/); p.q('[data-paint-tab="cards"]').click();
+  p.q("#paint-only").checked = true; p.q("#paint-only").dispatchEvent(new p.w.Event("change", {bubbles: true})); assert.equal(count(), C.CARDS.filter(c => c.deck === "S" && c.tone === "yellow").length); p.q('[data-c-tint=""]').click(); assert.equal(p.q("#paint-only"), null); assert.equal(count(), 100);
   p.change("#paint-maker", "Vallejo"); await p.wait(60); assert.match(p.q(".paint-card-now").textContent, /Vallejo bottle/);
   p.q('[data-c-show="S01"]').click(); await p.wait(60); p.q('[data-c-mix="0"]').click(); assert.match(p.q(box + " .paint-mix").textContent, /Neon Alley: main/); p.q('[data-c-try="knight"]').click(); assert.equal(p.q("#paint-p-preview").hidden, false); assert.match(p.q(".paint-fig").getAttribute("style"), /--armor-m:#3a2f6b/);
   assert.deepEqual(p.errors, []);
