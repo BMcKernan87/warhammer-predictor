@@ -30,6 +30,11 @@ test("drawing goes through the whole pile before repeating", () => {
   assert.ok(C.ofMaker(list, "AK").every(x => x.brand.endsWith("(3rd Gen)") && !/Air|AFV/.test(x.brand))); assert.ok(Object.keys(C.MAKERS).every(m => C.ofMaker(list, m).every(x => !/fluor|neon/i.test(x.name))));
 });
 
+test("at least forty regular cards have three strong colors and no near-black", () => {
+  const rich = C.CARDS.filter(c => { const v = c.colors.map(x => C.lch(x.hex)); return !c.wild && v.every(x => x[0] >= 24) && v.filter(x => x[1] >= 35).length >= 3; });
+  for (const d of ["F", "S"]) assert.ok(rich.filter(c => c.deck === d).length >= 20, `${d}: ${rich.filter(c => c.deck === d).length}`);
+});
+
 test("wild cards break the rule they name", () => {
   const wild = C.CARDS.filter(c => c.deck === "W"); assert.equal(wild.length, 60); assert.ok(C.CARDS.every(c => (c.deck === "W") === !!C.WILD[c.wild]));
   for (const c of wild) {
