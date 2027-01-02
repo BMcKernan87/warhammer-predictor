@@ -619,6 +619,9 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 @keyframes paint-turn{from{transform:perspective(900px) rotateY(-70deg);opacity:.2}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.paint-card-now.is-new .paint-card-front{animation:none}}
 #paint-card-msg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.paint-why{margin:0 0 10px}
+.paint-why b,.paint-twist b{display:block}
+.paint-twist{margin:10px 0;padding:8px 12px;border:1px solid var(--brass);border-radius:6px}
 .paint-browse{margin:22px 0 10px}
 .paint-hand-of{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .paint-hand-of button{content-visibility:auto;contain-intrinsic-size:auto 180px;display:block;padding:0;font:inherit;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer}

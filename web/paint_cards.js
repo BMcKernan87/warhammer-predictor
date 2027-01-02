@@ -1,12 +1,12 @@
-/* Card deck: two hundred five-color palettes to draw at random or browse, each with a small scene drawn from its own
+/* Card deck: 260 five-color palettes to draw at random or browse, each with a small scene drawn from its own
  * colors. The palettes, names and scenes were made for this page. Every card is worked out in the person's own
  * paints, matched to bottles of a chosen brand, and ready to try on a figure. Exposes WHPaintCards. */
 (function (root) {
   "use strict";
   const node = typeof module !== "undefined" && module.exports;
   const Mix = node ? require("./paint_mix.js") : root.WHPaintMix, Data = node ? require("./paint_armies_data.js") : root.WHPaintArmiesData, Armies = node ? require("./paint_armies.js") : root.WHPaintArmies;
-  const PAGE = 48, KEY = "wh-paint-cards-v1", ROLES = ["Main", "Second", "Third", "Accent", "Dark"];
-  // name | scene | main, second, third, accent, dark. Order is fixed, so add new cards at the end: a kept card is remembered by its number.
+  const PAGE = 48, KEY = "wh-paint-cards-v1", ROLES = ["Main", "Second", "Third", "Accent", "Dark"], DECKS = {F: "Fantasy", S: "Sci-fi", W: "Wild"};
+  // name | scene | main, second, third, accent, dark. A wild card names the rule it breaks (see WILD) and its last color need not be dark. Order is fixed, so add new cards at the end: a kept card is remembered by its number.
   const TEXT = {F: `
 Mossy Shrine|forest|5f7d3a,8a8f86,c9b98a,d9542b,26342a
 Dragon's Hoard|cavern|a81f2b,c9922e,5b2a1e,2fa39a,1f1518
@@ -207,11 +207,71 @@ Lunar Graveyard|dunes|9a9ca5,5f6070,dadbd8,a86ff0,202029
 Hydroponics|hall|7fb85a,e9eddf,5f8f9f,f08ab5,233027
 Spice Runner|city|c8642a,3f6a5a,ecc99a,d93f8f,22211f
 Frontier Law|station|4a5f86,a5713f,ddd2ba,f2c83f,1a2030
-Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
+Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`, W: `
+Parrot King|forest|1f9f5f,f2c21f,d8352f,2a5fd0,4a1460|loud
+Pink Inferno|volcano|e8306a,f0702a,f9d9c0,2fa8b0,2a1422|clash
+Bone and Ink|ruins|e9e0cc,b9a98a,c86a4a,1a1a26,7f8f8a|flip
+All Red|volcano|b02020,e06a5a,6a1818,2fc0b0,f0b8a8|mono
+Carnival Ogre|banner|e0468f,2fa8c8,f5b82a,5a2fa0,8a1f2a|loud
+Crimson Orchid|forest|c01f3f,d050b0,f0d0dc,8ab83a,2a0f20|clash
+Porcelain Guard|banner|eef0f2,a8c0d8,3f6fb0,1c1430,d8b05a|flip
+Bottle Green|forest|2f7a4a,78b088,16382a,e060a0,c5e0c8|mono
+Tropical Raider|sea|f07a3a,18a0a0,f7d84a,c02f7a,1f3f8f|loud
+Blood Orange|ruins|d8301f,f59a1f,f7e2c0,3f6fc0,301414|clash
+Snow Assassin|peaks|dfe8ee,9fb0c4,b04a5a,14161f,6f8aa0|flip
+Deep Blue|sea|2a5fa8,7aa8d8,16284a,f08a2a,c8dcf0|mono
+Arcade Ghost|city|7a3fd0,2fd0b0,ff5f8f,f5e03a,1f2a80|loud
+Toxic Lagoon|sea|9ac820,18a070,e8f0c0,d04a9a,10302a|clash
+Ghost Bride|keep|e6e0ea,b8a5c8,8fb0a8,2a1030,d08a9a|flip
+Purple Reign|keep|6a3fa0,a888d0,2a1648,d8e040,ddd0f0|mono
+Poison Frog|mushrooms|2f6fe0,f5d52a,28b060,f0502a,501a70|loud
+Lime and Gold|keep|a8c82a,f0b020,f5f0cf,6a3fa8,2a2a12|clash
+Pale Machine|mech|e8e8e2,b0b8b0,e07a3a,121a20,6a9aa0|flip
+Mustard|dunes|c8982a,e8cc7a,5a4010,5a50c0,f5ead0|mono
+Sugar Skull|cavern|f06aa0,5fc8d8,ffb03a,7a2fb0,a01f3f|loud
+Electric Tide|ship|2060d8,18b0c8,d5ecf0,ff7a3a,10163a|clash
+Milk and Plum|domes|f0e4dc,d8a8a8,a07aa0,301028,8aa07a|flip
+Rust on Rust|launch|a85028,d89068,4a2010,40a8d0,f0d0b8|mono
+Stained Glass|keep|c8283a,2a58b8,f0b02a,2fa070,5a1a6a|loud
+Violet Riot|mech|6a30c8,d040a0,ecd5ee,9ad83a,1a1030|clash
+Sunbleached|dunes|efe0b8,d8a870,6fa8a8,2a1a14,b86a50|flip
+Teal Depths|hall|1f8888,78c0c0,0e3438,f05a48,c8e6e4|mono
+Neon Reef|sea|12a8b8,ff6a5a,a0d83a,8a3fc8,14407a|loud
+Hot Coals|reactor|e04a1a,c01f50,f0c8a8,4fd0d0,241014|clash
+Mint Executioner|hall|c8ead8,8fc0b0,e8a0a0,10241f,7a7ab0|flip
+Rose Garden|ruins|c84a78,e898b0,5a1a34,60b050,f8d8e0|mono
+Festival Mech|mech|f5a01f,d03a8a,2f9fd0,3fb050,5a1f80|loud
+Flamingo Lancer|banner|f07890,f0803a,fbe6d8,2f6a8a,35182a|clash
+Lemon Hex|mushrooms|f5eb9a,a8c068,d88ab0,1f1a38,7fa8b8|flip
+Olive Parade|mech|7a8038,b0b870,343a14,c050c0,e0e4c0|mono
+Candy Comet|planet|d85fc0,4fb8f0,f8d050,f0583a,3a1f8a|loud
+Plum Rust|ruins|8a2a78,c04a30,e5c8b5,5fb090,201020|clash
+Rose Quartz|cavern|f2ccd4,d8a0b8,a8c0d0,28142a,b07a5a|flip
+New Penny|reactor|b87040,e0a880,502c14,30b890,f5dcc8|mono
+Jester Court|banner|6a2fa0,f0c020,2fa060,f0508f,a01f1f|loud
+Absinthe|mushrooms|5ab030,d8d020,f0f0c8,a0308a,1a2a14|clash
+Cloud Pirates|ship|d5e8f4,f0e0c0,e08a70,101c38,8a98b8|flip
+Night Violet|city|4a3a90,8a80c8,1c1440,f09030,d0ccf0|mono
+Paper Lanterns|bridge|f05a3a,f7c84a,3f8fd8,2f9a6a,6a1f5a|loud
+Berry Brawler|cavern|a01f6a,d8303a,f0c5c8,3fa0a0,240e1c|clash
+Ivory Swarm|forest|ece6d0,c0c890,b88a60,1c2410,9a80a8|flip
+Moss Only|mushrooms|5a7a30,98b868,26380e,d04858,d8e8b8|mono
+Acid Opera|reactor|a8d020,c03fb0,3f5fd8,ff7a2a,501f6a|loud
+Deep Signal|station|2f5fd8,b03fc8,d5d0f5,f0c83a,12103a|clash
+Peach Wraith|bridge|fad4b8,c8b0d8,88b8b0,26183a,d87a6a|flip
+Ice Only|peaks|4a9abc,90ccdf,1c4a62,e85a80,d8f0f4|mono
+Kingfisher|bridge|1f7fd0,f58a2a,5fd0c0,c8305a,1a3a7a|loud
+Mango Storm|dunes|f5a020,e85a3a,fae5b8,3f5fb0,3a1c14|clash
+Ash Angel|volcano|dcdcde,b0a8a8,d8b050,240e10,8088a0|flip
+Sandstone|bridge|c09868,e0c49a,5a3e20,3a78c8,f4e6d0|mono
+Glow Market|city|f04f7f,f5c03a,35c0a0,4f4fe0,7a1f6a|loud
+Jade Voltage|hall|18a060,30b8d8,d0f0e0,e0407a,0e2a2a|clash
+Silver Tongue|station|d0d8e0,a0a8c0,90c0a0,0f1028,c07890|flip
+Blackcurrant|cavern|702858,b06898,300e28,90c838,e4bcd8|mono`};
   const lab = h => Mix.toLab(Mix.toLinear(h)), NAMES = Object.entries(Data.COLORS).filter(([k, c]) => !c[2] && !/^glow|skin$/.test(k)).map(([, c]) => [c[0], lab(c[1])]);
   const nameOf = hex => { const t = lab(hex); return NAMES.map(([n, l]) => [n, Mix.difference(t, l)]).sort((a, b) => a[1] - b[1])[0][0]; };
-  const CARDS = Object.entries(TEXT).flatMap(([deck, text]) => text.trim().split("\n").map((line, i) => { const [name, scene, hexes] = line.split("|");
-    return {id: deck + String(i + 1).padStart(2, "0"), deck, name, scene, colors: hexes.split(",").map((h, n) => ({role: ROLES[n], hex: "#" + h, label: nameOf("#" + h)}))}; }));
+  const CARDS = Object.entries(TEXT).flatMap(([deck, text]) => text.trim().split("\n").map((line, i) => { const [name, scene, hexes, wild] = line.split("|");
+    return {id: deck + String(i + 1).padStart(2, "0"), deck, name, scene, wild, colors: hexes.split(",").map((h, n) => ({role: wild && n === 4 ? "Detail" : ROLES[n], hex: "#" + h, label: nameOf("#" + h)}))}; }));
   const byId = new Map(CARDS.map(c => [c.id, c]));
 
   // ---- scenes: flat shapes in the card's five colors, varied by the card's number ----
@@ -267,6 +327,32 @@ Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
     return h < 38 || h >= 335 ? "red" : h < 72 ? "orange" : h < 98 ? "yellow" : h < 185 ? "green" : h < 292 ? "blue" : "purple";
   }
   for (const c of CARDS) c.tone = tone(c.colors[0].hex);
+  // ---- why a card works, or what makes it risky ----
+  const WILD = {
+    clash: ["Loud neighbors", "The two biggest colors are both strong and sit close on the wheel, so they fight. Keep them from touching: put the pale or the dark color between them."],
+    flip: ["Dark accent", "The main color is pale and the accent is the darkest color, the reverse of the usual plan. Use the dark in small, sharp shapes and let the pale areas stay clean."],
+    loud: ["Nothing quiet", "All five colors are strong, with no grey, cream or black to rest on. Give each one its own area and a very different size, or nothing will lead."],
+    mono: ["One family", "Four of the colors are versions of one hue. Light and dark have to do the work, so push your shading and highlights harder than usual."]
+  };
+  const lch = hex => { const [L, a, b] = lab(hex); return [L, Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360]; }, turn = (a, b, full = 360) => Math.min((a - b + full) % full, (b - a + full) % full), GREY = 14;
+  // Steps round the twelve-color wheel from the main color (or the second, if the main is grey) to the accent.
+  const LINKS = [["Neighbors", "in the same part of the wheel as", "Use light against dark to make it show."], ["Neighbors", "next door on the wheel to", "It looks calm and natural. Use light against dark to make it show."], ["Close relation", "two steps round the wheel from", "It is a gentle contrast, so give it bright highlights if you want it to lead the eye."],
+    ["Square", "a quarter of the way round the wheel from", "That is a lively, slightly uneven contrast. It is the spacing of a square scheme."], ["Triangle", "a third of the way round the wheel from", "That is bold but balanced. It is the spacing of a triangle scheme."], ["Split opposite", "almost straight across the wheel from", "It stands out strongly without the full clash of an exact opposite."], ["Opposite", "straight across the wheel from", "That is the strongest contrast of hue, so a small amount draws the eye."]];
+  function why(card, hues) {
+    const wheel = hues.map(h => lch(h.hex)[2]), near = h => wheel.map((w, i) => [turn(w, h), i]).sort((a, b) => a[0] - b[0])[0][1], [main, second, , accent] = card.colors, v = card.colors.map(c => lch(c.hex));
+    const lead = v[0][1] >= GREY ? 0 : v[1][1] >= GREY ? 1 : -1, name = c => c.label.toLowerCase();
+    if (v[3][1] < GREY) return {name: "Light against dark", text: `The ${name(accent)} accent has almost no hue of its own. It stands out by being ${v[3][0] < v[0][0] ? "darker" : "lighter"} than the ${name(main)} main color.`};
+    if (lead < 0) return {name: "Neutral with a pop", text: `The two biggest colors are close to grey, so the ${name(accent)} accent is the only strong color you need. Even a tiny amount will lead the eye.`};
+    const steps = turn(near(v[lead][2]), near(v[3][2]), 12), [title, place, tip] = LINKS[steps];
+    return {name: title, steps, text: `The ${name(accent)} accent is ${place} the ${name(lead ? second : main)} ${lead ? "second" : "main"} color. ${tip}`};
+  }
+  // ---- twists: a challenge to go with a card. order moves the colors to new jobs: main, second, third, accent, last ----
+  const TWISTS = [["Swap the main and the accent.", [3, 1, 2, 0, 4]], ["Swap the main and the second color.", [1, 0, 2, 3, 4]], ["Turn it round: the last color leads and the main color is only a detail.", [4, 1, 2, 3, 0]], ["Let the third color lead and move the others down one.", [2, 0, 1, 3, 4]], ["Pass every color on to the next job.", [4, 0, 1, 2, 3]],
+    ["Light the model from below, as if the accent color were glowing."], ["Light one side with the accent color and leave the other side cool and dark."], ["Use only four of the five colors. Choose the one to leave out before you start."], ["Put the accent color in exactly three places that form a triangle."], ["Put the accent color in one place only."],
+    ["Use no black and no white. Shade with the darkest color and highlight with the lightest."], ["Shade every area with a little of the accent color mixed in."], ["Highlight every area toward the lightest color on the card, not toward white."], ["Put the strongest contrast of light and dark at the face, and keep everything else softer."], ["Paint the base in the main color's opposite, so the model stands out from it."],
+    ["Use the dullest color on the largest area and the brightest on the smallest."], ["Fade one area from the main color into the second color."], ["Add freehand, a stripe or a simple pattern in the third color."], ["Paint all the metal without metallic paint, using only colors from this card."], ["Make the model look old: chips, dust and stains, all mixed from the card."],
+    ["Glaze a thin layer of the accent color over the shadows."], ["Paint one weapon or relic in the two colors you would least expect to put together."], ["Finish it in one evening: one base coat, one shade and one highlight for each color."], ["Use this on a model you would never normally paint in these colors."]].map(([text, order], i) => ({id: "T" + i, text, order}));
+  const twisted = (card, twist) => twist?.order ? {...card, colors: twist.order.map((from, n) => ({...card.colors[from], role: card.colors[n].role}))} : card;
   // ---- drawing: no card comes up twice until the whole pile has been seen ----
   function pile(pick = Math.random) {
     let left = [], from = "";
@@ -279,24 +365,27 @@ Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
   // Where a card's colors go on each figure.
   const WEAR = {knight: {armor: 0, cloak: 1, shield: 2, tabard: 3, leather: 4}, brute: {skin: 0, armor: 1, cloth: 2, metal: 3, leather: 4}};
   const dress = (figure, card, start) => ({...start, ...Object.fromEntries(Object.entries(WEAR[figure]).map(([area, i]) => [area, card.colors[i].hex]))});
-  const MAKERS = ["Pro Acryl", "Citadel", "Vallejo", "Army Painter", "AK", "Two Thin Coats", "P3", "Scale75", "Reaper"];
-  const ofMaker = (list, maker) => list.filter(p => p.kind === "paint" && (p.brand === maker || p.brand.startsWith(maker + " ")));
-  const WHICH = {all: "Both decks", F: "Fantasy", S: "Sci-fi", kept: "Cards I kept"};
+  // Each maker's main brush-on line. Airbrush, military and old lines are left out, and so are fluorescents, which do not paint like their swatch.
+  const LINES = {"Vallejo": ["Vallejo Game Color", "Vallejo Model Color"], "Army Painter": ["Army Painter Warpaints Fanatic"], "AK": ["Standard", "Intense", "Pastel", "Color Punch", "Figures"].map(l => `AK ${l} (3rd Gen)`)};
+  const MAKERS = {"Pro Acryl": "Pro Acryl", "Citadel": "Citadel", "Vallejo": "Vallejo Game and Model Color", "Army Painter": "Army Painter Fanatic", "AK": "AK 3rd Gen", "Two Thin Coats": "Two Thin Coats", "P3": "P3", "Scale75": "Scale75", "Reaper": "Reaper"};
+  const ofMaker = (list, maker) => list.filter(p => p.kind === "paint" && (LINES[maker] || [maker]).includes(p.brand) && !/fluor|neon/i.test(p.name));
+  const WHICH = {all: "All decks", ...DECKS, kept: "Cards I kept"};
   function mount(el, ctx) {
-    const {esc, log} = ctx, next = pile();
-    let now = CARDS[0].id, which = "all", tint = "any", maker = "Pro Acryl", mixing = -1, matches = [], turned = false, gridOf = null, upTo = PAGE;
-    try { const k = JSON.parse(ctx.load(KEY)); if (byId.has(k?.now)) now = k.now; if (WHICH[k?.which]) which = k.which; if (MAKERS.includes(k?.maker)) maker = k.maker; } catch { /* nothing kept */ }
+    const {esc, log} = ctx, next = pile(), nextTwist = pile();
+    let twist = null, now = CARDS[0].id, which = "all", tint = "any", maker = "Pro Acryl", mixing = -1, matches = [], turned = false, gridOf = null, upTo = PAGE;
+    try { const k = JSON.parse(ctx.load(KEY)); if (byId.has(k?.now)) now = k.now; if (WHICH[k?.which]) which = k.which; if (MAKERS[k?.maker]) maker = k.maker; } catch { /* nothing kept */ }
     const keep = () => ctx.save(KEY, JSON.stringify({now, which, maker}));
     const rows = id => log.list("card").filter(r => r.card === id), kept = () => new Set(log.list("card").map(r => r.card));
     const shown = () => { const k = which === "kept" ? kept() : null; return CARDS.filter(c => (which === "all" || c.deck === which || k?.has(c.id)) && (tint === "any" || c.tone === tint)); };
     const strip = c => `<div class="paint-bands" aria-hidden="true">${c.colors.map((x, i) => `<i style="background:${x.hex};flex:${[5, 3, 2, 1, 2][i]}"></i>`).join("")}</div>`;
-    function face(c) {
-      const owned = ctx.shelf.owned(), plans = c.colors.map(x => Armies.plan(x, owned)), near = plans.filter(p => p.have && /close|near/.test(p.match || "")).length, mine = rows(c.id).length > 0;
-      return `<article class="card paint-card-now${turned ? " is-new" : ""}" aria-label="${esc(c.name)}"><div class="paint-card-front">${art(c)}${strip(c)}<div class="paint-mix-top"><h3 tabindex="-1" data-key="card">${esc(c.name)}</h3><span class="paint-tag">${c.id} · ${c.deck === "F" ? "Fantasy" : "Sci-fi"}</span></div></div>
-        <div><p class="src">${near === 5 ? "You can get near all five colors with what you own." : `You can get near ${near} of the 5 colors with what you own.`}</p>
+    function face(card) {
+      const c = twisted(card, twist), reason = why(c, ctx.HUES), owned = ctx.shelf.owned(), plans = c.colors.map(x => Armies.plan(x, owned)), near = plans.filter(p => p.have && /close|near/.test(p.match || "")).length, mine = rows(c.id).length > 0;
+      return `<article class="card paint-card-now${turned ? " is-new" : ""}" aria-label="${esc(c.name)}"><div class="paint-card-front">${art(card)}${strip(c)}<div class="paint-mix-top"><h3 tabindex="-1" data-key="card">${esc(c.name)}</h3><span class="paint-tag">${c.id} · ${DECKS[c.deck]}</span></div>
+        ${twist ? `<p class="paint-twist"><b>Your twist</b> ${esc(twist.text)}${twist.order ? " The colors here have moved to their new jobs." : ""}</p>` : ""}<div class="paint-bar"><button type="button" class="paint-btn" data-c-twist data-key="twist">${twist ? "Another twist" : "Add a twist"}</button>${twist ? '<button type="button" class="lnk" data-c-plain>Remove twist</button>' : ""}</div></div>
+        <div>${c.wild && !twist?.order ? `<p class="paint-why"><b>${WILD[c.wild][0]}</b> ${WILD[c.wild][1]}</p>` : ""}<p class="paint-why"><b>${reason.name}</b> ${esc(reason.text)}</p><p class="src">${near === 5 ? "You can get near all five colors with what you own." : `You can get near ${near} of the 5 colors with what you own.`}</p>
         <ul class="paint-names">${c.colors.map((x, i) => `<li><i style="background:${x.hex}"></i><span><b>${x.role}: ${x.label.toLowerCase()} <code>${x.hex}</code></b><span class="src">${esc(plans[i].text)}${plans[i].match ? " · " + plans[i].match.toLowerCase() : ""}</span>${matches[i] ? `<span class="src">${esc(maker)} bottle: ${esc(matches[i].name)}${matches[i].number ? " " + esc(matches[i].number) : ""} · ${matches[i].match.toLowerCase()}</span>` : ""}</span><button type="button" class="lnk" data-c-mix="${i}" data-key="c-mix-${i}" aria-expanded="${mixing === i}" aria-label="How to mix the ${x.role.toLowerCase()} color">Mix</button></li>`).join("")}</ul>
         <div class="paint-bar"><button type="button" class="paint-btn" data-c-keep data-key="keep" aria-pressed="${mine}">${mine ? "Kept" : "Keep this card"}</button><button type="button" class="paint-btn" data-c-try="knight">Try on knight</button><button type="button" class="paint-btn" data-c-try="brute">Try on brute</button></div>
-        <div class="paint-bar"><label for="paint-maker">Bottle matches from<select id="paint-maker">${MAKERS.map(m => `<option${m === maker ? " selected" : ""}>${m}</option>`).join("")}</select></label></div></div>
+        <div class="paint-bar"><label for="paint-maker">Bottle matches from<select id="paint-maker">${Object.entries(MAKERS).map(([m, t]) => `<option value="${m}"${m === maker ? " selected" : ""}>${t}</option>`).join("")}</select></label></div></div>
         ${mixing >= 0 ? `<div class="paint-mix"><div class="paint-mix-top"><h4>${esc(c.name)}: ${c.colors[mixing].role.toLowerCase()}</h4><button type="button" class="lnk" data-c-close>Close</button></div>${ctx.ways({hex: c.colors[mixing].hex, name: `${c.name}: ${c.colors[mixing].role}`})}</div>` : ""}</article>`;
     }
     function draw(key) {
@@ -305,8 +394,8 @@ Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
         <p role="status" id="paint-card-msg"></p>${face(byId.get(now))}
         <h3 class="paint-browse">${WHICH[which]} · ${list.length} ${list.length === 1 ? "card" : "cards"}</h3>${list.length ? "" : which === "kept" && !k.size ? '<p>No cards kept yet. Draw one you like and choose <b>Keep this card</b>.</p>' : "<p>No cards here have that main color. Choose another color or deck.</p>"}
         <div class="paint-hand-of">${old && sig === gridOf ? "" : page.map(c => `<button type="button" data-c-show="${c.id}" data-key="show-${c.id}" aria-pressed="${c.id === now}" aria-label="${c.id}, ${esc(c.name)}${k.has(c.id) ? ", kept" : ""}">${art(c)}${strip(c)}<span><b>${esc(c.name)}</b><span class="src">${c.id}${k.has(c.id) ? " · kept" : ""}</span></span></button>`).join("")}</div>${list.length > upTo ? `<div class="paint-bar"><button type="button" class="paint-btn" data-c-more>Show ${Math.min(PAGE, list.length - upTo)} more</button></div>` : ""}
-        <p class="note">Use the main color on the largest areas and save the accent for small, important ones, such as eyes, gems or one weapon. These palettes were chosen by eye and checked for light and dark contrast. They have not been tested on painted models. Bottle matches are by published color values.</p>`;
-      // The same grid goes back in place, so drawing a card does not redraw two hundred pictures.
+        <p class="note">Use the main color on the largest areas and save the accent for small, important ones, such as eyes, gems or one weapon. These palettes were chosen by eye and checked for light and dark contrast. Wild cards break the usual advice on purpose, so try those on a spare model first. None of the palettes has been tested on painted models. Bottle matches are by published color values.</p>`;
+      // The same grid goes back in place, so drawing a card does not redraw every picture.
       if (old && sig === gridOf) { el.querySelector(".paint-hand-of").replaceWith(old); old.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.cShow === now)); } gridOf = sig;
       turned = false; if (key) [...el.querySelectorAll("[data-key]")].find(x => x.dataset.key === key)?.focus({preventScroll: true});
     }
@@ -315,14 +404,15 @@ Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
     let turn = 0, here = false;
     async function match() {
       const my = ++turn, id = now, m = maker; matches = []; if (!here || !await ctx.loadList() || my !== turn) return;
-      const list = ofMaker([...ctx.catalog.values()], m); matches = byId.get(id).colors.map(c => Mix.nearest(c.hex, list, 1)[0]); redraw();
+      const list = ofMaker([...ctx.catalog.values()], m); matches = twisted(byId.get(id), twist).colors.map(c => Mix.nearest(c.hex, list, 1)[0]); redraw();
     }
     const redraw = () => { const h = held(); draw(h); if (/^paint-/.test(h)) el.querySelector("#" + h)?.focus({preventScroll: true}); };
-    const go = (id, key) => { now = id; mixing = -1; matches = []; turned = true; keep(); draw(key); match(); };
+    const go = (id, key) => { now = id; twist = null; mixing = -1; matches = []; turned = true; keep(); draw(key); match(); };
     el.addEventListener("change", e => { if (e.target.id === "paint-tint") { tint = e.target.value; upTo = PAGE; redraw(); } else if (e.target.id === "paint-which") { which = e.target.value; upTo = PAGE; keep(); redraw(); } else if (e.target.id === "paint-maker") { maker = e.target.value; keep(); match(); } });
     el.addEventListener("click", e => {
-      const d = e.target.closest("button")?.dataset; if (!d) return; const c = byId.get(now);
+      const d = e.target.closest("button")?.dataset; if (!d) return; const c = twisted(byId.get(now), twist);
       if (d.cDraw !== undefined) { const n = next(shown(), now); if (n) { go(n.id, "draw"); el.querySelector("#paint-card-msg").textContent = `Drew ${n.name}.`; } }
+      else if (d.cTwist !== undefined || d.cPlain !== undefined) { twist = d.cPlain === undefined ? nextTwist(TWISTS, twist?.id) : null; mixing = -1; matches = []; draw("twist"); el.querySelector("#paint-card-msg").textContent = twist ? `Twist: ${twist.text}` : "Twist removed."; match(); }
       else if (d.cMore !== undefined) { const first = shown()[upTo].id; upTo += PAGE; draw("show-" + first); }
       else if (d.cShow) { go(d.cShow, "card"); el.querySelector(".paint-card-now").scrollIntoView?.({block: "start"}); }
       else if (d.cKeep !== undefined) { const r = rows(now); if (r.length) r.forEach(x => log.remove(x.id)); else log.add("card", {card: now}); draw("keep"); }
@@ -333,6 +423,6 @@ Last Transmission|reactor|5f5870,a87f8a,d9cfd3,5fe0ff,1b1826`};
     // The tab is drawn when it is first opened, so the pictures do not slow the rest of the page.
     return {shown(tab) { const was = here; here = tab === "cards"; if (here) { if (!was) draw(); if (!matches.length) match(); } }, update: () => { if (here) redraw(); }, logged: () => { if (here) redraw(); }};
   }
-  const api = {KEY, CARDS, SCENES, TONES, MAKERS, art, pile, dress, ofMaker, mount};
+  const api = {KEY, CARDS, DECKS, WILD, TWISTS, why, twisted, lch, turn, SCENES, TONES, MAKERS, art, pile, dress, ofMaker, mount};
   if (node) module.exports = api; else root.WHPaintCards = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);
