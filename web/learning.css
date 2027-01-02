@@ -605,6 +605,27 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 .paint-plan>.paint-names>li{align-items:center}
 .paint-plan>.paint-names>li>span{flex:1;min-width:0}
 .paint-plan>.paint-names .lnk{width:auto;margin:0;padding:0 8px;color:var(--brass);align-items:center}
+.paint-draw{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:600;padding:6px 22px}
+.paint-art{display:block;width:100%;aspect-ratio:3/2}
+.paint-card-now{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px 28px;align-items:start;margin-top:8px}
+.paint-card-now .paint-bands{margin:0 0 12px}
+.paint-card-now>.paint-mix{grid-column:1/-1}
+.paint-card-now .paint-names li{align-items:center}
+.paint-card-now .paint-names li>i{width:34px;height:34px;border-radius:6px}
+.paint-card-now .paint-names li>span{flex:1;min-width:0}
+.paint-card-now .paint-names .lnk{width:auto;margin:0;padding:0 8px;color:var(--brass);align-items:center}
+.paint-card-now code{font-weight:400;color:var(--muted);font-size:.82rem}
+.paint-card-now.is-new .paint-card-front{animation:paint-turn .35s ease-out}
+@keyframes paint-turn{from{transform:perspective(900px) rotateY(-70deg);opacity:.2}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.paint-card-now.is-new .paint-card-front{animation:none}}
+#paint-card-msg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.paint-browse{margin:22px 0 10px}
+.paint-hand-of{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.paint-hand-of button{display:block;padding:0;font:inherit;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer}
+.paint-hand-of button[aria-pressed="true"]{outline:3px solid var(--brass)}
+.paint-hand-of .paint-bands{height:16px;margin:0}
+.paint-hand-of button>span{display:block;padding:6px 10px 8px;font-size:.9rem}
+.paint-hand-of .src{display:block}
 .paint-file{display:inline-flex;align-items:center;height:44px;box-sizing:border-box;text-transform:none;letter-spacing:0;font-weight:400;position:relative;overflow:hidden}
 .paint-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .paint-file:focus-within{outline:2px solid var(--brass);outline-offset:2px}
@@ -673,7 +694,8 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
   .paint-picks{grid-template-columns:1fr 1fr}
   .paint-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .paint-tabs button{padding:8px 4px;font-size:.9rem}
-  .paint-try{grid-template-columns:minmax(0,1fr)}
+  .paint-try,.paint-card-now{grid-template-columns:minmax(0,1fr)}
+  .paint-hand-of{grid-template-columns:1fr 1fr}
   .paint-stage{position:static}
   .paint-fig{max-height:46vh}
   .paint-steps li{grid-template-columns:minmax(0,1fr) auto}

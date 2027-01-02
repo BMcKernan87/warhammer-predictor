@@ -102,7 +102,7 @@
   const RINGS = [[145, 126, 3], [126, 94, 2], [94, 76, 1]], R = 66;
   const strip = hex => `<ol class="paint-shades">${shades(hex).map(x => `<li><i style="background:${x.hex}"></i><span>${x.name}</span><code>${x.hex}</code></li>`).join("")}</ol>`;
   const hueButton = h => `<button type="button" class="lnk" data-paint-pick="${h.id}">${h.name}</button>`;
-  const TABS = [["colors", "Colors"], ["armies", "Armies"], ["photo", "Match a photo"], ["recipes", "Recipes"], ["preview", "Preview"], ["batches", "Batches"], ["mine", "My paints"]];
+  const TABS = [["colors", "Colors"], ["armies", "Armies"], ["cards", "Card deck"], ["photo", "Match a photo"], ["recipes", "Recipes"], ["preview", "Preview"], ["batches", "Batches"], ["mine", "My paints"]];
   function html() {
     return `<div class="paint-tabs" role="tablist" aria-label="Paint tools">${TABS.map(([id, name], n) => `<button type="button" role="tab" id="paint-tab-${id}" aria-controls="paint-p-${id}" aria-selected="${!n}" tabindex="${n ? -1 : 0}" data-paint-tab="${id}">${name}</button>`).join("")}</div>
     <section id="paint-p-colors" role="tabpanel" aria-labelledby="paint-tab-colors"><div class="card paint-card">
@@ -127,7 +127,7 @@
     <div class="card paint-facts"></div>
     <p class="note">This is the painter's wheel, built on red, yellow and blue. Its outer ring shows a highlight of each color and its inner ring a shadow. Shadows, highlights and muted tones are mixed on screen to show a direction. They are not paint recipes.</p>
     <p class="note">Tap any paint to see how to get near it with paints you own. Each color has a set from each brand: a shadow, a main paint and a highlight. The main paint is a close match to the wheel, and the other two are a darker and a lighter paint on either side of it. They were picked by published color values, not by painted samples, so check them on a model or a swatch first. The Pro Acryl color chart was recorded dark, with its white showing as grey, so its swatches are brightened here to match. Citadel matches are Base or Layer paints; Pro Acryl numbers starting with S are Signature Series.</p></section>
-    ${["armies", "photo", "recipes", "preview", "batches"].map(id => `<section id="paint-p-${id}" role="tabpanel" aria-labelledby="paint-tab-${id}" hidden></section>`).join("")}
+    ${["armies", "cards", "photo", "recipes", "preview", "batches"].map(id => `<section id="paint-p-${id}" role="tabpanel" aria-labelledby="paint-tab-${id}" hidden></section>`).join("")}
     <section id="paint-p-mine" role="tabpanel" aria-labelledby="paint-tab-mine" hidden><div class="card paint-shelf" id="paint-shelf"><h3 tabindex="-1">My paints</h3><p class="note paint-shelf-note">Mixes use only what is here, and update as you add paints.</p><div class="paint-stock"></div><h4>Add a paint</h4>${formHtml()}<p class="src paint-saved"></p></div><div id="paint-buy"></div></section>`;
   }
   function factsHtml(h) {
@@ -256,7 +256,7 @@
     const say = t => { $("#paint-add-msg").textContent = t; };
     update();
     shelf.onChange(update);
-    for (const [name, at] of [["WHPaintArmies", "#paint-p-armies"], ["WHPaintPhoto", "#paint-p-photo"], ["WHPaintRecipes", "#paint-p-recipes"], ["WHPaintFigure", "#paint-p-preview"], ["WHPaintBatch", "#paint-p-batches"], ["WHPaintBuy", "#paint-buy"]]) if (root[name]) tools.push(root[name].mount($(at), ctx) || {});
+    for (const [name, at] of [["WHPaintArmies", "#paint-p-armies"], ["WHPaintCards", "#paint-p-cards"], ["WHPaintPhoto", "#paint-p-photo"], ["WHPaintRecipes", "#paint-p-recipes"], ["WHPaintFigure", "#paint-p-preview"], ["WHPaintBatch", "#paint-p-batches"], ["WHPaintBuy", "#paint-buy"]]) if (root[name]) tools.push(root[name].mount($(at), ctx) || {});
     ctx.tryOn = (...a) => { tools.find(t => t.wear)?.wear(...a); show("preview", true); $("#paint-p-preview").scrollIntoView?.({block: "nearest"}); };
     log.onChange(() => tools.forEach(t => t.logged?.()));
     if (root.claude?.use) { const use = n => Promise.resolve().then(() => root.claude.use(n)).catch(() => null); const db = use("db"), user = use("user"); shelf.connect(db, user); log.connect(db, user); }

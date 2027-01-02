@@ -55,7 +55,7 @@
     const swatch = ([name, hex], at) => `<button type="button" data-fig-color="${hex}" data-key="${esc(at)}" title="${esc(name)}" aria-label="${esc(name)}" aria-pressed="${now()[area] === hex}" style="background:${hex}"></button>`;
     function draw(key) {
       const c = now(), list = areasOf(f), chosen = list.find(a => a.id === area) || list[0]; area = chosen.id;
-      const groups = [["From the army scheme", dress], ["Your color scheme", scheme().flatMap(h => { const s = ctx.shades(h.hex); return [[h.name + ", shadow", s[1].hex], [h.name, h.hex], [h.name + ", highlight", s[3].hex]]; })], ["Wheel", ctx.HUES.map(h => [h.name, h.hex])], ["Neutrals and metals", PLAIN], ["Paints I added", ctx.shelf.paints().map(p => [`${p.name}, ${p.brand}`, p.hex])]];
+      const groups = [["From the scheme you tried", dress], ["Your color scheme", scheme().flatMap(h => { const s = ctx.shades(h.hex); return [[h.name + ", shadow", s[1].hex], [h.name, h.hex], [h.name + ", highlight", s[3].hex]]; })], ["Wheel", ctx.HUES.map(h => [h.name, h.hex])], ["Neutrals and metals", PLAIN], ["Paints I added", ctx.shelf.paints().map(p => [`${p.name}, ${p.brand}`, p.hex])]];
       const nameOf = hex => groups.flatMap(g => g[1]).find(x => x[1] === hex)?.[0] || hex;
       el.innerHTML = `<div class="card paint-try"><div class="paint-stage">${svg(f, c, ctx.shades, area)}</div>
         <div><h3>Try your colors</h3><div class="paint-bar" role="group" aria-label="Figure">${Object.entries(FIGURES).map(([id, x]) => `<button type="button" class="paint-btn" data-fig="${id}" data-key="fig-${id}" aria-pressed="${id === f}">${x.name}</button>`).join("")}</div>
