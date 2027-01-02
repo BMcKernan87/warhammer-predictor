@@ -9,41 +9,41 @@
   // name | scene | main, second, third, accent, dark. A wild card names the rule it breaks (see WILD) and its last color need not be dark. Order is fixed, so add new cards at the end: a kept card is remembered by its number.
   const TEXT = {F: `
 Mossy Shrine|forest|5f7d3a,8a8f86,c9b98a,d9542b,26342a
-Dragon's Hoard|cavern|a81f2b,c9922e,5b2a1e,2fa39a,1f1518
+Dragon's Hoard|cavern|c0262f,e0a02a,f3d9a0,00b09a,62304a
 Frost Witch|peaks|a9cfe0,5b7fa6,ece8f2,b5306a,27304d
 Swamp Lantern|forest|55683a,7c6a45,a9b98a,f2b53a,20302e
 Royal Hunt|keep|2c5a3c,7a3b22,d8c292,c3262e,1d2420
 Moonlit Thief|keep|34406b,6d6f86,a7b4d0,e8c65a,16182a
 Ember Priest|cavern|d4551f,6b2430,e9cf9c,5aa7b5,241a20
-Mermaid's Bargain|sea|1f8c8a,7fc7b0,e6d3b3,e0607a,123a4a
+Mermaid's Bargain|sea|1f9a96,f0787a,8fd0b5,f2c84a,2f4fa0
 Old Battlefield|peaks|7b6a55,9b9a8c,d3c4a6,9e2b25,332c28
-Fey Court|forest|8c5fb0,79b98a,f0c9da,f2d24b,33264d
+Fey Court|forest|9a5fc8,6fc080,f3b8d0,f2d24b,3f4a90
 Grave Garden|forest|5d7a74,8f86a3,cfd3bf,b7d93f,25282f
-Harvest Moon|peaks|c9752d,7d4a2a,ecd49a,4d5fa0,2f2430
+Harvest Moon|peaks|d97a28,5a62b0,f0d48a,b0384a,5a3a5a
 Salt and Iron|sea|4c6a80,8b7a6a,d5dcd6,cf5a2a,1c2a36
 Gilded Saint|keep|ece3cc,c79a3a,8d2f3c,3f78b8,3c2f2a
 Thornwood|forest|6a3f4f,4f6b45,b89f7c,e6456a,1f2422
 Desert Caravan|dunes|d49a55,2f7f8c,f0dcb0,b8322f,4b2f2a
-Storm Giant|peaks|5a7fa8,9fb0bb,3f4a5f,f4d65a,1e2433
-Alchemist|cavern|7a8f2f,8a5a34,dcc9a0,a83fa0,2a2b26
+Storm Giant|peaks|3f7fc0,8fc4d8,8a5fb0,f6d44f,384a7a
+Alchemist|cavern|8aa830,b8562f,e8cf95,a83fa0,3f5a48
 Crow Court|keep|3b3d49,6f5a78,b9b2b5,d13a3a,17161c
-Spring Knight|keep|7fb24a,f1ecd9,4f86b5,f08a3c,2d4030
+Spring Knight|keep|7fbf45,f3ecd0,3f8fd0,f08a3c,3a6a4a
 Basilisk|dunes|4f8f6a,c7b45a,8a5a3c,e2433a,1f302c
 Candle Library|keep|8a5a33,5b2f3f,e2c893,f6a63a,2a1d22
-Kraken Hunters|sea|2f4f6f,b5562f,c8c3a8,62c9b8,161f2c
+Kraken Hunters|sea|2a68a8,d0602f,d8cda0,4fc8b5,453a68
 Winter Wolf|peaks|8797a6,d9e2e6,5a4b44,c98a2b,2b3340
-Blood Orchard|forest|8e1f33,5a7040,e3b98c,f2a93b,2b1a22
-Jade Temple|keep|3f9a7a,d9c7a0,a33a2a,f0b83a,1d3833
-Nightshade|cavern|5b3c8c,2f6f6a,b3a3cf,e7e04f,1d1730
+Blood Orchard|forest|b02540,6f9a48,f0c49a,f2a93b,5f3048
+Jade Temple|keep|2fa87a,e8d4a0,c0402c,f0b83a,2a5568
+Nightshade|cavern|6a45b0,129a70,c0aee0,e7e04f,4a3060
 Copper Golem|cavern|b5683a,4fa08f,7d5240,f4e0a8,2d2624
-Autumn Duel|forest|b3432a,d9a03c,6e5a3c,3f8fa3,2c211f
+Autumn Duel|forest|c8472a,e0a83c,f2d8a8,1f80d0,6a3f38
 Pearl Diver|sea|6fb3c8,f0e6dc,3f6f9a,f07a5a,1f3550
-Toadstool Ring|mushrooms|b23a34,efe3cc,6f7f4a,5fb8c9,2b2a2e
+Toadstool Ring|mushrooms|c8383c,f2e6cc,7aa83a,2f9fe8,5a4468
 Bridge Troll|bridge|6f8a6a,8a6f58,c9cdb8,e07a2f,26302f
 Ash Mountain|volcano|4b4547,8d4a35,b7a79a,ff7a24,1c191c
 Standing Stones|ruins|8f9a8c,5b7a4a,d9d5bb,7a4fb5,2c332f
 Lion Banner|banner|c8962b,8c1f2c,f0e2bf,2f6fa8,2b1c1c
-Rose Order|banner|d98fa3,f3e7e2,6a7f6a,a81f45,38282f
+Rose Order|banner|e08aa5,f5e8e0,5f9a6a,b81f50,5f4a78
 Hedge Wizard|mushrooms|4a6fa0,8aa05a,e6d7ae,e8a02f,24293a
 Raven Ford|bridge|3f4a63,7f8a95,c2b9a4,c7362f,171b26
 Obsidian Court|volcano|38324a,2f8f84,c9b8c4,e8a02f,0e0c14
@@ -57,16 +57,16 @@ Gull Coast|sea|8fb2bd,e9dfc8,5a7480,e0a12f,253540
 Pirate Queen|sea|8c2f48,2f6b75,e3cfa0,f0b030,231a28
 Sun Nomads|dunes|e3ab54,a8482f,f5e7c4,2f8f9a,40261f
 Bone Desert|dunes|ddd2b4,a68a68,7a6f78,3f9fa0,3a3130
-Highland Clan|peaks|4f7350,8f6f9a,c3c8a8,d9a52f,232d2c
+Highland Clan|peaks|4f8a50,9a62b0,d0d0a0,e8b030,384f6a
 Ice Wyrm|peaks|7fc3d6,4f6fb0,eef4f5,e05f8a,1f2b4a
-Witch Market|keep|6f3f7a,b57f3f,d9c6b3,6fc06a,231a2b
+Witch Market|keep|8a45a0,d08a38,e8c8b0,5fc86a,4a3f70
 Holy Ember|ruins|e9ddc4,b8643a,7a6f6a,f6b02f,38291f
 Wild Boar|forest|7a5238,a89a6a,4f6a55,d8453a,231f1c
 Lotus Monk|bridge|e08a3c,8c3f52,f3dfc0,4fa08a,38242a
 Deep Dwarf|cavern|3f5f8a,a87a3f,c9c6bd,f0622f,1b2130
 Duskwood Archer|forest|5a5f86,7f9a72,cfc3b2,f29a4f,22243a
 Silk Road|dunes|b03f5f,e0b45f,f2e3cf,3f7fa5,3b2030
-Goblin Fair|mushrooms|7fa83f,c9652f,e8d9a5,8a4fa8,2b3322
+Goblin Fair|mushrooms|86b83a,e04a6a,f0dca0,8f4fb8,3a5f58
 Marble Hero|ruins|e6e3dc,a9b0b8,6f8fae,c9a02f,363b46
 Blackthorn|keep|2f3a35,5f7566,a7ad9c,c02f5a,121917
 Lava Forge|volcano|a33a24,4f4a50,d8a070,ffc23a,211a1c
@@ -76,11 +76,11 @@ Heron Lake|bridge|8fa9b5,6f8a4f,e9ead9,d9603a,2b3a42
 Old Dragon|volcano|8a3a2f,4f6f8a,d9bf8f,8fd05f,241b1b
 Saffron Guard|banner|e8942f,37507a,f3e3c6,b02f3a,1e2438
 Mourning Veil|banner|5f5a6f,a39bb0,ddd6d6,5fa59a,211e2a
-Fox Spirit|mushrooms|d9692f,f2e6d6,8a9a6a,4f6fc0,33231f
+Fox Spirit|mushrooms|e07028,f5e6d0,7fa05a,4068c8,6a3848
 Wicker Folk|ruins|b89558,6f7a42,e6dcb5,c8442f,32291c
 Cobalt Lancer|banner|2a56a5,c3c9cf,8a6a45,f2c52f,161f38
 Beetle Shrine|mushrooms|2f6f5f,6a4f8f,c9c79a,e59a2f,182b2b
-Cherry Gate|bridge|e7a9b5,b8483f,f6ece4,4f8f7a,3f2a33
+Cherry Gate|bridge|f58ab0,c8403f,f8ece0,18a878,5a4a80
 Wolf Pelt|peaks|6f6a66,a88f72,d6d3cb,4a8fc0,26252a
 Gallows Hill|ruins|6a6b4f,94584a,cfc5a5,efb23a,25241f
 Moth Queen|forest|c2a98a,7a6a8a,efe3cf,d84f6a,332b38
@@ -106,47 +106,47 @@ Frost Dwarf|peaks|4f7f9f,c9a05a,e5ebea,b8382f,1e2a38
 Ink Scholar|banner|33445f,d9c9a5,8f7f6f,d0502f,161a25
 Velvet Blade|keep|8a2348,4a4a66,cdbfc6,d9b44a,1f1524
 Marsh King|bridge|5f7f6f,4a4f3a,b9c0a0,c95fa0,1b231f
-Sunrise Pilgrim|peaks|f0a56a,a85f7f,fbe7c9,4f8fb5,38294a
+Sunrise Pilgrim|peaks|f5a060,b85a90,fde5bd,3f8fc8,54407a
 Dusty Crown|dunes|a8896a,6f4a55,e3d3b5,e0b92f,2b2224`, S: `
 Neon Alley|city|3a2f6b,1f9bb5,8a8fb0,ff4f9a,14132a
 Rust Fleet|ship|a8532a,5f6f78,cdb894,3fd0c4,2a2426
-Deep Salvage|hall|2f6f78,8a7a5a,b9cfc9,f5a02f,14282f
-Solar Clergy|planet|e8b23a,f2e8d2,9a3b26,3f7fd0,3a2620
-Xeno Reef|cavern|2fa58f,d45f8a,f0d9a5,7a4fd0,1e2f45
+Deep Salvage|hall|109a70,d09030,b5dcd5,f0622f,3a4a70
+Solar Clergy|planet|f0b838,f5ead0,b8402c,3f7fd0,6a3f58
+Xeno Reef|cavern|22aa98,e0608f,f5dca8,7a4fd0,2f4f78
 Arctic Outpost|dunes|dfe8ec,7f96a8,4b5a68,e8702a,1f2a36
-Toxic Refinery|city|6f7f2f,8b8f8a,4a4038,c9f03a,1e221c
+Toxic Refinery|city|8aa02c,c86a35,d8dcc0,c0409a,4a5340
 Red Planet Patrol|dunes|b5482e,d9a070,5a6a74,5fd3e8,331d1f
 Void Corsair|ship|2b3050,8a3550,9aa0ae,f2c23f,12121f
 Clean Room|hall|eef0ec,9fb4bf,3f9fb0,e23b4e,34404a
 Hazard Crew|hall|f0b41f,3d4046,a9a79c,2f8fd0,1c1c20
 Synth Garden|planet|4fa05a,c4a3d9,e6e9cf,f0568a,22303a
 Plasma Cult|hall|4a2f7a,7f7f95,c8b8e0,4ff0e0,1a1330
-Jungle Drop|planet|3f6b3f,8a7a4a,b8c79a,e8542a,1b2a22
+Jungle Drop|planet|45904a,c89a3a,cfe0a8,e8542a,3f5068
 Dust Ronin|dunes|8a3030,c9b08a,4b4a55,57b5a5,241c20
-Ice Moon|planet|8fc4dc,4a5f9a,e9f2f5,b04fd0,1f2648
+Ice Moon|planet|7fcbe8,4f6cc0,edf5f7,c050d0,45407a
 Old Surplus|city|6b7048,a08f68,c9c4ad,c8402f,2a2c22
 Magnetar|ship|2f5fc0,7a3fa0,b9c4e6,ffb03a,131633
-Hive Market|city|b5702f,3f6f7a,d8c09a,e03f6f,2b2226
+Hive Market|city|d0803a,1f80c0,f0d8a8,e03f6f,574068
 Ghost Signal|ship|6f8a92,b5c9c4,3f4c5c,8cff9a,172027
-Crimson Armada|ship|a3202c,d6d3cc,5a5f6b,f0b73a,201a22
-Coral Station|hall|ee8a72,f3dcc6,3f8f95,5f4bb0,3a2b3d
-Lab Breach|hall|8fae9a,d9dccf,7a4f5f,d8f04a,27322f
+Crimson Armada|ship|c02832,e8e0d4,3f72b0,f0b73a,5a3048
+Coral Station|hall|f08a70,f7e2cc,08a888,6a50c0,5a3f62
+Lab Breach|hall|6fb88a,ecebd8,a04878,d0e840,3f5a68
 Midnight Courier|city|22365f,5f7390,c2ccd6,ff6a3a,0f1526
 Gold Standard|planet|b98a35,2f3a4a,e8dcbc,4fc0e0,1c1b22
 Sandstorm Walker|dunes|c99f62,8f5a3a,e9d9b5,4a63c0,3a2a24
 Ultraviolet|city|6a35b5,c04fb0,a9a3d8,d9f25a,1c1238
 Graphite|hall|55595f,8d9196,c9cbc9,ff5a2a,1b1c1f
-Tidal Engine|ship|1f7f9a,d0b37a,a9d3d6,f0503a,13293a
-Last Light|planet|7a4f6f,d98a5f,f2d3a8,5fd6c0,2a1d33
-Dome Colony|domes|d9dfe0,c0693f,7f9a9f,f2a82f,2b333c
+Tidal Engine|ship|1888d0,e0b868,a9dcdc,f0503a,3a4a80
+Last Light|planet|9a4f88,e8955a,f8d8a8,45cdb8,4a3a70
+Dome Colony|domes|d9e4e8,d0703a,2890d8,f2b02f,5f4558
 Iron Walker|mech|5a5f63,b04a2a,c9c6b8,f0b83a,1d1f22
 Ring Station|station|c6ccd2,5f78a0,8a7a8f,ffb02f,171c2e
-Launch Window|launch|e9e6df,d0522f,7f8f9f,ffd23f,262b3a
+Launch Window|launch|f0eadc,dc5428,4488c0,ffd23f,4f4260
 Core Meltdown|reactor|6a7077,a8492f,c9c3b2,7dff6a,1b2022
-Lilac Nebula|station|8f6fb5,d6a9c9,efe6f0,4fd0d0,241a3a
+Lilac Nebula|station|9a6fc8,e8a0c8,f3e8f5,3fc8d0,4a4288
 Dock Nine|ship|6f7f86,c98f3f,d9d9cc,e0433a,1f2629
 Android Blue|mech|2f6fb5,dfe5ea,7f8a99,ff8f2f,182238
-Fungus World|planet|7f8f4f,b5688a,e3d9b5,f0803a,262a2b
+Fungus World|planet|8aa03c,c85f90,f0e0b0,f0803a,4f4a60
 Coolant Leak|reactor|4f7f8f,8f9f9f,d3e0dc,3ff0c8,18262e
 Salt Flats|domes|e6dcc8,a89a8a,5f7f8a,d9432f,342f30
 Oil Rig|launch|4f4a42,b5822f,a8a290,f0552a,1a1918
@@ -155,9 +155,9 @@ Cherry Mech|mech|c42f45,f0e9e6,6a6f7f,3fc0d8,231a24
 Moss Station|station|5f7f4a,b0a88a,dbe0cc,ee6a3a,1f2922
 Quarantine|hall|e4e6d8,b8c03f,6f7f7f,e0392f,2a2f30
 Cobalt Fleet|ship|2450a0,b5483f,dfe3e8,6fd0e8,111a33
-Tangerine Racer|ship|f07a24,f1ece2,4f5f70,3fb5d0,23232b
+Tangerine Racer|ship|f07a24,f5ecd8,3f78b8,2fc0a8,5a4060
 Orchid Protocol|hall|a84f9a,5f5a8a,e3cfe3,7fe86a,221a33
-Mars Farm|domes|a8482f,6f9a4f,e5c9a8,5fc0e8,2e1c1e
+Mars Farm|domes|c0502c,6fa848,f3d0a0,4fb8e8,5a3a4a
 Bunker Seven|hall|737a5f,a59a80,4f5654,ffb52f,1f211d
 Asteroid Miners|planet|6f6458,c28a3f,b9b3a8,4fd0ff,1d1b20
 Chrome Saint|mech|b9c0c6,7f6a9a,eceef0,e0a82f,2a2938
@@ -167,7 +167,7 @@ Poison Sky|dunes|a8b04a,6f7a5a,e6e6b8,c23f9a,2a2d24
 Tundra Recon|mech|a8b5b5,5f6f6a,e6e9e4,e8b02f,262e30
 Backup Power|reactor|2c5a4c,c08a3a,c4c9d2,ff4fa0,10191a
 Rocket Candy|launch|e86f9a,f6eae6,7fb5c9,f6c23f,35284a
-Terraformers|domes|6fae7a,b87a5a,eaf0e2,4f5fd0,22332f
+Terraformers|domes|5fb878,d08a50,eef2de,5060d0,38605a
 Old Empire|ship|7f7350,b0a88a,4f5a5a,d9322f,211f1a
 Signal Flare|dunes|4f6f5f,a87f9a,e3dccb,ff5f4a,1c2826
 Deep Freeze|reactor|9fc8dc,5f83a8,eef4f6,ff9a3f,1c2c44
@@ -193,7 +193,7 @@ Silent Running|ship|3f4a46,7a8a7f,b2b9a9,e8d04a,141a19
 Pulse Engine|reactor|3a56a0,8f6fb0,c5d0e5,ff5fa0,151a36
 Habitat Three|station|d8b98a,7f8f6f,f0e9d6,c9482f,2a2a28
 Blast Doors|hall|c8822f,6f7378,d9d4c6,e02f2f,211f20
-Alien Orchard|domes|d05f7f,5fa09a,f3dcd0,c0e04f,2c2238
+Alien Orchard|domes|d8587f,28b088,f8d8cc,b8d840,4f4278
 Steel Rain|launch|5a6a7c,98a3ab,d8dcdc,ff8a2a,181d27
 Gas Giant|planet|d9a87f,a85f4a,f3e4cb,7fa8ff,2b1e28
 Patrol Craft|ship|4f8a5a,d6dacb,7f7f86,ffa02f,1a2824
