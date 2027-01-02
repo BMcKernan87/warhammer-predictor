@@ -18,7 +18,7 @@
       const parts = (Array.isArray(x.parts) ? x.parts : []).slice(0, 6).map(p => ({name: line(p?.name, 80), from: line(p?.from, 60), hex: p?.hex, parts: num(p?.parts, 0, 40, 0)})).filter(p => p.name && isHex(p.hex) && p.parts > 0);
       return line(x.name, 80) && isHex(x.hex) && parts.length ? {...base, name: line(x.name, 80), hex: x.hex, parts, result: RESULTS.includes(x.result) ? x.result : "", note: typeof x.note === "string" ? x.note.slice(0, 600) : ""} : null;
     }
-    if (x.type === "card") return typeof x.card === "string" && /^[FS]\d{2,3}$/.test(x.card) ? {...base, card: x.card} : null;
+    if (x.type === "card") return typeof x.card === "string" && /^[FSW]\d{2,3}$/.test(x.card) ? {...base, card: x.card} : null;
     if (x.type === "batch") {
       const count = Math.round(num(x.count, 1, 200, 1));
       const steps = (Array.isArray(x.steps) ? x.steps : []).slice(0, 20).map(s => ({name: line(s?.name, 60), done: Math.round(num(s?.done, 0, count, 0)), dry: DRY.includes(s?.dry) ? s.dry : 30, until: stampOf(s?.until)})).filter(s => s.name);
