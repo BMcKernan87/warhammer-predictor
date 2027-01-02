@@ -621,7 +621,7 @@ html:not(.pip-printing) body *{visibility:hidden}html:not(.pip-printing) :is(.pi
 #paint-card-msg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .paint-browse{margin:22px 0 10px}
 .paint-hand-of{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.paint-hand-of button{display:block;padding:0;font:inherit;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer}
+.paint-hand-of button{content-visibility:auto;contain-intrinsic-size:auto 180px;display:block;padding:0;font:inherit;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;cursor:pointer}
 .paint-hand-of button[aria-pressed="true"]{outline:3px solid var(--brass)}
 .paint-hand-of .paint-bands{height:16px;margin:0}
 .paint-hand-of button>span{display:block;padding:6px 10px 8px;font-size:.9rem}
